@@ -1,0 +1,140 @@
+{
+  "slug": "output-prediction-gotchas",
+  "part": 10,
+  "order": 8,
+  "title": "20 output-prediction gotchas",
+  "summary": "Twenty classic 'what does this print?' questions, two per step. Predict each output before you run it.",
+  "minutes": 10,
+  "steps": [
+    {
+      "title": "1-2: defaults and closures",
+      "code": "def add(x, bag=[]):\n    bag.append(x)\n    return bag\nadd(1)\nprint(add(2))\n\nfs = [lambda: i for i in range(3)]\nprint([f() for f in fs])",
+      "explain": {
+        "beginner": "1: `[1, 2]`, because the default list is shared between calls. 2: `[2, 2, 2]`, because each lambda reads `i` when called, after the loop ended.",
+        "interview": "Defaults are evaluated once at def time. Closures bind late. Fixes: `bag=None`; `lambda i=i: i`."
+      },
+      "takeaway": "Defaults are made once; closures read variables when called.",
+      "interview": {
+        "q": "Explain both outputs.",
+        "a": "The default list persists across calls, so it accumulates. The lambdas share one i, read at call time, so all see its final value 2."
+      }
+    },
+    {
+      "title": "3-4: grids and identity",
+      "code": "grid = [[0] * 2] * 2\ngrid[0][0] = 1\nprint(grid)\n\na = int('1000')\nb = int('1000')\nprint(a == b, a is b)",
+      "explain": {
+        "beginner": "3: `[[1, 0], [1, 0]]`, because both rows are the same list. 4: `True False`, because the values are equal but they're two different objects.",
+        "interview": "List repetition copies references. `is` compares identity; only small ints (-5 to 256) are cached in CPython."
+      },
+      "takeaway": "`*` repeats references; `is` isn't `==`.",
+      "interview": {
+        "q": "Why is `a is b` False for 1000 but True for 100?",
+        "a": "CPython caches ints from -5 to 256, so equal small ints are the same object; larger ints created at runtime are distinct objects."
+      }
+    },
+    {
+      "title": "5-6: floats and rounding",
+      "code": "print(0.1 + 0.2 == 0.3)\nprint(round(2.5), round(3.5), round(0.125, 2))",
+      "explain": {
+        "beginner": "5: `False`, because floats are binary approximations. 6: `2 4 0.12`. Python rounds halves to the nearest even number, and 0.125 is stored as slightly less than it looks.",
+        "interview": "round uses banker's rounding (ROUND_HALF_EVEN) to reduce bias. Float representation errors also affect decimal rounding; use Decimal for exact money rounding."
+      },
+      "takeaway": "Python rounds .5 to the nearest even number, and floats aren't exact.",
+      "interview": {
+        "q": "Why is round(2.5) equal to 2?",
+        "a": "Python 3 uses round-half-to-even (banker's rounding): ties go to the even neighbour, so 2.5 becomes 2 and 3.5 becomes 4."
+      }
+    },
+    {
+      "title": "7-8: tuples and sort",
+      "code": "t = (1, [2])\ntry:\n    t[1] += [3]\nexcept TypeError:\n    print('error, but t is', t)\n\nnums = [3, 1, 2]\nnums = nums.sort()\nprint(nums)",
+      "explain": {
+        "beginner": "7: it raises `TypeError` and still changes the list: `(1, [2, 3])`. 8: `None`, because `.sort()` sorts in place and returns None.",
+        "interview": "`t[1] += [3]` calls list.__iadd__ (mutates) then tries tuple item assignment (fails). list.sort returns None by design."
+      },
+      "takeaway": "`+=` on a list inside a tuple mutates and then errors. `.sort()` returns None.",
+      "interview": {
+        "q": "Why does t[1] += [3] both fail and succeed?",
+        "a": "The augmented assignment first runs list.__iadd__, which mutates the list in place, then tries to store the result back into the tuple, which raises TypeError."
+      }
+    },
+    {
+      "title": "9-10: bool is an int",
+      "code": "print(True + True, True * 10)\nd = {1: 'int', True: 'bool', 1.0: 'float'}\nprint(d)",
+      "explain": {
+        "beginner": "9: `2 10`, because True is 1 and False is 0. 10: `{1: 'float'}`. 1, True and 1.0 are equal with equal hashes, so they're the same key: the first key stays, the last value wins.",
+        "interview": "bool subclasses int. Dict keys are compared by hash then ==; the original key object is kept on update, only the value is replaced."
+      },
+      "takeaway": "`True == 1` and they hash the same, so they collide as dict keys.",
+      "interview": {
+        "q": "Why does {1: 'a', True: 'b'} have one key?",
+        "a": "True == 1 and hash(True) == hash(1), so they're the same dict key. The first key object is kept and the later value overwrites."
+      }
+    },
+    {
+      "title": "11-12: floor division and class attributes",
+      "code": "print(-7 // 2, -7 % 2)\n\nclass Bag:\n    items = []\na, b = Bag(), Bag()\na.items.append('x')\nprint(b.items)",
+      "explain": {
+        "beginner": "11: `-4 1`, because `//` rounds down, toward negative infinity. 12: `['x']`, because `items` lives on the class and every instance shares it.",
+        "interview": "Floor semantics keep (a // b) * b + a % b == a. Mutable class attributes are shared state; create them in __init__."
+      },
+      "takeaway": "`//` floors negatives; class-level lists are shared by all instances.",
+      "interview": {
+        "q": "What does -7 // 2 return in Python versus C?",
+        "a": "-4 in Python (floor division); -3 in C (truncation toward zero)."
+      }
+    },
+    {
+      "title": "13-14: finally and generators",
+      "code": "def f():\n    try:\n        return 'try'\n    finally:\n        return 'finally'\nprint(f())\n\ng = (n for n in range(3))\nprint(sum(g), sum(g))",
+      "explain": {
+        "beginner": "13: `finally`, because a return in finally overrides the try's return. 14: `3 0`, because the generator is used up after the first sum.",
+        "interview": "return in finally discards the pending return (and swallows exceptions; warned in 3.14). Iterators are single-pass."
+      },
+      "takeaway": "`finally`'s return wins; generators work only once.",
+      "interview": {
+        "q": "Why is returning from finally dangerous?",
+        "a": "It silently overrides the try block's return value and discards any exception that was propagating, hiding errors."
+      }
+    },
+    {
+      "title": "15-16: chained comparisons and scope",
+      "code": "print(False == False in [False])\nprint(1 < 2 < 3, 3 > 2 > 1 > 0)\n\nx = 10\ndef bump():\n    try:\n        x += 1\n    except UnboundLocalError:\n        return 'UnboundLocalError'\nprint(bump())",
+      "explain": {
+        "beginner": "15: `True` and `True True`. Comparisons chain: `False == False in [False]` means `(False == False) and (False in [False])`. 16: assigning `x` inside the function makes it local, so reading it first fails.",
+        "interview": "`a op1 b op2 c` is `a op1 b and b op2 c`, which includes `in` and `is`. Any assignment makes a name local for the whole function."
+      },
+      "takeaway": "Comparisons chain, even `==` with `in`. Assigning a name makes it local everywhere in the function.",
+      "interview": {
+        "q": "How does Python evaluate `a < b < c`?",
+        "a": "As (a < b) and (b < c), evaluating b only once and short-circuiting if the first comparison is False."
+      }
+    },
+    {
+      "title": "17-18: strings and shared defaults",
+      "code": "s = 'hello'\ns.upper()\nprint(s)\n\na = b = []\na.append(1)\nprint(b)",
+      "explain": {
+        "beginner": "17: `hello`, because string methods return new strings; the result was thrown away. 18: `[1]`, because `a = b = []` points both names at one list.",
+        "interview": "str methods never mutate. Chained assignment binds all targets to the same object."
+      },
+      "takeaway": "String methods return new strings. `a = b = []` makes one shared list.",
+      "interview": {
+        "q": "What does `a = b = []` create?",
+        "a": "One list object bound to two names; mutating through either is visible through both."
+      }
+    },
+    {
+      "title": "19-20: empty any/all and fromkeys",
+      "code": "print(any([]), all([]))\n\nd = dict.fromkeys(['a', 'b'], [])\nd['a'].append(1)\nprint(d)",
+      "explain": {
+        "beginner": "19: `False True`. 20: `{'a': [1], 'b': [1]}`, because `fromkeys` uses the same list object as every value.",
+        "interview": "all of an empty iterable is vacuously True. fromkeys assigns one shared value; use `{k: [] for k in keys}` for separate lists."
+      },
+      "takeaway": "`all([])` is True. `dict.fromkeys(keys, [])` shares one list.",
+      "interview": {
+        "q": "How do you create a dict with a separate empty list per key?",
+        "a": "{k: [] for k in keys}, or collections.defaultdict(list)."
+      }
+    }
+  ]
+}

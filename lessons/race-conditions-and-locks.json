@@ -1,0 +1,49 @@
+{
+  "slug": "race-conditions-and-locks",
+  "part": 8,
+  "order": 8,
+  "title": "Race conditions and locks",
+  "summary": "Two threads read the same value, then both write: one update is lost. Force the race, then fix it with a Lock.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Predict: the lost update",
+      "code": "import threading\nbalance = 0\nboth_read = threading.Barrier(2)\ndef deposit():\n    global balance\n    current = balance\n    both_read.wait()\n    balance = current + 100\nts = [threading.Thread(target=deposit) for _ in range(2)]\nfor t in ts: t.start()\nfor t in ts: t.join()\nprint(balance)",
+      "explain": {
+        "beginner": "Predict first: two deposits of 100 should make 200. It prints 100. Both threads read 0 before either writes (the barrier forces that timing), so the second write overwrites the first.",
+        "interview": "Read-modify-write without synchronization is a race. The barrier makes the interleaving deterministic for the demo; in real code it happens rarely and randomly, which makes it hard to debug."
+      },
+      "takeaway": "When threads read and then write shared data, updates can be lost.",
+      "interview": {
+        "q": "What is a race condition?",
+        "a": "A bug where the result depends on the timing of threads, such as two threads reading the same value and both writing back, losing one update."
+      }
+    },
+    {
+      "title": "Fix: a Lock around the update",
+      "code": "import threading\nbalance = 0\nlock = threading.Lock()\ndef deposit():\n    global balance\n    with lock:\n        current = balance\n        balance = current + 100\nts = [threading.Thread(target=deposit) for _ in range(2)]\nfor t in ts: t.start()\nfor t in ts: t.join()\nprint(balance)",
+      "explain": {
+        "beginner": "A lock lets only one thread inside the `with lock:` block at a time. The second thread waits until the first has finished reading and writing, so both deposits count.",
+        "interview": "Lock makes the read-modify-write a critical section. Keep critical sections short. RLock allows re-entry by the same thread; Condition and Semaphore build on locks."
+      },
+      "takeaway": "Wrap read-then-write updates in `with lock:` so only one thread does them at a time.",
+      "interview": {
+        "q": "What's the difference between Lock and RLock?",
+        "a": "A Lock can't be acquired twice, even by the thread holding it (it deadlocks). An RLock can be re-acquired by its owner and must be released the same number of times."
+      }
+    },
+    {
+      "title": "Deadlock: two locks, opposite order",
+      "code": "import threading\na, b = threading.Lock(), threading.Lock()\n\ndef safe_transfer():\n    first, second = sorted([a, b], key=id)\n    with first:\n        with second:\n            return 'transferred'\n\nprint(safe_transfer())",
+      "explain": {
+        "beginner": "If one thread grabs lock A then waits for B, while another grabs B then waits for A, both wait forever: a deadlock. The fix is to always take locks in the same agreed order.",
+        "interview": "Deadlock needs circular wait. Consistent global lock ordering, timeouts (`acquire(timeout=...)`) or a single coarser lock prevent it. Prefer queue.Queue to share work instead of shared state."
+      },
+      "takeaway": "Always acquire multiple locks in the same order to avoid deadlocks.",
+      "interview": {
+        "q": "How do you prevent deadlocks?",
+        "a": "Acquire locks in a consistent global order, hold them briefly, use timeouts, or avoid shared state with message passing (queue.Queue)."
+      }
+    }
+  ]
+}

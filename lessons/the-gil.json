@@ -1,0 +1,49 @@
+{
+  "slug": "the-gil",
+  "part": 7,
+  "order": 4,
+  "title": "The GIL",
+  "summary": "The Global Interpreter Lock lets only one thread run Python bytecode at a time. What it protects, what it doesn't, and why it's going away.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "One thread runs Python at a time",
+      "code": "import sys\nprint(sys.getswitchinterval())\nprint(sys._is_gil_enabled())",
+      "explain": {
+        "beginner": "CPython has one big lock called the GIL. Only the thread holding it can run Python code. Threads take turns, swapping about every 5 milliseconds, so they share one CPU core for Python work.",
+        "interview": "The GIL protects interpreter internals like refcounts. A running thread is asked to drop it after the switch interval (5 ms) and when it blocks on I/O. `sys._is_gil_enabled()` (3.13+) is False on free-threaded builds."
+      },
+      "takeaway": "The GIL lets one thread at a time run Python bytecode; threads take turns.",
+      "interview": {
+        "q": "What is the GIL and why does CPython have it?",
+        "a": "A mutex that lets only one thread execute Python bytecode at once. It makes reference counting and the C API simple and fast for single-threaded code."
+      }
+    },
+    {
+      "title": "Threads still help with waiting",
+      "code": "import threading\nresults = []\n\ndef fetch(n):\n    results.append(n * 10)\n\nthreads = [threading.Thread(target=fetch, args=(i,)) for i in range(3)]\nfor t in threads:\n    t.start()\nfor t in threads:\n    t.join()\nprint(sorted(results))",
+      "explain": {
+        "beginner": "Threads are still useful. When a thread waits, for example on a network reply, it lets go of the GIL and another thread runs. So threads speed up waiting-heavy work, not number crunching.",
+        "interview": "Blocking I/O and many C extensions (zlib, hashlib, numpy) release the GIL, so I/O-bound threading scales. CPU-bound pure-Python threads don't. Note: only the main thread is animated here."
+      },
+      "takeaway": "Threads help with I/O-bound work because waiting threads release the GIL.",
+      "interview": {
+        "q": "Do threads speed up CPU-bound Python code?",
+        "a": "Not in standard CPython: the GIL serializes bytecode. Use multiprocessing, C extensions that release the GIL, or a free-threaded build."
+      }
+    },
+    {
+      "title": "The GIL doesn't make your code thread-safe",
+      "code": "balance = 100\n\ndef withdraw(amount):\n    global balance\n    current = balance\n    balance = current - amount\n\nwithdraw(30)\nwithdraw(30)\nprint(balance)",
+      "explain": {
+        "beginner": "Run one after another, this is correct. But if two threads both read `balance` before either writes, one withdrawal is lost. The GIL can switch threads between any two steps, so shared data still needs a lock.",
+        "interview": "The GIL makes single bytecodes atomic, not multi-step operations. `x += 1` is several bytecodes (load, add, store), so read-modify-write races are possible. Protect shared state with threading.Lock."
+      },
+      "takeaway": "The GIL doesn't prevent race conditions. Use locks for shared data.",
+      "interview": {
+        "q": "Is `counter += 1` thread-safe under the GIL?",
+        "a": "No. It's a load, an add and a store; a thread switch between them can lose updates. Use a Lock, or an atomic structure like queue.Queue."
+      }
+    }
+  ]
+}

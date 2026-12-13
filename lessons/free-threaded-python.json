@@ -1,0 +1,49 @@
+{
+  "slug": "free-threaded-python",
+  "part": 8,
+  "order": 9,
+  "title": "Free-threaded Python",
+  "summary": "Python 3.13 added an optional build without the GIL, and 3.14 made it supported. What changes, what it costs, and how to check.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Is this build free-threaded?",
+      "code": "import sys, sysconfig\nprint(sysconfig.get_config_var('Py_GIL_DISABLED'))\nprint(sys._is_gil_enabled())",
+      "explain": {
+        "beginner": "Free-threaded Python is a special build where threads truly run at the same time on different cores. These lessons run on the normal build, so the GIL is on.",
+        "interview": "Free-threaded builds (python3.13t / 3.14t) set Py_GIL_DISABLED=1. Even then, importing an extension not marked as free-thread-safe can re-enable the GIL at runtime, which `sys._is_gil_enabled()` reports."
+      },
+      "takeaway": "Check `sys._is_gil_enabled()` to see whether the GIL is active.",
+      "interview": {
+        "q": "How can you tell if you're running free-threaded Python?",
+        "a": "sysconfig.get_config_var('Py_GIL_DISABLED') is 1 on a free-threaded build, and sys._is_gil_enabled() reports whether the GIL is currently active."
+      }
+    },
+    {
+      "title": "What it changes for your code",
+      "code": "import threading\ncounts = {'hits': 0}\nlock = threading.Lock()\n\ndef hit():\n    with lock:\n        counts['hits'] += 1\n\nts = [threading.Thread(target=hit) for _ in range(4)]\nfor t in ts: t.start()\nfor t in ts: t.join()\nprint(counts)",
+      "explain": {
+        "beginner": "Without the GIL, CPU-heavy threads can finally use all cores. But code that leaned on the GIL by accident has more chances to break, so shared data needs locks even more.",
+        "interview": "Built-in types keep internal consistency via per-object locks, but compound operations still race. Single-threaded code runs somewhat slower on free-threaded builds (overhead was cut substantially in 3.14)."
+      },
+      "takeaway": "Free threading enables true parallel threads, so correct locking matters more than ever.",
+      "interview": {
+        "q": "What are the trade-offs of free-threaded CPython?",
+        "a": "True multi-core threading, but some single-thread slowdown, extensions must be rebuilt and declared thread-safe, and latent race conditions become more likely to show up."
+      }
+    },
+    {
+      "title": "Where things stand",
+      "code": "timeline = [\n    ('3.13 (2024)', 'experimental free-threaded build'),\n    ('3.14 (2025)', 'officially supported, still optional'),\n    ('later', 'may become the default (PEP 779 phase III)'),\n]\nfor version, status in timeline:\n    print(f'{version:12} {status}')",
+      "explain": {
+        "beginner": "Free threading arrived in steps. It's supported but optional today; the normal build with the GIL is still the default.",
+        "interview": "PEP 703 accepted with phases: experimental (3.13), supported (3.14, PEP 779), then possibly default. Check that key dependencies publish free-threaded wheels before switching."
+      },
+      "takeaway": "Free threading is supported but optional since 3.14; the GIL build is still the default.",
+      "interview": {
+        "q": "Is the GIL removed in Python 3.14?",
+        "a": "Not by default. 3.14 officially supports a separate free-threaded build; the standard build still has the GIL."
+      }
+    }
+  ]
+}

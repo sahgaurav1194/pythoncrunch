@@ -1,0 +1,49 @@
+{
+  "slug": "gil-cpu-vs-io",
+  "part": 8,
+  "order": 2,
+  "title": "GIL impact: CPU vs I/O work",
+  "summary": "Threads speed up waiting, not computing. See a waiting thread release the GIL, and learn to classify your workload.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "A waiting thread lets others run",
+      "code": "import threading\nready = threading.Event()\nlog = []\ndef waiter():\n    ready.wait()\n    log.append('waiter woke up')\nt = threading.Thread(target=waiter)\nt.start()\nlog.append('main kept working')\nready.set()\nt.join()\nprint(log)",
+      "explain": {
+        "beginner": "The waiter thread blocks until the event is set. While it waits, it hands over the GIL, so the main thread keeps working. That's exactly what happens when a thread waits for a web page or a database.",
+        "interview": "Blocking calls (sockets, file reads, sleep, Event.wait, lock acquire) release the GIL. That's why threads give real speedups for I/O-bound programs."
+      },
+      "takeaway": "A thread that's waiting releases the GIL, so other threads keep running.",
+      "interview": {
+        "q": "Why do threads help I/O-bound Python programs?",
+        "a": "Blocking I/O releases the GIL, so while one thread waits on the network or disk, others run Python code."
+      }
+    },
+    {
+      "title": "CPU-bound work doesn't parallelize",
+      "code": "def cpu_task(n):\n    return sum(i * i for i in range(n))\n\ndef io_task(url):\n    return 'would wait on network for ' + url\n\nprint(cpu_task(10))\nprint(io_task('example.com'))",
+      "explain": {
+        "beginner": "`cpu_task` keeps the processor busy the whole time. Two threads running it would just take turns holding the GIL, so it's no faster than one. `io_task` mostly waits, which is where threads shine.",
+        "interview": "CPU-bound pure Python: threads give ~1x (sometimes slower, due to contention). Options: multiprocessing, native extensions that release the GIL (numpy), or a free-threaded build."
+      },
+      "takeaway": "CPU-heavy Python code doesn't get faster with threads; waiting-heavy code does.",
+      "interview": {
+        "q": "How would you speed up a CPU-bound Python function across cores?",
+        "a": "Use multiprocessing or ProcessPoolExecutor, move the hot loop to a GIL-releasing extension (numpy, Cython), or run on free-threaded Python 3.14."
+      }
+    },
+    {
+      "title": "Classify the workload",
+      "code": "tasks = {\n    'resize 10k images': 'cpu',\n    'call 200 APIs': 'io',\n    'parse a huge CSV': 'cpu',\n    'read from a database': 'io',\n}\nfor name, kind in tasks.items():\n    tool = 'processes' if kind == 'cpu' else 'threads or asyncio'\n    print(f'{name:22} -> {tool}')",
+      "explain": {
+        "beginner": "First ask: is the program mostly computing or mostly waiting? Computing jobs want processes; waiting jobs want threads or asyncio.",
+        "interview": "Profile first: measure CPU time vs wall time. If wall time is much bigger than CPU time, the program is I/O-bound."
+      },
+      "takeaway": "Computing-heavy jobs use processes; waiting-heavy jobs use threads or asyncio.",
+      "interview": {
+        "q": "How can you tell whether a program is CPU-bound or I/O-bound?",
+        "a": "Compare CPU time to wall-clock time (e.g. with time.process_time vs time.perf_counter, or a profiler). Wall time far above CPU time means it's waiting on I/O."
+      }
+    }
+  ]
+}

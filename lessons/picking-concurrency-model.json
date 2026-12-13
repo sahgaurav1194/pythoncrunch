@@ -1,0 +1,49 @@
+{
+  "slug": "picking-concurrency-model",
+  "part": 8,
+  "order": 10,
+  "title": "Picking the right model",
+  "summary": "Threads, processes, asyncio or nothing at all? A short decision guide with the trade-offs interviewers ask about.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "A decision function",
+      "code": "def pick(work, many_connections=False):\n    if work == 'cpu':\n        return 'multiprocessing / ProcessPoolExecutor'\n    if many_connections:\n        return 'asyncio'\n    return 'threads / ThreadPoolExecutor'\n\nprint(pick('cpu'))\nprint(pick('io'))\nprint(pick('io', many_connections=True))",
+      "explain": {
+        "beginner": "A simple rule of thumb: heavy computing wants processes. Waiting for lots of network connections wants asyncio. A moderate amount of waiting is easiest with threads.",
+        "interview": "asyncio scales to thousands of sockets cheaply but needs async libraries end to end. Threads work with blocking libraries but cost memory per thread. Processes add pickling and startup cost."
+      },
+      "takeaway": "CPU-bound: processes. Many network connections: asyncio. Some blocking I/O: threads.",
+      "interview": {
+        "q": "When would you choose asyncio over threads?",
+        "a": "For very many concurrent I/O operations (thousands of sockets) when async libraries exist; it avoids per-thread memory and race conditions between awaits."
+      }
+    },
+    {
+      "title": "Mixing models",
+      "code": "import asyncio\n\ndef blocking_lookup(key):\n    return key.upper()\n\nasync def main():\n    result = await asyncio.to_thread(blocking_lookup, 'db-row')\n    print(result)\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "Real programs mix models. Inside asyncio, `to_thread` runs an old-style blocking function in a thread so the event loop stays responsive.",
+        "interview": "asyncio.to_thread (3.9+) and loop.run_in_executor bridge sync code into async. For CPU work, pass a ProcessPoolExecutor to run_in_executor."
+      },
+      "takeaway": "Use `asyncio.to_thread` to call blocking code from async code.",
+      "interview": {
+        "q": "How do you call a blocking library from async code?",
+        "a": "await asyncio.to_thread(func, *args), or loop.run_in_executor with a thread or process pool."
+      }
+    },
+    {
+      "title": "Maybe you don't need concurrency",
+      "code": "data = list(range(10))\ntotal = sum(n * n for n in data)\nprint(total)",
+      "explain": {
+        "beginner": "Often the fastest fix is a better algorithm or a built-in function, not more threads. Concurrency adds bugs; reach for it only when measurements show waiting or many cores would help.",
+        "interview": "Measure first (cProfile, py-spy). Vectorize with numpy, cache results, batch I/O. Amdahl's law limits speedup to the parallel fraction of the work."
+      },
+      "takeaway": "Measure before adding concurrency; a better algorithm often wins.",
+      "interview": {
+        "q": "What does Amdahl's law say?",
+        "a": "Speedup from parallelism is limited by the serial part: with fraction p parallelizable on n workers, speedup = 1 / ((1 - p) + p / n)."
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "slug": "async-await-and-tasks",
+  "part": 8,
+  "order": 6,
+  "title": "async/await and tasks",
+  "summary": "Tasks let coroutines run concurrently. See create_task start work immediately and await collect the result.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "await runs one after another",
+      "code": "import asyncio\n\nasync def step(name):\n    print('start', name)\n    await asyncio.sleep(0)\n    print('end', name)\n\nasync def main():\n    await step('a')\n    await step('b')\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "Awaiting a coroutine directly runs it to the end before moving on. So `a` finishes completely before `b` starts. No overlap.",
+        "interview": "Awaiting a bare coroutine is like a function call; concurrency only comes from tasks (create_task, gather, TaskGroup)."
+      },
+      "takeaway": "Awaiting coroutines one by one runs them in sequence, not concurrently.",
+      "interview": {
+        "q": "Does `await a(); await b()` run a and b concurrently?",
+        "a": "No. Each await waits for completion. Wrap them in tasks or use gather to overlap them."
+      }
+    },
+    {
+      "title": "create_task runs them together",
+      "code": "import asyncio\nasync def step(name):\n    print('start', name)\n    await asyncio.sleep(0)\n    print('end', name)\nasync def main():\n    ta = asyncio.create_task(step('a'))\n    tb = asyncio.create_task(step('b'))\n    await ta\n    await tb\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "`create_task` schedules the coroutine to run on the loop straight away. Both tasks start, then both finish: now they overlap.",
+        "interview": "Tasks start running at the next loop iteration. Keep a reference to tasks: the loop holds only weak references, so unreferenced tasks can be garbage-collected mid-flight."
+      },
+      "takeaway": "`create_task` starts a coroutine running concurrently; await the task to get its result.",
+      "interview": {
+        "q": "Why should you keep a reference to tasks created with create_task?",
+        "a": "The event loop keeps only weak references to tasks, so a task with no other references may be garbage-collected before it finishes."
+      }
+    },
+    {
+      "title": "TaskGroup (3.11+)",
+      "code": "import asyncio\n\nasync def fetch(n):\n    await asyncio.sleep(0)\n    return n * 10\n\nasync def main():\n    async with asyncio.TaskGroup() as tg:\n        tasks = [tg.create_task(fetch(n)) for n in range(3)]\n    print([t.result() for t in tasks])\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "A TaskGroup starts tasks and waits for all of them when the `async with` block ends. If one fails, the others are cancelled for you.",
+        "interview": "TaskGroup provides structured concurrency: no task outlives the block, and failures are raised as an ExceptionGroup. Preferred over bare gather in new code."
+      },
+      "takeaway": "`async with asyncio.TaskGroup()` runs tasks together and waits for all of them.",
+      "interview": {
+        "q": "What advantage does TaskGroup have over gather?",
+        "a": "Structured concurrency: if any task fails, the rest are cancelled and all errors are reported together as an ExceptionGroup; no tasks are left running."
+      }
+    }
+  ]
+}

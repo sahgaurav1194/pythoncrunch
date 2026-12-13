@@ -1,0 +1,49 @@
+{
+  "slug": "reference-counting",
+  "part": 7,
+  "order": 1,
+  "title": "Reference counting",
+  "summary": "CPython frees an object the moment nothing refers to it. Watch reference counts go up and down, and __del__ fire.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Counting the arrows",
+      "code": "import sys\ndata = []\nbefore = sys.getrefcount(data)\nalias = data\nprint(sys.getrefcount(data) - before)\nbox = [data, data]\nprint(sys.getrefcount(data) - before)",
+      "explain": {
+        "beginner": "Every object keeps a count of how many arrows point at it. Adding the name `alias` adds one. Putting `data` in a list twice adds two more. In the memory view, count the arrows into the list.",
+        "interview": "Each PyObject has `ob_refcnt`. Binding a name, storing in a container or passing as an argument increments it. `sys.getrefcount` itself adds a temporary reference, so compare differences, not absolute values."
+      },
+      "takeaway": "Every name or container slot pointing at an object adds one to its reference count.",
+      "interview": {
+        "q": "Why is sys.getrefcount(x) always at least 2?",
+        "a": "The argument passed to getrefcount is itself a temporary reference, on top of the name x."
+      }
+    },
+    {
+      "title": "del removes a name, not the object",
+      "code": "class Noisy:\n    def __del__(self):\n        print('object freed')\n\na = Noisy()\nb = a\ndel a\nprint('deleted a')\ndel b\nprint('deleted b')",
+      "explain": {
+        "beginner": "`del a` only removes the label `a`. The object lives on because `b` still points at it. When `del b` removes the last arrow, the count hits zero and Python frees the object immediately, running `__del__`.",
+        "interview": "When ob_refcnt reaches zero, CPython deallocates immediately and deterministically, calling `__del__` first. That's why files are often closed promptly in CPython, though you should still use `with`. PyPy frees later."
+      },
+      "takeaway": "`del` removes a name. The object is freed only when its last reference goes.",
+      "interview": {
+        "q": "Does `del x` delete the object?",
+        "a": "No. It unbinds the name x and decrements the refcount. The object is freed only when no references remain."
+      }
+    },
+    {
+      "title": "Leaving a function drops its references",
+      "code": "class Noisy:\n    def __del__(self):\n        print('freed temp')\n\ndef work():\n    temp = Noisy()\n    print('working')\n\nwork()\nprint('back in main')",
+      "explain": {
+        "beginner": "`temp` only exists inside `work`. When the function returns, its frame goes away, the last arrow disappears, and the object is freed before the next line runs.",
+        "interview": "Locals are released when the frame is destroyed. This determinism is a CPython implementation detail; the language spec doesn't guarantee when objects are finalized."
+      },
+      "takeaway": "Local objects are freed when the function returns, if nothing else refers to them.",
+      "interview": {
+        "q": "Should you rely on __del__ to release resources?",
+        "a": "No. Timing isn't guaranteed across implementations, exceptions in __del__ are ignored, and cycles delay it. Use with statements or explicit close()."
+      }
+    }
+  ]
+}

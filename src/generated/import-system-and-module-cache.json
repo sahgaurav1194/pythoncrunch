@@ -1,0 +1,395 @@
+{
+ "slug": "import-system-and-module-cache",
+ "part": 7,
+ "order": 8,
+ "title": "The import system and module cache",
+ "summary": "A module runs once, then lives in sys.modules. See why a second import is free, and the from-import stale value gotcha.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Modules are cached in sys.modules",
+   "code": "import sys\nimport math\nimport math as m2\nprint(math is m2)\nprint(sys.modules['math'] is math)",
+   "explain": {
+    "beginner": "The first import of a module loads it and stores it in a cache, `sys.modules`. Every later import just hands back the same module object, so it's instant.",
+    "interview": "import checks sys.modules first; on a miss, finders and loaders locate and execute the module, then cache it. The module object is shared process-wide."
+   },
+   "takeaway": "A module is loaded once and cached in `sys.modules`. Later imports reuse it.",
+   "interview": {
+    "q": "What happens when you import a module that's already imported?",
+    "a": "Python finds it in sys.modules and binds the name to the existing module object without running its code again."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "True\n"
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "True\nTrue\n"
+    }
+   ]
+  },
+  {
+   "title": "Module code runs only once",
+   "code": "import sys, types\nmod = types.ModuleType('config')\nexec(\"print('loading config')\\nDEBUG = False\", mod.__dict__)\nsys.modules['config'] = mod\n\nimport config\nimport config\nprint(config.DEBUG)\ndel sys.modules['config']",
+   "explain": {
+    "beginner": "Here we build a tiny module called `config` by hand and put it in the cache (normally Python does this from a file). `loading config` prints once: the two imports both get the cached module.",
+    "interview": "Top-level module code runs on first import only. Side effects at import time (connections, prints) happen once. `importlib.reload` re-executes the code in the same module object."
+   },
+   "takeaway": "Top-level code in a module runs once, on the first import.",
+   "interview": {
+    "q": "How do you force a module's code to run again?",
+    "a": "importlib.reload(module), which re-executes it into the existing module object. Names already imported with from ... import keep the old objects."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "loading config\n"
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "loading config\n"
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "loading config\n"
+    },
+    {
+     "line": 8,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "loading config\n"
+    },
+    {
+     "line": 9,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "loading config\nFalse\n"
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "loading config\nFalse\n"
+    }
+   ]
+  },
+  {
+   "title": "Predict: from-import copies the binding",
+   "code": "import sys, types\nmod = types.ModuleType('config')\nmod.DEBUG = False\nsys.modules['config'] = mod\n\nimport config\nfrom config import DEBUG\nconfig.DEBUG = True\nprint(DEBUG, config.DEBUG)\ndel sys.modules['config']",
+   "explain": {
+    "beginner": "Predict first. `from config import DEBUG` makes a new local name pointing at the value `False` at that moment. Later changing `config.DEBUG` moves the module's label, not yours, so you still see `False`.",
+    "interview": "`from m import x` binds x in your namespace to the current object; it's a copy of the reference, not a live link. Use `import m; m.x` for values that change, or for monkeypatching in tests."
+   },
+   "takeaway": "`from m import x` copies the current value's reference. Later changes to `m.x` aren't seen.",
+   "interview": {
+    "q": "Why might a monkeypatched module attribute not take effect?",
+    "a": "Code that did `from module import name` holds its own reference. Patch where the name is looked up (the importing module), or use module.name access."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 8,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "DEBUG",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "bool",
+       "value": "False"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 9,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "DEBUG",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "bool",
+       "value": "False"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 10,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "DEBUG",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "bool",
+       "value": "False"
+      }
+     },
+     "stdout": "False True\n"
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "DEBUG",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "bool",
+       "value": "False"
+      }
+     },
+     "stdout": "False True\n"
+    }
+   ]
+  }
+ ]
+}

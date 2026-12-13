@@ -1,0 +1,49 @@
+{
+  "slug": "garbage-collector-and-cycles",
+  "part": 7,
+  "order": 2,
+  "title": "Garbage collector and cycles",
+  "summary": "Objects that point at each other never reach a zero refcount. The cyclic garbage collector finds and frees them.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "A reference cycle",
+      "code": "class Node:\n    pass\n\na = Node()\nb = Node()\na.other = b\nb.other = a\nprint(a.other.other is a)",
+      "explain": {
+        "beginner": "`a` points at `b` and `b` points back at `a`. Look at the memory view: the arrows form a loop. Even with no names left, each object would still have one arrow coming in.",
+        "interview": "Cycles keep refcounts above zero forever, so pure reference counting leaks them. Common sources: parent/child links, doubly linked lists, exceptions holding tracebacks that reference frames."
+      },
+      "takeaway": "Objects that refer to each other form a cycle, and refcounting alone can't free them.",
+      "interview": {
+        "q": "Why can't reference counting alone free cycles?",
+        "a": "In a cycle each object is referenced by another, so no refcount ever drops to zero even when the group is unreachable from the program."
+      }
+    },
+    {
+      "title": "The collector frees the cycle",
+      "code": "import gc, weakref\nclass Node:\n    pass\ngc.disable()\na, b = Node(), Node()\na.other, b.other = b, a\nprobe = weakref.ref(a)\ndel a, b\nprint('alive after del:', probe() is not None)\ngc.collect()\nprint('alive after collect:', probe() is not None)\ngc.enable()",
+      "explain": {
+        "beginner": "A weak reference lets us watch an object without keeping it alive. After `del`, the pair is unreachable but still alive, because of the cycle. `gc.collect()` finds the loop and frees both.",
+        "interview": "The cyclic GC tracks container objects in generations, and finds groups whose references all come from inside the group. It runs automatically on allocation thresholds; we disabled it here only to make the timing visible."
+      },
+      "takeaway": "The garbage collector finds unreachable cycles and frees them.",
+      "interview": {
+        "q": "How does CPython's cyclic garbage collector work?",
+        "a": "It tracks container objects, subtracts internal references within the tracked set, and anything left with zero external references is unreachable garbage. Generations make young objects cheaper to scan."
+      }
+    },
+    {
+      "title": "Avoiding cycles with weak references",
+      "code": "import weakref\nclass Node:\n    def __init__(self, parent=None):\n        self.parent = weakref.ref(parent) if parent else None\n\nroot = Node()\nchild = Node(root)\nprint(child.parent() is root)",
+      "explain": {
+        "beginner": "A child can point back at its parent with a weak reference, which doesn't count as a real arrow. No cycle forms, so normal reference counting frees everything promptly.",
+        "interview": "weakref.ref doesn't increment the refcount; calling it returns the object or None once freed. WeakValueDictionary and WeakSet are useful for caches and observer lists."
+      },
+      "takeaway": "Weak references point at an object without keeping it alive, which avoids cycles.",
+      "interview": {
+        "q": "Where would you use weakref in practice?",
+        "a": "Back-references like child-to-parent, caches (WeakValueDictionary) and observer registries, where you shouldn't keep objects alive."
+      }
+    }
+  ]
+}

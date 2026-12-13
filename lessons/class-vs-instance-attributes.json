@@ -1,0 +1,62 @@
+{
+  "slug": "class-vs-instance-attributes",
+  "part": 6,
+  "order": 2,
+  "title": "Class vs instance attributes",
+  "summary": "Attributes on the class are shared by every instance. A mutable class attribute is a classic shared-state bug.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Shared on the class, own on the instance",
+      "code": "class Dog:\n    species = 'canine'\n    def __init__(self, name):\n        self.name = name\n\na = Dog('Rex')\nb = Dog('Fido')\nprint(a.species, b.species)\nprint(vars(a))",
+      "explain": {
+        "beginner": "`species` is written on the class, so every dog shares it. `name` is set on each dog. `vars(a)` shows that `species` isn't stored on the dog itself; Python finds it on the class.",
+        "interview": "Attribute lookup checks the instance `__dict__`, then the class and its bases (MRO). Class attributes are shared and stored once."
+      },
+      "takeaway": "Class attributes are shared by all instances; instance attributes belong to one object.",
+      "interview": {
+        "q": "Where does Python look when you access obj.attr?",
+        "a": "Data descriptors on the class first, then the instance __dict__, then the class and its bases in MRO order."
+      }
+    },
+    {
+      "title": "Predict: the shared list bug",
+      "code": "class Team:\n    members = []\n    def __init__(self, name):\n        self.name = name\n    def join(self, person):\n        self.members.append(person)\n\na = Team('red')\nb = Team('blue')\na.join('ana')\nprint(b.members)",
+      "explain": {
+        "beginner": "Predict first: does team blue have members? Yes, `['ana']`. There's only one `members` list, on the class, and every team shares it.",
+        "interview": "Mutating a class-level list through self mutates the shared object; no instance attribute is created. Same root cause as the mutable default argument."
+      },
+      "takeaway": "A mutable class attribute is shared by all instances. Create lists in `__init__` instead.",
+      "interview": {
+        "q": "Why did appending to self.members change every instance?",
+        "a": "members is a class attribute. self.members finds the class's single list, and append mutates it, so all instances see the change."
+      }
+    },
+    {
+      "title": "The fix: create it in __init__",
+      "code": "class Team:\n    def __init__(self, name):\n        self.name = name\n        self.members = []\n\na = Team('red')\nb = Team('blue')\na.join = None\na.members.append('ana')\nprint(a.members, b.members)",
+      "explain": {
+        "beginner": "Creating the list inside `__init__` gives every team its own list. Now adding to red's list leaves blue's empty.",
+        "interview": "Per-instance mutable state belongs in `__init__`. Class attributes are fine for constants and defaults of immutable type."
+      },
+      "takeaway": "Create mutable attributes in `__init__` so each instance gets its own.",
+      "interview": {
+        "q": "When are class attributes appropriate?",
+        "a": "For constants, shared configuration and immutable defaults that every instance should see the same way."
+      }
+    },
+    {
+      "title": "Assignment shadows the class attribute",
+      "code": "class Dog:\n    sound = 'woof'\n\na = Dog()\nb = Dog()\na.sound = 'yap'\nprint(a.sound, b.sound, Dog.sound)\nprint(vars(a), vars(b))",
+      "explain": {
+        "beginner": "Assigning `a.sound` doesn't change the class. It creates a new attribute on `a` that hides the class one. `b` still finds `'woof'` on the class.",
+        "interview": "Assignment through an instance always writes to the instance `__dict__` (unless a descriptor intercepts it). Only `Dog.sound = ...` changes the shared value."
+      },
+      "takeaway": "Assigning through an instance creates an instance attribute; the class value is unchanged.",
+      "interview": {
+        "q": "After `a.sound = 'yap'`, what is Dog.sound?",
+        "a": "Still 'woof'. The assignment created an instance attribute on a that shadows the class attribute."
+      }
+    }
+  ]
+}
