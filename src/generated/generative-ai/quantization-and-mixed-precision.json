@@ -1,0 +1,335 @@
+{
+ "slug": "quantization-and-mixed-precision",
+ "part": 7,
+ "order": 5,
+ "title": "Quantization and mixed precision",
+ "summary": "Store each weight in fewer bits and a model gets smaller, cheaper and often faster. See number formats, how int8 rounding works, and what 4-bit models trade away.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Bits per number",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 170,
+      "y": 100,
+      "items": [
+       [
+        "fp32",
+        28
+       ]
+      ],
+      "w": 420,
+      "label": "MEMORY FOR A 7-BILLION-WEIGHT MODEL (GB)",
+      "max": 30
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "7 billion weights in 32-bit floats: 4 bytes each, 28 GB.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "16-bit floats: 14 GB.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "fp32",
+         28
+        ],
+        [
+         "fp16 / bf16",
+         14
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "8-bit integers: 7 GB.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "fp32",
+         28
+        ],
+        [
+         "fp16 / bf16",
+         14
+        ],
+        [
+         "int8",
+         7
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "4-bit: about 3.5 GB. It now fits on a laptop GPU.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "fp32",
+         28
+        ],
+        [
+         "fp16 / bf16",
+         14
+        ],
+        [
+         "int8",
+         7
+        ],
+        [
+         "4-bit",
+         3.5
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every weight is a number stored in bits. A 7-billion-weight model takes 28 GB in 32-bit floats, 14 GB in 16-bit, 7 GB in 8-bit integers and about 3.5 GB in 4-bit. Fewer bits means it fits on smaller, cheaper hardware.",
+    "interview": "Memory ≈ parameters × bytes per parameter, plus the KV cache and activations at inference. Generating tokens is usually limited by memory bandwidth, so smaller weights also mean faster generation."
+   },
+   "takeaway": "Memory ≈ number of weights × bytes per weight. Halve the bits, halve the memory.",
+   "interview": {
+    "q": "How much GPU memory does a 13B model need in fp16?",
+    "a": "About 13 × 2 = 26 GB for the weights alone, plus room for the KV cache and activations, so more than a single 24 GB card without quantization."
+   }
+  },
+  {
+   "title": "Rounding to int8",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 150,
+      "y": 110,
+      "values": [
+       [
+        0.83,
+        -0.42,
+        0.057,
+        -1.3,
+        0.611
+       ]
+      ],
+      "rows": [
+       "weights"
+      ],
+      "cell": 82,
+      "label": "FIVE WEIGHTS"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Five weights. The largest in size is −1.30.",
+     "hot": [
+      "g"
+     ]
+    },
+    {
+     "say": "Scale so that 1.30 maps to 127, and round: the scale is 0.0102.",
+     "set": {
+      "g": {
+       "values": [
+        [
+         0.83,
+         -0.42,
+         0.057,
+         -1.3,
+         0.611
+        ],
+        [
+         81,
+         -41,
+         6,
+         -127,
+         60
+        ]
+       ],
+       "rows": [
+        "weights",
+        "int8"
+       ]
+      }
+     },
+     "hot": [
+      "g"
+     ]
+    },
+    {
+     "say": "Multiply back by the scale: within 0.004 of the originals, in a quarter of the space.",
+     "set": {
+      "g": {
+       "values": [
+        [
+         0.83,
+         -0.42,
+         0.057,
+         -1.3,
+         0.611
+        ],
+        [
+         81,
+         -41,
+         6,
+         -127,
+         60
+        ],
+        [
+         0.829,
+         -0.42,
+         0.061,
+         -1.3,
+         0.614
+        ]
+       ],
+       "rows": [
+        "weights",
+        "int8",
+        "restored"
+       ]
+      }
+     },
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To turn weights into 8-bit integers, find the largest absolute value, map it to 127, and scale everything else the same way, rounding to whole numbers. Multiplying back by the scale gives values very close to the originals.",
+    "interview": "Linear (absmax or zero-point) quantization, per tensor, per channel or per group of weights. One outlier inflates the scale and wastes precision for everything else, which is why per-group scales and outlier handling (LLM.int8, GPTQ, AWQ) matter."
+   },
+   "takeaway": "int8 quantization: scale so the biggest weight hits 127, round, and keep the scale.",
+   "interview": {
+    "q": "Why does one large outlier weight hurt quantization?",
+    "a": "The scale is set by the largest absolute value, so one outlier stretches the range and leaves the many small weights with only a few distinct levels. Per-channel or per-group scales and outlier handling fix this."
+   }
+  },
+  {
+   "title": "Mixed precision and 4-bit models",
+   "scene": {
+    "els": [
+     {
+      "id": "t",
+      "type": "box",
+      "x": 180,
+      "y": 110,
+      "label": "Training",
+      "sub": "16-bit maths, 32-bit master copy",
+      "tone": "blue",
+      "w": 260
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "x": 180,
+      "y": 290,
+      "label": "After training",
+      "sub": "quantize to 8 or 4 bits",
+      "tone": "yellow",
+      "w": 230
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 530,
+      "y": 290,
+      "label": "QLoRA",
+      "sub": "4-bit base + small adapters",
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "x": 530,
+      "y": 110,
+      "label": "Re-run your evals",
+      "tone": "red",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "p",
+      "id": "t>p"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "e",
+      "id": "p>e"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "q",
+      "id": "p>q"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Training computes in 16-bit for speed but keeps a 32-bit master copy of the weights: mixed precision.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "After training, squeeze the weights to 8 or 4 bits for serving.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Quality drops a little, so measure it on your own evals before shipping.",
+     "hot": [
+      "e",
+      "p>e"
+     ]
+    },
+    {
+     "say": "QLoRA fine-tunes small adapters on top of a frozen 4-bit model, on one GPU.",
+     "hot": [
+      "q",
+      "p>q"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Training usually computes in 16-bit floats for speed but keeps a 32-bit master copy of the weights for accuracy: mixed precision. After training, weights can be squeezed to 8 or 4 bits, with a small quality loss you check on your own evals.",
+    "interview": "bf16 keeps fp32's range, so no loss scaling is needed; fp16 needs loss scaling to avoid underflow. Post-training quantization (GPTQ, AWQ, GGUF files) needs no retraining; quantization-aware training simulates rounding during training for better accuracy."
+   },
+   "takeaway": "Train in mixed precision, serve quantized, and always re-run your evals after quantizing.",
+   "interview": {
+    "q": "What is quantization, and what does it trade?",
+    "a": "Storing weights (and sometimes activations) in fewer bits, such as int8 or 4-bit. It cuts memory and cost and often speeds up inference, at the price of some accuracy that must be measured on your own evals."
+   }
+  }
+ ],
+ "kind": "diagram"
+}
