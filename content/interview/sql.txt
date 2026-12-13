@@ -1,0 +1,364 @@
+=== 1
+- DDL (Data Definition): define structure. `CREATE`, `ALTER`, `DROP`, `TRUNCATE`.
+- DML (Data Manipulation): work with rows. `SELECT`, `INSERT`, `UPDATE`, `DELETE` (some put `SELECT` in its own DQL group).
+- DCL (Data Control): permissions. `GRANT`, `REVOKE`.
+- TCL (Transaction Control): `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`.
+=== 2
+Joins combine rows from two tables on a condition.
+
+- `INNER JOIN`: only rows that match on both sides.
+- `LEFT JOIN`: every row from the left table, with NULLs where the right has no match.
+- `RIGHT JOIN`: the mirror image.
+- `FULL OUTER JOIN`: all rows from both, matched where possible.
+- `CROSS JOIN`: every combination (rows × rows).
+
+```sql
+SELECT c.name, o.id
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id;  -- customers with no orders still appear
+```
+@ inner-join
+=== 3
+A primary key uniquely identifies each row; it cannot be NULL and there is one per table. A unique key also forbids duplicates, but a table can have several, and most engines allow NULLs in it (NULLs are not equal to each other). A foreign key is a column that must match a key in another table, which enforces the relationship between them (an order's `customer_id` must exist in `customers`).
+@ keys-and-constraints
+=== 4
+Normalization organises tables so each fact is stored once, which prevents update, insert and delete anomalies.
+
+- 1NF: atomic values, no repeating groups (no "phone1, phone2" columns or comma lists).
+- 2NF: 1NF, and every non-key column depends on the whole key (matters with composite keys).
+- 3NF: 2NF, and non-key columns depend only on the key, not on other non-key columns (store `city` via a `zip` table, not in every order).
+@ normalization-vs-denormalization
+=== 5
+An index is a separate, sorted structure (usually a B-tree) that maps column values to row locations, so the database can find rows without scanning the whole table, much like a book's index.
+
+Costs: extra disk space, and every `INSERT`, `UPDATE` and `DELETE` must also update each index, which slows writes. Index the columns you filter, join and sort on, not everything.
+@ how-indexes-work
+=== 6
+- Atomicity: a transaction happens fully or not at all.
+- Consistency: it moves the database from one valid state to another (constraints hold).
+- Isolation: concurrent transactions don't see each other's half-done work.
+- Durability: once committed, it survives a crash.
+
+Example: a bank transfer debits one account and credits another; ACID guarantees you never lose or invent money.
+@ transactions-and-acid
+=== 7
+`COMMIT` makes all changes in the current transaction permanent and visible to others. `ROLLBACK` undoes every change since the transaction began. `SAVEPOINT` lets you roll back part of a transaction.
+
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+UPDATE accounts SET balance = balance + 100 WHERE id = 2;
+COMMIT;   -- or ROLLBACK if anything failed
+```
+@ transactions-and-acid
+=== 8
+Isolation levels decide how much concurrent transactions can see of each other.
+
+- Read uncommitted: can see other transactions' uncommitted changes (dirty reads).
+- Read committed: no dirty reads, but rereading a row may give a new value (non-repeatable read).
+- Repeatable read: rows you read stay the same, but new matching rows can appear (phantoms; Postgres and MySQL InnoDB largely prevent these).
+- Serializable: as if transactions ran one at a time.
+
+Stronger levels are safer but mean more locking or retries. Most databases default to read committed.
+@ isolation-levels
+=== 9
+Start with the plan: `EXPLAIN ANALYZE` shows whether it scans the whole table, which join strategy it chose, and where estimated rows differ wildly from actual rows (stale statistics). Then check:
+
+- Is there an index on the filter and join columns?
+- Does a function or cast on the column (`WHERE LOWER(email) = ...`) stop the index being used?
+- `SELECT *` pulling unneeded columns, or a missing `LIMIT`?
+- Did data volume grow, or are statistics stale (`ANALYZE`)?
+- Locks or blocking from other transactions?
+@ reading-a-query-plan
+=== 10
+A constraint is a rule the database enforces so bad data can't get in.
+
+- `NOT NULL`: value required
+- `UNIQUE`: no duplicates
+- `PRIMARY KEY`: unique + not null row identity
+- `FOREIGN KEY`: must match a row in another table
+- `CHECK`: custom condition, e.g. `CHECK (price >= 0)`
+- `DEFAULT`: value used when none is given
+@ keys-and-constraints
+=== 11
+OLTP (online transaction processing) handles many small, fast reads and writes: placing orders, updating a profile. Normalised schema, row-oriented storage. OLAP (online analytical processing) runs big queries that scan and aggregate millions of rows: "revenue by region per month".
+
+A data warehouse (Snowflake, BigQuery, Redshift) is built for OLAP: it collects historical data from many sources, often in a star schema with columnar storage, so analysts can query it without slowing the production database.
+=== 12
+SQL databases (PostgreSQL, MySQL) store data in tables with a defined schema, support joins and strong ACID transactions, and are great when data is relational and correctness matters.
+
+NoSQL is a family: document (MongoDB), key-value (Redis, DynamoDB), wide-column (Cassandra) and graph (Neo4j). They trade some of that structure for flexible schemas, simpler horizontal scaling or specific access patterns. Choose by how you will query the data, not by trend.
+@ system-design/sql-vs-nosql
+=== 13
+SQL is written starting with `SELECT`, but it is evaluated roughly in this order:
+
+1. `FROM` / `JOIN`
+2. `WHERE`
+3. `GROUP BY`
+4. `HAVING`
+5. `SELECT` (including window functions)
+6. `DISTINCT`
+7. `ORDER BY`
+8. `LIMIT` / `OFFSET`
+
+That is why you can't use a `SELECT` alias in `WHERE`, but you can in `ORDER BY`.
+@ logical-query-order
+=== 14
+`WHERE` filters individual rows before grouping, so it can't use aggregates. `HAVING` filters whole groups after `GROUP BY`, so it can.
+
+```sql
+SELECT dept, AVG(salary)
+FROM employees
+WHERE active = 1          -- rows
+GROUP BY dept
+HAVING AVG(salary) > 50000;  -- groups
+```
+@ having-vs-where
+=== 15
+A self join joins a table to itself using two aliases. It is used when rows relate to other rows in the same table: employees and their managers, or comparing a row with another row.
+
+```sql
+SELECT e.name AS employee, m.name AS manager
+FROM employees e
+LEFT JOIN employees m ON e.manager_id = m.id;
+```
+@ self-joins
+=== 16
+Unmatched rows from a LEFT JOIN have NULL in the right table's columns. If you then filter on a right-table column in `WHERE`, those NULL rows fail the test and disappear, so you get the same result as an inner join.
+
+```sql
+-- loses customers with no 2024 orders
+... LEFT JOIN orders o ON o.customer_id = c.id
+WHERE o.year = 2024;
+
+-- keeps them
+... LEFT JOIN orders o ON o.customer_id = c.id AND o.year = 2024;
+```
+@ left-and-right-join
+=== 17
+A candidate key is any minimal set of columns that uniquely identifies a row; a table may have several (`id`, `email`). You pick one as the primary key; the others are alternate keys, usually enforced with `UNIQUE`.
+
+A composite key is a key made of two or more columns together, e.g. `(student_id, course_id)` in an enrolments table, where neither column alone is unique.
+@ keys-and-constraints
+=== 18
+A clustered index determines the physical order the table's rows are stored in; the table data is the index leaf level. There can be only one per table (often the primary key, as in SQL Server and MySQL InnoDB).
+
+A non-clustered index is a separate structure holding the indexed columns plus a pointer back to the row. A table can have many. Lookups through it may need an extra hop to fetch the rest of the row.
+@ how-indexes-work
+=== 19
+A covering index contains every column a query needs, so the database answers entirely from the index without reading the table (an "index-only scan").
+
+```sql
+CREATE INDEX idx_orders_cust ON orders (customer_id, order_date, total);
+SELECT order_date, total FROM orders WHERE customer_id = 42;
+```
+Some engines also let you add non-key columns with `INCLUDE`. The trade-off is a bigger index and slower writes.
+@ how-indexes-work
+=== 20
+- `DELETE`: removes the rows matching a `WHERE` (or all rows), logged row by row, fires triggers, can be rolled back.
+- `TRUNCATE`: removes all rows quickly by deallocating pages; minimal logging, usually resets identity counters, no `WHERE`.
+- `DROP`: removes the table itself, structure and all.
+@ insert-update-delete
+=== 21
+Both stack the results of two queries with the same columns. `UNION` removes duplicate rows, which needs an extra sort or hash step. `UNION ALL` keeps every row and is faster, so use it whenever you know there are no duplicates or you want them kept.
+=== 22
+A subquery is a query nested inside another. A non-correlated subquery runs once on its own and its result is used by the outer query. A correlated subquery references columns of the outer row, so logically it is re-evaluated for each outer row.
+
+```sql
+-- non-correlated
+SELECT * FROM products WHERE price > (SELECT AVG(price) FROM products);
+
+-- correlated: above the average of its own category
+SELECT * FROM products p
+WHERE price > (SELECT AVG(price) FROM products WHERE category = p.category);
+```
+@ correlated-subqueries-exists
+=== 23
+Use a join when you need columns from both tables in the output; it is often clearer and optimisers handle it well. Use a subquery when you only need to filter or compute a single value. For "does a related row exist?", `EXISTS` / `NOT EXISTS` is clear, stops at the first match and, unlike `NOT IN`, isn't broken by NULLs. Modern optimisers often rewrite one into the other, so check the plan if performance matters.
+@ scalar-and-in-subqueries
+=== 24
+A CTE (Common Table Expression) is a named temporary result defined with `WITH` that you can use like a table in the following query. It breaks complex queries into readable steps.
+
+A recursive CTE refers to itself, which lets it walk hierarchies or generate sequences:
+
+```sql
+WITH RECURSIVE chain AS (
+  SELECT id, name, manager_id FROM employees WHERE id = 7
+  UNION ALL
+  SELECT e.id, e.name, e.manager_id
+  FROM employees e JOIN chain c ON e.id = c.manager_id
+)
+SELECT * FROM chain;   -- employee 7 and everyone above them
+```
+@ recursive-ctes
+=== 25
+`GROUP BY` collapses rows with the same values in the chosen columns into one row per group. Aggregate functions then summarise each group: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`.
+
+```sql
+SELECT category, COUNT(*) AS n, AVG(price) AS avg_price
+FROM products
+GROUP BY category;
+```
+Every selected column must either be in `GROUP BY` or inside an aggregate.
+@ group-by
+=== 26
+- `COUNT(*)`: number of rows, NULLs included.
+- `COUNT(col)`: rows where `col` is not NULL.
+- `COUNT(DISTINCT col)`: number of different non-NULL values.
+
+If 10 orders exist, 2 with NULL `coupon`, and 3 distinct coupons used: 10, 8 and 3.
+@ aggregate-functions
+=== 27
+NULL means "unknown", so any comparison with it is unknown, not true or false. `NULL = NULL` is unknown, and `WHERE` keeps only true rows, so use `IS NULL` / `IS NOT NULL`. `NOT IN` with a NULL in the list returns nothing.
+
+Aggregates skip NULLs (`AVG` divides by the non-NULL count), and `COUNT(*)` is the exception. `COALESCE(col, 0)` substitutes a default.
+@ null-three-valued-logic
+=== 28
+A window function computes a value over a set of rows related to the current row, defined by `OVER (PARTITION BY ... ORDER BY ...)`, but unlike `GROUP BY` it keeps every row.
+
+```sql
+SELECT name, dept, salary,
+       AVG(salary) OVER (PARTITION BY dept) AS dept_avg
+FROM employees;
+```
+Each employee row stays, with its department's average beside it. Used for ranking, running totals and comparing to previous rows.
+@ over-and-partition-by
+=== 29
+They all number rows within a window but treat ties differently. For scores 100, 90, 90, 80:
+
+- `ROW_NUMBER`: 1, 2, 3, 4 (ties broken arbitrarily)
+- `RANK`: 1, 2, 2, 4 (gap after ties)
+- `DENSE_RANK`: 1, 2, 2, 3 (no gap)
+@ row-number-rank-dense-rank
+=== 30
+Number rows inside each group with a window function, then keep the first three.
+
+```sql
+WITH ranked AS (
+  SELECT category, product, sales,
+         ROW_NUMBER() OVER (PARTITION BY category ORDER BY sales DESC) AS rn
+  FROM products
+)
+SELECT category, product, sales
+FROM ranked
+WHERE rn <= 3;
+```
+Use `DENSE_RANK` instead if tied products should all be included.
+@ top-n-per-group
+=== 31
+Find them by grouping on the columns that define "duplicate":
+
+```sql
+SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;
+```
+Remove all but one copy by numbering rows in each group:
+
+```sql
+DELETE FROM users WHERE id IN (
+  SELECT id FROM (
+    SELECT id, ROW_NUMBER() OVER (PARTITION BY email ORDER BY id) AS rn
+    FROM users
+  ) t WHERE rn > 1
+);
+```
+Then add a `UNIQUE` constraint so it can't happen again.
+@ duplicates-and-dedupe
+=== 32
+`LAG(col)` returns the value from the previous row in the window order; `LEAD(col)` returns the next one. Comparing each month to the prior month becomes a single pass:
+
+```sql
+SELECT month, revenue,
+       LAG(revenue) OVER (ORDER BY month) AS prev,
+       ROUND(100.0 * (revenue - LAG(revenue) OVER (ORDER BY month))
+             / LAG(revenue) OVER (ORDER BY month), 1) AS pct_growth
+FROM monthly_revenue;
+```
+The first month has no previous row, so its growth is NULL.
+@ month-over-month-growth
+=== 33
+A view is a saved query that behaves like a table; it stores no data and runs the query each time you read it. It simplifies complex logic and can restrict which columns users see.
+
+A materialized view stores the query's result physically, so reads are fast, but the data goes stale until refreshed (`REFRESH MATERIALIZED VIEW`). Good for expensive reporting aggregates.
+=== 34
+- Stored procedure: named server-side code that can run multiple statements, take parameters and manage transactions; called with `CALL`/`EXEC`.
+- Function: returns a value (or table) and can be used inside a query, e.g. `SELECT tax(price)`.
+- Trigger: code that runs automatically on `INSERT`, `UPDATE` or `DELETE` of a table, e.g. writing an audit row.
+
+They keep logic close to the data, but heavy use can hide business logic from application code and make testing harder.
+=== 35
+Never build SQL by gluing user input into the string. Use parameterised queries (prepared statements), so the input is always treated as data, never as SQL.
+
+```python
+# bad
+cur.execute(f"SELECT * FROM users WHERE name = '{name}'")
+# good
+cur.execute("SELECT * FROM users WHERE name = %s", (name,))
+```
+Also use least-privilege database accounts and validate input; ORMs parameterise for you.
+=== 36
+`CHAR(n)` is fixed length: shorter values are padded with spaces to `n`. Good for truly fixed-size codes like country codes. `VARCHAR(n)` stores only the actual characters up to `n` (plus a small length prefix), so it is the default choice for names, emails and most text.
+=== 37
+Referential actions on a foreign key decide what happens to child rows when the parent row is deleted or its key updated:
+
+- `CASCADE`: delete or update the children too.
+- `SET NULL`: set the child's foreign key to NULL.
+- `RESTRICT` / `NO ACTION`: block the change while children exist.
+- `SET DEFAULT`: set it to the column default.
+
+```sql
+FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+```
+@ keys-and-constraints
+=== 38
+Denormalize when reads vastly outnumber writes and joins are the bottleneck: reporting tables, dashboards, analytics warehouses, or caching a computed value like `order_count` on a customer row. You accept duplicated data, more storage and the work of keeping copies in sync (triggers, jobs or application code) in exchange for faster, simpler reads.
+@ normalization-vs-denormalization
+=== 39
+`CASE` adds if/else logic inside a query. Common uses are bucketing values, labelling, and conditional aggregation.
+
+```sql
+SELECT
+  SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END)     AS paid,
+  SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded,
+  CASE WHEN total >= 100 THEN 'big' ELSE 'small' END   AS size
+FROM orders
+GROUP BY size;
+```
+@ case-expressions
+=== 40
+Rank distinct salaries and pick rank N. `DENSE_RANK` handles ties correctly:
+
+```sql
+SELECT DISTINCT salary
+FROM (
+  SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS r
+  FROM employees
+) t
+WHERE r = 2;   -- N = 2
+```
+Alternative: `SELECT DISTINCT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1;`. Mention what should happen if there is no second salary (return NULL).
+@ second-highest-salary
+=== 41
+Window aggregates with a frame:
+
+```sql
+SELECT day, sales,
+       SUM(sales) OVER (ORDER BY day) AS running_total,
+       AVG(sales) OVER (ORDER BY day
+                        ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma_7d
+FROM daily_sales;
+```
+`ROWS 6 PRECEDING` counts rows, so missing days would distort it; fill gaps with a calendar table first, or use a `RANGE` interval where supported.
+@ running-totals-and-frames
+=== 42
+A star schema puts one fact table in the middle, surrounded by dimension tables. The fact table holds measurable events, one row per sale, with numeric measures (`amount`, `quantity`) and foreign keys. Dimension tables describe the context: `date`, `product`, `customer`, `store`, with descriptive attributes to filter and group by.
+
+It makes analytical queries simple ("sales by product category by month") and fast in warehouses.
+=== 43
+`LIKE` matches text patterns: `%` means any number of characters and `_` exactly one.
+
+```sql
+WHERE name LIKE 'Jo%'   -- starts with Jo: can use an index
+WHERE name LIKE '%son'  -- ends with son: usually a full scan
+```
+A leading `%` prevents a normal B-tree index from narrowing the search. For heavy "contains" search use full-text indexes or trigram indexes.
+@ in-between-like
