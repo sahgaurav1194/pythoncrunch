@@ -1,0 +1,90 @@
+{
+  "slug": "order-by-and-limit",
+  "part": 0,
+  "order": 4,
+  "title": "ORDER BY and LIMIT",
+  "summary": "Sort the result, break ties, and take only the first few rows. Learn why paging with OFFSET gets slow.",
+  "minutes": 5,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "ORDER BY sorts the result",
+      "sql": "SELECT name, salary\nFROM employees\nORDER BY salary DESC;",
+      "stages": [
+        {
+          "label": "FROM employees (any order)",
+          "sql": "SELECT name, salary FROM employees",
+          "lines": [
+            2
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Without `ORDER BY` you get rows in whatever order the database likes. `ORDER BY salary DESC` sorts from highest to lowest. `ASC` (the default) goes low to high.",
+        "interview": "ORDER BY runs after SELECT, so it may use aliases and even column positions. Sorting costs O(n log n) unless an index already delivers rows in that order. It is the only clause that guarantees order."
+      },
+      "takeaway": "Only ORDER BY guarantees order. DESC = high to low, ASC = low to high.",
+      "interview": {
+        "q": "Can ORDER BY use a column alias from SELECT?",
+        "a": "Yes. ORDER BY is evaluated after SELECT, so aliases exist by then. WHERE and GROUP BY cannot portably use them."
+      }
+    },
+    {
+      "title": "Break ties with a second column",
+      "sql": "SELECT name, salary\nFROM employees\nORDER BY salary DESC, name ASC;",
+      "explain": {
+        "beginner": "Ben and Eli both earn 95000. Adding `name` as a second sort key makes the order fully decided: salary first, then name A to Z for ties.",
+        "interview": "If the sort key is not unique, tie order is arbitrary and can change between runs or plans. That breaks pagination: a row can show up on two pages or none. Always end with a unique column (like id) when paging."
+      },
+      "takeaway": "Add a tie-breaker (ideally a unique column) so the order is fully decided.",
+      "interview": {
+        "q": "Why can paginated results show duplicates or miss rows?",
+        "a": "If ORDER BY is not unique, ties can come back in a different order on each query, so rows shift between pages. Add a unique tie-breaker such as id."
+      }
+    },
+    {
+      "title": "LIMIT takes the first rows",
+      "sql": "SELECT name, salary\nFROM employees\nORDER BY salary DESC, name\nLIMIT 3;",
+      "stages": [
+        {
+          "label": "ORDER BY salary DESC, name",
+          "sql": "SELECT name, salary FROM employees ORDER BY salary DESC, name",
+          "lines": [
+            3
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "`LIMIT 3` keeps only the first three rows after sorting. Together they answer 'who are the top three earners?'.",
+        "interview": "LIMIT is applied last. With an index on the sort key the engine can stop early (a top-N scan), otherwise it does a bounded heap sort. SQL Server spells it `TOP 3`; standard SQL is `FETCH FIRST 3 ROWS ONLY`."
+      },
+      "takeaway": "ORDER BY then LIMIT n = the top n rows.",
+      "interview": {
+        "q": "How do you write \"top 3\" in different databases?",
+        "a": "LIMIT 3 in Postgres, MySQL and SQLite; TOP 3 in SQL Server; FETCH FIRST 3 ROWS ONLY in standard SQL, Oracle and Postgres."
+      }
+    },
+    {
+      "title": "OFFSET pages, and why it gets slow",
+      "sql": "SELECT name, salary\nFROM employees\nORDER BY salary DESC, id\nLIMIT 3 OFFSET 3;",
+      "stages": [
+        {
+          "label": "ORDER BY salary DESC, id",
+          "sql": "SELECT name, salary FROM employees ORDER BY salary DESC, id",
+          "lines": [
+            3
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "`LIMIT 3 OFFSET 3` skips the first three rows and returns the next three: page 2. Easy, but the database still has to walk past every skipped row.",
+        "interview": "OFFSET n costs O(n): page 10,000 reads and throws away 30,000 rows. Keyset (seek) pagination is the fix: remember the last row's sort key and ask `WHERE (salary, id) < (:last_salary, :last_id)` with an index, so every page is equally fast."
+      },
+      "takeaway": "OFFSET skips rows by reading them. For deep pages, seek from the last key instead.",
+      "interview": {
+        "q": "How would you paginate a feed with millions of rows?",
+        "a": "Keyset pagination: ORDER BY a unique key and filter WHERE key < last_seen_key LIMIT n. It uses the index and stays fast at any depth, unlike OFFSET."
+      }
+    }
+  ]
+}

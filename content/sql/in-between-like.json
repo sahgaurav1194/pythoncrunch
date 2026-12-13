@@ -1,0 +1,90 @@
+{
+  "slug": "in-between-like",
+  "part": 1,
+  "order": 2,
+  "title": "IN, BETWEEN and LIKE",
+  "summary": "Shortcuts for common filters: match a list, a range, or a text pattern. Know which ones can use an index.",
+  "minutes": 5,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "IN matches any value in a list",
+      "sql": "SELECT name, dept_id\nFROM employees\nWHERE dept_id IN (2, 3);",
+      "stages": [
+        {
+          "label": "FROM employees",
+          "sql": "SELECT name, dept_id FROM employees",
+          "lines": [
+            2
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "`IN (2, 3)` is short for `dept_id = 2 OR dept_id = 3`. It keeps Sales and Support staff.",
+        "interview": "IN with a literal list is rewritten as ORs or a lookup set. With a subquery (`IN (SELECT ...)`) it becomes a semi-join. Beware `NOT IN` with a list that contains NULL: it returns no rows."
+      },
+      "takeaway": "`IN (a, b, c)` = equals any of them.",
+      "interview": {
+        "q": "Why can NOT IN return zero rows unexpectedly?",
+        "a": "If the list contains NULL, x NOT IN (1, NULL) means x <> 1 AND x <> NULL, and x <> NULL is UNKNOWN, so no row passes. Use NOT EXISTS instead."
+      }
+    },
+    {
+      "title": "BETWEEN is inclusive at both ends",
+      "sql": "SELECT name, salary\nFROM employees\nWHERE salary BETWEEN 70000 AND 95000;",
+      "stages": [
+        {
+          "label": "FROM employees",
+          "sql": "SELECT name, salary FROM employees",
+          "lines": [
+            2
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "`BETWEEN 70000 AND 95000` keeps salaries from 70000 up to 95000, including both edges. Chen at exactly 70000 and Ben at 95000 are in.",
+        "interview": "BETWEEN a AND b means >= a AND <= b. For timestamps prefer a half-open range `>= '2026-01-01' AND < '2026-02-01'`, because BETWEEN with an end date silently misses times later on the last day."
+      },
+      "takeaway": "BETWEEN includes both ends. For dates and times, prefer >= start AND < next_start.",
+      "interview": {
+        "q": "Why is BETWEEN risky for timestamp ranges?",
+        "a": "BETWEEN '2026-01-01' AND '2026-01-31' stops at midnight on the 31st, missing the rest of that day. Use a half-open range: >= start and < the next day."
+      }
+    },
+    {
+      "title": "LIKE matches text patterns",
+      "sql": "SELECT name FROM employees\nWHERE name LIKE '%a';\nSELECT name FROM employees\nWHERE name LIKE '_e%';",
+      "explain": {
+        "beginner": "`%` means any run of characters, `_` means exactly one character. `'%a'` finds names ending in a; `'_e%'` finds names whose second letter is e.",
+        "interview": "A pattern with a fixed prefix (`'Ab%'`) can use a B-tree index as a range scan; a leading wildcard (`'%ab'`) cannot and scans everything. For real text search use full-text indexes. SQLite LIKE is case-insensitive for ASCII; Postgres needs ILIKE."
+      },
+      "takeaway": "`%` = any characters, `_` = one character. A leading % cannot use an index.",
+      "interview": {
+        "q": "Can WHERE name LIKE '%son' use an index on name?",
+        "a": "No. A B-tree is sorted from the first character, so a leading wildcard gives no starting point. Use a reversed-column index, trigram index or full-text search."
+      }
+    },
+    {
+      "title": "Ranges on dates",
+      "sql": "SELECT name, hired\nFROM employees\nWHERE hired >= '2021-01-01'\n  AND hired < '2022-01-01';",
+      "stages": [
+        {
+          "label": "FROM employees",
+          "sql": "SELECT name, hired FROM employees",
+          "lines": [
+            2
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Combine the ideas: everyone hired in 2021 using a half-open range. It reads as 'from Jan 1 2021, up to but not including Jan 1 2022'.",
+        "interview": "Half-open ranges tile perfectly (no gaps, no overlaps between consecutive periods), work for dates and timestamps alike, and stay index-friendly, unlike wrapping the column in a function such as `strftime('%Y', hired) = '2021'`."
+      },
+      "takeaway": "For periods, use >= start AND < next start. Never wrap the column in a function.",
+      "interview": {
+        "q": "Why is WHERE YEAR(hired) = 2021 slow on a big table?",
+        "a": "The function must run on every row, so the index on hired cannot be used. The equivalent range hired >= 2021-01-01 AND hired < 2022-01-01 can."
+      }
+    }
+  ]
+}

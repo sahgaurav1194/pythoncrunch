@@ -1,0 +1,54 @@
+{
+  "slug": "running-totals-and-frames",
+  "part": 5,
+  "order": 4,
+  "title": "Running totals and frames",
+  "summary": "A window frame says which rows around the current one to include. Build running totals and moving averages, and avoid the RANGE tie trap.",
+  "minutes": 6,
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "steps": [
+    {
+      "title": "A running total",
+      "sql": "SELECT ordered, amount,\n  SUM(amount) OVER (ORDER BY ordered)\n    AS running_total\nFROM orders\nWHERE status = 'paid'\nORDER BY ordered;",
+      "explain": {
+        "beginner": "`SUM(amount) OVER (ORDER BY ordered)` adds up every order so far, row by row. Each row's total includes itself and everything before it.",
+        "interview": "With ORDER BY in OVER and no frame, the default frame is RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. That gives a running total, but with a catch on ties (step 3)."
+      },
+      "takeaway": "SUM(...) OVER (ORDER BY ...) is a running total.",
+      "interview": {
+        "q": "How do you compute a running total in SQL?",
+        "a": "SUM(x) OVER (ORDER BY t ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), with PARTITION BY to restart per group."
+      }
+    },
+    {
+      "title": "Moving average with ROWS",
+      "sql": "SELECT ordered, amount,\n  AVG(amount) OVER (\n    ORDER BY ordered\n    ROWS BETWEEN 1 PRECEDING AND CURRENT ROW\n  ) AS moving_avg_2\nFROM orders\nWHERE status = 'paid'\nORDER BY ordered;",
+      "explain": {
+        "beginner": "`ROWS BETWEEN 1 PRECEDING AND CURRENT ROW` looks at this row and the one before: a 2-order moving average. The frame slides down the rows.",
+        "interview": "ROWS frames count physical rows; RANGE frames use value distance on the ORDER BY key (e.g. RANGE BETWEEN INTERVAL '6 days' PRECEDING in Postgres). For time series with missing days, RANGE or a calendar join is more honest than ROWS."
+      },
+      "takeaway": "ROWS BETWEEN n PRECEDING AND CURRENT ROW = a sliding window of n+1 rows.",
+      "interview": {
+        "q": "What is the difference between ROWS and RANGE frames?",
+        "a": "ROWS counts physical rows around the current one. RANGE includes all rows whose ORDER BY value is within a distance, so tied or nearby values are grouped together."
+      }
+    },
+    {
+      "title": "The tie trap: RANGE vs ROWS",
+      "setup": "CREATE TABLE sales (id INTEGER PRIMARY KEY, day TEXT, amount INTEGER);\nINSERT INTO sales VALUES (1,'03-01',10),(2,'03-02',20),(3,'03-02',5),(4,'03-03',15);",
+      "show": [
+        "sales"
+      ],
+      "sql": "SELECT id, day, amount,\n  SUM(amount) OVER (ORDER BY day) AS range_total,\n  SUM(amount) OVER (ORDER BY day, id\n    ROWS UNBOUNDED PRECEDING) AS rows_total\nFROM sales ORDER BY day, id;",
+      "explain": {
+        "beginner": "Two sales share a day. With the default frame (RANGE), both rows show the same total, which already includes both sales. With ROWS, the total grows one row at a time.",
+        "interview": "Default RANGE treats peers (equal ORDER BY values) as one block. That surprises people in running balances. Specify ROWS explicitly, and add a unique tie-breaker to ORDER BY."
+      },
+      "takeaway": "With ties, the default RANGE frame jumps. Write ROWS and a tie-breaker for row-by-row totals.",
+      "interview": {
+        "q": "Why does my running total show the same value on two rows?",
+        "a": "The default frame is RANGE, which includes all peers with the same ORDER BY value. Use ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW and a unique tie-breaker."
+      }
+    }
+  ]
+}

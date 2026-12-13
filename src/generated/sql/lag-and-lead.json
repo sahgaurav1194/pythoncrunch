@@ -1,0 +1,474 @@
+{
+ "slug": "lag-and-lead",
+ "part": 5,
+ "order": 3,
+ "title": "LAG and LEAD",
+ "summary": "Look at the previous or next row without a self join. Compute day-over-day changes and gaps between events.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "LAG reads the previous row",
+   "sql": "SELECT id, ordered, amount,\n  LAG(amount) OVER (ORDER BY ordered) AS prev_amount\nFROM orders\nWHERE status = 'paid'\nORDER BY ordered;",
+   "explain": {
+    "beginner": "Ordered by date, `LAG(amount)` shows the amount of the order before. The first order has no previous one, so it gets NULL.",
+    "interview": "LAG(col, n, default) / LEAD(col, n, default) read n rows back/ahead in window order. They replace self joins on 'previous row' and work in one pass after a sort."
+   },
+   "takeaway": "LAG = value from the previous row, LEAD = from the next row, in window order.",
+   "interview": {
+    "q": "How do you compute the change from the previous day without a self join?",
+    "a": "value - LAG(value) OVER (ORDER BY day). Add PARTITION BY to restart per entity."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "ordered",
+       "amount",
+       "prev_amount"
+      ],
+      "rows": [
+       [
+        101,
+        "2026-01-05",
+        250,
+        null
+       ],
+       [
+        102,
+        "2026-01-09",
+        80,
+        250
+       ],
+       [
+        104,
+        "2026-02-14",
+        300,
+        80
+       ],
+       [
+        105,
+        "2026-03-01",
+        120,
+        300
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Change from the previous row",
+   "sql": "SELECT customer_id, ordered, amount,\n  amount - LAG(amount) OVER (\n    PARTITION BY customer_id ORDER BY ordered\n  ) AS change\nFROM orders\nWHERE amount IS NOT NULL\nORDER BY customer_id, ordered;",
+   "explain": {
+    "beginner": "Subtract the previous amount to get the change. Partition by customer so each customer's history is compared only with itself.",
+    "interview": "Always pair LAG with an explicit ORDER BY inside OVER and usually a PARTITION BY. A default (third argument) avoids NULL on the first row when 0 is meaningful."
+   },
+   "takeaway": "value - LAG(value) gives the change. PARTITION BY keeps entities separate.",
+   "interview": {
+    "q": "What does LAG return for the first row of a partition?",
+    "a": "NULL, unless you pass a default as the third argument, e.g. LAG(x, 1, 0)."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "customer_id",
+       "ordered",
+       "amount",
+       "change"
+      ],
+      "rows": [
+       [
+        1,
+        "2026-01-05",
+        250,
+        null
+       ],
+       [
+        1,
+        "2026-02-02",
+        40,
+        -210
+       ],
+       [
+        1,
+        "2026-03-01",
+        120,
+        80
+       ],
+       [
+        2,
+        "2026-01-09",
+        80,
+        null
+       ],
+       [
+        3,
+        "2026-02-14",
+        300,
+        null
+       ]
+      ],
+      "total": 5
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "LEAD: time until the next event",
+   "sql": "SELECT customer_id, ordered,\n  LEAD(ordered) OVER (PARTITION BY customer_id\n    ORDER BY ordered) AS next_order,\n  julianday(LEAD(ordered) OVER (PARTITION BY customer_id\n    ORDER BY ordered)) - julianday(ordered) AS days_gap\nFROM orders\nORDER BY customer_id, ordered;",
+   "explain": {
+    "beginner": "`LEAD(ordered)` gets the next order date for the same customer. `julianday` difference turns two dates into days between orders.",
+    "interview": "Gap analysis (time to next event, session breaks, churn) is a LEAD/LAG job. In Postgres subtract dates directly; in SQLite use julianday()."
+   },
+   "takeaway": "LEAD looks ahead: use it for time until the next event.",
+   "interview": {
+    "q": "How would you find the average days between a customer's orders?",
+    "a": "LEAD(order_date) OVER (PARTITION BY customer ORDER BY order_date) minus order_date per row, then AVG per customer."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "customer_id",
+       "ordered",
+       "next_order",
+       "days_gap"
+      ],
+      "rows": [
+       [
+        1,
+        "2026-01-05",
+        "2026-02-02",
+        28.0
+       ],
+       [
+        1,
+        "2026-02-02",
+        "2026-03-01",
+        27.0
+       ],
+       [
+        1,
+        "2026-03-01",
+        null,
+        null
+       ],
+       [
+        2,
+        "2026-01-09",
+        "2026-03-03",
+        53.0
+       ],
+       [
+        2,
+        "2026-03-03",
+        null,
+        null
+       ],
+       [
+        3,
+        "2026-02-14",
+        null,
+        null
+       ]
+      ],
+      "total": 6
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

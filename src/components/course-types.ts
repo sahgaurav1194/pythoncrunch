@@ -1,0 +1,50 @@
+// Shapes of src/generated/<course>/<slug>.json for the non-Python courses (written by scripts/courses.py).
+export interface StepText {
+  title: string;
+  explain: { beginner: string; interview: string };
+  takeaway: string;
+  interview: { q: string; a: string };
+}
+
+// ---- Papa SQL ----
+export type Cell = string | number | null;
+export interface Table { name: string; cols: string[]; rows: Cell[][] }
+export interface Result { cols: string[]; rows: Cell[][]; total: number }
+export interface SqlFrame {
+  label: string | null;          // clause stage label, null for a real statement
+  lines: number[];
+  tables: Table[];
+  result: Result | null;
+  error?: string;
+  changed?: Record<string, number[]>;
+}
+export interface SqlStep extends StepText { sql: string; frames: SqlFrame[] }
+
+// ---- Diagram courses ----
+export type Tone = 'plain' | 'blue' | 'sage' | 'lav' | 'peach' | 'yellow' | 'red' | 'ink';
+export interface El {
+  id: string;
+  type: 'box' | 'edge' | 'chip' | 'text' | 'bars' | 'plot' | 'grid';
+  hidden?: boolean;
+  x?: number; y?: number; w?: number; h?: number;
+  label?: string; sub?: string; tone?: Tone; shape?: 'rect' | 'db' | 'user' | 'queue' | 'pill' | 'circle';
+  value?: string; text?: string; size?: number; dim?: boolean; down?: boolean;
+  // edge
+  from?: string; to?: string; dash?: boolean; both?: boolean;
+  // bars
+  items?: [string, number][]; max?: number; fmt?: string;
+  // plot
+  xr?: [number, number]; yr?: [number, number]; xlabel?: string; ylabel?: string;
+  points?: [number, number, number?][]; lines?: [number, number, number, number, number?][]; curve?: [number, number][];
+  marks?: [number, number, string][];
+  // grid
+  rows?: string[]; cols?: string[]; values?: number[][]; cell?: number;
+}
+export interface DFrame { say: string; set?: Record<string, Partial<El>>; hot?: string[] }
+export interface DiagramStep extends StepText { scene: { w?: number; h?: number; els: El[] }; frames: DFrame[] }
+
+export interface CourseLesson<S> {
+  slug: string; part: number; order: number; title: string; summary: string; minutes: number;
+  kind: 'sql' | 'diagram'; steps: S[];
+}
+export interface IndexEntry { slug: string; part: number; order: number; title: string; summary: string; minutes: number }

@@ -1,0 +1,546 @@
+{
+ "slug": "correlated-subqueries-exists",
+ "part": 4,
+ "order": 2,
+ "title": "Correlated subqueries and EXISTS",
+ "summary": "A subquery that refers to the outer row runs once per row. Use it to compare each row with its own group, and EXISTS to test for matches.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A subquery that depends on the row",
+   "sql": "SELECT e.name, e.dept_id, e.salary\nFROM employees e\nWHERE e.salary > (\n  SELECT AVG(d.salary)\n  FROM employees d\n  WHERE d.dept_id = e.dept_id\n);",
+   "explain": {
+    "beginner": "For each employee, the inner query computes the average of their own department (`d.dept_id = e.dept_id`). It is re-run for every outer row.",
+    "interview": "Correlated subqueries reference outer columns, so logically they run per row (O(n × m)). Optimizers often decorrelate them into joins with a pre-aggregate; window functions are the modern alternative."
+   },
+   "takeaway": "A correlated subquery uses the outer row's values, so it runs once per row.",
+   "interview": {
+    "q": "Find employees who earn more than their department's average.",
+    "a": "WHERE salary > (SELECT AVG(salary) FROM employees d WHERE d.dept_id = e.dept_id), or compute AVG(salary) OVER (PARTITION BY dept_id) and filter outside."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "dept_id",
+       "salary"
+      ],
+      "rows": [
+       [
+        "Asha",
+        1,
+        120000
+       ],
+       [
+        "Divya",
+        2,
+        82000
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "EXISTS: is there at least one?",
+   "sql": "SELECT c.name\nFROM customers c\nWHERE EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n    AND o.status = 'paid'\n);",
+   "explain": {
+    "beginner": "`EXISTS` asks 'does the inner query return any row?'. It keeps customers who have at least one paid order. The `SELECT 1` inside is just a placeholder.",
+    "interview": "EXISTS stops at the first match (semi-join) and is unaffected by NULLs or duplicates. With an index on orders(customer_id) it is one index probe per customer."
+   },
+   "takeaway": "EXISTS is true if the subquery finds at least one row. It stops at the first.",
+   "interview": {
+    "q": "Is EXISTS faster than COUNT(*) > 0?",
+    "a": "Usually yes: EXISTS can stop at the first matching row, while COUNT must count them all."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "name"
+      ],
+      "rows": [
+       [
+        "Ana"
+       ],
+       [
+        "Raj"
+       ],
+       [
+        "Mei"
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "NOT EXISTS: the safe anti-join",
+   "sql": "SELECT c.name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n);",
+   "explain": {
+    "beginner": "`NOT EXISTS` keeps customers with no orders at all. Unlike NOT IN, NULLs in orders cannot break it.",
+    "interview": "NOT EXISTS, LEFT JOIN ... IS NULL and EXCEPT are the anti-join patterns. NOT EXISTS is the most robust and usually planned as an anti-join."
+   },
+   "takeaway": "NOT EXISTS finds rows with no match, and NULLs cannot break it.",
+   "interview": {
+    "q": "What are three ways to find rows in A with no match in B?",
+    "a": "NOT EXISTS (correlated), LEFT JOIN B ... WHERE B.key IS NULL, and SELECT key FROM A EXCEPT SELECT key FROM B. Avoid NOT IN on nullable columns."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "result": {
+      "cols": [
+       "name"
+      ],
+      "rows": [
+       [
+        "Tom"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Correlated subquery in SELECT",
+   "sql": "SELECT c.name,\n  (SELECT COUNT(*) FROM orders o\n   WHERE o.customer_id = c.id) AS orders\nFROM customers c;",
+   "explain": {
+    "beginner": "A subquery in SELECT can add a per-row number: each customer's order count. Tom gets 0 because COUNT of nothing is 0.",
+    "interview": "Handy for one or two metrics, but each one is another per-row lookup. For many metrics, one pre-aggregated join is cheaper."
+   },
+   "takeaway": "A correlated subquery in SELECT adds a computed value per row.",
+   "interview": {
+    "q": "When would you avoid scalar subqueries in SELECT?",
+    "a": "When there are many of them or many rows; each is a separate lookup per row. Pre-aggregate once and join instead."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "orders"
+      ],
+      "rows": [
+       [
+        "Ana",
+        3
+       ],
+       [
+        "Raj",
+        2
+       ],
+       [
+        "Mei",
+        1
+       ],
+       [
+        "Tom",
+        0
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

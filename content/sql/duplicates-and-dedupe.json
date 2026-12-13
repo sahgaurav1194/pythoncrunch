@@ -1,0 +1,64 @@
+{
+  "slug": "duplicates-and-dedupe",
+  "part": 8,
+  "order": 3,
+  "title": "Duplicates and dedupe",
+  "summary": "Find duplicate rows, then delete all but one of each. GROUP BY HAVING finds them; ROW_NUMBER picks which copy to keep.",
+  "minutes": 6,
+  "setup": "CREATE TABLE signups (id INTEGER PRIMARY KEY, email TEXT, created TEXT);\nINSERT INTO signups VALUES (1,'mo@x.io','2026-03-01'),(2,'li@x.io','2026-03-02'),(3,'mo@x.io','2026-03-02'),(4,'ty@x.io','2026-03-03'),(5,'mo@x.io','2026-03-05');",
+  "steps": [
+    {
+      "title": "Find duplicates with GROUP BY",
+      "sql": "SELECT email, COUNT(*) AS copies\nFROM signups\nGROUP BY email\nHAVING COUNT(*) > 1;",
+      "explain": {
+        "beginner": "Some sign-ups were submitted twice. Group by email and keep groups with more than one row.",
+        "interview": "Define 'duplicate' first: which columns? Often normalize (lower/trim) before grouping, e.g. GROUP BY lower(email)."
+      },
+      "takeaway": "GROUP BY the identifying columns HAVING COUNT(*) > 1 finds duplicates.",
+      "interview": {
+        "q": "How do you find duplicate emails in a users table?",
+        "a": "SELECT lower(email), COUNT(*) FROM users GROUP BY lower(email) HAVING COUNT(*) > 1."
+      }
+    },
+    {
+      "title": "Mark which copy to keep",
+      "sql": "SELECT id, email, created,\n  ROW_NUMBER() OVER (PARTITION BY email\n    ORDER BY created, id) AS rn\nFROM signups\nORDER BY email, rn;",
+      "explain": {
+        "beginner": "Number each email's rows, oldest first. Row 1 is the keeper; anything with rn > 1 is an extra copy.",
+        "interview": "ROW_NUMBER with the right ORDER BY encodes the keep rule (earliest, latest, most complete). It also returns the full rows, unlike GROUP BY."
+      },
+      "takeaway": "ROW_NUMBER() OVER (PARTITION BY key ORDER BY keep_rule) marks copy 1, 2, 3...",
+      "interview": {
+        "q": "How do you keep the most recent row per key?",
+        "a": "ROW_NUMBER() OVER (PARTITION BY key ORDER BY updated_at DESC) and keep rn = 1."
+      }
+    },
+    {
+      "title": "Delete the extra copies",
+      "sql": "DELETE FROM signups\nWHERE id IN (\n  SELECT id FROM (\n    SELECT id, ROW_NUMBER() OVER (\n      PARTITION BY email ORDER BY created, id) AS rn\n    FROM signups)\n  WHERE rn > 1\n);",
+      "explain": {
+        "beginner": "Delete every row whose id is an extra copy. The table is left with one row per email.",
+        "interview": "Run the SELECT first, wrap in a transaction, then add a UNIQUE constraint so duplicates cannot come back. On huge tables, create a deduped copy and swap instead of a giant DELETE."
+      },
+      "takeaway": "Delete where rn > 1, then add a UNIQUE constraint so it never happens again.",
+      "interview": {
+        "q": "After deduplicating a table, what do you do next?",
+        "a": "Add a unique constraint or index on the key, fix the code path that created duplicates (use upserts), and verify counts."
+      }
+    },
+    {
+      "title": "Prevent them: unique + upsert",
+      "setup": "DELETE FROM signups WHERE id IN (3, 5);\nCREATE UNIQUE INDEX ux_email ON signups(email);",
+      "sql": "INSERT INTO signups (email, created)\nVALUES ('mo@x.io', '2026-03-09')\nON CONFLICT (email) DO NOTHING;\nINSERT INTO signups (email, created)\nVALUES ('new@x.io', '2026-03-09')\nON CONFLICT (email) DO NOTHING;",
+      "explain": {
+        "beginner": "With a UNIQUE email, `INSERT ... ON CONFLICT DO NOTHING` quietly skips repeats. The second submit changes nothing.",
+        "interview": "Upserts (`ON CONFLICT` in Postgres/SQLite, `ON DUPLICATE KEY UPDATE` in MySQL, MERGE in standard SQL) make writes idempotent, which also makes retries safe."
+      },
+      "takeaway": "A UNIQUE constraint plus ON CONFLICT makes repeated inserts harmless.",
+      "interview": {
+        "q": "What is an upsert and why does it help with retries?",
+        "a": "INSERT that updates or skips on a key conflict. Repeating the same request has the same effect as once (idempotent), so retries cannot create duplicates."
+      }
+    }
+  ]
+}

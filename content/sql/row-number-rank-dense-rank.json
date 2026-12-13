@@ -1,0 +1,64 @@
+{
+  "slug": "row-number-rank-dense-rank",
+  "part": 5,
+  "order": 2,
+  "title": "ROW_NUMBER, RANK, DENSE_RANK",
+  "summary": "Three ways to number rows, and they only differ on ties. See them side by side on a salary tie.",
+  "minutes": 5,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "Three numbers, one tie",
+      "sql": "SELECT name, salary,\n  ROW_NUMBER() OVER (ORDER BY salary DESC, name) AS rn,\n  RANK()       OVER (ORDER BY salary DESC) AS rnk,\n  DENSE_RANK() OVER (ORDER BY salary DESC) AS dense\nFROM employees\nORDER BY salary DESC, name;",
+      "explain": {
+        "beginner": "Ben and Eli both earn 95000. `ROW_NUMBER` still gives them 2 and 3. `RANK` gives both 2, then skips to 4. `DENSE_RANK` gives both 2, then 3.",
+        "interview": "ROW_NUMBER: unique, arbitrary among ties unless ORDER BY is unique. RANK: ties share, gaps follow (Olympic style). DENSE_RANK: ties share, no gaps. Pick based on the question: 'top 3 people' vs 'top 3 salary values'."
+      },
+      "takeaway": "ROW_NUMBER: always unique. RANK: ties share, then a gap. DENSE_RANK: ties share, no gap.",
+      "interview": {
+        "q": "Explain ROW_NUMBER vs RANK vs DENSE_RANK on the values 100, 90, 90, 80.",
+        "a": "ROW_NUMBER: 1, 2, 3, 4. RANK: 1, 2, 2, 4. DENSE_RANK: 1, 2, 2, 3."
+      }
+    },
+    {
+      "title": "Rank within each group",
+      "sql": "SELECT dept_id, name, salary,\n  ROW_NUMBER() OVER (\n    PARTITION BY dept_id\n    ORDER BY salary DESC, name) AS rn\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY dept_id, rn;",
+      "explain": {
+        "beginner": "Add `PARTITION BY dept_id` and numbering restarts in every department. Each department now has its own number 1.",
+        "interview": "PARTITION BY + ORDER BY inside OVER is the backbone of 'per group' interview problems: top N per group, latest row per user, dedupe keeping the newest."
+      },
+      "takeaway": "PARTITION BY restarts the numbering for each group.",
+      "interview": {
+        "q": "How do you get the latest order per customer?",
+        "a": "ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY ordered DESC, id DESC) AS rn in a CTE, then WHERE rn = 1."
+      }
+    },
+    {
+      "title": "Filter on a rank with a CTE",
+      "sql": "WITH ranked AS (\n  SELECT dept_id, name, salary,\n    ROW_NUMBER() OVER (PARTITION BY dept_id\n      ORDER BY salary DESC, name) AS rn\n  FROM employees WHERE dept_id IS NOT NULL\n)\nSELECT dept_id, name, salary\nFROM ranked WHERE rn = 1;",
+      "stages": [
+        {
+          "label": "ranked",
+          "sql": "SELECT dept_id, name, salary, ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC, name) AS rn FROM employees WHERE dept_id IS NOT NULL",
+          "lines": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "You cannot put `rn = 1` in WHERE of the same query, because windows are computed after WHERE. Wrap it in a CTE and filter outside: the top earner per department.",
+        "interview": "Logical order again: WHERE runs before window functions. Snowflake, BigQuery and DuckDB have QUALIFY for this; elsewhere use a subquery/CTE."
+      },
+      "takeaway": "Rank in a CTE, filter on the rank outside.",
+      "interview": {
+        "q": "Why can you not write WHERE ROW_NUMBER() OVER (...) = 1?",
+        "a": "Window functions are evaluated in the SELECT phase, after WHERE. Compute in a CTE and filter in the outer query, or use QUALIFY where supported."
+      }
+    }
+  ]
+}

@@ -1,0 +1,333 @@
+{
+ "slug": "normalization-vs-denormalization",
+ "part": 7,
+ "order": 4,
+ "title": "Normalization vs denormalization",
+ "summary": "Store each fact once to avoid update bugs, or copy facts to make reads fast. See the update anomaly, the fix, and when to break the rules.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One big table repeats facts",
+   "sql": "UPDATE flat_orders SET city = 'Mumbai'\nWHERE order_id = 101;\nSELECT DISTINCT customer, city FROM flat_orders;",
+   "explain": {
+    "beginner": "This flat table stores the customer's city on every order. Ana moves to Mumbai, but only one row gets updated, so her city now disagrees with itself.",
+    "interview": "Redundancy causes update anomalies (inconsistent copies), insert anomalies (cannot store a customer without an order) and delete anomalies (deleting the last order loses the customer). Normalization removes them."
+   },
+   "takeaway": "Storing a fact in many rows lets the copies drift apart.",
+   "interview": {
+    "q": "What is an update anomaly?",
+    "a": "When the same fact is stored in several rows and an update changes only some of them, leaving the data inconsistent."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "flat_orders",
+       "cols": [
+        "order_id",
+        "customer",
+        "city",
+        "amount"
+       ],
+       "rows": [
+        [
+         101,
+         "Ana",
+         "Mumbai",
+         250
+        ],
+        [
+         103,
+         "Ana",
+         "Pune",
+         40
+        ],
+        [
+         105,
+         "Ana",
+         "Pune",
+         120
+        ],
+        [
+         102,
+         "Raj",
+         "Delhi",
+         80
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "flat_orders": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      3
+     ],
+     "result": {
+      "cols": [
+       "customer",
+       "city"
+      ],
+      "rows": [
+       [
+        "Ana",
+        "Mumbai"
+       ],
+       [
+        "Ana",
+        "Pune"
+       ],
+       [
+        "Raj",
+        "Delhi"
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "flat_orders",
+       "cols": [
+        "order_id",
+        "customer",
+        "city",
+        "amount"
+       ],
+       "rows": [
+        [
+         101,
+         "Ana",
+         "Mumbai",
+         250
+        ],
+        [
+         103,
+         "Ana",
+         "Pune",
+         40
+        ],
+        [
+         105,
+         "Ana",
+         "Pune",
+         120
+        ],
+        [
+         102,
+         "Raj",
+         "Delhi",
+         80
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Normalize: each fact once",
+   "sql": "UPDATE customers SET city = 'Mumbai'\nWHERE id = 1;\nSELECT o.id, c.name, c.city\nFROM orders o JOIN customers c\n  ON c.id = o.customer_id\nWHERE c.id = 1;",
+   "explain": {
+    "beginner": "Split into `customers` and `orders`. The city lives in one row, so one update changes it everywhere. Orders point at the customer by id.",
+    "interview": "1NF: atomic values, no repeating groups. 2NF: no partial dependency on part of a composite key. 3NF: no non-key column depends on another non-key column. 'Every fact depends on the key, the whole key, and nothing but the key.'"
+   },
+   "takeaway": "Normalize so each fact is stored once; link tables with keys.",
+   "interview": {
+    "q": "Summarise 1NF, 2NF and 3NF.",
+    "a": "1NF: atomic columns, no repeating groups. 2NF: every non-key column depends on the whole key. 3NF: non-key columns depend only on the key, not on each other."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Mumbai"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "customers": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4,
+      5,
+      6
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "name",
+       "city"
+      ],
+      "rows": [
+       [
+        101,
+        "Ana",
+        "Mumbai"
+       ],
+       [
+        103,
+        "Ana",
+        "Mumbai"
+       ],
+       [
+        105,
+        "Ana",
+        "Mumbai"
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Mumbai"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Denormalize on purpose for reads",
+   "sql": "INSERT INTO orders (id, customer_id, amount, status)\nVALUES (107, 4, 99, 'paid');",
+   "explain": {
+    "beginner": "A dashboard shows each customer's order count constantly. Instead of counting every time, we store `order_count` on the customer and keep it updated with a trigger.",
+    "interview": "Denormalization trades write complexity and staleness risk for read speed: summary columns, materialized views, wide tables in analytics (star schemas). Keep the normalized source of truth and derive the copies."
+   },
+   "takeaway": "Denormalize deliberately for hot reads, and keep one source of truth.",
+   "interview": {
+    "q": "When would you denormalize a schema?",
+    "a": "When a read path is hot and joins or aggregates are too slow: counters, materialized views, read-optimized analytics tables. Accept extra write work and keep copies in sync from a source of truth."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city",
+        "order_count"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune",
+         3
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi",
+         2
+        ],
+        [
+         3,
+         "Mei",
+         "Pune",
+         1
+        ],
+        [
+         4,
+         "Tom",
+         null,
+         1
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "customers": [
+       3
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

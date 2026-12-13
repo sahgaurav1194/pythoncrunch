@@ -1,0 +1,87 @@
+{
+  "slug": "ctes-with",
+  "part": 4,
+  "order": 3,
+  "title": "WITH (CTEs)",
+  "summary": "Common table expressions name a query so you can build answers in readable steps. Each step is a small table.",
+  "minutes": 5,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "Name a step with WITH",
+      "sql": "WITH dept_pay AS (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees\n  GROUP BY dept_id\n)\nSELECT * FROM dept_pay\nWHERE avg_pay > 60000;",
+      "stages": [
+        {
+          "label": "dept_pay",
+          "sql": "SELECT dept_id, AVG(salary) AS avg_pay FROM employees GROUP BY dept_id",
+          "lines": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "`WITH dept_pay AS (...)` names a small result: average pay per department. The main query then reads from it like a table.",
+        "interview": "CTEs improve readability and let you reference a result several times. Modern Postgres (12+) inlines simple CTEs into the query; older Postgres always materialized them (an optimization fence)."
+      },
+      "takeaway": "WITH name AS (query) creates a named, temporary result for the main query.",
+      "interview": {
+        "q": "What is the difference between a CTE and a subquery?",
+        "a": "Same power for non-recursive cases. A CTE is named, can be referenced several times and reads top-down; some engines may materialize it, which can help or hurt performance."
+      }
+    },
+    {
+      "title": "Chain several steps",
+      "sql": "WITH paid AS (\n  SELECT * FROM orders WHERE status = 'paid'\n), totals AS (\n  SELECT customer_id, SUM(amount) AS spent\n  FROM paid GROUP BY customer_id\n)\nSELECT c.name, t.spent\nFROM totals t\nJOIN customers c ON c.id = t.customer_id\nORDER BY t.spent DESC;",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+      "show": [
+        "customers",
+        "orders"
+      ],
+      "stages": [
+        {
+          "label": "paid",
+          "sql": "SELECT * FROM orders WHERE status = 'paid'",
+          "lines": [
+            1,
+            2
+          ]
+        },
+        {
+          "label": "totals",
+          "sql": "SELECT customer_id, SUM(amount) AS spent FROM orders WHERE status = 'paid' GROUP BY customer_id",
+          "lines": [
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "One CTE can use an earlier one. Step 1 gets paid orders, step 2 totals them per customer, the final query adds names. Each step is easy to check on its own.",
+        "interview": "Chained CTEs are the SQL version of small functions. Debug by selecting from each step. In interviews, writing the answer as named CTEs shows clear thinking."
+      },
+      "takeaway": "Build hard queries as a chain of small named steps.",
+      "interview": {
+        "q": "How do you make a complex SQL query easier to review?",
+        "a": "Split it into CTEs with clear names, each doing one thing (filter, aggregate, rank), and test each step on its own."
+      }
+    },
+    {
+      "title": "Reuse one CTE twice",
+      "sql": "WITH stats AS (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees WHERE dept_id IS NOT NULL\n  GROUP BY dept_id\n)\nSELECT s.dept_id, s.avg_pay,\n  (SELECT MAX(avg_pay) FROM stats) AS best\nFROM stats s;",
+      "explain": {
+        "beginner": "`stats` is computed once and used twice: compare each department's average with the company-wide figure.",
+        "interview": "Referencing a CTE twice is where materialization matters: computed once vs inlined twice. Postgres lets you choose with `AS MATERIALIZED` / `NOT MATERIALIZED`."
+      },
+      "takeaway": "A CTE can be referenced more than once in the same query.",
+      "interview": {
+        "q": "What does AS MATERIALIZED do in Postgres?",
+        "a": "It forces the CTE to be computed once and stored for the query, instead of being inlined into each reference. Useful for expensive CTEs used several times."
+      }
+    }
+  ]
+}

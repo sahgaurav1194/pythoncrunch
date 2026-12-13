@@ -1,0 +1,82 @@
+{
+  "slug": "second-highest-salary",
+  "part": 8,
+  "order": 2,
+  "title": "Second highest salary",
+  "summary": "A classic: find the second highest salary. Three solutions, and the tie and empty-result traps that interviewers check for.",
+  "minutes": 5,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "MAX below the MAX",
+      "sql": "SELECT MAX(salary) AS second_highest\nFROM employees\nWHERE salary < (\n  SELECT MAX(salary) FROM employees\n);",
+      "stages": [
+        {
+          "label": "Inner: MAX(salary)",
+          "sql": "SELECT MAX(salary) FROM employees",
+          "lines": [
+            4
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "The highest salary is 120000. The second highest is the biggest salary that is smaller than that.",
+        "interview": "Handles ties correctly (95000 is returned once) and returns NULL if there is no second value, which is often exactly what is asked. Generalising to Nth is awkward with this one."
+      },
+      "takeaway": "Second highest = MAX of the salaries below the MAX.",
+      "interview": {
+        "q": "Find the second highest salary, returning NULL if none exists.",
+        "a": "SELECT MAX(salary) FROM employees WHERE salary < (SELECT MAX(salary) FROM employees). Aggregates return NULL on no rows."
+      }
+    },
+    {
+      "title": "DISTINCT + ORDER BY + OFFSET",
+      "sql": "SELECT (\n  SELECT DISTINCT salary FROM employees\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest;",
+      "stages": [
+        {
+          "label": "DISTINCT salaries, high to low",
+          "sql": "SELECT DISTINCT salary FROM employees ORDER BY salary DESC",
+          "lines": [
+            2,
+            3
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "List distinct salaries from high to low, skip one, take one. DISTINCT matters: without it, a tie at the top would make 'second' equal to 'first'.",
+        "interview": "Generalises to Nth with OFFSET N-1. But if there is no Nth value, it returns no row at all instead of NULL. Wrap it as a scalar subquery to get NULL."
+      },
+      "takeaway": "Nth value: SELECT DISTINCT ... ORDER BY DESC LIMIT 1 OFFSET N-1. Remember DISTINCT.",
+      "interview": {
+        "q": "Why wrap the OFFSET solution in SELECT (...)?",
+        "a": "A scalar subquery turns \"no rows\" into NULL, which many problems require."
+      }
+    },
+    {
+      "title": "DENSE_RANK for the Nth",
+      "sql": "WITH r AS (\n  SELECT salary,\n    DENSE_RANK() OVER (ORDER BY salary DESC) AS dr\n  FROM employees\n)\nSELECT DISTINCT salary FROM r WHERE dr = 2;",
+      "stages": [
+        {
+          "label": "Ranked",
+          "sql": "SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS dr FROM employees",
+          "lines": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Rank salaries with DENSE_RANK so ties share a rank, then keep rank 2. This version extends to 'Nth highest per department' by adding PARTITION BY.",
+        "interview": "DENSE_RANK is the right ranking here: RANK would leave a gap after ties, so 'rank = 2' could be missing. This is the most general answer."
+      },
+      "takeaway": "DENSE_RANK() = N finds the Nth highest value, ties handled, per group with PARTITION BY.",
+      "interview": {
+        "q": "Why DENSE_RANK and not RANK for the Nth highest?",
+        "a": "RANK skips numbers after ties (1, 1, 3), so rank 2 may not exist. DENSE_RANK has no gaps (1, 1, 2)."
+      }
+    }
+  ]
+}

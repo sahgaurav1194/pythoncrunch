@@ -1,0 +1,753 @@
+{
+ "slug": "group-by",
+ "part": 2,
+ "order": 2,
+ "title": "GROUP BY",
+ "summary": "GROUP BY splits rows into buckets and runs the aggregates once per bucket. Watch rows sort into groups.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One row per group",
+   "sql": "SELECT dept_id, COUNT(*) AS people\nFROM employees\nGROUP BY dept_id;",
+   "explain": {
+    "beginner": "First see each employee with their department. `GROUP BY dept_id` then makes one bucket per department and `COUNT(*)` counts each bucket. NULL gets its own bucket too.",
+    "interview": "GROUP BY partitions the rows by the grouping key, then each aggregate runs per partition. Engines implement it by sorting or hashing. All NULLs fall into one group, even though NULL <> NULL elsewhere."
+   },
+   "takeaway": "GROUP BY makes one output row per distinct key, and aggregates run per group.",
+   "interview": {
+    "q": "How do NULLs behave in GROUP BY?",
+    "a": "All NULL keys form a single group. GROUP BY treats NULLs as equal, unlike the = operator."
+   },
+   "frames": [
+    {
+     "label": "FROM employees, sorted by dept_id",
+     "lines": [
+      2,
+      3
+     ],
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "result": {
+      "cols": [
+       "dept_id",
+       "name"
+      ],
+      "rows": [
+       [
+        null,
+        "Gus"
+       ],
+       [
+        1,
+        "Asha"
+       ],
+       [
+        1,
+        "Ben"
+       ],
+       [
+        1,
+        "Eli"
+       ],
+       [
+        2,
+        "Chen"
+       ],
+       [
+        2,
+        "Divya"
+       ],
+       [
+        3,
+        "Farah"
+       ]
+      ],
+      "total": 7
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "dept_id",
+       "people"
+      ],
+      "rows": [
+       [
+        null,
+        1
+       ],
+       [
+        1,
+        3
+       ],
+       [
+        2,
+        2
+       ],
+       [
+        3,
+        1
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Several aggregates per group",
+   "sql": "SELECT dept_id,\n       COUNT(*) AS people,\n       SUM(salary) AS payroll,\n       MAX(salary) AS top\nFROM employees\nGROUP BY dept_id\nORDER BY payroll DESC;",
+   "explain": {
+    "beginner": "Each department gets its headcount, payroll and top salary in one pass.",
+    "interview": "Every non-aggregated column in SELECT must be in GROUP BY (or functionally dependent on it, e.g. the primary key). That rule stops the 'which row's value?' ambiguity."
+   },
+   "takeaway": "Every plain column in SELECT must be in GROUP BY.",
+   "interview": {
+    "q": "What is the rule for columns in SELECT when you use GROUP BY?",
+    "a": "Each one must be either in GROUP BY or inside an aggregate (Postgres also allows columns functionally dependent on a grouped primary key)."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "dept_id",
+       "people",
+       "payroll",
+       "top"
+      ],
+      "rows": [
+       [
+        1,
+        3,
+        310000,
+        120000
+       ],
+       [
+        2,
+        2,
+        152000,
+        82000
+       ],
+       [
+        null,
+        1,
+        64000,
+        64000
+       ],
+       [
+        3,
+        1,
+        58000,
+        58000
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Group by a join to show names",
+   "sql": "SELECT d.name, COUNT(*) AS people\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nGROUP BY d.id, d.name\nORDER BY d.name;",
+   "explain": {
+    "beginner": "Department ids are not friendly. Join to `departments` first, then group by its name. Legal has nobody, so it does not appear (we will fix that with LEFT JOIN later).",
+    "interview": "Group by the key and select the name, or group by both. Grouping by the id is safer than by name, which may not be unique."
+   },
+   "takeaway": "Join first, then group. Groups only exist for keys that have rows.",
+   "interview": {
+    "q": "Why might a department with no employees be missing from a GROUP BY report?",
+    "a": "An inner join drops departments without matching employees, and GROUP BY only makes groups for existing rows. Use LEFT JOIN from departments and COUNT(e.id)."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "people"
+      ],
+      "rows": [
+       [
+        "Engineering",
+        3
+       ],
+       [
+        "Sales",
+        2
+       ],
+       [
+        "Support",
+        1
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Grouping by an expression",
+   "sql": "SELECT substr(hired, 1, 4) AS year,\n       COUNT(*) AS hires\nFROM employees\nGROUP BY year\nORDER BY year;",
+   "explain": {
+    "beginner": "Group by the year someone was hired: `substr(hired, 1, 4)` takes the first four characters of the date.",
+    "interview": "You can group by any expression. In Postgres use `date_trunc('month', ts)` or `EXTRACT(year FROM ts)`. For time series, grouping by truncated dates is the core of every dashboard query."
+   },
+   "takeaway": "You can group by a calculated value, such as the year of a date.",
+   "interview": {
+    "q": "How would you count signups per month?",
+    "a": "GROUP BY the truncated date, e.g. date_trunc('month', created_at) in Postgres or strftime('%Y-%m', created_at) in SQLite, then COUNT(*). Generate a calendar to include months with zero."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "year",
+       "hires"
+      ],
+      "rows": [
+       [
+        "2019",
+        1
+       ],
+       [
+        "2020",
+        1
+       ],
+       [
+        "2021",
+        2
+       ],
+       [
+        "2022",
+        1
+       ],
+       [
+        "2023",
+        1
+       ],
+       [
+        "2024",
+        1
+       ]
+      ],
+      "total": 6
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

@@ -8,6 +8,14 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - `src/components/LessonPlayer.tsx` (React island) + `MemoryView.tsx` (SVG). Pages in `src/pages/` (`python/` = course home + lessons, `[course].astro` = coming-soon pages, `index.astro` = hub).
 - `src/site.ts` — base URL, analytics token, Kit form id (env-overridable; see README). SEO: `Base.astro` meta/OG/JSON-LD, `sitemap.xml.ts`, `robots.txt.ts`, share images `src/pages/og/[slug].png.ts` + `src/lib/og.ts`.
 
+## Other courses (SQL, System Design, ML, Gen AI)
+- `content/<course>/<slug>.json` — authored lessons; same lesson fields as Python (3–10 steps, takeaway ≤160 chars, beginner + interview text, interview q/a). Part numbers index the course's `outline` in `src/courses.ts`, which doubles as the part names once live.
+- `scripts/courses.py` builds them into `src/generated/<course>/` (run by `npm run trace`, checked by `npm run check`).
+  - **sql** steps: `sql` (≤12 lines) really runs in SQLite on top of the lesson `setup` (+ optional step `setup`). Optional `stages` ([{label, sql, lines}]) show the rows at each clause first; `show` limits which tables are drawn; `expectError` allows a failing statement (constraint demos). Keep results deterministic: ORDER BY when order matters.
+  - **diagram** steps (System Design, ML, Gen AI): `scene.els` (box, edge, chip, text, bars, plot, grid; 720×400 canvas, box x/y = centre) + `frames` [{say, set: {id: patch}, hot: [ids]}]. Patches are cumulative; `hot` lasts one frame; edges get id `from>to`.
+- Pages: `src/pages/[course]/index.astro` (live course home, or coming-soon outline), `[course]/[slug].astro`; players `SqlPlayer.tsx`, `DiagramPlayer.tsx` on top of `PlayerShell.tsx`. Set a course `status: 'live'` in `src/courses.ts` when its lessons ship.
+- Content must be original (no copying other course sites' lessons or diagrams).
+
 ## Commands
 - `npm run trace` after editing any lesson. `npm run check` validates lessons, fails on stale generated files, then builds.
 - `npm run dev` for local preview. Deploy: Cloudflare Pages, build `npm run build`, output `dist`.

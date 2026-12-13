@@ -1,0 +1,390 @@
+{
+ "slug": "isolation-levels",
+ "part": 6,
+ "order": 4,
+ "title": "Isolation levels",
+ "summary": "What can go wrong when two transactions run at once: lost updates, dirty, non-repeatable and phantom reads. Replay each as a script.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "The lost update",
+   "sql": "-- A reads 100, B reads 100\n-- A: 100 - 30 = 70\nUPDATE accounts SET balance = 70 WHERE id = 1;\n-- B: 100 - 20 = 80 (stale!)\nUPDATE accounts SET balance = 80 WHERE id = 1;\n-- should be 50",
+   "explain": {
+    "beginner": "Two cashiers (A and B) both read Ana's balance of 100, each subtracts their own amount in their head, then writes. The script replays that order: B's write overwrites A's, and 30 vanishes.",
+    "interview": "Read-modify-write in the application is the classic race. Fixes: do the maths in the database (`SET balance = balance - 30`), lock the row (`SELECT ... FOR UPDATE`), or optimistic locking with a version column."
+   },
+   "takeaway": "Read in the app, write back later = lost updates. Let the database do the maths.",
+   "interview": {
+    "q": "Two requests increment a counter at the same time and one increment is lost. Why, and how do you fix it?",
+    "a": "Both read the same value and write back value + 1. Use an atomic UPDATE counter = counter + 1, SELECT ... FOR UPDATE, or optimistic locking with a version check."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "accounts",
+       "cols": [
+        "id",
+        "owner",
+        "balance"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         70
+        ],
+        [
+         2,
+         "Raj",
+         50
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "accounts": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4,
+      5
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "accounts",
+       "cols": [
+        "id",
+        "owner",
+        "balance"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         80
+        ],
+        [
+         2,
+         "Raj",
+         50
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "accounts": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      6
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "accounts",
+       "cols": [
+        "id",
+        "owner",
+        "balance"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         80
+        ],
+        [
+         2,
+         "Raj",
+         50
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Fix: atomic update",
+   "sql": "-- A\nUPDATE accounts SET balance = balance - 30\nWHERE id = 1;\n-- B\nUPDATE accounts SET balance = balance - 20\nWHERE id = 1;",
+   "explain": {
+    "beginner": "Each cashier sends `balance = balance - x`. The database applies them one after the other on the current value, so the result is right: 50.",
+    "interview": "Single-statement updates take a row lock and read the latest committed value, so they serialize. For multi-step logic, use SELECT ... FOR UPDATE inside a transaction, or retry on conflict at SERIALIZABLE."
+   },
+   "takeaway": "balance = balance - x is safe under concurrency. balance = <value I read earlier> is not.",
+   "interview": {
+    "q": "What is optimistic locking?",
+    "a": "Add a version column; UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = ?. If 0 rows changed, someone else won: reload and retry."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "accounts",
+       "cols": [
+        "id",
+        "owner",
+        "balance"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         70
+        ],
+        [
+         2,
+         "Raj",
+         50
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "accounts": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "accounts",
+       "cols": [
+        "id",
+        "owner",
+        "balance"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         50
+        ],
+        [
+         2,
+         "Raj",
+         50
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "accounts": [
+       0
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Read anomalies, by level",
+   "sql": "SELECT level, dirty, non_repeatable, phantom\nFROM levels;",
+   "explain": {
+    "beginner": "Isolation levels trade safety for speed. This table (a plain lookup, nothing clever) lists which problems each standard level allows.",
+    "interview": "Dirty read: see uncommitted data. Non-repeatable read: same row read twice gives different values. Phantom: same query returns new rows. Postgres defaults to READ COMMITTED; MySQL InnoDB to REPEATABLE READ; Postgres REPEATABLE READ is snapshot isolation, which still allows write skew."
+   },
+   "takeaway": "Higher isolation prevents more anomalies but causes more blocking or retries.",
+   "interview": {
+    "q": "Which anomalies does each SQL isolation level prevent?",
+    "a": "READ UNCOMMITTED: none. READ COMMITTED: dirty reads. REPEATABLE READ: also non-repeatable reads. SERIALIZABLE: also phantoms and write skew."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": {
+      "cols": [
+       "level",
+       "dirty",
+       "non_repeatable",
+       "phantom"
+      ],
+      "rows": [
+       [
+        "READ UNCOMMITTED",
+        "yes",
+        "yes",
+        "yes"
+       ],
+       [
+        "READ COMMITTED",
+        "no",
+        "yes",
+        "yes"
+       ],
+       [
+        "REPEATABLE READ",
+        "no",
+        "no",
+        "yes"
+       ],
+       [
+        "SERIALIZABLE",
+        "no",
+        "no",
+        "no"
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Write skew: valid alone, broken together",
+   "sql": "-- A and B both see 2 on call, so each may leave\n-- A:\nUPDATE doctors SET on_call = 0 WHERE name = 'Kim';\n-- B:\nUPDATE doctors SET on_call = 0 WHERE name = 'Lou';\nSELECT SUM(on_call) AS on_call_now FROM doctors;",
+   "explain": {
+    "beginner": "Rule: at least one doctor must be on call. Two doctors check at the same time, each sees two on call, and each goes off. Both checks were valid, but now nobody is on call.",
+    "interview": "Write skew happens under snapshot isolation: each transaction reads an overlapping set and writes a different row, so no write conflict is detected. Only SERIALIZABLE (or explicit locks, FOR UPDATE on the read set) prevents it."
+   },
+   "takeaway": "Write skew: two transactions each keep the rule alone, but break it together.",
+   "interview": {
+    "q": "What is write skew and how do you prevent it?",
+    "a": "Two transactions read the same data, make decisions, and update different rows, violating a joint invariant. Prevent with SERIALIZABLE isolation or by locking the rows you read (SELECT ... FOR UPDATE)."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "doctors",
+       "cols": [
+        "name",
+        "on_call"
+       ],
+       "rows": [
+        [
+         "Kim",
+         0
+        ],
+        [
+         "Lou",
+         1
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "doctors": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4,
+      5
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "doctors",
+       "cols": [
+        "name",
+        "on_call"
+       ],
+       "rows": [
+        [
+         "Kim",
+         0
+        ],
+        [
+         "Lou",
+         0
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "doctors": [
+       1
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      6
+     ],
+     "result": {
+      "cols": [
+       "on_call_now"
+      ],
+      "rows": [
+       [
+        0
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "doctors",
+       "cols": [
+        "name",
+        "on_call"
+       ],
+       "rows": [
+        [
+         "Kim",
+         0
+        ],
+        [
+         "Lou",
+         0
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

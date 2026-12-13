@@ -1,0 +1,319 @@
+{
+ "slug": "joins-duplicate-rows",
+ "part": 3,
+ "order": 5,
+ "title": "Why joins duplicate rows",
+ "summary": "Join on a key that is not unique and rows multiply. See the fan-out that inflates totals, and two ways to fix it.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One-to-many fans out",
+   "sql": "SELECT c.name, o.id, o.amount\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nORDER BY c.id, o.id;",
+   "explain": {
+    "beginner": "Ana has three orders, so joining customers to orders gives Ana three rows. That is correct, but her customer row is now repeated.",
+    "interview": "Joining on a non-unique key multiplies rows: each left row appears once per match. Always know the cardinality (1:1, 1:n, n:m) of every join you write."
+   },
+   "takeaway": "A one-to-many join repeats the \"one\" side once per match.",
+   "interview": {
+    "q": "What is join fan-out?",
+    "a": "When a key matches several rows on the other side, each row is repeated once per match, multiplying row counts."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "id",
+       "amount"
+      ],
+      "rows": [
+       [
+        "Ana",
+        101,
+        250
+       ],
+       [
+        "Ana",
+        103,
+        40
+       ],
+       [
+        "Ana",
+        105,
+        120
+       ],
+       [
+        "Raj",
+        102,
+        80
+       ],
+       [
+        "Raj",
+        106,
+        null
+       ],
+       [
+        "Mei",
+        104,
+        300
+       ]
+      ],
+      "total": 6
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Two fan-outs inflate totals",
+   "sql": "SELECT c.name,\n       COUNT(*) AS joined_rows,\n       SUM(o.amount) AS order_total\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nJOIN payments p ON p.customer_id = c.id\nGROUP BY c.name;",
+   "explain": {
+    "beginner": "Add a `payments` table and join both to customers. Ana has 3 orders and 2 payments, so she gets 3 × 2 = 6 rows, and her order total is counted twice.",
+    "interview": "Joining a parent to two independent child tables creates a mini cross product per parent (the 'chasm trap'). SUM over that result double-counts. This bug is common and silent."
+   },
+   "takeaway": "Joining two child tables at once multiplies them. Sums come out too big.",
+   "interview": {
+    "q": "Your revenue number is exactly double what finance expects. What do you check?",
+    "a": "Look for a join fan-out: a join on a non-unique key or two one-to-many joins in one query. Compare COUNT(*) before and after each join."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "joined_rows",
+       "order_total"
+      ],
+      "rows": [
+       [
+        "Ana",
+        6,
+        820
+       ],
+       [
+        "Raj",
+        2,
+        80
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "payments",
+       "cols": [
+        "id",
+        "customer_id",
+        "paid"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         200
+        ],
+        [
+         2,
+         1,
+         170
+        ],
+        [
+         3,
+         2,
+         80
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Fix: aggregate before you join",
+   "sql": "WITH o AS (SELECT customer_id, SUM(amount) AS ordered\n           FROM orders GROUP BY customer_id),\n     p AS (SELECT customer_id, SUM(paid) AS paid\n           FROM payments GROUP BY customer_id)\nSELECT c.name, o.ordered, p.paid\nFROM customers c\nJOIN o ON o.customer_id = c.id\nLEFT JOIN p ON p.customer_id = c.id\nORDER BY c.id;",
+   "explain": {
+    "beginner": "Sum each child table on its own (one row per customer), then join those small results. Now each customer is one row and the totals are right.",
+    "interview": "Pre-aggregate in subqueries or CTEs so every join is 1:1. Alternatively use correlated subqueries per metric. DISTINCT is not a fix: it hides duplicates and also merges genuinely equal values."
+   },
+   "takeaway": "Aggregate each child table first, then join the 1-row-per-key results.",
+   "interview": {
+    "q": "How do you fix a double-counted SUM caused by joins?",
+    "a": "Aggregate each one-to-many table separately to one row per key (CTEs or subqueries), then join. Do not paper over it with DISTINCT."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "ordered",
+       "paid"
+      ],
+      "rows": [
+       [
+        "Ana",
+        410,
+        370
+       ],
+       [
+        "Raj",
+        80,
+        80
+       ],
+       [
+        "Mei",
+        300,
+        null
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "payments",
+       "cols": [
+        "id",
+        "customer_id",
+        "paid"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         200
+        ],
+        [
+         2,
+         1,
+         170
+        ],
+        [
+         3,
+         2,
+         80
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}
