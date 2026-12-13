@@ -7,3 +7,15 @@ npm install
 npm run trace   # regenerate lesson frames (Python 3.12+)
 npm run dev
 ```
+
+## Growth settings (build-time environment variables)
+
+Set these in Cloudflare: Workers & Pages → pythoncrunch → Settings → Build → Variables and secrets, then redeploy. All are optional.
+
+| Variable | What it does |
+| --- | --- |
+| `SITE_URL` | Public base URL used for canonical links, Open Graph, sitemap and robots.txt. Default: the workers.dev URL. Set to `https://<your-domain>` once a custom domain is attached. |
+| `CF_ANALYTICS_TOKEN` | Cloudflare Web Analytics site token. Adds the cookie-free beacon to every page. |
+| `KIT_FORM_ID` | Kit (kit.com) form id. Shows the "new lessons by email" box on the home page and under each lesson. |
+
+Social share images (`/og/<slug>.png`, 1200×630) are drawn at build time by `src/lib/og.ts`, so new lessons get one automatically.
