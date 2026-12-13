@@ -1,0 +1,293 @@
+{
+ "slug": "hot-keys",
+ "part": 3,
+ "order": 4,
+ "title": "Hot keys",
+ "summary": "One key gets far more traffic than any other: a viral post, a celebrity, a flash sale item. Find it, then spread or shield the load.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One key, one node, too much traffic",
+   "scene": {
+    "els": [
+     {
+      "id": "n",
+      "type": "bars",
+      "x": 150,
+      "y": 120,
+      "items": [
+       [
+        "node 1",
+        0.2
+       ],
+       [
+        "node 2",
+        0.22
+       ],
+       [
+        "node 3",
+        0.18
+       ]
+      ],
+      "w": 460,
+      "h": 110,
+      "max": 1,
+      "fmt": "pct",
+      "label": "CACHE NODE CPU"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Normal traffic: nodes are evenly loaded.",
+     "hot": [
+      "n"
+     ]
+    },
+    {
+     "say": "post:9 goes viral. It lives on node 2.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "node 1",
+         0.2
+        ],
+        [
+         "node 2",
+         0.99
+        ],
+        [
+         "node 3",
+         0.18
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "n"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In a distributed cache each key lives on one node. A viral post's key gets 100× normal traffic, so its node melts while the others are idle.",
+    "interview": "Hot keys break the even-load assumption of hashing. Detect them with per-key metrics or sampling (Redis --hotkeys, client-side counters). They appear on caches, databases, queues (hot partitions) alike."
+   },
+   "takeaway": "Hashing spreads keys, not traffic. A hot key overloads its one node.",
+   "interview": {
+    "q": "How would you detect hot keys in production?",
+    "a": "Sample requests and count keys (client-side or proxy), use the store's own tooling (e.g. Redis hotkeys with LFU), and alert on per-node imbalance."
+   }
+  },
+  {
+   "title": "Replicate the hot key",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "x": 110,
+      "y": 200,
+      "label": "Readers",
+      "tone": "lav"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 440,
+      "y": 80,
+      "label": "node 1",
+      "sub": "post:9#1"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 440,
+      "y": 170,
+      "label": "node 2",
+      "sub": "post:9#2"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 440,
+      "y": 260,
+      "label": "node 3",
+      "sub": "post:9#3"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 440,
+      "y": 350,
+      "label": "node 4",
+      "sub": "post:9#4"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "a",
+      "id": "r>a"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "b",
+      "id": "r>b"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "c",
+      "id": "r>c"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "d",
+      "id": "r>d"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Before: every read hit node 2.",
+     "set": {
+      "b": {
+       "tone": "red"
+      }
+     },
+     "hot": [
+      "r>b",
+      "b"
+     ]
+    },
+    {
+     "say": "Store four copies; each read picks one at random.",
+     "set": {
+      "b": {
+       "tone": "plain"
+      }
+     },
+     "hot": [
+      "r>a",
+      "r>b",
+      "r>c",
+      "r>d"
+     ]
+    },
+    {
+     "say": "Each node now sees a quarter of the traffic.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Copy the hot value to several keys (`post:9#1` to `post:9#4`) on different nodes. Each reader picks one copy at random, so the load splits four ways.",
+    "interview": "Key salting/replication for reads; writes must update all copies (or use short TTLs). For hot write keys (counters), shard the counter into N sub-counters and sum on read."
+   },
+   "takeaway": "Copy a hot key under several names on different nodes; readers pick one at random.",
+   "interview": {
+    "q": "How do you handle a counter that receives 100,000 increments per second?",
+    "a": "Split it into N sub-counters on different nodes, increment a random one, and sum them on read (or aggregate in memory and flush periodically)."
+   }
+  },
+  {
+   "title": "Local cache in front",
+   "scene": {
+    "els": [
+     {
+      "id": "a1",
+      "type": "box",
+      "x": 140,
+      "y": 110,
+      "label": "App 1",
+      "sub": "L1: post:9",
+      "tone": "blue"
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "x": 140,
+      "y": 290,
+      "label": "App 2",
+      "sub": "L1: post:9",
+      "tone": "blue"
+     },
+     {
+      "id": "l2",
+      "type": "box",
+      "x": 460,
+      "y": 200,
+      "label": "Redis",
+      "sub": "L2",
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "a1",
+      "to": "l2",
+      "id": "a1>l2"
+     },
+     {
+      "type": "edge",
+      "from": "a2",
+      "to": "l2",
+      "id": "a2>l2"
+     },
+     {
+      "id": "h",
+      "type": "chip",
+      "x": 460,
+      "y": 330,
+      "label": "reads reaching Redis",
+      "value": "100%",
+      "w": 240
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every read goes to Redis.",
+     "hot": [
+      "a1>l2",
+      "a2>l2",
+      "h"
+     ]
+    },
+    {
+     "say": "Keep post:9 in each app's memory for 2 s.",
+     "set": {
+      "h": {
+       "value": "~1%"
+      }
+     },
+     "hot": [
+      "a1",
+      "a2"
+     ]
+    },
+    {
+     "say": "Redis now sees one refresh per server every 2 s.",
+     "hot": [
+      "h"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For the very hottest keys, each app server keeps its own tiny in-memory copy for a second or two. Most reads never leave the server at all.",
+    "interview": "A near cache (in-process L1) in front of a distributed cache (L2) absorbs extreme read skew. The trade-off is brief staleness, bounded by a short TTL. CDNs play the same role for public content."
+   },
+   "takeaway": "A tiny in-memory cache on each app server absorbs the hottest reads.",
+   "interview": {
+    "q": "What is a two-level (L1/L2) cache?",
+    "a": "An in-process cache on each server (L1, microseconds, small, short TTL) in front of a shared distributed cache (L2). L1 absorbs hot keys; L2 holds the bulk."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

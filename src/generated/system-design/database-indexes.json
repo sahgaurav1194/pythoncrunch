@@ -1,0 +1,392 @@
+{
+ "slug": "database-indexes",
+ "part": 2,
+ "order": 2,
+ "title": "Indexes",
+ "summary": "Why an index turns a slow scan into a quick lookup, what it costs on writes, and the B-tree vs LSM-tree choice behind different databases.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Scan vs index lookup",
+   "scene": {
+    "els": [
+     {
+      "id": "t",
+      "type": "box",
+      "x": 130,
+      "y": 200,
+      "label": "users",
+      "sub": "10M rows",
+      "shape": "db"
+     },
+     {
+      "id": "scan",
+      "type": "box",
+      "x": 420,
+      "y": 110,
+      "label": "Full scan",
+      "sub": "10,000,000 checks",
+      "w": 200
+     },
+     {
+      "id": "idx",
+      "type": "box",
+      "x": 420,
+      "y": 290,
+      "label": "Index lookup",
+      "sub": "~4 page reads",
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "scan",
+      "id": "t>scan"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "idx",
+      "hidden": true,
+      "id": "t>idx"
+     },
+     {
+      "id": "t1",
+      "type": "chip",
+      "x": 620,
+      "y": 110,
+      "label": "time",
+      "value": "~2 s",
+      "w": 110
+     },
+     {
+      "id": "t2",
+      "type": "chip",
+      "x": 620,
+      "y": 290,
+      "label": "time",
+      "value": "~1 ms",
+      "w": 110,
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Find email = ana@x.io without an index: read everything.",
+     "hot": [
+      "t>scan",
+      "scan",
+      "t1"
+     ]
+    },
+    {
+     "say": "With an index on email: walk down a short tree.",
+     "set": {
+      "t>idx": {
+       "hidden": false
+      },
+      "t2": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "t>idx",
+      "idx"
+     ]
+    },
+    {
+     "say": "Same answer, about 2,000× faster.",
+     "hot": [
+      "t2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Without an index, finding one user by email means checking every row. An index is a sorted structure that lets the database jump almost straight to the right row.",
+    "interview": "B-tree index lookups cost O(log n) page reads (3-4 levels for a billion rows). Index the columns in your WHERE, JOIN and ORDER BY clauses; composite index column order matters."
+   },
+   "takeaway": "An index turns \"check every row\" into \"jump to the row\".",
+   "interview": {
+    "q": "How many disk reads does a B-tree lookup need on a billion rows?",
+    "a": "About 3-4: with hundreds of keys per page, log base ~500 of 10⁹ is about 3.3, and the top levels are usually cached in memory."
+   }
+  },
+  {
+   "title": "Indexes cost writes",
+   "scene": {
+    "els": [
+     {
+      "id": "w",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "INSERT row",
+      "tone": "lav"
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "x": 340,
+      "y": 200,
+      "label": "table",
+      "shape": "db"
+     },
+     {
+      "id": "i1",
+      "type": "box",
+      "x": 560,
+      "y": 80,
+      "label": "index: email",
+      "w": 150
+     },
+     {
+      "id": "i2",
+      "type": "box",
+      "x": 560,
+      "y": 170,
+      "label": "index: name",
+      "w": 150,
+      "hidden": true
+     },
+     {
+      "id": "i3",
+      "type": "box",
+      "x": 560,
+      "y": 260,
+      "label": "index: city",
+      "w": 150,
+      "hidden": true
+     },
+     {
+      "id": "i4",
+      "type": "box",
+      "x": 560,
+      "y": 350,
+      "label": "index: created",
+      "w": 150,
+      "hidden": true
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "t",
+      "id": "w>t"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "i1",
+      "id": "t>i1"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "i2",
+      "id": "t>i2"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "i3",
+      "id": "t>i3"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "i4",
+      "id": "t>i4"
+     },
+     {
+      "id": "n",
+      "type": "chip",
+      "x": 340,
+      "y": 340,
+      "label": "writes per insert",
+      "value": "2",
+      "w": 200
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "One row, one index: 2 writes.",
+     "hot": [
+      "w>t",
+      "t>i1"
+     ]
+    },
+    {
+     "say": "Add three more indexes...",
+     "set": {
+      "i2": {
+       "hidden": false
+      },
+      "i3": {
+       "hidden": false
+      },
+      "i4": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "t>i2",
+      "t>i3",
+      "t>i4"
+     ]
+    },
+    {
+     "say": "Now every insert does 5 writes.",
+     "set": {
+      "n": {
+       "value": "5"
+      }
+     },
+     "hot": [
+      "n"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every index is another structure to update on each insert. Five indexes means one row write turns into six writes. Indexes also take disk and memory.",
+    "interview": "Write amplification grows with index count. For write-heavy tables keep only indexes that queries use; drop unused ones; build big indexes concurrently/online to avoid locking."
+   },
+   "takeaway": "Each index makes reads faster and every write slower.",
+   "interview": {
+    "q": "A table is write-heavy and slow on inserts. What do you check?",
+    "a": "The number and width of indexes (each insert updates all), unused indexes to drop, foreign key and unique checks, and whether batching or async writes would help."
+   }
+  },
+  {
+   "title": "B-tree vs LSM-tree storage",
+   "scene": {
+    "els": [
+     {
+      "id": "w",
+      "type": "box",
+      "x": 100,
+      "y": 200,
+      "label": "Writes",
+      "tone": "lav"
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 290,
+      "y": 200,
+      "label": "Memtable",
+      "sub": "in RAM",
+      "tone": "yellow"
+     },
+     {
+      "id": "s1",
+      "type": "box",
+      "x": 500,
+      "y": 100,
+      "label": "SSTable 1",
+      "shape": "db"
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "x": 500,
+      "y": 200,
+      "label": "SSTable 2",
+      "shape": "db",
+      "hidden": true
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "x": 500,
+      "y": 300,
+      "label": "Merged",
+      "shape": "db",
+      "hidden": true,
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "m",
+      "id": "w>m"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "s1",
+      "id": "m>s1"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "s2",
+      "id": "m>s2"
+     },
+     {
+      "type": "edge",
+      "from": "s1",
+      "to": "s3",
+      "id": "s1>s3"
+     },
+     {
+      "type": "edge",
+      "from": "s2",
+      "to": "s3",
+      "id": "s2>s3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "LSM: writes land in a sorted in-memory table.",
+     "hot": [
+      "w>m",
+      "m"
+     ]
+    },
+    {
+     "say": "When full, it is flushed to disk as an immutable sorted file.",
+     "hot": [
+      "m>s1",
+      "s1"
+     ]
+    },
+    {
+     "say": "More flushes make more files.",
+     "set": {
+      "s2": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "m>s2"
+     ]
+    },
+    {
+     "say": "Compaction merges files in the background.",
+     "set": {
+      "s3": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "s1>s3",
+      "s2>s3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some databases update a sorted tree in place (B-tree). Others write new data to memory and append sorted files to disk, merging them later (LSM-tree). LSM is great for heavy writes; B-trees are great for reads.",
+    "interview": "B-tree (Postgres, MySQL InnoDB): in-place page updates, predictable reads. LSM-tree (Cassandra, RocksDB, ScyllaDB): memtable + WAL, flushed to immutable SSTables, compaction merges them; fast sequential writes, reads may check several files (bloom filters help), compaction costs I/O."
+   },
+   "takeaway": "B-trees favour reads; LSM-trees favour writes by appending and merging later.",
+   "interview": {
+    "q": "Why do LSM-tree databases handle writes so well?",
+    "a": "Writes go to an in-memory table and a sequential log, then flush as sorted immutable files: no random in-place updates. The cost is moved to background compaction and some extra read work."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

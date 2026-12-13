@@ -1,0 +1,283 @@
+{
+  "slug": "graceful-degradation",
+  "part": 6,
+  "order": 4,
+  "title": "Graceful degradation",
+  "summary": "When parts fail or load spikes, keep the core working: serve fallbacks, turn off extras, shed low-priority load.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Fallbacks keep pages alive",
+      "scene": {
+        "els": [
+          {
+            "id": "page",
+            "type": "box",
+            "x": 160,
+            "y": 200,
+            "label": "Product page",
+            "tone": "blue",
+            "w": 150
+          },
+          {
+            "id": "core",
+            "type": "box",
+            "x": 450,
+            "y": 90,
+            "label": "Catalog + cart",
+            "tone": "sage",
+            "w": 170
+          },
+          {
+            "id": "rec",
+            "type": "box",
+            "x": 450,
+            "y": 200,
+            "label": "Recommendations",
+            "w": 170
+          },
+          {
+            "id": "rev",
+            "type": "box",
+            "x": 450,
+            "y": 310,
+            "label": "Reviews",
+            "w": 170
+          },
+          {
+            "type": "edge",
+            "from": "page",
+            "to": "core"
+          },
+          {
+            "type": "edge",
+            "from": "page",
+            "to": "rec"
+          },
+          {
+            "type": "edge",
+            "from": "page",
+            "to": "rev"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "The page calls three services.",
+          "hot": [
+            "page>core",
+            "page>rec",
+            "page>rev"
+          ]
+        },
+        {
+          "say": "Recommendations fail.",
+          "set": {
+            "rec": {
+              "down": true
+            }
+          }
+        },
+        {
+          "say": "Fallback: show cached bestsellers. The page still works.",
+          "set": {
+            "rec": {
+              "down": false,
+              "sub": "cached bestsellers",
+              "tone": "yellow"
+            }
+          },
+          "hot": [
+            "rec"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "The recommendation service is down. Instead of an error page, the product page shows bestsellers from a cache. The user can still buy.",
+        "interview": "Identify the critical path (browse, cart, pay) and make everything else optional with fallbacks: cached values, defaults, empty sections, queued writes. Test it with fault injection (chaos engineering)."
+      },
+      "takeaway": "If a non-critical part fails, show a fallback instead of failing the whole page.",
+      "interview": {
+        "q": "Give examples of graceful degradation in an e-commerce site.",
+        "a": "Show cached or popular items if recommendations fail, hide reviews if their service is down, queue order emails, show prices without personalised discounts, keep checkout up at all costs."
+      }
+    },
+    {
+      "title": "Load shedding and feature flags",
+      "scene": {
+        "els": [
+          {
+            "id": "l",
+            "type": "bars",
+            "x": 160,
+            "y": 120,
+            "items": [
+              [
+                "checkout",
+                1.0
+              ],
+              [
+                "browse",
+                1.0
+              ],
+              [
+                "analytics",
+                1.0
+              ]
+            ],
+            "w": 460,
+            "h": 110,
+            "max": 1,
+            "fmt": "pct",
+            "label": "TRAFFIC SERVED"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Normal: everything is served.",
+          "hot": [
+            "l"
+          ]
+        },
+        {
+          "say": "A 5× spike: shed analytics, then trim browse.",
+          "set": {
+            "l": {
+              "items": [
+                [
+                  "checkout",
+                  1.0
+                ],
+                [
+                  "browse",
+                  0.7
+                ],
+                [
+                  "analytics",
+                  0.0
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "l"
+          ]
+        },
+        {
+          "say": "Checkout stays at 100%.",
+          "hot": [
+            "l"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "During a huge spike, it is better to serve most users well than everyone badly. Turn off expensive extras with feature flags, and reject low-priority requests early.",
+        "interview": "Prioritise traffic classes (checkout > browse > analytics beacons), shed at the edge with 503 + Retry-After, use adaptive concurrency limits, and pre-plan 'degraded mode' flags so on-call can flip them quickly."
+      },
+      "takeaway": "Under overload, drop low-priority work first and switch off expensive features.",
+      "interview": {
+        "q": "What is load shedding?",
+        "a": "Deliberately rejecting some requests (lowest priority first) when a system is near capacity, so the remaining requests succeed instead of everything timing out."
+      }
+    },
+    {
+      "title": "Read-only mode",
+      "scene": {
+        "els": [
+          {
+            "id": "u",
+            "type": "box",
+            "x": 90,
+            "y": 200,
+            "label": "Users",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "app",
+            "type": "box",
+            "x": 300,
+            "y": 200,
+            "label": "App",
+            "tone": "blue"
+          },
+          {
+            "id": "p",
+            "type": "box",
+            "x": 540,
+            "y": 110,
+            "label": "Primary",
+            "sub": "writes",
+            "shape": "db"
+          },
+          {
+            "id": "r",
+            "type": "box",
+            "x": 540,
+            "y": 290,
+            "label": "Replica",
+            "sub": "reads",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "u",
+            "to": "app"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "p"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "r"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Reads and writes flow normally.",
+          "hot": [
+            "app>p",
+            "app>r"
+          ]
+        },
+        {
+          "say": "The primary goes down for failover.",
+          "set": {
+            "p": {
+              "down": true
+            },
+            "app>p": {
+              "down": true
+            }
+          }
+        },
+        {
+          "say": "Read-only mode: browsing works from the replica; posting shows \"back soon\".",
+          "set": {
+            "app": {
+              "sub": "read-only"
+            }
+          },
+          "hot": [
+            "app>r",
+            "r"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "During a database failover or migration, writes may be impossible for a few minutes. Rather than going fully down, the site switches to read-only: people can browse and read, but posting is paused with a clear message.",
+        "interview": "Read-only mode keeps most value with replicas while the primary is unavailable. Combine with queued writes where safe (e.g. 'your comment will appear shortly'). Communicate honestly in the UI and status page."
+      },
+      "takeaway": "If writes are impossible, stay up in read-only mode instead of going dark.",
+      "interview": {
+        "q": "How can a site stay useful during a primary database outage?",
+        "a": "Serve reads from replicas and caches, disable or queue writes, show a clear banner, and fail back once the primary or a promoted replica accepts writes."
+      }
+    }
+  ]
+}

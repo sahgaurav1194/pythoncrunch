@@ -1,0 +1,328 @@
+{
+  "slug": "design-video-streaming",
+  "part": 7,
+  "order": 6,
+  "title": "Design video streaming",
+  "summary": "Upload once, watch anywhere: transcoding into many sizes, chunked adaptive streaming, and CDNs doing the heavy lifting.",
+  "minutes": 8,
+  "steps": [
+    {
+      "title": "Upload and transcode",
+      "scene": {
+        "els": [
+          {
+            "id": "c",
+            "type": "box",
+            "x": 80,
+            "y": 200,
+            "label": "Creator",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "raw",
+            "type": "box",
+            "x": 250,
+            "y": 200,
+            "label": "Raw upload",
+            "sub": "object store",
+            "shape": "db"
+          },
+          {
+            "id": "q",
+            "type": "box",
+            "x": 420,
+            "y": 200,
+            "label": "Jobs",
+            "shape": "queue",
+            "w": 110
+          },
+          {
+            "id": "w1",
+            "type": "box",
+            "x": 600,
+            "y": 90,
+            "label": "1080p",
+            "tone": "sage",
+            "w": 100
+          },
+          {
+            "id": "w2",
+            "type": "box",
+            "x": 600,
+            "y": 200,
+            "label": "720p",
+            "tone": "sage",
+            "w": 100
+          },
+          {
+            "id": "w3",
+            "type": "box",
+            "x": 600,
+            "y": 310,
+            "label": "360p",
+            "tone": "sage",
+            "w": 100
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "raw"
+          },
+          {
+            "type": "edge",
+            "from": "raw",
+            "to": "q"
+          },
+          {
+            "type": "edge",
+            "from": "q",
+            "to": "w1"
+          },
+          {
+            "type": "edge",
+            "from": "q",
+            "to": "w2"
+          },
+          {
+            "type": "edge",
+            "from": "q",
+            "to": "w3"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Upload goes straight to object storage.",
+          "hot": [
+            "c>raw"
+          ]
+        },
+        {
+          "say": "Chunk jobs are queued.",
+          "hot": [
+            "raw>q"
+          ]
+        },
+        {
+          "say": "Workers transcode every chunk into each quality in parallel.",
+          "hot": [
+            "q>w1",
+            "q>w2",
+            "q>w3"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "A creator uploads one big video file. A pipeline cuts it into short chunks and converts each into several resolutions (1080p, 720p, 360p) in parallel, then stores them.",
+        "interview": "Upload to object storage (resumable, direct with signed URLs). A job queue fans out chunked transcoding across workers (DAG: split → transcode per rendition → package HLS/DASH → thumbnails). Metadata in a DB; status via events."
+      },
+      "takeaway": "Upload once; split into chunks and transcode them in parallel into several qualities.",
+      "interview": {
+        "q": "Why split a video into chunks before transcoding?",
+        "a": "Chunks transcode in parallel across many workers (much faster), failures retry per chunk, and the output is already segmented for adaptive streaming."
+      }
+    },
+    {
+      "title": "Adaptive bitrate streaming",
+      "scene": {
+        "els": [
+          {
+            "id": "q",
+            "type": "bars",
+            "x": 160,
+            "y": 110,
+            "items": [
+              [
+                "chunk 1",
+                1080
+              ],
+              [
+                "chunk 2",
+                1080
+              ],
+              [
+                "chunk 3",
+                1080
+              ],
+              [
+                "chunk 4",
+                1080
+              ]
+            ],
+            "w": 460,
+            "h": 150,
+            "max": 1080,
+            "fmt": "int",
+            "label": "QUALITY PER CHUNK (p)"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Good Wi-Fi: 1080p chunks.",
+          "hot": [
+            "q"
+          ]
+        },
+        {
+          "say": "The network drops: next chunks switch to 360p. No buffering.",
+          "set": {
+            "q": {
+              "items": [
+                [
+                  "chunk 1",
+                  1080
+                ],
+                [
+                  "chunk 2",
+                  1080
+                ],
+                [
+                  "chunk 3",
+                  360
+                ],
+                [
+                  "chunk 4",
+                  360
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "q"
+          ]
+        },
+        {
+          "say": "Bandwidth recovers: back up to 720p, then 1080p.",
+          "set": {
+            "q": {
+              "items": [
+                [
+                  "chunk 3",
+                  360
+                ],
+                [
+                  "chunk 4",
+                  360
+                ],
+                [
+                  "chunk 5",
+                  720
+                ],
+                [
+                  "chunk 6",
+                  1080
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "explain": {
+        "beginner": "The player downloads the video a few seconds at a time. If your network gets slower, it switches the next chunks to a lower quality instead of stopping to buffer.",
+        "interview": "HLS/DASH: a manifest lists renditions and segment URLs; the client picks each segment's bitrate from measured throughput and buffer level. Plain HTTP GETs make it CDN-friendly."
+      },
+      "takeaway": "The player fetches small chunks and picks each chunk's quality to match the network.",
+      "interview": {
+        "q": "How does adaptive bitrate streaming work?",
+        "a": "Video is encoded at several bitrates and cut into segments listed in a manifest; the player measures bandwidth and buffer and requests each next segment at the best sustainable bitrate."
+      }
+    },
+    {
+      "title": "CDNs carry the traffic",
+      "scene": {
+        "els": [
+          {
+            "id": "v",
+            "type": "box",
+            "x": 80,
+            "y": 200,
+            "label": "Viewers",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "e",
+            "type": "box",
+            "x": 300,
+            "y": 200,
+            "label": "CDN edge",
+            "tone": "peach"
+          },
+          {
+            "id": "reg",
+            "type": "box",
+            "x": 500,
+            "y": 200,
+            "label": "Regional cache",
+            "tone": "peach",
+            "w": 150
+          },
+          {
+            "id": "o",
+            "type": "box",
+            "x": 670,
+            "y": 200,
+            "label": "Origin",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "v",
+            "to": "e"
+          },
+          {
+            "type": "edge",
+            "from": "e",
+            "to": "reg"
+          },
+          {
+            "type": "edge",
+            "from": "reg",
+            "to": "o"
+          },
+          {
+            "id": "h",
+            "type": "chip",
+            "x": 300,
+            "y": 330,
+            "label": "edge hit ratio",
+            "value": "95%",
+            "w": 200
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Most chunks are served by the nearby edge.",
+          "hot": [
+            "v>e",
+            "h"
+          ]
+        },
+        {
+          "say": "Misses go to a regional cache.",
+          "hot": [
+            "e>reg"
+          ]
+        },
+        {
+          "say": "Only a small share reaches the origin.",
+          "hot": [
+            "reg>o"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Watching is the expensive part: petabytes a day. Popular videos are cached on CDN servers close to viewers, so the origin serves only a small share.",
+        "interview": "Video egress dominates cost; CDN hit ratio is the key metric. Pre-warm popular content, use tiered caching (edge → regional → origin), and for the biggest players, place caches inside ISPs."
+      },
+      "takeaway": "Serve video chunks from CDN edges near viewers; the origin should rarely be hit.",
+      "interview": {
+        "q": "What dominates the cost of a video platform, and how do you reduce it?",
+        "a": "Bandwidth (egress). Reduce it with high CDN hit ratios, tiered caching, efficient codecs (H.265/AV1), and caches placed inside ISP networks."
+      }
+    }
+  ]
+}

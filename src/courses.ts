@@ -35,7 +35,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'system-design', name: 'Papa System Design', subject: 'System Design', color: 'var(--lav)', status: 'soon',
+    key: 'system-design', name: 'Papa System Design', subject: 'System Design', color: 'var(--lav)', status: 'live',
     tagline: 'System design, one box and arrow at a time.',
     blurb: 'Watch a request travel through load balancers, caches, queues and databases, and learn the trade-offs interviewers ask about.',
     outline: [

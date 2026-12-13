@@ -1,0 +1,288 @@
+{
+ "slug": "design-a-rate-limiter",
+ "part": 7,
+ "order": 2,
+ "title": "Design a rate limiter",
+ "summary": "Turn the rate limiting idea into a service: requirements, algorithm choice, Redis-based counters, and what happens when the limiter itself fails.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Requirements",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "chip",
+      "x": 200,
+      "y": 120,
+      "label": "limit",
+      "value": "100 / min / key",
+      "w": 240
+     },
+     {
+      "id": "b",
+      "type": "chip",
+      "x": 520,
+      "y": 120,
+      "label": "added latency",
+      "value": "< 2 ms",
+      "w": 220
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 200,
+      "y": 260,
+      "label": "accuracy",
+      "value": "across 20 nodes",
+      "w": 240
+     },
+     {
+      "id": "d",
+      "type": "chip",
+      "x": 520,
+      "y": 260,
+      "label": "on failure",
+      "value": "fail open",
+      "w": 220
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Who and how much.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Must be fast.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Must be shared across servers.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "Must not become a single point of failure.",
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Limit each API key to, say, 100 requests per minute across all servers. The check must add very little latency, and if the limiter breaks, the API should keep working.",
+    "interview": "Clarify: per user/IP/key/endpoint, hard vs soft limits, burst tolerance, distributed accuracy, latency budget (<1-2 ms), fail-open vs fail-closed, and client feedback (429 + headers)."
+   },
+   "takeaway": "Clarify who is limited, how strictly, how fast the check must be, and what happens on failure.",
+   "interview": {
+    "q": "Should a rate limiter fail open or fail closed?",
+    "a": "Usually fail open (allow traffic) so a limiter outage does not take down the API; fail closed only where abuse would be worse than downtime, such as login or SMS sending."
+   }
+  },
+  {
+   "title": "Design: gateway + Redis",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 80,
+      "y": 200,
+      "label": "Clients",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "g",
+      "type": "box",
+      "x": 280,
+      "y": 200,
+      "label": "Gateway",
+      "tone": "lav"
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 500,
+      "y": 110,
+      "label": "Redis",
+      "sub": "key:abc = 99",
+      "tone": "sage"
+     },
+     {
+      "id": "api",
+      "type": "box",
+      "x": 500,
+      "y": 300,
+      "label": "API",
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "g",
+      "id": "c>g"
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "r",
+      "label": "INCR + check",
+      "id": "g>r"
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "api",
+      "id": "g>api"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Request from key abc.",
+     "hot": [
+      "c>g"
+     ]
+    },
+    {
+     "say": "Atomic increment: 100. Still within the limit.",
+     "set": {
+      "r": {
+       "sub": "key:abc = 100"
+      }
+     },
+     "hot": [
+      "g>r"
+     ]
+    },
+    {
+     "say": "Allowed: forwarded to the API.",
+     "hot": [
+      "g>api"
+     ]
+    },
+    {
+     "say": "Next request: 101 > 100. Reply 429 with Retry-After.",
+     "set": {
+      "r": {
+       "sub": "key:abc = 101"
+      }
+     },
+     "hot": [
+      "g>r",
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each gateway asks Redis to add one to this key's counter and check the limit, in one atomic step. Redis is fast and shared, so every gateway sees the same count.",
+    "interview": "Use a Lua script (or Redis 7 functions) so read-increment-compare-expire is atomic. Sliding window counter: two keys per minute window. Shard Redis by key; keep limiter rules in config pushed to gateways."
+   },
+   "takeaway": "Gateways run one atomic Redis script per request to count and decide.",
+   "interview": {
+    "q": "Why use a Lua script in Redis for rate limiting?",
+    "a": "It executes atomically on the server, so concurrent requests cannot interleave between reading and incrementing the counter, and it saves round trips."
+   }
+  },
+  {
+   "title": "Scaling and failure",
+   "scene": {
+    "els": [
+     {
+      "id": "g1",
+      "type": "box",
+      "x": 160,
+      "y": 120,
+      "label": "Gateway 1",
+      "sub": "local: 20 left",
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "g2",
+      "type": "box",
+      "x": 160,
+      "y": 290,
+      "label": "Gateway 2",
+      "sub": "local: 15 left",
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 480,
+      "y": 200,
+      "label": "Redis",
+      "sub": "global budget",
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "g1",
+      "to": "r",
+      "label": "take 20",
+      "id": "g1>r"
+     },
+     {
+      "type": "edge",
+      "from": "g2",
+      "to": "r",
+      "label": "take 20",
+      "id": "g2>r"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each gateway takes a chunk of quota.",
+     "hot": [
+      "g1>r",
+      "g2>r"
+     ]
+    },
+    {
+     "say": "It spends it locally with no network hop.",
+     "hot": [
+      "g1",
+      "g2"
+     ]
+    },
+    {
+     "say": "Redis goes down: gateways keep enforcing local limits.",
+     "set": {
+      "r": {
+       "down": true
+      },
+      "g1>r": {
+       "down": true
+      },
+      "g2>r": {
+       "down": true
+      }
+     },
+     "hot": [
+      "g1",
+      "g2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "At huge scale, every request touching Redis adds load. Gateways can keep a small local allowance and sync with Redis in batches. If Redis is down, they fall back to local limits.",
+    "interview": "Hybrid: local token buckets refilled from a global budget, trading a little accuracy for latency and resilience. Replicate Redis; circuit-break it; log decisions for abuse analysis."
+   },
+   "takeaway": "At scale, mix local counters with periodic global sync; fall back to local limits on failure.",
+   "interview": {
+    "q": "How would you reduce Redis load for a very high-QPS limiter?",
+    "a": "Batch: each gateway takes a chunk of quota from Redis and spends it locally, refilling when low; accept small overshoot. Shard Redis by key and replicate for availability."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

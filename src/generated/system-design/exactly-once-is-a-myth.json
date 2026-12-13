@@ -1,0 +1,293 @@
+{
+ "slug": "exactly-once-is-a-myth",
+ "part": 4,
+ "order": 4,
+ "title": "Exactly-once is a myth",
+ "summary": "Messages can be lost or delivered twice. Learn at-most-once vs at-least-once, why exactly-once delivery is impossible end to end, and how idempotent processing gets you exactly-once effects.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "At-most-once: may lose messages",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Queue",
+      "shape": "queue",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 420,
+      "y": 200,
+      "label": "Consumer",
+      "tone": "sage"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 630,
+      "y": 200,
+      "label": "Result",
+      "sub": "msg 5: —",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "c",
+      "label": "msg 5",
+      "id": "q>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Consumer receives message 5 and acks it immediately.",
+     "set": {
+      "q": {
+       "sub": "msg 5 removed"
+      }
+     },
+     "hot": [
+      "q>c"
+     ]
+    },
+    {
+     "say": "It crashes before finishing.",
+     "set": {
+      "c": {
+       "down": true
+      }
+     }
+    },
+    {
+     "say": "Message 5 is lost: never processed.",
+     "set": {
+      "d": {
+       "tone": "red",
+       "sub": "msg 5: lost"
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The consumer acks a message as soon as it receives it, then processes it. If it crashes in between, the message is gone forever.",
+    "interview": "At-most-once = ack/commit offset before processing. Fine for metrics or logs where loss is acceptable; never for payments."
+   },
+   "takeaway": "At-most-once: ack first, work second. A crash loses the message.",
+   "interview": {
+    "q": "When is at-most-once delivery acceptable?",
+    "a": "When losing an occasional message is cheaper than duplicates or retries: telemetry samples, non-critical logs, live position updates that are superseded quickly."
+   }
+  },
+  {
+   "title": "At-least-once: may duplicate",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Queue",
+      "shape": "queue",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 420,
+      "y": 200,
+      "label": "Consumer",
+      "tone": "sage"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 630,
+      "y": 200,
+      "label": "Balance",
+      "sub": "+0",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "c",
+      "label": "deposit 100",
+      "id": "q>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Process \"deposit 100\".",
+     "set": {
+      "d": {
+       "sub": "+100"
+      }
+     },
+     "hot": [
+      "q>c",
+      "c>d"
+     ]
+    },
+    {
+     "say": "Crash before the ack.",
+     "set": {
+      "c": {
+       "down": true
+      }
+     }
+    },
+    {
+     "say": "Redelivered and processed again: +200!",
+     "set": {
+      "c": {
+       "down": false
+      },
+      "d": {
+       "sub": "+200",
+       "tone": "red"
+      }
+     },
+     "hot": [
+      "q>c",
+      "c>d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Now the consumer processes first and acks after. If it crashes after processing but before acking, the message is delivered again and processed twice.",
+    "interview": "At-least-once is the practical default (SQS, Kafka with commit-after-process). Duplicates are guaranteed to happen eventually, so make the processing idempotent."
+   },
+   "takeaway": "At-least-once: work first, ack second. A crash means a duplicate.",
+   "interview": {
+    "q": "Why do at-least-once systems produce duplicates?",
+    "a": "If the consumer crashes or times out after doing the work but before the ack is recorded, the broker redelivers the message."
+   }
+  },
+  {
+   "title": "Exactly-once effects: dedupe on processing",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Queue",
+      "shape": "queue",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 400,
+      "y": 200,
+      "label": "Consumer",
+      "tone": "sage"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 630,
+      "y": 120,
+      "label": "Balance",
+      "sub": "+0",
+      "shape": "db"
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 630,
+      "y": 290,
+      "label": "Seen ids",
+      "sub": "none",
+      "shape": "db",
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "c",
+      "label": "m42: deposit 100",
+      "id": "q>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s",
+      "id": "c>s"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Process m42 and record its id in the same transaction.",
+     "set": {
+      "d": {
+       "sub": "+100"
+      },
+      "s": {
+       "sub": "m42"
+      }
+     },
+     "hot": [
+      "c>d",
+      "c>s"
+     ]
+    },
+    {
+     "say": "m42 is redelivered.",
+     "hot": [
+      "q>c"
+     ]
+    },
+    {
+     "say": "Already seen: skip. Balance is still +100.",
+     "hot": [
+      "c>s",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You cannot stop the network from delivering twice, but you can make the second delivery do nothing. Give each message an id and record processed ids together with the result.",
+    "interview": "'Exactly-once' in practice = at-least-once delivery + idempotent or transactional processing (dedupe table in the same DB transaction, upserts, Kafka transactions for read-process-write within Kafka). Across external side effects you still need idempotency keys."
+   },
+   "takeaway": "Exactly-once = at-least-once delivery + idempotent processing.",
+   "interview": {
+    "q": "What does \"exactly-once\" in Kafka actually guarantee?",
+    "a": "Exactly-once within Kafka read-process-write pipelines via idempotent producers and transactions. Effects outside Kafka (emails, payments) still need idempotent handling."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

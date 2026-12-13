@@ -1,0 +1,270 @@
+{
+  "slug": "http-rest-grpc-websockets",
+  "part": 1,
+  "order": 3,
+  "title": "HTTP, REST, gRPC and WebSockets",
+  "summary": "How services talk: REST over HTTP for public APIs, gRPC for fast internal calls, WebSockets and SSE when the server must push.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "REST: resources and verbs",
+      "scene": {
+        "els": [
+          {
+            "id": "c",
+            "type": "box",
+            "x": 110,
+            "y": 200,
+            "label": "Client",
+            "tone": "lav"
+          },
+          {
+            "id": "api",
+            "type": "box",
+            "x": 380,
+            "y": 200,
+            "label": "REST API",
+            "sub": "/users/42",
+            "tone": "blue"
+          },
+          {
+            "id": "db",
+            "type": "box",
+            "x": 600,
+            "y": 200,
+            "label": "DB",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "api",
+            "label": "GET /users/42"
+          },
+          {
+            "type": "edge",
+            "from": "api",
+            "to": "db"
+          },
+          {
+            "id": "st",
+            "type": "chip",
+            "x": 380,
+            "y": 320,
+            "label": "status",
+            "value": "…",
+            "w": 170
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "GET /users/42 asks for one user.",
+          "hot": [
+            "c>api"
+          ]
+        },
+        {
+          "say": "The API reads it from the database.",
+          "hot": [
+            "api>db"
+          ]
+        },
+        {
+          "say": "200 OK with JSON. Caches can store it.",
+          "set": {
+            "st": {
+              "value": "200 OK"
+            }
+          },
+          "hot": [
+            "st"
+          ]
+        },
+        {
+          "say": "PATCH /users/42 changes the name; DELETE removes the user.",
+          "set": {
+            "c>api": {
+              "label": "PATCH /users/42"
+            },
+            "st": {
+              "value": "204"
+            }
+          },
+          "hot": [
+            "c>api"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "REST treats things as resources with URLs (`/users/42`) and uses HTTP verbs to act on them: GET reads, POST creates, PUT/PATCH update, DELETE removes. Each request carries everything it needs.",
+        "interview": "REST is stateless, cacheable (GET), human-readable JSON, great for public APIs. Know idempotency: GET, PUT, DELETE are idempotent; POST is not, so use idempotency keys for retries. Status codes: 2xx ok, 4xx client error, 5xx server error, 429 rate limited."
+      },
+      "takeaway": "REST: URLs name resources, HTTP verbs say what to do. GET, PUT, DELETE are idempotent.",
+      "interview": {
+        "q": "Which HTTP methods are idempotent and why does it matter?",
+        "a": "GET, PUT, DELETE (and HEAD, OPTIONS) are idempotent: repeating them has the same effect. That makes retries safe. POST is not, so add an idempotency key for safe retries."
+      }
+    },
+    {
+      "title": "gRPC: fast typed calls between services",
+      "scene": {
+        "els": [
+          {
+            "id": "a",
+            "type": "box",
+            "x": 140,
+            "y": 200,
+            "label": "Orders svc",
+            "sub": "Go",
+            "tone": "blue"
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "x": 540,
+            "y": 200,
+            "label": "Payments svc",
+            "sub": "Java",
+            "tone": "sage"
+          },
+          {
+            "type": "edge",
+            "from": "a",
+            "to": "b",
+            "label": "Charge(req)"
+          },
+          {
+            "id": "p",
+            "type": "text",
+            "x": 340,
+            "y": 100,
+            "text": "payments.proto: rpc Charge(ChargeReq) returns (ChargeRes)",
+            "size": 12
+          },
+          {
+            "id": "sz",
+            "type": "chip",
+            "x": 340,
+            "y": 320,
+            "label": "message size",
+            "value": "JSON 180 B",
+            "w": 220
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Both services share one .proto contract.",
+          "hot": [
+            "p"
+          ]
+        },
+        {
+          "say": "Orders calls Charge() like a local function.",
+          "hot": [
+            "a>b"
+          ]
+        },
+        {
+          "say": "The message is binary protobuf: much smaller than JSON.",
+          "set": {
+            "sz": {
+              "value": "protobuf 60 B"
+            }
+          },
+          "hot": [
+            "sz"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Inside a company, services often call each other with gRPC. You define functions and message types once, and code is generated for every language. Messages are compact binary, sent over HTTP/2.",
+        "interview": "gRPC: Protocol Buffers schemas, HTTP/2 multiplexing, streaming in both directions, deadlines and cancellation built in. Downsides: not browser-native (needs gRPC-Web), harder to debug by eye. Great for internal microservices."
+      },
+      "takeaway": "gRPC = typed, binary, fast service-to-service calls defined by a schema.",
+      "interview": {
+        "q": "When would you choose gRPC over REST?",
+        "a": "For internal service-to-service calls needing low latency, strict contracts, streaming and generated clients. Keep REST/JSON for public or browser-facing APIs."
+      }
+    },
+    {
+      "title": "Server push: WebSockets and SSE",
+      "scene": {
+        "els": [
+          {
+            "id": "c",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "Browser",
+            "tone": "lav"
+          },
+          {
+            "id": "s",
+            "type": "box",
+            "x": 520,
+            "y": 200,
+            "label": "Chat server",
+            "tone": "blue"
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "s",
+            "label": "anything new?"
+          },
+          {
+            "id": "n",
+            "type": "chip",
+            "x": 320,
+            "y": 320,
+            "label": "requests / min",
+            "value": "60",
+            "w": 200
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Polling: ask every second, mostly hearing \"no\".",
+          "hot": [
+            "c>s",
+            "n"
+          ]
+        },
+        {
+          "say": "WebSocket: one connection stays open.",
+          "set": {
+            "c>s": {
+              "label": "open socket",
+              "both": true
+            },
+            "n": {
+              "value": "1"
+            }
+          },
+          "hot": [
+            "c>s"
+          ]
+        },
+        {
+          "say": "A new message is pushed the moment it arrives.",
+          "hot": [
+            "s",
+            "c>s"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Normal HTTP is ask-then-answer, so a chat app would have to keep asking 'anything new?'. A WebSocket keeps one connection open so the server can push messages the instant they arrive.",
+        "interview": "Options: short polling (wasteful), long polling (hold request until data), Server-Sent Events (one-way server→client over HTTP, auto-reconnect), WebSockets (full duplex). Persistent connections need sticky routing or a pub/sub backplane between servers."
+      },
+      "takeaway": "Need instant updates? Keep a connection open: SSE for one-way, WebSockets for two-way.",
+      "interview": {
+        "q": "Compare polling, long polling, SSE and WebSockets.",
+        "a": "Polling asks repeatedly (simple, wasteful). Long polling holds each request until data exists. SSE streams server-to-client over HTTP. WebSockets are full duplex. Pick the simplest that meets the need."
+      }
+    }
+  ]
+}

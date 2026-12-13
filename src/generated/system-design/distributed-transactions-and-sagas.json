@@ -1,0 +1,359 @@
+{
+ "slug": "distributed-transactions-and-sagas",
+ "part": 5,
+ "order": 4,
+ "title": "Distributed transactions and sagas",
+ "summary": "When one business action spans several services, there is no single database transaction. Compare two-phase commit with sagas and compensating actions.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Two-phase commit",
+   "scene": {
+    "els": [
+     {
+      "id": "co",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Coordinator",
+      "tone": "lav"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 470,
+      "y": 90,
+      "label": "Orders DB",
+      "shape": "db"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 470,
+      "y": 200,
+      "label": "Payments DB",
+      "shape": "db"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 470,
+      "y": 310,
+      "label": "Stock DB",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "co",
+      "to": "a",
+      "id": "co>a"
+     },
+     {
+      "type": "edge",
+      "from": "co",
+      "to": "b",
+      "id": "co>b"
+     },
+     {
+      "type": "edge",
+      "from": "co",
+      "to": "c",
+      "id": "co>c"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Phase 1: \"prepare\". Can everyone commit?",
+     "hot": [
+      "co>a",
+      "co>b",
+      "co>c"
+     ]
+    },
+    {
+     "say": "All vote yes and lock their rows.",
+     "set": {
+      "a": {
+       "sub": "yes, locked"
+      },
+      "b": {
+       "sub": "yes, locked"
+      },
+      "c": {
+       "sub": "yes, locked"
+      }
+     },
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "Phase 2: \"commit\". Done everywhere.",
+     "set": {
+      "a": {
+       "sub": "committed"
+      },
+      "b": {
+       "sub": "committed"
+      },
+      "c": {
+       "sub": "committed"
+      }
+     },
+     "hot": [
+      "co>a",
+      "co>b",
+      "co>c"
+     ]
+    },
+    {
+     "say": "If the coordinator had died before phase 2, everyone would wait, locked.",
+     "set": {
+      "co": {
+       "down": true
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "A coordinator asks every participant 'can you commit?'. If all say yes, it tells them 'commit'. If any says no, everyone aborts.",
+    "interview": "2PC gives atomicity across resources but is blocking: if the coordinator dies after 'prepare', participants hold locks until it returns. It also couples availability of all parties. Used inside databases and XA; rare across microservices."
+   },
+   "takeaway": "2PC: everyone votes, then everyone commits or aborts. Safe, but blocking.",
+   "interview": {
+    "q": "What is the main weakness of two-phase commit?",
+    "a": "It blocks: participants that voted yes must hold locks until the coordinator decides, so a coordinator failure can stall them indefinitely, and any participant outage blocks everyone."
+   }
+  },
+  {
+   "title": "Saga: steps with undo",
+   "scene": {
+    "els": [
+     {
+      "id": "o",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "Create order",
+      "sub": "pending",
+      "tone": "sage"
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "x": 320,
+      "y": 200,
+      "label": "Charge card",
+      "w": 130
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 520,
+      "y": 200,
+      "label": "Reserve stock",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "o",
+      "to": "p",
+      "id": "o>p"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "s",
+      "id": "p>s"
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 320,
+      "y": 330,
+      "label": "Refund",
+      "sub": "compensate",
+      "tone": "peach",
+      "hidden": true
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "x": 120,
+      "y": 330,
+      "label": "Cancel order",
+      "sub": "compensate",
+      "tone": "peach",
+      "hidden": true,
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "r",
+      "hidden": true,
+      "id": "s>r"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "x",
+      "hidden": true,
+      "id": "r>x"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Step 1: create the order as pending.",
+     "hot": [
+      "o"
+     ]
+    },
+    {
+     "say": "Step 2: charge the card.",
+     "set": {
+      "p": {
+       "tone": "sage"
+      }
+     },
+     "hot": [
+      "o>p",
+      "p"
+     ]
+    },
+    {
+     "say": "Step 3: reserve stock fails: out of stock.",
+     "set": {
+      "s": {
+       "down": true
+      }
+     },
+     "hot": [
+      "p>s"
+     ]
+    },
+    {
+     "say": "Compensate in reverse: refund, then cancel the order.",
+     "set": {
+      "r": {
+       "hidden": false
+      },
+      "x": {
+       "hidden": false
+      },
+      "s>r": {
+       "hidden": false
+      },
+      "r>x": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "s>r",
+      "r>x"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A saga splits the action into local steps, each in its own service and its own transaction: create order, charge card, reserve stock. If a step fails, earlier steps are undone with compensating actions.",
+    "interview": "Sagas trade isolation for availability: intermediate states are visible (order 'pending'). Compensations must be idempotent and semantic (refund, not delete). Persist saga state so it can resume after crashes."
+   },
+   "takeaway": "Saga: a chain of local transactions; on failure, run compensating steps in reverse.",
+   "interview": {
+    "q": "Design order checkout across Orders, Payments and Inventory services.",
+    "a": "A saga: create order (pending) → charge payment → reserve stock → confirm order. If reserving stock fails, refund the payment and cancel the order. Use idempotent steps and a durable saga log."
+   }
+  },
+  {
+   "title": "Choreography vs orchestration",
+   "scene": {
+    "els": [
+     {
+      "id": "or",
+      "type": "box",
+      "x": 360,
+      "y": 80,
+      "label": "Orchestrator",
+      "sub": "saga state",
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "x": 150,
+      "y": 280,
+      "label": "Orders"
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "x": 360,
+      "y": 280,
+      "label": "Payments"
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 570,
+      "y": 280,
+      "label": "Inventory"
+     },
+     {
+      "type": "edge",
+      "from": "or",
+      "to": "o",
+      "id": "or>o"
+     },
+     {
+      "type": "edge",
+      "from": "or",
+      "to": "p",
+      "id": "or>p"
+     },
+     {
+      "type": "edge",
+      "from": "or",
+      "to": "s",
+      "id": "or>s"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The orchestrator tells Orders to create the order.",
+     "hot": [
+      "or>o"
+     ]
+    },
+    {
+     "say": "Then tells Payments to charge.",
+     "hot": [
+      "or>p"
+     ]
+    },
+    {
+     "say": "Then Inventory to reserve. It records each step, so it can resume after a crash.",
+     "hot": [
+      "or>s",
+      "or"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A saga can be run by events (each service reacts to the previous one's event) or by an orchestrator that tells each service what to do next and tracks progress.",
+    "interview": "Choreography: loose coupling, but the flow is implicit and hard to follow as it grows. Orchestration (Temporal, Step Functions, a saga service): explicit state machine, easier to monitor and change, one more component. Pair either with the outbox pattern to publish events reliably."
+   },
+   "takeaway": "Choreography: services react to events. Orchestration: one coordinator drives the steps.",
+   "interview": {
+    "q": "What is the transactional outbox pattern?",
+    "a": "Write the business change and the event to publish into the same database transaction (an outbox table); a relay then publishes outbox rows to the broker. No lost or phantom events."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

@@ -1,0 +1,316 @@
+{
+ "slug": "load-balancers",
+ "part": 1,
+ "order": 4,
+ "title": "Load balancers",
+ "summary": "A load balancer spreads requests across servers and routes around dead ones. Compare round robin, least connections and hashing, and L4 vs L7.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Round robin and health checks",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 80,
+      "y": 200,
+      "label": "Requests",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "lb",
+      "type": "box",
+      "x": 260,
+      "y": 200,
+      "label": "Load balancer",
+      "tone": "lav"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 500,
+      "y": 90,
+      "label": "Server 1"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 500,
+      "y": 200,
+      "label": "Server 2"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 500,
+      "y": 310,
+      "label": "Server 3"
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "lb",
+      "id": "u>lb"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "a",
+      "id": "lb>a"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "b",
+      "id": "lb>b"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "c",
+      "id": "lb>c"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Request 1 → Server 1.",
+     "hot": [
+      "lb>a"
+     ]
+    },
+    {
+     "say": "Request 2 → Server 2.",
+     "hot": [
+      "lb>b"
+     ]
+    },
+    {
+     "say": "Request 3 → Server 3.",
+     "hot": [
+      "lb>c"
+     ]
+    },
+    {
+     "say": "Server 2 fails its health check and is skipped.",
+     "set": {
+      "b": {
+       "down": true
+      },
+      "lb>b": {
+       "down": true
+      }
+     },
+     "hot": [
+      "lb>a",
+      "lb>c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The load balancer hands requests to servers in turn: 1, 2, 3, 1, 2, 3. It also pings each server; if one stops answering, it is taken out of the rotation.",
+    "interview": "Health checks (active pings, passive error tracking) remove bad backends. Round robin assumes equal servers and requests; weighted round robin handles mixed capacity. The LB itself must be redundant (pairs with a floating IP, or managed cloud LBs)."
+   },
+   "takeaway": "A load balancer spreads requests and skips servers that fail health checks.",
+   "interview": {
+    "q": "How do you avoid the load balancer becoming a single point of failure?",
+    "a": "Run it redundantly: active-passive pairs with a virtual IP, multiple active LBs behind DNS or anycast, or a managed cloud LB that is redundant by design."
+   }
+  },
+  {
+   "title": "Least connections for uneven work",
+   "scene": {
+    "els": [
+     {
+      "id": "lb",
+      "type": "box",
+      "x": 180,
+      "y": 200,
+      "label": "Load balancer",
+      "tone": "lav"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 480,
+      "y": 90,
+      "label": "Server 1",
+      "sub": "busy: 9"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 480,
+      "y": 200,
+      "label": "Server 2",
+      "sub": "busy: 2"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 480,
+      "y": 310,
+      "label": "Server 3",
+      "sub": "busy: 5"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "a",
+      "id": "lb>a"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "b",
+      "id": "lb>b"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "c",
+      "id": "lb>c"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Server 1 is stuck with slow requests.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "A new request goes to Server 2, the least busy.",
+     "set": {
+      "b": {
+       "sub": "busy: 3"
+      }
+     },
+     "hot": [
+      "lb>b"
+     ]
+    },
+    {
+     "say": "And the next one too, until loads even out.",
+     "set": {
+      "b": {
+       "sub": "busy: 4"
+      }
+     },
+     "hot": [
+      "lb>b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some requests are slow (a big report), some are quick. Round robin may pile slow ones on one server. 'Least connections' sends each new request to the server with the fewest in progress.",
+    "interview": "Dynamic algorithms (least connections, least response time, power of two random choices) adapt to uneven request costs. 'Power of two choices' (pick 2 at random, take the less loaded) is cheap and nearly optimal."
+   },
+   "takeaway": "Least connections sends work to the least busy server, which handles uneven requests.",
+   "interview": {
+    "q": "What is the \"power of two choices\" load balancing?",
+    "a": "Pick two servers at random and send the request to the less loaded one. It avoids herding and gets close to optimal balance with almost no coordination."
+   }
+  },
+  {
+   "title": "L4 vs L7, and hashing for stickiness",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 80,
+      "y": 200,
+      "label": "Requests",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "lb",
+      "type": "box",
+      "x": 260,
+      "y": 200,
+      "label": "L7 balancer",
+      "sub": "reads HTTP",
+      "tone": "lav"
+     },
+     {
+      "id": "api",
+      "type": "box",
+      "x": 510,
+      "y": 110,
+      "label": "API servers",
+      "tone": "blue"
+     },
+     {
+      "id": "img",
+      "type": "box",
+      "x": 510,
+      "y": 290,
+      "label": "Image servers",
+      "tone": "peach"
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "lb",
+      "id": "u>lb"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "api",
+      "label": "/api/*",
+      "id": "lb>api"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "img",
+      "label": "/img/*",
+      "id": "lb>img"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "GET /api/cart goes to the API pool.",
+     "hot": [
+      "lb>api"
+     ]
+    },
+    {
+     "say": "GET /img/cat.jpg goes to the image pool.",
+     "hot": [
+      "lb>img"
+     ]
+    },
+    {
+     "say": "An L4 balancer could not tell them apart: it only sees IP:port.",
+     "set": {
+      "lb": {
+       "label": "L4 balancer",
+       "sub": "IP:port only"
+      }
+     },
+     "hot": [
+      "lb"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A layer 4 balancer only sees IPs and ports, so it is very fast. A layer 7 balancer reads the HTTP request, so it can route `/api` and `/images` to different servers. Hashing a user id sends the same user to the same server.",
+    "interview": "L4 (TCP/UDP) = cheap, protocol-agnostic. L7 (HTTP) = TLS termination, path/header routing, retries, rate limits, at more CPU cost. Consistent hashing on a key gives cache affinity while minimising reshuffling when servers change."
+   },
+   "takeaway": "L4 routes by address (fast). L7 reads the request (smart). Hashing keeps a user on one server.",
+   "interview": {
+    "q": "What can an L7 load balancer do that an L4 one cannot?",
+    "a": "Inspect HTTP: route by path, host or header, terminate TLS, add retries, compression, auth and rate limits, and do canary splits. L4 just forwards connections by IP and port."
+   }
+  }
+ ],
+ "kind": "diagram"
+}
