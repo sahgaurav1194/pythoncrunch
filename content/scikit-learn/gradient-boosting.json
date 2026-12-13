@@ -1,0 +1,90 @@
+{
+ "slug": "gradient-boosting",
+ "part": 3,
+ "order": 3,
+ "title": "Gradient boosting",
+ "summary": "Trees added one at a time, each fixing the last one's errors. Use HistGradientBoosting with early stopping and native missing-value support.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "Boosting fixes residuals",
+   "code": "from sklearn.tree import DecisionTreeRegressor\nx = np.linspace(0, 6, 40).reshape(-1, 1)\ny = np.sin(x).ravel()\npred = np.zeros_like(y)\nfor i in range(4):\n    t = DecisionTreeRegressor(max_depth=1).fit(x, y - pred)\n    pred += 0.8 * t.predict(x)\n    print(i, round(np.mean((y - pred) ** 2), 4))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Start predicting 0 everywhere."
+    },
+    {
+     "to": 8,
+     "say": "Each tiny tree fits what is still wrong (the residual); the error falls each round."
+    }
+   ],
+   "explain": {
+    "beginner": "Boosting builds trees one after another. Each new tree learns to fix the mistakes left by the trees before it.",
+    "interview": "For squared loss the residual is the negative gradient, so boosting is gradient descent in function space. The learning rate (shrinkage) scales each tree's contribution: smaller rates need more trees but generalise better."
+   },
+   "takeaway": "Each boosting tree fits the remaining error of the ensemble so far.",
+   "interview": {
+    "q": "Bagging vs boosting?",
+    "a": "Bagging trains independent models in parallel on bootstrap samples and averages (reduces variance); boosting trains models sequentially to fix previous errors (reduces bias), and can overfit if not regularised."
+   }
+  },
+  {
+   "title": "HistGradientBoosting",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.ensemble import HistGradientBoostingClassifier\nhgb = HistGradientBoostingClassifier(\n    learning_rate=0.1, max_iter=500, early_stopping=True,\n    validation_fraction=0.15, random_state=0)\nhgb.fit(X_tr, y_tr)\nprint(\"trees used\", hgb.n_iter_)\nprint(\"test\", round(hgb.score(X_te, y_te), 3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Up to 500 trees, but early stopping watches a validation split."
+    },
+    {
+     "to": 6,
+     "say": "It stopped long before 500."
+    },
+    {
+     "to": 7,
+     "say": "Strong accuracy with no tuning."
+    }
+   ],
+   "explain": {
+    "beginner": "HistGradientBoosting is scikit-learn's fast boosting model. It stops adding trees when the validation score stops improving.",
+    "interview": "Bins features into histograms (like LightGBM), so it scales to millions of rows. Key knobs: learning_rate, max_iter, max_leaf_nodes, min_samples_leaf, l2_regularization. Usually the best default for tabular data."
+   },
+   "takeaway": "HistGradientBoosting + early stopping is a top default for tabular data.",
+   "interview": {
+    "q": "What hyperparameters matter most for gradient boosting?",
+    "a": "learning_rate and number of trees (with early stopping), tree size (max_leaf_nodes/max_depth), min_samples_leaf, and regularisation/subsampling."
+   }
+  },
+  {
+   "title": "Missing values and categories built in",
+   "setup": "import numpy as np\nimport pandas as pd\nhouses = pd.DataFrame({\n    \"area\": [50, 80, 120, 65, 150, 95, 40, 110, 70, 130],\n    \"rooms\": [2, 3, 4, 2, 5, 3, 1, 4, 3, 4],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Pune\", \"Delhi\", \"Mumbai\", \"Mumbai\", \"Pune\"],\n    \"price\": [42, 95, 140, 50, 260, 80, 45, 190, 120, 115],\n})\nX, y = houses.drop(columns=\"price\"), houses[\"price\"]\n",
+   "code": "from sklearn.ensemble import HistGradientBoostingRegressor\nXc = X.copy()\nXc.loc[[0, 3], \"area\"] = np.nan\nXc[\"city\"] = Xc[\"city\"].astype(\"category\")\nm = HistGradientBoostingRegressor(categorical_features=\"from_dtype\",\n                                  max_iter=50, min_samples_leaf=2)\nm.fit(Xc, y)\nprint(m.predict(Xc.head(3)).round(1))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Some missing areas, and city as a pandas category."
+    },
+    {
+     "to": 7,
+     "say": "No imputer, no one-hot: the model handles both."
+    },
+    {
+     "to": 8,
+     "say": "Predictions for the first three flats."
+    }
+   ],
+   "explain": {
+    "beginner": "HistGradientBoosting accepts blanks and categories directly, so many tables need almost no preprocessing.",
+    "interview": "Missing values go to whichever side of each split is best. Native categorical splits beat one-hot for high-cardinality features in trees."
+   },
+   "takeaway": "HistGradientBoosting handles NaN and categorical columns natively.",
+   "interview": {
+    "q": "How do gradient-boosted trees handle missing values?",
+    "a": "At each split they learn which branch missing values should follow, based on which gives the better loss."
+   }
+  }
+ ]
+}

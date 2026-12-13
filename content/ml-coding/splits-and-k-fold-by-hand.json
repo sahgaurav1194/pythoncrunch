@@ -1,0 +1,84 @@
+{
+ "slug": "splits-and-k-fold-by-hand",
+ "part": 3,
+ "order": 3,
+ "title": "Splits and k-fold by hand",
+ "summary": "Shuffle-and-split, k-fold indices, stratified folds that keep class balance, and a time-series split that never trains on the future.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Train/test split and k-fold",
+   "code": "rng = np.random.default_rng(0)\nn = 10\nidx = rng.permutation(n)\ntest, train = idx[:3], idx[3:]\nprint(\"test\", np.sort(test), \"train\", np.sort(train))\ndef kfold(n, k):\n    folds = np.array_split(np.arange(n), k)\n    for i in range(k):\n        yield np.concatenate(folds[:i] + folds[i + 1:]), folds[i]\nfor tr, va in kfold(n, 3):\n    print(va, len(tr))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Shuffle once, then slice off a test set."
+    },
+    {
+     "to": 9,
+     "say": "k-fold: split indices into k chunks; each takes one turn as validation."
+    },
+    {
+     "to": 11,
+     "say": "Every example is validated exactly once."
+    }
+   ],
+   "explain": {
+    "beginner": "Hold out some data the model never sees in training. k-fold rotates which chunk is held out so every example gets tested once.",
+    "interview": "array_split handles n not divisible by k. Shuffle before k-fold unless order matters (time). The score is the mean (± std) over folds."
+   },
+   "takeaway": "k-fold: k chunks; each is validation once.",
+   "interview": {
+    "q": "Why use k-fold cross-validation instead of one validation split?",
+    "a": "It uses all data for both training and validation and gives a lower-variance estimate (with a spread) of generalisation, at k× the compute."
+   }
+  },
+  {
+   "title": "Stratified folds",
+   "code": "y = np.array([0] * 8 + [1] * 4)\ndef stratified_kfold(y, k):\n    folds = [[] for _ in range(k)]\n    for c in np.unique(y):\n        for j, i in enumerate(np.flatnonzero(y == c)):\n            folds[j % k].append(i)\n    return [np.array(sorted(f)) for f in folds]\nfor f in stratified_kfold(y, 4):\n    print(f, \"positives:\", int(y[f].sum()))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Deal each class's examples round-robin into the folds."
+    },
+    {
+     "to": 9,
+     "say": "Every fold gets 2 negatives and 1 positive: the same balance as the data."
+    }
+   ],
+   "explain": {
+    "beginner": "With a rare class, plain folds might put none of it in a fold. Stratified folds deal each class out evenly so every fold has the same mix.",
+    "interview": "Shuffle within each class first in practice. Use StratifiedGroupKFold when the same user/patient appears many times, to avoid leakage across folds."
+   },
+   "takeaway": "Stratify to keep class ratios equal in every fold.",
+   "interview": {
+    "q": "When do you need group k-fold?",
+    "a": "When rows are not independent (same user, patient or session); keeping a group entirely in one fold prevents leakage that inflates validation scores."
+   }
+  },
+  {
+   "title": "Time-series split",
+   "code": "def time_series_split(n, k, test_size):\n    for i in range(k):\n        end = n - (k - i - 1) * test_size\n        s = end - test_size\n        yield np.arange(s), np.arange(s, end)\nfor tr, te in time_series_split(12, 3, 2):\n    print(\"train\", tr.min(), \"-\", tr.max(), \" test\", te.tolist())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Each split trains on everything before a cut-off and tests on the next block."
+    },
+    {
+     "to": 7,
+     "say": "Training always ends before the test period starts."
+    }
+   ],
+   "explain": {
+    "beginner": "For data ordered in time, never shuffle. Train on the past and test on the period right after it, moving forward each time.",
+    "interview": "This \"expanding window\" mirrors production. Add a gap between train and test if features use future-looking windows. Same as sklearn TimeSeriesSplit."
+   },
+   "takeaway": "Time series: train on the past, test on the next block; no shuffling.",
+   "interview": {
+    "q": "Why not shuffle for time-series cross-validation?",
+    "a": "Shuffling trains on the future to predict the past, leaking information and overstating accuracy; use forward-chaining splits."
+   }
+  }
+ ]
+}

@@ -1,0 +1,86 @@
+{
+ "slug": "distributed-training-with-ddp",
+ "part": 6,
+ "order": 4,
+ "title": "Distributed training with DDP",
+ "summary": "Run one process per GPU, wrap the model in DistributedDataParallel and shard data with DistributedSampler. We run a world of 1 on CPU to see the API.",
+ "minutes": 7,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Start a process group",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\nimport os\nos.environ['MASTER_ADDR']='127.0.0.1'\nos.environ['MASTER_PORT']='29511'\n",
+   "code": "import torch.distributed as dist\ndist.init_process_group(\"gloo\", rank=0, world_size=1)\nprint(dist.get_rank(), dist.get_world_size())\nt = torch.tensor([3.0])\ndist.all_reduce(t, op=dist.ReduceOp.SUM)\nprint(t)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Each process joins a group with its rank. Here one process on CPU (gloo backend)."
+    },
+    {
+     "to": 6,
+     "say": "all_reduce sums a tensor across all processes. With 1 process the sum is itself."
+    }
+   ],
+   "explain": {
+    "beginner": "Multi-GPU training starts one copy of your script per GPU. They join a group and can add up tensors across all copies with `all_reduce`.",
+    "interview": "Backends: NCCL for GPUs, gloo for CPU. Launch with `torchrun --nproc_per_node=8 train.py`, which sets RANK/WORLD_SIZE/MASTER_ADDR env vars. all_reduce is the primitive DDP uses to average gradients."
+   },
+   "takeaway": "One process per GPU; they talk through collectives like all_reduce.",
+   "interview": {
+    "q": "What does all_reduce do?",
+    "a": "Every process contributes a tensor and every process receives the reduction (e.g. sum) of all of them; ring all-reduce does it bandwidth-efficiently."
+   }
+  },
+  {
+   "title": "Wrap the model in DDP",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\nimport os\nos.environ['MASTER_ADDR']='127.0.0.1'\nos.environ['MASTER_PORT']='29512'\nimport torch.distributed as dist\nif dist.is_initialized(): dist.destroy_process_group()\n",
+   "code": "import torch.distributed as dist\nfrom torch.nn.parallel import DistributedDataParallel as DDP\ndist.init_process_group(\"gloo\", rank=0, world_size=1)\nmodel = DDP(nn.Linear(4, 1))\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nloss = model(torch.randn(8, 4)).pow(2).mean()\nloss.backward()\nopt.step()\nprint(type(model.module).__name__)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "DDP wraps the model; each process holds a full copy."
+    },
+    {
+     "to": 8,
+     "say": "During backward, DDP averages gradients across processes in buckets."
+    },
+    {
+     "to": 9,
+     "say": "The original model is at model.module."
+    }
+   ],
+   "explain": {
+    "beginner": "Each GPU keeps a full copy of the model and trains on different data. After each backward pass the copies average their gradients so they stay identical.",
+    "interview": "DDP overlaps gradient all-reduce with backward computation (bucketed). Effective batch = per-GPU batch × world size, so scale LR accordingly. For models too big for one GPU, use FSDP (shards params, grads and optimizer state)."
+   },
+   "takeaway": "DDP: full model copy per GPU, gradients averaged every step.",
+   "interview": {
+    "q": "DDP vs FSDP?",
+    "a": "DDP replicates the whole model on each GPU and syncs gradients; FSDP shards parameters, gradients and optimizer state across GPUs so much larger models fit."
+   }
+  },
+  {
+   "title": "Shard data with DistributedSampler",
+   "code": "from torch.utils.data import DistributedSampler\ndata = list(range(10))\nfor rank in range(2):\n    s = DistributedSampler(data, num_replicas=2, rank=rank,\n                           shuffle=False)\n    print(\"rank\", rank, list(s))\ns = DistributedSampler(data, num_replicas=2, rank=0)\ns.set_epoch(1)\nprint(\"epoch 1 rank 0\", list(s))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "With 2 processes, each sees a different half of the data."
+    },
+    {
+     "to": 9,
+     "say": "Call set_epoch every epoch so shuffling changes but stays in sync."
+    }
+   ],
+   "explain": {
+    "beginner": "Every GPU should see different examples. `DistributedSampler` deals the dataset out like cards, a different share to each process.",
+    "interview": "Pass the sampler to the DataLoader (and do not set shuffle there). Forgetting `set_epoch` makes every epoch use the same order. Uneven datasets are padded by repeating samples unless `drop_last=True`."
+   },
+   "takeaway": "DistributedSampler gives each rank its own slice; call set_epoch each epoch.",
+   "interview": {
+    "q": "What happens if you forget `sampler.set_epoch(epoch)`?",
+    "a": "Every epoch shuffles identically, reducing randomness across epochs (and hurting convergence slightly)."
+   }
+  }
+ ]
+}

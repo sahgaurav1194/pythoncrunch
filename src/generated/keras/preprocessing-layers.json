@@ -1,0 +1,241 @@
+{
+ "slug": "preprocessing-layers",
+ "part": 3,
+ "order": 3,
+ "title": "Preprocessing layers",
+ "summary": "Normalization, StringLookup and TextVectorization learn from data with adapt() and travel inside the model, so serving gets the same preprocessing.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Normalization with adapt()",
+   "code": "data = np.array([[1.], [2.], [3.], [4.], [5.]], \"float32\")\nnorm = layers.Normalization()\nnorm.adapt(data)\nprint(norm.mean.numpy(), norm.variance.numpy())\nprint(norm(data).numpy().ravel().round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "adapt() computes the mean and variance from the data.",
+     "out": "",
+     "vars": [
+      {
+       "n": "data",
+       "t": "ndarray float32 [5, 1]",
+       "v": "[[1.], [2.], [3.], [4.], [5.]]",
+       "ch": true
+      },
+      {
+       "n": "norm",
+       "t": "Layer Normalization",
+       "v": "normalization",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "Now the layer centres and scales any input.",
+     "out": "[[3.]] [[2.]]\n[-1.41 -0.71  0.    0.71  1.41]\n",
+     "vars": [
+      {
+       "n": "data",
+       "t": "ndarray float32 [5, 1]",
+       "v": "[[1.], [2.], [3.], [4.], [5.]]",
+       "ch": false
+      },
+      {
+       "n": "norm",
+       "t": "Layer Normalization",
+       "v": "normalization",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A Normalization layer learns the average and spread of your training data with `adapt`, then scales inputs automatically.",
+    "interview": "Preprocessing inside the model removes training/serving skew: the exported model contains the exact statistics. Adapt on the training split only."
+   },
+   "takeaway": "adapt() learns preprocessing stats; the layer applies them forever after.",
+   "interview": {
+    "q": "What is training-serving skew and how do preprocessing layers help?",
+    "a": "When serving code preprocesses data differently from training code. Baking preprocessing into the model guarantees both use identical logic and statistics."
+   }
+  },
+  {
+   "title": "Categories to integers",
+   "code": "colors = np.array([\"red\", \"green\", \"red\", \"blue\"])\nlookup = layers.StringLookup()\nlookup.adapt(colors)\nprint([str(w) for w in lookup.get_vocabulary()])\nprint(lookup([\"red\", \"blue\", \"purple\"]).numpy())\nonehot = layers.StringLookup(vocabulary=[\"red\", \"green\"],\n                             output_mode=\"one_hot\")\nprint(onehot([\"green\", \"pink\"]).numpy())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "The vocabulary, most frequent first. [UNK] is reserved for unknowns.",
+     "out": "['[UNK]', 'red', 'green', 'blue']\n",
+     "vars": [
+      {
+       "n": "colors",
+       "t": "ndarray <U5 [4]",
+       "v": "['red', 'green', 'red', 'blue']",
+       "ch": true
+      },
+      {
+       "n": "lookup",
+       "t": "Layer StringLookup",
+       "v": "string_lookup",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5
+     ],
+     "say": "\"purple\" was never seen, so it maps to 0 ([UNK]).",
+     "out": "[1 3 0]\n",
+     "vars": [
+      {
+       "n": "colors",
+       "t": "ndarray <U5 [4]",
+       "v": "['red', 'green', 'red', 'blue']",
+       "ch": false
+      },
+      {
+       "n": "lookup",
+       "t": "Layer StringLookup",
+       "v": "string_lookup",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7,
+      8
+     ],
+     "say": "one_hot output: unknown \"pink\" lights the [UNK] column.",
+     "out": "[[0 0 1]\n [1 0 0]]\n",
+     "vars": [
+      {
+       "n": "colors",
+       "t": "ndarray <U5 [4]",
+       "v": "['red', 'green', 'red', 'blue']",
+       "ch": false
+      },
+      {
+       "n": "lookup",
+       "t": "Layer StringLookup",
+       "v": "string_lookup",
+       "ch": false
+      },
+      {
+       "n": "onehot",
+       "t": "Layer StringLookup",
+       "v": "string_lookup_1",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "StringLookup turns words like \"red\" into numbers. Unseen words go to a special unknown slot instead of crashing.",
+    "interview": "Out-of-vocabulary handling (`num_oov_indices`) makes serving robust to new categories. Follow with an Embedding for high-cardinality features, or one-hot for small ones. `IntegerLookup` does the same for ids."
+   },
+   "takeaway": "StringLookup maps categories to ids, with an [UNK] slot for new values.",
+   "interview": {
+    "q": "How do you handle category values at serving time that were not in training data?",
+    "a": "Reserve out-of-vocabulary buckets (e.g. StringLookup [UNK] or hashing) so unseen values map to a known index instead of failing."
+   }
+  },
+  {
+   "title": "TextVectorization",
+   "code": "texts = [\"the cat sat\", \"the dog sat down\", \"a cat\"]\nvec = layers.TextVectorization(max_tokens=10,\n                               output_sequence_length=4)\nvec.adapt(texts)\nprint([str(w) for w in vec.get_vocabulary()])\nprint(vec([\"the cat ran\"]).numpy())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Learn a vocabulary from the texts.",
+     "out": "",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (3)",
+       "v": "['the cat sat', 'the dog sat down', 'a cat']",
+       "ch": true
+      },
+      {
+       "n": "vec",
+       "t": "Layer TextVectorization",
+       "v": "text_vectorization",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5
+     ],
+     "say": "Index 0 is padding, 1 is unknown, then words by frequency.",
+     "out": "['', '[UNK]', 'the', 'sat', 'cat', 'down', 'dog', 'a']\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (3)",
+       "v": "['the cat sat', 'the dog sat down', 'a cat']",
+       "ch": false
+      },
+      {
+       "n": "vec",
+       "t": "Layer TextVectorization",
+       "v": "text_vectorization",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "\"ran\" is unknown (1) and the sequence is padded to length 4.",
+     "out": "[[2 4 1 0]]\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (3)",
+       "v": "['the cat sat', 'the dog sat down', 'a cat']",
+       "ch": false
+      },
+      {
+       "n": "vec",
+       "t": "Layer TextVectorization",
+       "v": "text_vectorization",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "TextVectorization lowercases, splits text into words and turns them into numbers, padding every sentence to the same length.",
+    "interview": "It can also emit multi-hot, counts or TF-IDF (`output_mode`). Fine for simple models; for Transformers use the model's own subword tokenizer."
+   },
+   "takeaway": "TextVectorization: text → padded integer sequences, with a learned vocabulary.",
+   "interview": {
+    "q": "What do index 0 and 1 mean in TextVectorization output?",
+    "a": "0 is the padding token and 1 is the out-of-vocabulary token; real words start at 2, ordered by frequency."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,91 @@
+{
+ "slug": "training-a-bpe-tokenizer",
+ "part": 1,
+ "order": 2,
+ "title": "Training a BPE tokenizer",
+ "summary": "Train a byte-pair-encoding tokenizer from scratch with the Tokenizers library and watch frequent pairs merge into new tokens.",
+ "minutes": 6,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "Set up and train",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\n",
+   "code": "from tokenizers import Tokenizer, models, trainers, pre_tokenizers\ncorpus = [\"low lower lowest\", \"new newer newest\",\n          \"low new wide wider widest\"] * 10\nbpe = Tokenizer(models.BPE(unk_token=\"[UNK]\"))\nbpe.pre_tokenizer = pre_tokenizers.Whitespace()\ntrainer = trainers.BpeTrainer(vocab_size=40,\n                              special_tokens=[\"[UNK]\"])\nbpe.train_from_iterator(corpus, trainer)\nprint(bpe.get_vocab_size())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "A BPE model that splits on whitespace first."
+    },
+    {
+     "to": 8,
+     "say": "Learn up to 40 tokens from the corpus."
+    },
+    {
+     "to": 9,
+     "say": "Characters plus the merges it learned: 27, fewer than 40, because it stops when no pair repeats."
+    }
+   ],
+   "explain": {
+    "beginner": "BPE starts from single characters and keeps merging the most frequent neighbouring pair into a new token, until the vocabulary is the size you asked for.",
+    "interview": "Training is fast (Rust). Pre-tokenization decides what can merge (no merges across spaces here). GPT-2/Llama use byte-level BPE so any byte sequence is representable."
+   },
+   "takeaway": "BPE: start from characters, repeatedly merge the most frequent pair.",
+   "interview": {
+    "q": "Explain how BPE builds its vocabulary.",
+    "a": "Start with characters, count adjacent symbol pairs over the corpus, merge the most frequent pair into a new symbol, and repeat until the vocabulary size is reached; merges are applied in order when encoding."
+   }
+  },
+  {
+   "title": "See the merges at work",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\n",
+   "code": "from tokenizers import Tokenizer, models, trainers, pre_tokenizers\ncorpus = [\"low lower lowest\", \"new newer newest\",\n          \"low new wide wider widest\"] * 10\nbpe = Tokenizer(models.BPE(unk_token=\"[UNK]\"))\nbpe.pre_tokenizer = pre_tokenizers.Whitespace()\nbpe.train_from_iterator(corpus, trainers.BpeTrainer(\n    vocab_size=40, special_tokens=[\"[UNK]\"]))\nfor w in [\"lowest\", \"widest\", \"newer\", \"slowest\"]:\n    print(w, bpe.encode(w).tokens)\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Same training."
+    },
+    {
+     "to": 9,
+     "say": "Common words become one token; the new word \"slowest\" is built from learned pieces."
+    }
+   ],
+   "explain": {
+    "beginner": "Frequent words end up as single tokens. A word never seen before is built from pieces that were learned, like \"est\".",
+    "interview": "Token count per word drives cost and context usage: languages and domains under-represented in tokenizer training get split into more tokens (higher cost, worse quality)."
+   },
+   "takeaway": "Common words = 1 token; new words = several learned pieces.",
+   "interview": {
+    "q": "Why can the same text cost more tokens in some languages?",
+    "a": "If the tokenizer was trained mostly on other languages, its merges fit those, so under-represented scripts split into many small tokens."
+   }
+  },
+  {
+   "title": "Wrap it for Transformers",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\n",
+   "code": "from tokenizers import Tokenizer, models, trainers, pre_tokenizers\nfrom transformers import PreTrainedTokenizerFast\nbpe = Tokenizer(models.BPE(unk_token=\"[UNK]\"))\nbpe.pre_tokenizer = pre_tokenizers.Whitespace()\nbpe.train_from_iterator([\"hello world\"] * 5, trainers.BpeTrainer(\n    vocab_size=30, special_tokens=[\"[UNK]\", \"[PAD]\"]))\nfast = PreTrainedTokenizerFast(tokenizer_object=bpe,\n                               unk_token=\"[UNK]\", pad_token=\"[PAD]\")\nprint(fast([\"hello\", \"hello world\"], padding=True)[\"input_ids\"])\nfast.save_pretrained(\"my-tokenizer\")\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "PreTrainedTokenizerFast gives it the usual Transformers interface."
+    },
+    {
+     "to": 9,
+     "say": "Padding and batching now work."
+    },
+    {
+     "to": 10,
+     "say": "Save it like any tokenizer."
+    }
+   ],
+   "explain": {
+    "beginner": "Wrap a trained tokenizer so it works with the rest of Transformers: padding, batching, saving and loading.",
+    "interview": "For a new domain or language you can also call `old_tokenizer.train_new_from_iterator(corpus, vocab_size)` to reuse the same pipeline (normaliser, special tokens) with a new vocabulary."
+   },
+   "takeaway": "PreTrainedTokenizerFast(tokenizer_object=...) plugs a custom tokenizer into Transformers.",
+   "interview": {
+    "q": "When would you train your own tokenizer?",
+    "a": "When pretraining a model from scratch on a new language or domain (code, chemistry) where existing tokenizers split text inefficiently."
+   }
+  }
+ ]
+}

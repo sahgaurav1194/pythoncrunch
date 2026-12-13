@@ -1,0 +1,85 @@
+{
+ "slug": "rnns-and-lstms",
+ "part": 4,
+ "order": 2,
+ "title": "RNNs and LSTMs",
+ "summary": "Feed sequences of shape [batch, time, features] to SimpleRNN and LSTM layers, and choose between return_sequences and the last state.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Sequence shapes",
+   "code": "x = np.ones((2, 5, 3), \"float32\")\nrnn = layers.SimpleRNN(4)\nprint(rnn(x).shape)\nseq = layers.SimpleRNN(4, return_sequences=True)\nprint(seq(x).shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "2 sequences × 5 steps × 3 features. By default you get only the last output: [2, 4]."
+    },
+    {
+     "to": 5,
+     "say": "return_sequences=True gives an output for every step: [2, 5, 4]."
+    }
+   ],
+   "explain": {
+    "beginner": "Recurrent layers read a sequence step by step. By default they give one summary at the end; `return_sequences=True` gives one output per step.",
+    "interview": "Stacked RNNs need return_sequences=True on every layer except the last. Sequence-labelling tasks (per-token tags) also need it."
+   },
+   "takeaway": "RNN input is [batch, time, features]; return_sequences picks per-step or last output.",
+   "interview": {
+    "q": "When do you set return_sequences=True?",
+    "a": "When the next layer needs the whole sequence: stacking RNN layers, per-timestep predictions, or attention over steps."
+   }
+  },
+  {
+   "title": "LSTM states",
+   "code": "lstm = layers.LSTM(6, return_state=True)\nx = np.random.default_rng(0).normal(size=(2, 7, 3)).astype(\"float32\")\nout, h, c = lstm(x)\nprint(out.shape, h.shape, c.shape)\nprint(np.allclose(out, h))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "return_state gives the final hidden state h and cell state c too."
+    },
+    {
+     "to": 5,
+     "say": "The output is the final hidden state."
+    }
+   ],
+   "explain": {
+    "beginner": "An LSTM keeps two memories: a hidden state (its output) and a cell state (long-term memory). You can ask for both.",
+    "interview": "States are used to initialise decoders in seq2seq models (`initial_state=[h, c]`). GRU is a lighter alternative with one state and similar accuracy."
+   },
+   "takeaway": "LSTM has hidden state h and cell state c; return_state returns them.",
+   "interview": {
+    "q": "LSTM vs GRU?",
+    "a": "GRU merges gates (update and reset) and has no separate cell state, so it is smaller and faster; accuracy is often similar, LSTM can edge ahead on long dependencies."
+   }
+  },
+  {
+   "title": "Forecast a sine wave",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nt = np.arange(600) * 0.1\nwave = np.sin(t).astype(\"float32\")\nwindows = np.stack([wave[i:i + 20] for i in range(500)])[..., None]\ntargets = wave[20:520]\n",
+   "code": "model = keras.Sequential([\n    keras.Input(shape=(20, 1)),\n    layers.LSTM(16),\n    layers.Dense(1),\n])\nmodel.compile(keras.optimizers.Adam(0.01), \"mse\")\nmodel.fit(windows, targets, epochs=20, verbose=0)\npred = model.predict(windows[:3], verbose=0).ravel()\nprint(pred.round(2))\nprint(targets[:3].round(2))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Each input is 20 past values of a sine wave; the target is the next value."
+    },
+    {
+     "to": 7,
+     "say": "Train for 20 epochs."
+    },
+    {
+     "to": 10,
+     "say": "Predictions track the true next values."
+    }
+   ],
+   "explain": {
+    "beginner": "Give the LSTM a window of past values and ask for the next one. After a little training it predicts the wave closely.",
+    "interview": "Always compare with a naive baseline (predict the last value) and validate on a later time range, never a random split, to avoid leakage from the future."
+   },
+   "takeaway": "Windows of the past in, next value out: a simple forecasting setup.",
+   "interview": {
+    "q": "How should you split time-series data for validation?",
+    "a": "Chronologically: train on earlier periods and validate on later ones (or use rolling-origin splits), never shuffle future points into training."
+   }
+  }
+ ]
+}

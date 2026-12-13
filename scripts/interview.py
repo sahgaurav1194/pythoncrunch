@@ -47,6 +47,9 @@ ROLES = [
       ("MG", "llmgenai / LLMInterviewQuestions", "https://github.com/llmgenai/LLMInterviewQuestions"),
       ("DI", "Devinterview-io / llms-interview-questions", "https://github.com/Devinterview-io/llms-interview-questions"),
       ("OB", "ombharatiya / AI-Engineer-Interview-Questions", "https://github.com/ombharatiya/AI-Engineer-Interview-Questions")]),
+    ("aml", "applied-ml-engineer", "Applied ML Engineer", "pytorch",
+     "Hands-on PyTorch, Keras, scikit-learn and Hugging Face, plus the from-scratch ML coding round.",
+     [("IB", "Peng Shao / Inside the Machine Learning Interview (book)", "https://leanpub.com/insidethemachinelearninginterview")]),
 ]
 LEVEL = {"E": "Easy", "M": "Medium", "H": "Hard"}
 ROUND = {"S": "Screening", "T": "Technical", "C": "Coding", "D": "Design"}

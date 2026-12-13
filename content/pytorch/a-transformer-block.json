@@ -1,0 +1,88 @@
+{
+ "slug": "a-transformer-block",
+ "part": 5,
+ "order": 3,
+ "title": "A Transformer block",
+ "summary": "Write scaled dot-product attention in four lines, then wrap it with multi-head attention, residuals, LayerNorm and an MLP.",
+ "minutes": 8,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Attention in four lines",
+   "code": "torch.manual_seed(0)\nq = torch.randn(1, 3, 4)\nk = torch.randn(1, 3, 4)\nv = torch.randn(1, 3, 4)\nscores = q @ k.transpose(-2, -1) / 4 ** 0.5\nweights = scores.softmax(dim=-1)\nout = weights @ v\nprint(weights.round(decimals=2))\nref = F.scaled_dot_product_attention(q, k, v)\nprint(torch.allclose(out, ref, atol=1e-6))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "3 tokens, each with a query, key and value of size 4."
+    },
+    {
+     "to": 6,
+     "say": "Compare every query with every key, scale by √d, softmax each row."
+    },
+    {
+     "to": 8,
+     "say": "Each row of weights sums to 1: how much token i looks at token j."
+    },
+    {
+     "to": 10,
+     "say": "PyTorch's fused version gives the same result."
+    }
+   ],
+   "explain": {
+    "beginner": "Attention lets every token look at every other token. It scores how well each query matches each key, turns scores into weights that sum to 1, and mixes the values with those weights.",
+    "interview": "softmax(QKᵀ/√d)V. The √d scaling keeps dot products from growing with dimension and saturating softmax. Cost is O(T²·d); `F.scaled_dot_product_attention` dispatches to FlashAttention-style kernels when available."
+   },
+   "takeaway": "Attention = softmax(Q·Kᵀ/√d) · V: each token takes a weighted mix of all values.",
+   "interview": {
+    "q": "Why divide by √d in attention?",
+    "a": "Dot products of random d-dimensional vectors have variance ~d; scaling keeps logits O(1) so softmax does not saturate and gradients stay healthy."
+   }
+  },
+  {
+   "title": "Causal mask",
+   "code": "T = 4\nmask = torch.ones(T, T).tril().bool()\nprint(mask.int())\nscores = torch.zeros(T, T).masked_fill(~mask, float(\"-inf\"))\nprint(scores.softmax(-1).round(decimals=2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Lower-triangular: token i may only see tokens 0..i."
+    },
+    {
+     "to": 5,
+     "say": "Future positions get -inf, so their weight is exactly 0."
+    }
+   ],
+   "explain": {
+    "beginner": "A text generator must not peek at future words. A causal mask blocks every position after the current one.",
+    "interview": "Decoder-only LLMs use a causal (lower-triangular) mask; encoders like BERT use none (bidirectional). Pass `is_causal=True` to `scaled_dot_product_attention`. Padding masks combine with it."
+   },
+   "takeaway": "A causal mask sets future scores to -inf so each token sees only the past.",
+   "interview": {
+    "q": "What is the difference between an encoder and a decoder attention mask?",
+    "a": "Encoders attend bidirectionally (only padding masked); decoders add a causal mask so position t cannot see positions > t."
+   }
+  },
+  {
+   "title": "The whole block",
+   "code": "class Block(nn.Module):\n    def __init__(self, d=16, heads=4):\n        super().__init__()\n        self.ln1, self.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)\n        self.attn = nn.MultiheadAttention(d, heads,\n                                          batch_first=True)\n        self.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(),\n                                 nn.Linear(4 * d, d))\n    def forward(self, x):\n        h = self.ln1(x)\n        x = x + self.attn(h, h, h, need_weights=False)[0]\n        return x + self.mlp(self.ln2(x))\nx = torch.randn(2, 5, 16)\nprint(Block()(x).shape)\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Pre-norm block: x + Attention(LN(x)), then x + MLP(LN(x))."
+    },
+    {
+     "to": 14,
+     "say": "Shape in = shape out: [2, 5, 16]. That is why blocks stack."
+    }
+   ],
+   "explain": {
+    "beginner": "A Transformer block is attention plus a small MLP, each wrapped with LayerNorm and a \"skip\" that adds the input back. Output shape equals input shape, so you can stack dozens.",
+    "interview": "Pre-norm (LN before each sublayer) trains more stably than post-norm for deep stacks. Residuals give gradients a direct path. MLP width 4·d is the classic ratio; modern LLMs use SwiGLU and RMSNorm."
+   },
+   "takeaway": "Block = x + Attn(LN(x)), then x + MLP(LN(x)). Same shape in and out.",
+   "interview": {
+    "q": "Why do Transformer blocks use residual connections?",
+    "a": "They give gradients an identity path through deep stacks, so very deep networks train, and each block learns a refinement of its input."
+   }
+  }
+ ]
+}

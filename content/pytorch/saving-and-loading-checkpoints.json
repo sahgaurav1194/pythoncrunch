@@ -1,0 +1,84 @@
+{
+ "slug": "saving-and-loading-checkpoints",
+ "part": 6,
+ "order": 1,
+ "title": "Saving and loading checkpoints",
+ "summary": "Save the state_dict, not the whole model. Write a full checkpoint with the optimizer and epoch so training can resume.",
+ "minutes": 5,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "state_dict is a dict of tensors",
+   "code": "model = nn.Linear(3, 2)\nsd = model.state_dict()\nfor k, v in sd.items():\n    print(k, list(v.shape))\ntorch.save(sd, \"model.pt\")\nfresh = nn.Linear(3, 2)\nfresh.load_state_dict(torch.load(\"model.pt\"))\nprint(torch.equal(fresh.weight, model.weight))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A state_dict maps names to weight tensors."
+    },
+    {
+     "to": 5,
+     "say": "Save it to a file."
+    },
+    {
+     "to": 8,
+     "say": "Build the same architecture, load the weights: identical."
+    }
+   ],
+   "explain": {
+    "beginner": "Save the model's numbers (`state_dict`), not the model object. To load, build the same class again and pour the numbers in.",
+    "interview": "Pickling the whole module ties the file to your exact code paths. `torch.load` uses `weights_only=True` by default now, refusing arbitrary pickled objects (a security fix). `strict=False` allows partial loads (e.g. new head)."
+   },
+   "takeaway": "torch.save(model.state_dict()); later build the model and load_state_dict.",
+   "interview": {
+    "q": "Why save the state_dict instead of torch.save(model)?",
+    "a": "The state_dict is just tensors, portable across code refactors and safe to load with weights_only; pickling the model depends on exact class import paths."
+   }
+  },
+  {
+   "title": "A resumable checkpoint",
+   "code": "model = nn.Linear(3, 2)\nopt = torch.optim.AdamW(model.parameters(), lr=1e-3)\nckpt = {\"epoch\": 7, \"model\": model.state_dict(),\n        \"opt\": opt.state_dict(), \"best_val\": 0.42}\ntorch.save(ckpt, \"ckpt.pt\")\nstate = torch.load(\"ckpt.pt\")\nmodel.load_state_dict(state[\"model\"])\nopt.load_state_dict(state[\"opt\"])\nprint(state[\"epoch\"] + 1, state[\"best_val\"])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Bundle model, optimizer, epoch and best score."
+    },
+    {
+     "to": 9,
+     "say": "Load everything back and continue from epoch 8."
+    }
+   ],
+   "explain": {
+    "beginner": "To pause and resume training, save the optimizer too (Adam remembers past gradients) along with the epoch number.",
+    "interview": "Also save the scheduler, GradScaler and RNG states for exact resumption. Write to a temp file then rename (atomic) so a crash never leaves a half-written checkpoint."
+   },
+   "takeaway": "A checkpoint = model + optimizer + scheduler + epoch, so you can resume exactly.",
+   "interview": {
+    "q": "Training crashed at epoch 40. What do you need to resume exactly?",
+    "a": "Model, optimizer, LR scheduler (and AMP scaler) state dicts, epoch/step counters and RNG states."
+   }
+  },
+  {
+   "title": "Load onto any device",
+   "code": "torch.save(nn.Linear(2, 2).state_dict(), \"w.pt\")\nsd = torch.load(\"w.pt\", map_location=\"cpu\")\nprint({k: v.device for k, v in sd.items()})\nmodel = nn.Linear(2, 2)\nmissing = model.load_state_dict(sd, strict=True)\nprint(missing)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "map_location moves tensors as they load, e.g. GPU-saved weights onto a CPU server."
+    },
+    {
+     "to": 6,
+     "say": "load_state_dict reports missing or unexpected keys: none here."
+    }
+   ],
+   "explain": {
+    "beginner": "Weights saved on a GPU can be loaded on a CPU-only machine with `map_location=\"cpu\"`.",
+    "interview": "Key mismatches often come from DataParallel/DDP (`module.` prefix) or `torch.compile` (`_orig_mod.` prefix); strip them or save `model.module.state_dict()`."
+   },
+   "takeaway": "Use map_location to load on a different device; check missing/unexpected keys.",
+   "interview": {
+    "q": "Loading fails with keys prefixed `module.`. Why?",
+    "a": "The model was saved while wrapped in DataParallel/DDP. Save `model.module.state_dict()` or strip the prefix when loading."
+   }
+  }
+ ]
+}

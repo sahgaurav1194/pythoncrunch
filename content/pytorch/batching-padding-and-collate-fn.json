@@ -1,0 +1,82 @@
+{
+ "slug": "batching-padding-and-collate-fn",
+ "part": 4,
+ "order": 2,
+ "title": "Batching, padding and collate_fn",
+ "summary": "Sentences have different lengths, so they cannot be stacked. Write a collate_fn that pads them and returns a mask.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Different lengths will not stack",
+   "code": "from torch.utils.data import DataLoader\nseqs = [torch.tensor([5, 2, 8]), torch.tensor([7]),\n        torch.tensor([3, 3])]\ndl = DataLoader(seqs, batch_size=3)\nbatch = next(iter(dl))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Three token sequences of length 3, 1 and 2."
+    },
+    {
+     "to": 5,
+     "say": "The default collate tries torch.stack and fails.",
+     "error": true
+    }
+   ],
+   "explain": {
+    "beginner": "The DataLoader glues examples together with `torch.stack`, which needs equal shapes. Text and audio come in different lengths, so we need our own glue.",
+    "interview": "The default `collate_fn` recursively stacks tensors, numbers and dicts. Variable-length data needs a custom collate (pad, or pack) or a bucketing sampler."
+   },
+   "takeaway": "Different-length examples need a custom collate_fn.",
+   "interview": {
+    "q": "How do you batch variable-length sequences?",
+    "a": "Pad them to the longest in the batch in a custom `collate_fn` (and return a mask or lengths); optionally bucket similar lengths to reduce padding."
+   }
+  },
+  {
+   "title": "Pad in a collate_fn",
+   "code": "from torch.utils.data import DataLoader\nfrom torch.nn.utils.rnn import pad_sequence\nseqs = [torch.tensor([5, 2, 8]), torch.tensor([7]),\n        torch.tensor([3, 3])]\ndef collate(batch):\n    ids = pad_sequence(batch, batch_first=True, padding_value=0)\n    mask = ids != 0\n    return ids, mask\nids, mask = next(iter(DataLoader(seqs, batch_size=3,\n                                 collate_fn=collate)))\nprint(ids)\nprint(mask.int())\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "collate pads every sequence to the longest one and marks real tokens."
+    },
+    {
+     "to": 12,
+     "say": "Zeros fill the gaps; the mask says which positions are real."
+    }
+   ],
+   "explain": {
+    "beginner": "Our collate function pads short sequences with zeros up to the longest one, and returns a mask: 1 for real tokens, 0 for padding.",
+    "interview": "Padding to the batch max (dynamic padding) wastes far less compute than padding to a global max. The mask is passed to attention or used to ignore padded positions in the loss (`ignore_index`)."
+   },
+   "takeaway": "Pad to the longest in the batch and return a mask of real tokens.",
+   "interview": {
+    "q": "Why return an attention mask along with padded ids?",
+    "a": "So attention and pooling ignore padding positions; otherwise the model attends to meaningless pad tokens and results depend on batch composition."
+   }
+  },
+  {
+   "title": "Ignore padding in the loss",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "logits = torch.randn(1, 4, 10)\ntarget = torch.tensor([[3, 7, -100, -100]])\nloss = F.cross_entropy(logits.view(-1, 10), target.view(-1),\n                       ignore_index=-100)\nmanual = F.cross_entropy(logits[0, :2], target[0, :2])\nprint(torch.allclose(loss, manual))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "4 positions, but only the first 2 are real; padded labels are -100."
+    },
+    {
+     "to": 6,
+     "say": "With ignore_index the loss only averages the real positions."
+    }
+   ],
+   "explain": {
+    "beginner": "Padded positions should not count in the loss. Mark their labels with -100 and cross-entropy skips them.",
+    "interview": "`ignore_index=-100` is the convention Hugging Face uses for padded or masked labels. Note the reshape: sequence logits [B, T, V] → [B·T, V] and targets [B·T]."
+   },
+   "takeaway": "Label padding as -100 and cross-entropy ignores it.",
+   "interview": {
+    "q": "How do you compute token-level loss with padded batches?",
+    "a": "Flatten logits to [B·T, V] and targets to [B·T], set padded targets to -100 and use `ignore_index=-100` so the mean is over real tokens only."
+   }
+  }
+ ]
+}

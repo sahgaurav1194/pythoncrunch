@@ -1,0 +1,84 @@
+{
+ "slug": "transfer-learning-and-freezing",
+ "part": 5,
+ "order": 4,
+ "title": "Transfer learning and freezing",
+ "summary": "Reuse a trained body, freeze it, and train only a new head. Count trainable parameters before and after unfreezing.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Freeze the backbone",
+   "code": "backbone = nn.Sequential(nn.Linear(32, 64), nn.ReLU(),\n                         nn.Linear(64, 64), nn.ReLU())\nhead = nn.Linear(64, 3)\nmodel = nn.Sequential(backbone, head)\nfor p in backbone.parameters():\n    p.requires_grad = False\nn = sum(p.numel() for p in model.parameters()\n        if p.requires_grad)\nprint(n, \"of\", sum(p.numel() for p in model.parameters()))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Pretend backbone was trained on a big dataset; head is new for our 3 classes."
+    },
+    {
+     "to": 6,
+     "say": "Turn off gradients for the backbone."
+    },
+    {
+     "to": 9,
+     "say": "Only the head's 195 parameters will train."
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of learning from scratch, reuse a network already trained on lots of data and teach only a new last layer for your task. Freezing stops the reused part from changing.",
+    "interview": "Freezing (requires_grad=False) saves memory and compute (no grads for those weights) and protects pretrained features when your data is small. In torchvision: `resnet18(weights=...)`, replace `fc`."
+   },
+   "takeaway": "Freeze pretrained layers with requires_grad = False; train a new head first.",
+   "interview": {
+    "q": "When would you freeze the whole backbone vs fine-tune all of it?",
+    "a": "Small dataset similar to pretraining data: freeze and train the head. Larger or different data: fine-tune more layers with a lower learning rate."
+   }
+  },
+  {
+   "title": "Only pass trainable params",
+   "code": "backbone = nn.Linear(8, 8)\nhead = nn.Linear(8, 2)\nbackbone.requires_grad_(False)\nmodel = nn.Sequential(backbone, head)\nparams = [p for p in model.parameters() if p.requires_grad]\nopt = torch.optim.AdamW(params, lr=1e-3)\nbefore = backbone.weight.clone()\nF.cross_entropy(model(torch.randn(4, 8)),\n                torch.tensor([0, 1, 0, 1])).backward()\nopt.step()\nprint(torch.equal(before, backbone.weight))\nprint(backbone.weight.grad)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "requires_grad_(False) freezes a whole module; give the optimizer only what trains."
+    },
+    {
+     "to": 12,
+     "say": "After a step the backbone is unchanged and has no gradient."
+    }
+   ],
+   "explain": {
+    "beginner": "Give the optimizer only the parameters that should change. Frozen weights get no gradient and stay exactly the same.",
+    "interview": "Also put frozen BatchNorm layers in eval mode, or their running stats still drift even with requires_grad False."
+   },
+   "takeaway": "Optimise only params with requires_grad; frozen weights stay put.",
+   "interview": {
+    "q": "You froze a ResNet backbone but its outputs still change across epochs. Why?",
+    "a": "BatchNorm running statistics still update in train mode; set those layers to eval() as well."
+   }
+  },
+  {
+   "title": "Unfreeze gradually",
+   "code": "model = nn.Sequential(nn.Linear(4, 4), nn.Linear(4, 4),\n                      nn.Linear(4, 2))\nmodel.requires_grad_(False)\nmodel[2].requires_grad_(True)\nfor stage in range(3):\n    model[2 - stage].requires_grad_(True)\n    n = sum(p.numel() for p in model.parameters()\n            if p.requires_grad)\n    print(\"stage\", stage, \"trainable\", n)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Start with only the head trainable."
+    },
+    {
+     "to": 9,
+     "say": "Each stage unfreezes one more layer, from the top down."
+    }
+   ],
+   "explain": {
+    "beginner": "A gentle recipe: train the head, then unfreeze the top layers, then more, with a small learning rate so pretrained knowledge is not wiped out.",
+    "interview": "Gradual unfreezing plus discriminative learning rates (lower for earlier layers) reduce catastrophic forgetting. For LLMs, parameter-efficient methods (LoRA) usually replace full unfreezing."
+   },
+   "takeaway": "Unfreeze top-down in stages with a small learning rate.",
+   "interview": {
+    "q": "What is catastrophic forgetting in fine-tuning and how do you limit it?",
+    "a": "Large updates overwrite pretrained knowledge. Use low LRs, freeze or gradually unfreeze layers, discriminative LRs, or adapters like LoRA."
+   }
+  }
+ ]
+}

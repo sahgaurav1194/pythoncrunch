@@ -1,0 +1,92 @@
+{
+ "slug": "logistic-regression",
+ "part": 1,
+ "order": 2,
+ "title": "Logistic regression",
+ "summary": "Sigmoid, binary cross-entropy and its neat gradient, written in NumPy and checked against scikit-learn.",
+ "minutes": 7,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "A stable sigmoid",
+   "code": "def sigmoid(z):\n    out = np.empty_like(z, dtype=float)\n    pos = z >= 0\n    out[pos] = 1 / (1 + np.exp(-z[pos]))\n    ez = np.exp(z[~pos])\n    out[~pos] = ez / (1 + ez)\n    return out\nz = np.array([-1000., -2., 0., 2., 1000.])\nprint(sigmoid(z))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Two formulas so exp never sees a large positive number."
+    },
+    {
+     "to": 9,
+     "say": "No overflow warnings even at ±1000."
+    }
+   ],
+   "explain": {
+    "beginner": "The sigmoid squashes any number into 0..1. Written naively, exp(1000) overflows, so we use a different formula for negative inputs.",
+    "interview": "Stable sigmoid branches on the sign (or use scipy.special.expit). Same idea as log-sum-exp. Interviewers notice."
+   },
+   "takeaway": "Write sigmoid in a numerically stable way.",
+   "interview": {
+    "q": "How do you implement a numerically stable sigmoid?",
+    "a": "For z ≥ 0 use 1/(1+e^(−z)); for z < 0 use e^z/(1+e^z), so exp never receives a large positive argument."
+   }
+  },
+  {
+   "title": "Loss and gradient",
+   "code": "def sigmoid(z):\n    return 1 / (1 + np.exp(-np.clip(z, -500, 500)))\nrng = np.random.default_rng(0)\nX = rng.normal(size=(200, 2))\ny = (X[:, 0] - X[:, 1] > 0).astype(float)\nw, b = np.zeros(2), 0.0\nfor step in range(300):\n    p = sigmoid(X @ w + b)\n    w -= 0.5 * X.T @ (p - y) / len(y)\n    b -= 0.5 * (p - y).mean()\neps = 1e-12\nbce = -np.mean(y * np.log(p + eps) + (1 - y) * np.log(1 - p + eps))\nprint(w.round(2), round(b, 3), round(bce, 3))\nprint(\"accuracy\", ((p > 0.5) == y).mean())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Labels: 1 when x₀ > x₁."
+    },
+    {
+     "to": 10,
+     "say": "The gradient of cross-entropy through a sigmoid is simply Xᵀ(p − y)/n."
+    },
+    {
+     "to": 13,
+     "say": "Weights point along (1, −1); the loss is small."
+    },
+    {
+     "to": 14,
+     "say": "Accuracy on the training points."
+    }
+   ],
+   "explain": {
+    "beginner": "Predict a probability with the sigmoid, compare with the 0/1 label using cross-entropy, and update. The gradient has the same simple form as linear regression: inputs times error.",
+    "interview": "BCE + sigmoid gives ∇w = Xᵀ(σ(Xw+b) − y)/n, the same shape as MSE for linear regression. Add eps or work in logits to avoid log(0). Separable data makes weights grow without bound unless regularised."
+   },
+   "takeaway": "∇w of BCE with sigmoid = Xᵀ(p − y)/n.",
+   "interview": {
+    "q": "Derive the gradient of logistic regression's loss.",
+    "a": "With p = σ(Xw + b) and BCE loss, dL/dz = p − y, so ∇w = Xᵀ(p − y)/n and ∇b = mean(p − y)."
+   }
+  },
+  {
+   "title": "Check against scikit-learn",
+   "code": "from sklearn.linear_model import LogisticRegression\ndef sigmoid(z):\n    return 1 / (1 + np.exp(-np.clip(z, -500, 500)))\nrng = np.random.default_rng(1)\nX = rng.normal(size=(300, 2))\ny = (X @ [1.5, -1.0] + rng.normal(size=300) > 0).astype(float)\nw, b = np.zeros(2), 0.0\nfor _ in range(3000):\n    p = sigmoid(X @ w + b)\n    w -= 0.5 * X.T @ (p - y) / len(y)\n    b -= 0.5 * (p - y).mean()\nsk = LogisticRegression(alpha=0.0).fit(X, y)\nprint(w.round(3), sk.coef_.round(3))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Our gradient descent on noisy data."
+    },
+    {
+     "to": 12,
+     "say": "scikit-learn with no penalty (alpha=0)."
+    },
+    {
+     "to": 13,
+     "say": "The weights match."
+    }
+   ],
+   "explain": {
+    "beginner": "A good way to prove your code is right: compare with a trusted library on the same data.",
+    "interview": "Turn off sklearn's default L2 (alpha=0, or C=inf in older versions) for a fair comparison. Small differences come from the optimiser stopping early."
+   },
+   "takeaway": "Compare with sklearn (penalty off) to validate your implementation.",
+   "interview": {
+    "q": "Your from-scratch logistic regression differs from sklearn's. Why might that be?",
+    "a": "sklearn applies L2 regularisation by default; also convergence tolerance, intercept handling and feature scaling differ. Disable the penalty and run to convergence to compare."
+   }
+  }
+ ]
+}

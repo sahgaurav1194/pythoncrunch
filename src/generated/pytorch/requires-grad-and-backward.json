@@ -1,0 +1,204 @@
+{
+ "slug": "requires-grad-and-backward",
+ "part": 1,
+ "order": 1,
+ "title": "requires_grad and backward",
+ "summary": "Mark a tensor with requires_grad, compute a value, call backward and read the gradient. This is all of autograd in three lines.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Your first gradient",
+   "code": "w = torch.tensor(3.0, requires_grad=True)\ny = w ** 2\ny.backward()\nprint(w.grad)\n",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "requires_grad=True tells PyTorch to track what we do with w.",
+     "out": "",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "3.",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "y = w². PyTorch records the operation.",
+     "out": "",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "3.",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [] grad",
+       "v": "9.",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "backward() computes dy/dw = 2w = 6.",
+     "out": "tensor(6.)\n",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "3.",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [] grad",
+       "v": "9.",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Training means nudging weights to lower the loss, and the gradient says which way to nudge. Mark a tensor with `requires_grad=True`, compute something, call `.backward()`, and the slope appears in `.grad`.",
+    "interview": "Autograd is reverse-mode automatic differentiation: the forward pass records a graph of ops, `backward()` walks it in reverse applying the chain rule. One backward pass gives gradients for all leaf tensors at about the cost of one forward pass."
+   },
+   "takeaway": "requires_grad tracks, backward() differentiates, .grad holds the answer.",
+   "interview": {
+    "q": "What does `loss.backward()` compute?",
+    "a": "The gradient of `loss` with respect to every leaf tensor with `requires_grad=True`, via reverse-mode autodiff, stored in each tensor's `.grad`."
+   }
+  },
+  {
+   "title": "Many weights at once",
+   "code": "w = torch.tensor([1., 2., 3.], requires_grad=True)\nx = torch.tensor([4., 5., 6.])\nloss = (w * x).sum()\nloss.backward()\nprint(w.grad)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "loss = 1·4 + 2·5 + 3·6 = 32.",
+     "out": "",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [3] grad",
+       "v": "[1., 2., 3.]",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [3]",
+       "v": "[4., 5., 6.]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "32.",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "The gradient of a dot product with respect to w is just x.",
+     "out": "tensor([4., 5., 6.])\n",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [3] grad",
+       "v": "[1., 2., 3.]",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [3]",
+       "v": "[4., 5., 6.]",
+       "ch": false
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "32.",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With many weights, `.grad` has one slope per weight, the same shape as the weights. Here each weight's slope is the input it multiplies.",
+    "interview": "`backward()` with no argument needs a scalar output; for a non-scalar output pass a `gradient` tensor (a vector-Jacobian product). That is why losses are reduced with mean or sum."
+   },
+   "takeaway": ".grad has the same shape as the tensor. backward() needs a single-number output.",
+   "interview": {
+    "q": "Why must the loss be a scalar before calling backward()?",
+    "a": "Autograd computes vector-Jacobian products; for a scalar the implied vector is 1. For a non-scalar you must supply the vector yourself."
+   }
+  },
+  {
+   "title": "Gradients add up",
+   "code": "w = torch.tensor(2.0, requires_grad=True)\n(w * 3).backward()\nprint(w.grad)\n(w * 3).backward()\nprint(w.grad)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "First backward: grad = 3.",
+     "out": "tensor(3.)\n",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "2.",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "Second backward: grad = 6. It was added, not replaced!",
+     "out": "tensor(6.)\n",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "2.",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "PyTorch adds new gradients onto the old ones. If you forget to clear them, every step uses the sum of all past gradients and training goes wrong.",
+    "interview": "Accumulation is deliberate: it lets you sum gradients over several micro-batches (gradient accumulation) before one optimizer step. Clear with `optimizer.zero_grad()` (sets to None by default)."
+   },
+   "takeaway": "Gradients accumulate. Clear them every step with optimizer.zero_grad().",
+   "interview": {
+    "q": "Why does PyTorch accumulate gradients instead of overwriting them?",
+    "a": "So you can sum gradients across micro-batches or multiple losses before stepping; the price is you must zero them each iteration."
+   }
+  }
+ ],
+ "kind": "code"
+}

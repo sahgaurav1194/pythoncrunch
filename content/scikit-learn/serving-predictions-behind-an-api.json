@@ -1,0 +1,91 @@
+{
+ "slug": "serving-predictions-behind-an-api",
+ "part": 5,
+ "order": 2,
+ "title": "Serving predictions behind an API",
+ "summary": "Wrap the saved pipeline in a FastAPI endpoint with input validation, and call it with a test client.",
+ "minutes": 7,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "A prediction endpoint",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import make_column_transformer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.linear_model import Ridge\nhouses = pd.DataFrame({\"area\": [50, 80, 120, 65, 150, 95], \"rooms\": [2, 3, 4, 2, 5, 3],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Mumbai\"], \"price\": [42, 95, 140, 50, 260, 120]})\nmodel = make_pipeline(make_column_transformer((OneHotEncoder(handle_unknown=\"ignore\"), [\"city\"]), remainder=\"passthrough\"), Ridge()).fit(houses.drop(columns=\"price\"), houses[\"price\"])\n",
+   "code": "from fastapi import FastAPI\nfrom pydantic import BaseModel\nclass House(BaseModel):\n    area: float\n    rooms: int\n    city: str\napp = FastAPI()\n@app.post(\"/predict\")\ndef predict(h: House):\n    row = pd.DataFrame([h.model_dump()])\n    return {\"price\": round(float(model.predict(row)[0]), 1)}\nprint([r.path for r in app.routes][-1])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Pydantic describes and validates the input."
+    },
+    {
+     "to": 11,
+     "say": "Load the pipeline once at start-up; each request becomes a one-row DataFrame."
+    },
+    {
+     "to": 12,
+     "say": "The app now has a /predict route."
+    }
+   ],
+   "explain": {
+    "beginner": "To let other programs use your model, put it behind a small web API. A request sends the house details; the API answers with a price.",
+    "interview": "Load the model once at start-up, not per request. Pydantic rejects malformed input with a 422 before it reaches the model. Keep the input schema identical to the training columns."
+   },
+   "takeaway": "Load once, validate input with Pydantic, return JSON.",
+   "interview": {
+    "q": "How would you serve a scikit-learn model?",
+    "a": "Load the saved pipeline at start-up in a FastAPI (or similar) service, validate inputs with a schema, return predictions as JSON, containerise it, and add health checks, logging and monitoring."
+   }
+  },
+  {
+   "title": "Call it",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel\nfrom sklearn.compose import make_column_transformer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.linear_model import Ridge\nhouses = pd.DataFrame({\"area\": [50, 80, 120, 65, 150, 95], \"rooms\": [2, 3, 4, 2, 5, 3],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Mumbai\"], \"price\": [42, 95, 140, 50, 260, 120]})\nmodel = make_pipeline(make_column_transformer((OneHotEncoder(handle_unknown=\"ignore\"), [\"city\"]), remainder=\"passthrough\"), Ridge()).fit(houses.drop(columns=\"price\"), houses[\"price\"])\nclass House(BaseModel):\n    area: float\n    rooms: int\n    city: str\napp = FastAPI()\n@app.post(\"/predict\")\ndef predict(h: House):\n    row = pd.DataFrame([h.model_dump()])\n    return {\"price\": round(float(model.predict(row)[0]), 1)}\n",
+   "hideSetup": true,
+   "code": "from fastapi.testclient import TestClient\nclient = TestClient(app)\nok = client.post(\"/predict\", json={\"area\": 100, \"rooms\": 3,\n                                   \"city\": \"Pune\"})\nprint(ok.status_code, ok.json())\nbad = client.post(\"/predict\", json={\"area\": \"big\", \"rooms\": 3})\nprint(bad.status_code, [e[\"loc\"][-1] for e in bad.json()[\"detail\"]])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "A valid request returns a price."
+    },
+    {
+     "to": 7,
+     "say": "A bad request (text area, no city) is rejected with 422 and the fields at fault."
+    }
+   ],
+   "explain": {
+    "beginner": "Test the API like a client would. Good input gets a prediction; bad input gets a clear error instead of a crash.",
+    "interview": "Contract tests catch schema drift. In production add batching for throughput, timeouts, versioned routes (/v1/predict) and request/response logging for monitoring."
+   },
+   "takeaway": "Valid input → prediction; invalid input → 422 with the bad fields.",
+   "interview": {
+    "q": "What would you test before shipping a model API?",
+    "a": "Schema validation, known input/output pairs (golden tests), latency, behaviour on unknown categories and missing fields, and that the deployed model version matches the registry."
+   }
+  },
+  {
+   "title": "Watch for drift",
+   "code": "train_area = np.array([50, 80, 120, 65, 150, 95])\nlive_area = np.array([210, 260, 190, 240, 230, 280])\ndef psi(a, b, bins=3):\n    edges = np.quantile(a, np.linspace(0, 1, bins + 1))\n    edges[0], edges[-1] = -np.inf, np.inf\n    pa = np.histogram(a, edges)[0] / len(a) + 1e-3\n    pb = np.histogram(b, edges)[0] / len(b) + 1e-3\n    return float(np.sum((pb - pa) * np.log(pb / pa)))\nprint(round(psi(train_area, train_area), 3))\nprint(round(psi(train_area, live_area), 2))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Training flats were 50–150 m²; live requests are much bigger."
+    },
+    {
+     "to": 8,
+     "say": "Population Stability Index compares the two distributions."
+    },
+    {
+     "to": 10,
+     "say": "Same data: 0. Live data: far above the 0.25 alarm level."
+    }
+   ],
+   "explain": {
+    "beginner": "After launch, the inputs can change. If live requests look very different from the training data, the model's answers become unreliable. Measure the shift.",
+    "interview": "PSI > 0.25 (or a KS test) flags input drift; also monitor prediction distribution and, when labels arrive, real performance. Drift triggers investigation or retraining."
+   },
+   "takeaway": "Monitor input drift (PSI, KS) and live accuracy after deployment.",
+   "interview": {
+    "q": "How do you monitor a deployed model?",
+    "a": "Track input and prediction drift (PSI/KS), data-quality checks, latency/errors, and actual performance when labels arrive; alert and retrain when they degrade."
+   }
+  }
+ ]
+}

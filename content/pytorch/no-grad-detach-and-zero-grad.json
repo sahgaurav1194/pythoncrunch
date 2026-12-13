@@ -1,0 +1,87 @@
+{
+ "slug": "no-grad-detach-and-zero-grad",
+ "part": 1,
+ "order": 3,
+ "title": "no_grad, detach and zero_grad",
+ "summary": "Turn tracking off for inference, cut a tensor out of the graph, and clear gradients between steps.",
+ "minutes": 5,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "torch.no_grad for inference",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Linear(2, 1)\nx = torch.randn(3, 2)\nwith torch.no_grad():\n    y = model(x)\nprint(y.requires_grad)\nprint(model(x).requires_grad)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Inside no_grad nothing is recorded."
+    },
+    {
+     "to": 5,
+     "say": "So y has no graph behind it."
+    },
+    {
+     "to": 6,
+     "say": "Outside, the output tracks gradients again."
+    }
+   ],
+   "explain": {
+    "beginner": "When you only want predictions, wrap the code in `torch.no_grad()`. It saves memory and time because PyTorch does not record a graph.",
+    "interview": "`torch.inference_mode()` is a stricter, slightly faster variant for pure inference. Neither switches dropout/batch norm behaviour; that is `model.eval()`. You usually want both."
+   },
+   "takeaway": "Use torch.no_grad() (or inference_mode) for predictions. It is not the same as model.eval().",
+   "interview": {
+    "q": "What is the difference between `model.eval()` and `torch.no_grad()`?",
+    "a": "`eval()` changes layer behaviour (dropout off, batch norm uses running stats); `no_grad()` stops graph recording. Use both for inference."
+   }
+  },
+  {
+   "title": "detach cuts the graph",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "w = torch.tensor(2.0, requires_grad=True)\ny = w * 3\nz = y.detach()\nprint(y.requires_grad, z.requires_grad)\nloss = y * z\nloss.backward()\nprint(w.grad)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "z has the same value as y but no history."
+    },
+    {
+     "to": 7,
+     "say": "Gradient flows only through y, not z: d(3w·6)/dw = 18."
+    }
+   ],
+   "explain": {
+    "beginner": "`detach()` gives you the same numbers without the history. Gradients will not flow through it. Use it to log values or to treat something as a constant.",
+    "interview": "Used for targets in RL/self-distillation (stop-gradient), for storing histories without leaking memory, and before `.numpy()`. The detached tensor shares storage with the original."
+   },
+   "takeaway": "detach() = same values, no gradient path. Use it for logging and stop-gradient targets.",
+   "interview": {
+    "q": "Why does `losses.append(loss)` in a loop leak memory, and what is the fix?",
+    "a": "Each stored loss keeps its whole graph alive. Store `loss.item()` or `loss.detach()` instead."
+   }
+  },
+  {
+   "title": "Clear gradients each step",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Linear(1, 1)\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nx, y = torch.ones(1, 1), torch.zeros(1, 1)\nfor step in range(2):\n    opt.zero_grad()\n    loss = (model(x) - y).pow(2).mean()\n    loss.backward()\n    opt.step()\n    print(step, round(loss.item(), 4))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A one-weight model, an optimizer and one example."
+    },
+    {
+     "to": 9,
+     "say": "Each step: zero_grad, forward, backward, step. The loss drops."
+    }
+   ],
+   "explain": {
+    "beginner": "Every training step starts with `opt.zero_grad()` so old gradients do not pile up. Then forward, `backward()`, `step()`.",
+    "interview": "Order matters: zero → forward → backward → step. `zero_grad(set_to_none=True)` (the default) frees the grad tensors instead of filling with zeros, saving memory and a kernel."
+   },
+   "takeaway": "zero_grad, forward, backward, step. In that order, every step.",
+   "interview": {
+    "q": "List the four lines of a PyTorch training step.",
+    "a": "`opt.zero_grad()`, `loss = loss_fn(model(x), y)`, `loss.backward()`, `opt.step()`."
+   }
+  }
+ ]
+}

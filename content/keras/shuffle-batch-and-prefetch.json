@@ -1,0 +1,80 @@
+{
+ "slug": "shuffle-batch-and-prefetch",
+ "part": 3,
+ "order": 2,
+ "title": "shuffle, batch and prefetch",
+ "summary": "The three calls every pipeline needs, in the right order, plus cache. See what the shuffle buffer size really does.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "shuffle and batch",
+   "code": "ds = tf.data.Dataset.range(10)\nds = ds.shuffle(buffer_size=10, seed=0).batch(4)\nfor b in ds:\n    print(b.numpy())\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Shuffle all 10, then group into batches of 4."
+    },
+    {
+     "to": 4,
+     "say": "Batches of 4, 4 and 2 in random order."
+    }
+   ],
+   "explain": {
+    "beginner": "`shuffle` mixes the order so the model does not learn the sequence of the file. `batch` groups examples so the model trains on several at once.",
+    "interview": "Shuffle before batch (otherwise you shuffle whole batches). `drop_remainder=True` gives static batch shapes, needed on TPUs. `fit` reshuffles each epoch by default."
+   },
+   "takeaway": "Shuffle, then batch. The last batch can be smaller unless drop_remainder=True.",
+   "interview": {
+    "q": "Does the order of shuffle and batch matter?",
+    "a": "Yes. shuffle then batch mixes individual examples; batch then shuffle only reorders fixed batches."
+   }
+  },
+  {
+   "title": "The buffer size matters",
+   "code": "ds = tf.data.Dataset.range(12)\nsmall = ds.shuffle(buffer_size=2, seed=0)\nfull = ds.shuffle(buffer_size=12, seed=0)\nprint([int(v) for v in small])\nprint([int(v) for v in full])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Two shuffles: buffer of 2 vs buffer of the whole dataset."
+    },
+    {
+     "to": 5,
+     "say": "The small buffer barely mixes: items stay near where they started."
+    }
+   ],
+   "explain": {
+    "beginner": "Shuffle keeps a buffer of items and picks randomly from it. A tiny buffer barely mixes the data; a buffer as big as the dataset mixes it fully.",
+    "interview": "For datasets too big for memory, combine file-level shuffling (shuffle the file list, interleave) with a moderate element buffer. Sorted data plus a small buffer silently hurts training."
+   },
+   "takeaway": "A shuffle buffer smaller than the data only mixes locally.",
+   "interview": {
+    "q": "Your data is sorted by label and training is unstable. What is wrong with shuffle(100)?",
+    "a": "A small buffer only mixes nearby elements, so batches are still mostly one class; use a buffer near the dataset size or shuffle files and interleave."
+   }
+  },
+  {
+   "title": "cache and prefetch",
+   "code": "def slow(x):\n    return x * 2\nds = (tf.data.Dataset.range(1000)\n      .map(slow, num_parallel_calls=tf.data.AUTOTUNE)\n      .cache()\n      .shuffle(1000, seed=0)\n      .batch(256)\n      .prefetch(tf.data.AUTOTUNE))\nprint(sum(1 for _ in ds), \"batches\")\nprint(ds.element_spec)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "map → cache → shuffle → batch → prefetch: the standard order."
+    },
+    {
+     "to": 10,
+     "say": "1000 / 256 = 4 batches, each of up to 256 numbers."
+    }
+   ],
+   "explain": {
+    "beginner": "Cache keeps preprocessed data after the first epoch so later epochs are faster. Prefetch prepares the next batch while the model trains on this one.",
+    "interview": "Cache after expensive deterministic work, before random augmentation and shuffle. Prefetch last so input preparation overlaps the train step; this is the fix when the GPU is idle waiting for data."
+   },
+   "takeaway": "Standard order: map, cache, shuffle, batch, prefetch.",
+   "interview": {
+    "q": "Where should cache() and prefetch() go in a tf.data pipeline?",
+    "a": "cache() after expensive deterministic preprocessing (before random augmentation/shuffle); prefetch() at the very end to overlap input with training."
+   }
+  }
+ ]
+}

@@ -1,0 +1,92 @@
+{
+ "slug": "self-attention-in-numpy",
+ "part": 2,
+ "order": 3,
+ "title": "Self-attention in NumPy",
+ "summary": "Queries, keys and values; scaled dot products; a causal mask; and multiple heads. The heart of a transformer in plain arrays.",
+ "minutes": 8,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Scaled dot-product attention",
+   "code": "def softmax(z):\n    e = np.exp(z - z.max(-1, keepdims=True))\n    return e / e.sum(-1, keepdims=True)\ndef attention(Q, K, V):\n    scores = Q @ K.T / np.sqrt(K.shape[-1])\n    w = softmax(scores)\n    return w @ V, w\nrng = np.random.default_rng(0)\nx = rng.normal(size=(4, 8))\nWq, Wk, Wv = (rng.normal(0, 0.3, (8, 8)) for _ in range(3))\nout, w = attention(x @ Wq, x @ Wk, x @ Wv)\nprint(out.shape, w.shape)\nprint(w.round(2))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Scores = QKᵀ/√d, softmax per row, then a weighted sum of values."
+    },
+    {
+     "to": 10,
+     "say": "Four tokens with 8 features; three projection matrices."
+    },
+    {
+     "to": 12,
+     "say": "Output keeps the shape (4, 8); weights are 4 × 4."
+    },
+    {
+     "to": 13,
+     "say": "Each row of weights sums to 1: how much each token looks at the others."
+    }
+   ],
+   "explain": {
+    "beginner": "Each token makes a query, a key and a value. It compares its query with every key, turns the scores into weights, and takes a weighted average of the values.",
+    "interview": "Dividing by √d keeps score variance near 1 so softmax does not saturate. Cost is O(n²·d) in sequence length n, the main bottleneck for long contexts."
+   },
+   "takeaway": "softmax(QKᵀ/√d)·V. O(n²d) time and O(n²) memory.",
+   "interview": {
+    "q": "Why divide by √d in attention?",
+    "a": "Dot products of d-dimensional vectors have variance ~d; scaling by √d keeps scores near unit variance so softmax gradients do not vanish."
+   }
+  },
+  {
+   "title": "Causal mask",
+   "code": "def softmax(z):\n    e = np.exp(z - z.max(-1, keepdims=True))\n    return e / e.sum(-1, keepdims=True)\nrng = np.random.default_rng(0)\nQ, K = rng.normal(size=(4, 8)), rng.normal(size=(4, 8))\nscores = Q @ K.T / np.sqrt(8)\nmask = np.triu(np.ones((4, 4), dtype=bool), k=1)\nscores[mask] = -np.inf\nw = softmax(scores)\nprint(w.round(2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Block every position above the diagonal: no peeking at future tokens."
+    },
+    {
+     "to": 10,
+     "say": "Token 0 only sees itself; token 3 sees all four."
+    }
+   ],
+   "explain": {
+    "beginner": "In a text generator, a word must not look at words that come after it. We set those scores to minus infinity so their weight becomes 0.",
+    "interview": "exp(−inf) = 0 after max subtraction (the diagonal is never masked, so rows are never all −inf). Padding masks work the same way."
+   },
+   "takeaway": "Causal mask: set scores above the diagonal to −inf before softmax.",
+   "interview": {
+    "q": "How do you implement a causal mask?",
+    "a": "Add −inf (or a large negative number) to scores where key position > query position, using an upper-triangular mask, before the softmax."
+   }
+  },
+  {
+   "title": "Multiple heads",
+   "code": "def softmax(z):\n    e = np.exp(z - z.max(-1, keepdims=True))\n    return e / e.sum(-1, keepdims=True)\nrng = np.random.default_rng(0)\nn, d, h = 4, 8, 2\nx = rng.normal(size=(n, d))\nWq, Wk, Wv, Wo = (rng.normal(0, 0.3, (d, d)) for _ in range(4))\ndef split(t):\n    return t.reshape(n, h, d // h).transpose(1, 0, 2)\nQ, K, V = split(x @ Wq), split(x @ Wk), split(x @ Wv)\nw = softmax(Q @ K.transpose(0, 2, 1) / np.sqrt(d // h))\nheads = w @ V\nout = heads.transpose(1, 0, 2).reshape(n, d) @ Wo\nprint(Q.shape, w.shape, out.shape)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Split the 8 features into 2 heads of 4: shape (heads, tokens, 4)."
+    },
+    {
+     "to": 12,
+     "say": "Each head runs attention on its own slice."
+    },
+    {
+     "to": 14,
+     "say": "Join the heads back to (4, 8) and mix them with Wo."
+    }
+   ],
+   "explain": {
+    "beginner": "Several smaller attentions run side by side, each free to focus on a different pattern, and their results are joined back together.",
+    "interview": "Reshape (n, d) → (h, n, d/h) and batch the matmuls; cost is the same as one big head. Interviewers check the transpose order when merging heads."
+   },
+   "takeaway": "Multi-head = reshape into heads, attend in parallel, concatenate, project.",
+   "interview": {
+    "q": "What does multi-head attention buy you over one head of the same size?",
+    "a": "Each head can attend to different positions/relations with its own softmax, at the same compute; one head would average them into a single distribution."
+   }
+  }
+ ]
+}

@@ -8265,5 +8265,1005 @@
     }
    }
   ]
+ },
+ {
+  "key": "aml",
+  "slug": "applied-ml-engineer",
+  "name": "Applied ML Engineer",
+  "course": "pytorch",
+  "blurb": "Hands-on PyTorch, Keras, scikit-learn and Hugging Face, plus the from-scratch ML coding round.",
+  "sources": [
+   {
+    "code": "IB",
+    "name": "Peng Shao / Inside the Machine Learning Interview (book)",
+    "url": "https://leanpub.com/insidethemachinelearninginterview"
+   }
+  ],
+  "questions": [
+   {
+    "id": "applied-ml-engineer-1",
+    "q": "Why must you call optimizer.zero_grad() in a PyTorch training loop?",
+    "level": "Easy",
+    "round": "Technical",
+    "hint": "backward() adds into .grad; without zeroing, gradients from earlier batches pile up.",
+    "seen": [],
+    "answer": "<p>PyTorch accumulates gradients: every <code>loss.backward()</code> adds to each parameter&#x27;s <code>.grad</code> instead of overwriting it. If you skip <code>optimizer.zero_grad()</code>, the update uses the sum of this batch&#x27;s gradient and all previous ones, so training goes wrong.</p><p>The accumulation is deliberate. It lets you do gradient accumulation (call backward on several small batches, then step once) to simulate a bigger batch. <code>zero_grad(set_to_none=True)</code> (the default now) frees the tensors instead of filling them with zeros, which is slightly faster.</p>",
+    "lesson": {
+     "href": "/pytorch/no-grad-detach-and-zero-grad/",
+     "title": "no_grad, detach and zero_grad"
+    },
+    "quiz": {
+     "q": "In PyTorch, what happens to .grad if you call loss.backward() twice without zero_grad()?",
+     "options": [
+      "The old gradients are replaced",
+      "The new gradients are added to the old ones",
+      "PyTorch raises an error",
+      "The gradients are averaged"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-2",
+    "q": "What is the difference between model.eval() and torch.no_grad()?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "eval() changes layer behaviour (dropout, batch norm); no_grad() stops graph building. Use both for inference.",
+    "seen": [],
+    "answer": "<p>They do different jobs and you usually want both at inference time.</p><ul><li><code>model.eval()</code> switches layers that behave differently in training: dropout stops dropping, batch norm uses its running mean and variance instead of batch statistics. It does not affect autograd.</li><li><code>torch.no_grad()</code> (or <code>torch.inference_mode()</code>) stops autograd from recording operations, which saves memory and time. It does not change dropout or batch norm.</li></ul><p>Forgetting <code>eval()</code> gives noisy, batch-dependent predictions; forgetting <code>no_grad()</code> wastes memory. Remember <code>model.train()</code> before training again.</p>",
+    "lesson": {
+     "href": "/pytorch/train-and-eval-modes/",
+     "title": "train() and eval() modes"
+    },
+    "quiz": {
+     "q": "Which call makes dropout stop dropping units at inference time?",
+     "options": [
+      "torch.no_grad()",
+      "optimizer.zero_grad()",
+      "tensor.detach()",
+      "model.eval()"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-3",
+    "q": "Explain how autograd works in PyTorch.",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Operations on requires_grad tensors build a dynamic graph; backward() walks it in reverse applying the chain rule.",
+    "seen": [],
+    "answer": "<p>When a tensor has <code>requires_grad=True</code>, every operation on it records a node (<code>grad_fn</code>) in a graph built on the fly as the code runs (define-by-run). Calling <code>.backward()</code> on a scalar loss walks this graph from the output back to the leaves, applying each operation&#x27;s local derivative (the chain rule) and storing results in the leaves&#x27; <code>.grad</code>.</p><p>Because the graph is rebuilt every forward pass, normal Python control flow (if, loops) just works. After backward the graph is freed unless you pass <code>retain_graph=True</code>. <code>detach()</code> cuts a tensor out of the graph.</p>",
+    "lesson": {
+     "href": "/pytorch/the-computation-graph/",
+     "title": "The computation graph"
+    },
+    "quiz": {
+     "q": "When is PyTorch&#x27;s autograd graph built?",
+     "options": [
+      "On the fly, as the forward pass runs",
+      "Once, when the model class is defined",
+      "When optimizer.step() is called",
+      "Only after torch.compile"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-4",
+    "q": "What does a PyTorch DataLoader do, and what is collate_fn for?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Batches, shuffles and loads in parallel workers; collate_fn merges samples into a batch, e.g. padding sequences.",
+    "seen": [],
+    "answer": "<p>A <code>Dataset</code> returns one example by index. A <code>DataLoader</code> wraps it to produce batches: it shuffles indices each epoch, groups them into batches, loads them with <code>num_workers</code> background processes, and can pin memory for faster GPU copies.</p><p><code>collate_fn</code> turns a list of samples into one batch. The default stacks tensors, which fails for variable-length data, so for text you write a collate function that pads sequences to the longest in the batch and returns lengths or an attention mask.</p>",
+    "lesson": {
+     "href": "/pytorch/batching-padding-and-collate-fn/",
+     "title": "Batching, padding and collate_fn"
+    },
+    "quiz": {
+     "q": "Your text samples have different lengths and the DataLoader fails to stack them. What do you change?",
+     "options": [
+      "Set shuffle=False",
+      "Pass a collate_fn that pads each batch",
+      "Increase num_workers",
+      "Call model.eval()"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-5",
+    "q": "How do you move training to a GPU in PyTorch, and what is a common mistake?",
+    "level": "Easy",
+    "round": "Technical",
+    "hint": "model.to(device) and each batch .to(device); mixing devices raises an error.",
+    "seen": [],
+    "answer": "<p>Pick a device (<code>&quot;cuda&quot;</code> if <code>torch.cuda.is_available()</code>, else <code>&quot;cpu&quot;</code>), call <code>model.to(device)</code> once, and move every input and target batch with <code>.to(device)</code> inside the loop.</p><p>The usual bug is a tensor left on the CPU while the model is on the GPU, which raises &quot;Expected all tensors to be on the same device&quot;. Other tips: create the optimizer after moving the model, use <code>pin_memory=True</code> with <code>non_blocking=True</code> for faster copies, and call <code>.cpu()</code> before converting to NumPy.</p>",
+    "lesson": {
+     "href": "/pytorch/devices-cpu-and-gpu/",
+     "title": "Devices: CPU and GPU"
+    },
+    "quiz": {
+     "q": "Training raises &#x27;Expected all tensors to be on the same device&#x27;. What is the likely cause?",
+     "options": [
+      "The learning rate is too high",
+      "An input batch was not moved to the GPU with the model",
+      "zero_grad() was skipped",
+      "The model is in eval mode"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-6",
+    "q": "What should a training checkpoint contain so you can resume exactly?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Model state_dict, optimizer state_dict, scheduler, epoch/step, and ideally the RNG state and scaler.",
+    "seen": [],
+    "answer": "<p>Save a dictionary, not just the model:</p><ul><li><code>model.state_dict()</code> (weights, buffers like batch-norm stats)</li><li><code>optimizer.state_dict()</code> (Adam moments, momentum buffers); without it training jumps after a resume</li><li>the LR scheduler and AMP grad-scaler state</li><li>epoch / global step and best metric</li><li>optionally RNG states for exact reproducibility</li></ul><p>Save <code>state_dict</code>s rather than pickling the whole model so loading does not depend on your class file layout; load with <code>map_location</code> when moving between GPU and CPU.</p>",
+    "lesson": {
+     "href": "/pytorch/saving-and-loading-checkpoints/",
+     "title": "Saving and loading checkpoints"
+    },
+    "quiz": {
+     "q": "You resume training from model weights only and the loss jumps. What was missing?",
+     "options": [
+      "The optimizer&#x27;s state_dict (e.g. Adam moments)",
+      "The model&#x27;s forward method",
+      "The DataLoader workers",
+      "The CUDA version"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-7",
+    "q": "What is mixed-precision training and why use a gradient scaler?",
+    "level": "Hard",
+    "round": "Technical",
+    "hint": "Run most ops in float16/bfloat16 for speed and memory; scale the loss so small fp16 gradients do not underflow.",
+    "seen": [],
+    "answer": "<p>Mixed precision runs most matrix maths in 16-bit (float16 or bfloat16) while keeping master weights and sensitive ops (reductions, softmax, loss) in float32. It roughly halves activation memory and uses tensor cores for big speed-ups.</p><p>float16 has a small range, so tiny gradients can underflow to zero. A <code>GradScaler</code> multiplies the loss by a large factor before backward, unscales the gradients before the optimizer step, and skips steps that produced inf/NaN while lowering the scale. bfloat16 has float32&#x27;s range, so it usually needs no scaler. In PyTorch: <code>torch.autocast(device_type, dtype)</code> around the forward pass.</p>",
+    "lesson": {
+     "href": "/pytorch/mixed-precision-and-torch-compile/",
+     "title": "Mixed precision and torch.compile"
+    },
+    "quiz": {
+     "q": "Why does float16 mixed-precision training use a GradScaler?",
+     "options": [
+      "To clip exploding gradients",
+      "To convert weights to int8",
+      "To average gradients across GPUs",
+      "To stop small gradients underflowing to zero"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-8",
+    "q": "How does DistributedDataParallel (DDP) train a model on several GPUs?",
+    "level": "Hard",
+    "round": "Technical",
+    "hint": "One process per GPU with a full model copy; each gets a data shard; gradients are all-reduced during backward.",
+    "seen": [],
+    "answer": "<p>DDP starts one process per GPU. Each holds a full replica of the model and gets a different slice of the data via <code>DistributedSampler</code>. Every process runs forward and backward on its own batch; during backward DDP all-reduces (averages) gradients across processes in buckets, overlapping communication with compute. After that every replica has identical gradients, so the same optimizer step keeps the weights in sync.</p><p>It is preferred over the older <code>DataParallel</code> (single process, GIL-bound). When the model itself does not fit on one GPU, move to FSDP/ZeRO (sharded parameters) or tensor/pipeline parallelism.</p>",
+    "lesson": {
+     "href": "/pytorch/distributed-training-with-ddp/",
+     "title": "Distributed training with DDP"
+    },
+    "quiz": {
+     "q": "In DDP, what keeps the model copies on different GPUs identical?",
+     "options": [
+      "Weights are copied from GPU 0 every step",
+      "Each GPU trains on the same batch",
+      "Gradients are all-reduced so every replica takes the same step",
+      "The optimizer runs only on GPU 0"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-9",
+    "q": "How do you fine-tune a pretrained CNN on a small dataset in PyTorch?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Replace the head, freeze the backbone (requires_grad=False), train the head, then optionally unfreeze with a low LR.",
+    "seen": [],
+    "answer": "<ol><li>Load a pretrained backbone and replace the final layer with one sized for your classes.</li><li>Freeze the backbone (<code>p.requires_grad = False</code>) and pass only trainable params to the optimizer; train the new head.</li><li>Optionally unfreeze the top blocks and continue with a much lower learning rate (discriminative LRs).</li></ol><p>Use the same input normalisation the backbone was trained with, keep batch norm in eval mode if batches are tiny, and augment the data. Freezing reduces overfitting and compute when data is limited.</p>",
+    "lesson": {
+     "href": "/pytorch/transfer-learning-and-freezing/",
+     "title": "Transfer learning and freezing"
+    },
+    "quiz": {
+     "q": "What is the usual first step when fine-tuning a pretrained model on very little data?",
+     "options": [
+      "Re-initialise all weights randomly",
+      "Freeze the backbone and train only a new head",
+      "Raise the learning rate for every layer",
+      "Remove batch normalisation"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-10",
+    "q": "Your PyTorch model's loss is NaN after a few steps. How do you debug it?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Overfit one batch, lower LR, clip gradients, check inputs and log/divide ops, use anomaly detection.",
+    "seen": [],
+    "answer": "<p>Work from cheap checks to expensive ones:</p><ul><li>Check the data for NaN/inf and bad labels; check normalisation.</li><li>Lower the learning rate; add gradient clipping (<code>clip_grad_norm_</code>).</li><li>Look for unsafe ops: <code>log(0)</code>, division by zero, softmax then log (use <code>log_softmax</code> / <code>CrossEntropyLoss</code> on logits).</li><li>With mixed precision, check for fp16 overflow; try bfloat16 or a GradScaler.</li><li><code>torch.autograd.set_detect_anomaly(True)</code> points to the op that produced NaN.</li><li>Sanity test: the model should overfit a single small batch to near-zero loss.</li></ul>",
+    "lesson": {
+     "href": "/pytorch/debugging-training/",
+     "title": "Debugging training"
+    },
+    "quiz": {
+     "q": "Which quick test tells you the model and training loop can learn at all?",
+     "options": [
+      "Train for 100 epochs on all data",
+      "Overfit a single small batch to near-zero loss",
+      "Turn off the optimizer",
+      "Increase batch size to the maximum"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-11",
+    "q": "How do you export a PyTorch model for production serving?",
+    "level": "Medium",
+    "round": "Design",
+    "hint": "TorchScript/torch.export or ONNX for runtime independence; save state_dict for Python serving; quantize if needed.",
+    "seen": [],
+    "answer": "<p>Options, from simplest to most portable:</p><ul><li>Python serving: save the <code>state_dict</code>, rebuild the model and load it inside a web service (FastAPI, TorchServe).</li><li><code>torch.export</code> / TorchScript: a graph that runs without your Python class, usable from C++.</li><li>ONNX (<code>torch.onnx.export</code>): run in ONNX Runtime, TensorRT or other runtimes on many platforms, often faster.</li></ul><p>Always call <code>model.eval()</code> first, mark dynamic axes such as batch size, and verify the exported model&#x27;s outputs match PyTorch&#x27;s on sample inputs. Quantization (int8) or half precision shrink and speed it up further.</p>",
+    "lesson": {
+     "href": "/pytorch/exporting-for-deployment/",
+     "title": "Exporting for deployment"
+    },
+    "quiz": {
+     "q": "After exporting a model to ONNX, what should you always check?",
+     "options": [
+      "Its outputs match the PyTorch model on sample inputs",
+      "That it is larger than the original",
+      "That dropout is still active",
+      "That it only accepts batch size 1"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-12",
+    "q": "When would you use the Keras Functional API instead of Sequential?",
+    "level": "Easy",
+    "round": "Technical",
+    "hint": "Multiple inputs/outputs, shared layers, skip connections or any non-linear graph of layers.",
+    "seen": [],
+    "answer": "<p><code>Sequential</code> handles a plain stack: one input, one output, each layer feeding the next. The Functional API builds a graph by calling layers on tensors, so it supports:</p><ul><li>multiple inputs or outputs (e.g. text + tabular features, or two heads)</li><li>shared layers (the same layer applied twice)</li><li>residual/skip connections and branches</li></ul><p>Subclassing <code>keras.Model</code> is the third option when the forward pass needs arbitrary Python logic.</p>",
+    "lesson": {
+     "href": "/keras/the-functional-api/",
+     "title": "The Functional API"
+    },
+    "quiz": {
+     "q": "You need a model with two inputs and a skip connection. Which Keras style fits best?",
+     "options": [
+      "Sequential",
+      "A single Dense layer",
+      "model.compile with two losses only",
+      "The Functional API"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-13",
+    "q": "What do Keras callbacks do? Give three useful ones.",
+    "level": "Easy",
+    "round": "Technical",
+    "hint": "Hooks during fit: EarlyStopping, ModelCheckpoint, ReduceLROnPlateau, TensorBoard.",
+    "seen": [],
+    "answer": "<p>Callbacks are objects whose methods run at points in <code>fit()</code> (start/end of epoch or batch). Common ones:</p><ul><li><code>EarlyStopping(monitor=&quot;val_loss&quot;, patience=..., restore_best_weights=True)</code> stops when validation stops improving.</li><li><code>ModelCheckpoint</code> saves the best model during training.</li><li><code>ReduceLROnPlateau</code> lowers the learning rate when progress stalls.</li><li><code>TensorBoard</code> logs metrics and graphs.</li></ul><p>You can write your own by subclassing <code>keras.callbacks.Callback</code>.</p>",
+    "lesson": {
+     "href": "/keras/callbacks/",
+     "title": "Callbacks"
+    },
+    "quiz": {
+     "q": "Which callback stops training when validation loss stops improving?",
+     "options": [
+      "EarlyStopping",
+      "ModelCheckpoint",
+      "TensorBoard",
+      "LearningRateScheduler"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-14",
+    "q": "What does tf.function do, and what is retracing?",
+    "level": "Hard",
+    "round": "Technical",
+    "hint": "Compiles Python into a TensorFlow graph; a new trace happens for new input shapes/dtypes or Python values.",
+    "seen": [],
+    "answer": "<p><code>@tf.function</code> traces a Python function once into a TensorFlow graph, which then runs fast without the Python interpreter and can be exported. Python side effects (like <code>print</code>) run only during tracing; use <code>tf.print</code> for runtime output.</p><p>The graph is specialised to the input signature. Calling it with a new shape, dtype or a different Python argument value triggers retracing, which is slow if it happens every call. Fix it by passing tensors instead of Python numbers and by giving an <code>input_signature</code> with <code>None</code> for variable dimensions.</p>",
+    "lesson": {
+     "href": "/keras/tf-function-and-graphs/",
+     "title": "tf.function and graphs"
+    },
+    "quiz": {
+     "q": "A tf.function is slow because it retraces on every call. What is a likely cause?",
+     "options": [
+      "It uses tf.print",
+      "It is called with changing Python numbers instead of tensors",
+      "It runs on the CPU",
+      "It has no return statement"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-15",
+    "q": "How do you build an efficient input pipeline with tf.data?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "from_tensor_slices / files, map with num_parallel_calls, cache, shuffle, batch, prefetch(AUTOTUNE).",
+    "seen": [],
+    "answer": "<p>Chain transformations on a <code>tf.data.Dataset</code>:</p><ol><li>Read: <code>from_tensor_slices</code>, <code>TFRecordDataset</code> or text/CSV files.</li><li><code>map(fn, num_parallel_calls=tf.data.AUTOTUNE)</code> for parsing and augmentation.</li><li><code>cache()</code> after expensive deterministic steps (if it fits).</li><li><code>shuffle(buffer)</code> with a buffer large relative to the data, then <code>batch(n)</code>.</li><li><code>prefetch(tf.data.AUTOTUNE)</code> so the next batch is prepared while the model trains.</li></ol><p>The goal is that the GPU never waits on input.</p>",
+    "lesson": {
+     "href": "/keras/shuffle-batch-and-prefetch/",
+     "title": "shuffle, batch and prefetch"
+    },
+    "quiz": {
+     "q": "What does dataset.prefetch(tf.data.AUTOTUNE) achieve?",
+     "options": [
+      "Prepares the next batches while the model trains on the current one",
+      "Shuffles the whole dataset",
+      "Caches data on disk",
+      "Removes duplicate examples"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-16",
+    "q": "How do dropout and batch normalisation behave differently at training and inference time?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Dropout drops units only in training; batch norm uses batch stats in training and moving averages at inference.",
+    "seen": [],
+    "answer": "<ul><li>Dropout randomly zeroes units with rate p during training and scales the rest by 1/(1−p); at inference it does nothing.</li><li>Batch normalisation normalises with the current batch&#x27;s mean and variance during training and updates moving averages; at inference it uses those moving averages so predictions do not depend on the batch.</li></ul><p>In Keras the <code>training</code> argument controls this (fit passes <code>training=True</code>, predict passes <code>False</code>). When fine-tuning, keep frozen BatchNorm layers in inference mode (<code>training=False</code>) or the statistics get wrecked.</p>",
+    "lesson": {
+     "href": "/keras/dropout-and-batch-normalisation/",
+     "title": "Dropout and batch normalisation"
+    },
+    "quiz": {
+     "q": "At inference time, batch normalisation normalises using...",
+     "options": [
+      "The current batch&#x27;s mean and variance",
+      "No statistics at all",
+      "The test set&#x27;s statistics",
+      "The moving mean and variance learned during training"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-17",
+    "q": "When would you write a custom training loop with GradientTape instead of using fit()?",
+    "level": "Hard",
+    "round": "Technical",
+    "hint": "GANs, multiple optimizers, custom gradient handling or research losses; otherwise override train_step.",
+    "seen": [],
+    "answer": "<p><code>fit()</code> covers most supervised training. Write your own loop with <code>tf.GradientTape</code> when you need: several models or optimizers stepping in turn (GANs), custom gradient manipulation (clipping per group, gradient penalties), unusual sampling or multi-stage updates.</p><p>A middle ground keeps callbacks, metrics and distribution support: subclass <code>keras.Model</code> and override <code>train_step</code>, then still call <code>fit()</code>. Wrap custom loops in <code>tf.function</code> for speed.</p>",
+    "lesson": {
+     "href": "/keras/a-custom-training-loop/",
+     "title": "A custom training loop"
+    },
+    "quiz": {
+     "q": "You want custom gradient logic but keep fit(), callbacks and metrics. What do you do?",
+     "options": [
+      "Rewrite the optimizer in NumPy",
+      "Use the Sequential API",
+      "Disable tf.function",
+      "Override train_step in a keras.Model subclass"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-18",
+    "q": "What is Keras 3 multi-backend and why does it matter?",
+    "level": "Easy",
+    "round": "Screening",
+    "hint": "The same Keras code runs on TensorFlow, JAX or PyTorch, chosen by KERAS_BACKEND.",
+    "seen": [],
+    "answer": "<p>Keras 3 is a standalone library that can run on TensorFlow, JAX or PyTorch. You pick the backend with the <code>KERAS_BACKEND</code> environment variable before importing Keras. Models written with <code>keras.layers</code> and <code>keras.ops</code> run unchanged on any backend.</p><p>It matters because teams can use JAX for fast training, PyTorch for its ecosystem, or TensorFlow for TF Serving and TFLite, without rewriting the model. Backend-specific code (raw <code>tf.*</code> calls) breaks portability.</p>",
+    "lesson": {
+     "href": "/keras/keras-3-backends/",
+     "title": "Keras 3 backends"
+    },
+    "quiz": {
+     "q": "How do you choose which engine Keras 3 runs on?",
+     "options": [
+      "Set the KERAS_BACKEND environment variable",
+      "Pass backend= to model.fit",
+      "Install a different Keras package per backend",
+      "It always uses TensorFlow"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-19",
+    "q": "How do you deploy a Keras model to a mobile app?",
+    "level": "Medium",
+    "round": "Design",
+    "hint": "Convert to TensorFlow Lite (LiteRT), optionally with post-training quantization, and run it with the on-device interpreter.",
+    "seen": [],
+    "answer": "<p>Convert the trained model with <code>tf.lite.TFLiteConverter</code> to a <code>.tflite</code> flatbuffer and run it with the TFLite (LiteRT) interpreter on Android, iOS or microcontrollers.</p><p>Enable <code>optimizations=[tf.lite.Optimize.DEFAULT]</code> for post-training quantization: weights to int8 shrink the file about 4× and speed up inference, usually with a small accuracy drop (check it on a validation set). Full integer quantization needs a representative dataset to calibrate activations. Not every TF op is supported, so test conversion early.</p>",
+    "lesson": {
+     "href": "/keras/tensorflow-lite/",
+     "title": "TensorFlow Lite"
+    },
+    "quiz": {
+     "q": "What is the main effect of post-training int8 quantization in TFLite?",
+     "options": [
+      "Higher accuracy at the same size",
+      "Faster training on GPUs",
+      "It removes the need for a test set",
+      "A smaller, faster model with usually a small accuracy drop"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-20",
+    "q": "What is data leakage, and how do scikit-learn Pipelines prevent it?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Information from validation/test leaking into training; a Pipeline fits preprocessing only on each training fold.",
+    "seen": [],
+    "answer": "<p>Leakage is when information that would not be available at prediction time influences training, so validation scores look better than reality. A classic example: fitting a scaler or imputer on the full dataset before cross-validation, so test-fold statistics leak into training.</p><p>Put preprocessing and the model in one <code>Pipeline</code> and pass the pipeline to <code>cross_val_score</code> or <code>GridSearchCV</code>. Then every fold fits the scaler/encoder only on its training part and applies it to the validation part, exactly as in production. Other leaks: target-derived features and time-ordered data split at random.</p>",
+    "lesson": {
+     "href": "/scikit-learn/pipelines-stop-data-leakage/",
+     "title": "Pipelines stop data leakage"
+    },
+    "quiz": {
+     "q": "Fitting a StandardScaler on all data before cross-validation causes...",
+     "options": [
+      "Underfitting",
+      "A crash in cross_val_score",
+      "Nothing, scaling is harmless",
+      "Leakage, so validation scores look too optimistic"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-21",
+    "q": "How do you preprocess a table with numeric and categorical columns in scikit-learn?",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "ColumnTransformer: impute+scale numerics, impute+one-hot categoricals, inside a Pipeline with the model.",
+    "seen": [],
+    "answer": "<p>Use a <code>ColumnTransformer</code> that sends each group of columns to its own pipeline, then chain it with the model:</p><pre class=\"iq-code\" data-lang=\"\"><code>num = Pipeline([(&quot;imp&quot;, SimpleImputer(strategy=&quot;median&quot;)), (&quot;sc&quot;, StandardScaler())])\ncat = Pipeline([(&quot;imp&quot;, SimpleImputer(strategy=&quot;most_frequent&quot;)),\n                (&quot;oh&quot;, OneHotEncoder(handle_unknown=&quot;ignore&quot;))])\npre = ColumnTransformer([(&quot;num&quot;, num, num_cols), (&quot;cat&quot;, cat, cat_cols)])\nmodel = Pipeline([(&quot;pre&quot;, pre), (&quot;clf&quot;, LogisticRegression())])</code></pre><p><code>handle_unknown=&quot;ignore&quot;</code> stops crashes on categories unseen in training. The whole thing is one object to tune, save and serve.</p>",
+    "lesson": {
+     "href": "/scikit-learn/columntransformer-for-mixed-data/",
+     "title": "ColumnTransformer for mixed data"
+    },
+    "quiz": {
+     "q": "What does OneHotEncoder(handle_unknown=&#x27;ignore&#x27;) do with a category not seen in training?",
+     "options": [
+      "Raises an error",
+      "Maps it to the most frequent category",
+      "Encodes it as all zeros instead of raising an error",
+      "Drops the whole row"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-22",
+    "q": "Grid search vs randomized search: when do you use each?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Grid for few small discrete params; random (or successive halving / Bayesian) for many or continuous params.",
+    "seen": [],
+    "answer": "<p><code>GridSearchCV</code> tries every combination, so cost multiplies with each parameter; fine for 2-3 parameters with a few values. <code>RandomizedSearchCV</code> samples a fixed number of combinations from distributions (e.g. log-uniform for learning rate); with the same budget it explores more values of the parameters that matter.</p><p>For bigger searches use successive halving (<code>HalvingRandomSearchCV</code>) or Bayesian optimisation (Optuna). Always search over a Pipeline and keep a final untouched test set, since the CV score of the best config is optimistic.</p>",
+    "lesson": {
+     "href": "/scikit-learn/grid-and-randomized-search/",
+     "title": "Grid and randomized search"
+    },
+    "quiz": {
+     "q": "You have 6 hyperparameters, some continuous, and a fixed compute budget. Which search fits best?",
+     "options": [
+      "Exhaustive grid search",
+      "Manually trying the defaults",
+      "Randomized search over distributions",
+      "Tuning on the test set"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-23",
+    "q": "How do you handle a heavily imbalanced classification problem?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Stratified splits, class_weight or resampling, PR-AUC/F1 metrics, and tune the decision threshold.",
+    "seen": [],
+    "answer": "<ul><li>Evaluate properly: stratified splits and metrics like precision, recall, F1 or PR-AUC instead of accuracy.</li><li>Re-weight: <code>class_weight=&quot;balanced&quot;</code> makes errors on the rare class cost more.</li><li>Resample: undersample the majority or oversample the minority (e.g. SMOTE), inside the CV pipeline only.</li><li>Tune the threshold on validation data for the precision/recall trade-off the business needs, instead of 0.5.</li><li>Gradient boosting often handles imbalance well with <code>scale_pos_weight</code> / class weights.</li></ul>",
+    "lesson": {
+     "href": "/scikit-learn/imbalanced-classes/",
+     "title": "Imbalanced classes"
+    },
+    "quiz": {
+     "q": "With 1% positives, why is 99% accuracy not impressive?",
+     "options": [
+      "Predicting &#x27;negative&#x27; for everything already gets 99%",
+      "Accuracy is always biased upward",
+      "Accuracy ignores the negatives",
+      "The test set must be too small"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-24",
+    "q": "Bagging vs boosting: how do random forests and gradient boosting differ?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Forests average deep independent trees (cut variance); boosting adds shallow trees fit to residuals (cut bias).",
+    "seen": [],
+    "answer": "<ul><li>Random forest (bagging): many deep trees trained in parallel on bootstrap samples with random feature subsets; predictions are averaged. Mainly reduces variance, robust with little tuning.</li><li>Gradient boosting: shallow trees added one at a time, each fitting the gradient (residual errors) of the current ensemble, scaled by a learning rate. Mainly reduces bias; usually more accurate on tabular data but needs tuning (learning rate, n_estimators, depth) and early stopping.</li></ul><p><code>HistGradientBoosting*</code>, XGBoost, LightGBM and CatBoost are the fast boosting implementations.</p>",
+    "lesson": {
+     "href": "/scikit-learn/gradient-boosting/",
+     "title": "Gradient boosting"
+    },
+    "quiz": {
+     "q": "Which ensemble trains trees one after another, each fixing the previous errors?",
+     "options": [
+      "Random forest",
+      "Bagging",
+      "Gradient boosting",
+      "k-nearest neighbours"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-25",
+    "q": "How would you serve a scikit-learn model behind an API?",
+    "level": "Medium",
+    "round": "Design",
+    "hint": "Save the full Pipeline with joblib, load once at startup in FastAPI, validate input, pin library versions.",
+    "seen": [],
+    "answer": "<ol><li>Train a <code>Pipeline</code> that includes all preprocessing, so raw features go in.</li><li>Save it with <code>joblib.dump</code> and record the scikit-learn version; loading with a different version can break or change results.</li><li>In a FastAPI (or similar) app, load the model once at startup, validate requests with a Pydantic schema, call <code>predict</code> / <code>predict_proba</code>, and return JSON.</li><li>Add health checks, logging of inputs and predictions for monitoring, and batch requests when throughput matters.</li></ol><p>Never unpickle files from untrusted sources: pickles can run code.</p>",
+    "lesson": {
+     "href": "/scikit-learn/serving-predictions-behind-an-api/",
+     "title": "Serving predictions behind an API"
+    },
+    "quiz": {
+     "q": "Why save the whole Pipeline rather than just the fitted model?",
+     "options": [
+      "Pipelines load faster",
+      "joblib cannot save plain models",
+      "It removes the need for version pinning",
+      "So serving applies exactly the same preprocessing as training"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-26",
+    "q": "How do you write a custom transformer for a scikit-learn Pipeline?",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Subclass BaseEstimator + TransformerMixin, learn state in fit (ending in _), apply it in transform, return self.",
+    "seen": [],
+    "answer": "<p>Subclass <code>BaseEstimator</code> and <code>TransformerMixin</code>. Take hyperparameters in <code>__init__</code> and store them unchanged (so <code>get_params</code> and cloning work). In <code>fit(X, y=None)</code> learn anything data-dependent into attributes ending with <code>_</code> and <code>return self</code>. In <code>transform(X)</code> apply it. <code>TransformerMixin</code> gives you <code>fit_transform</code>.</p><p>For a stateless function, <code>FunctionTransformer(np.log1p)</code> is enough. Implement <code>get_feature_names_out</code> so column names flow through. Learning state only in <code>fit</code> is what keeps it leak-free inside cross-validation.</p>",
+    "lesson": {
+     "href": "/scikit-learn/custom-transformers/",
+     "title": "Custom transformers"
+    },
+    "quiz": {
+     "q": "In a custom scikit-learn transformer, where should statistics like a column mean be learned?",
+     "options": [
+      "In __init__",
+      "In fit(), stored in an attribute ending with _",
+      "In transform(), on every call",
+      "In a global variable"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-27",
+    "q": "What does a Hugging Face tokenizer return, and what is the attention mask for?",
+    "level": "Easy",
+    "round": "Technical",
+    "hint": "input_ids (token ids), attention_mask (1 = real token, 0 = padding), sometimes token_type_ids.",
+    "seen": [],
+    "answer": "<p>Calling a tokenizer on text returns a dict-like <code>BatchEncoding</code> with:</p><ul><li><code>input_ids</code>: integer ids of subword tokens, with special tokens like <code>[CLS]</code>/<code>[SEP]</code> or BOS/EOS added.</li><li><code>attention_mask</code>: 1 for real tokens and 0 for padding, so attention ignores padded positions.</li><li><code>token_type_ids</code> for some models (sentence A vs B).</li></ul><p>With <code>padding=True, truncation=True, return_tensors=&quot;pt&quot;</code> you get rectangular tensors ready for the model.</p>",
+    "lesson": {
+     "href": "/hugging-face/what-a-tokenizer-returns/",
+     "title": "What a tokenizer returns"
+    },
+    "quiz": {
+     "q": "In a tokenizer&#x27;s output, attention_mask = 0 marks...",
+     "options": [
+      "The [CLS] token",
+      "Unknown words",
+      "Padding tokens the model should ignore",
+      "Tokens to predict"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-28",
+    "q": "What is the difference between AutoModel and AutoModelForSequenceClassification?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "AutoModel = bare encoder returning hidden states; ForSequenceClassification adds a task head returning logits.",
+    "seen": [],
+    "answer": "<p><code>AutoModel.from_pretrained(name)</code> loads the base transformer and returns hidden states (e.g. <code>last_hidden_state</code>), useful for embeddings. <code>AutoModelForSequenceClassification</code> loads the same body plus a classification head (a small linear layer on the pooled output) and returns <code>logits</code>, plus <code>loss</code> when labels are passed.</p><p>Other heads: <code>ForTokenClassification</code> (NER), <code>ForCausalLM</code> (generation), <code>ForMaskedLM</code>, <code>ForQuestionAnswering</code>. A new head is randomly initialised, which is why loading prints a warning until you fine-tune.</p>",
+    "lesson": {
+     "href": "/hugging-face/task-heads/",
+     "title": "Task heads"
+    },
+    "quiz": {
+     "q": "Loading AutoModelForSequenceClassification warns that some weights are newly initialised. Why?",
+     "options": [
+      "The download was corrupted",
+      "The tokenizer does not match",
+      "The classification head is new and must be fine-tuned",
+      "The model is in eval mode"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-29",
+    "q": "Walk through fine-tuning a text classifier with the Hugging Face Trainer.",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Tokenize with datasets.map, load a model with a head, set TrainingArguments, Trainer(model, args, data, collator, metrics).train().",
+    "seen": [],
+    "answer": "<ol><li>Load data with <code>datasets</code> and tokenize with <code>dataset.map(tokenize, batched=True)</code>.</li><li>Load <code>AutoModelForSequenceClassification</code> with <code>num_labels</code>.</li><li>Use <code>DataCollatorWithPadding</code> for dynamic padding per batch.</li><li>Set <code>TrainingArguments</code> (learning rate ~2e-5, epochs, batch size, eval strategy, output dir).</li><li>Build <code>Trainer(model, args, train_dataset, eval_dataset, data_collator, compute_metrics)</code> and call <code>train()</code>, then <code>evaluate()</code>.</li><li>Save with <code>save_pretrained</code> (model and tokenizer) or push to the Hub.</li></ol>",
+    "lesson": {
+     "href": "/hugging-face/fine-tuning-with-trainer/",
+     "title": "Fine-tuning with Trainer"
+    },
+    "quiz": {
+     "q": "Why use DataCollatorWithPadding instead of padding everything to 512 tokens?",
+     "options": [
+      "It pads each batch only to its longest example, saving compute",
+      "It improves the tokenizer&#x27;s vocabulary",
+      "It is required by the Trainer",
+      "It removes the attention mask"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-30",
+    "q": "How does LoRA make fine-tuning cheaper, and what does PEFT give you?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Freeze the base; learn low-rank B·A updates on chosen layers; PEFT wraps models, saves tiny adapters, merges them.",
+    "seen": [],
+    "answer": "<p>LoRA freezes the pretrained weights W and learns a low-rank update ΔW = B·A (rank r much smaller than the layer size) on selected layers such as the attention projections. Only A and B train, often under 1% of parameters, so optimizer memory and checkpoint size shrink dramatically while quality stays close to full fine-tuning.</p><p>The <code>peft</code> library wraps a model with <code>get_peft_model(model, LoraConfig(r, lora_alpha, target_modules))</code>, reports trainable parameters, saves only the adapter, loads several adapters on one base, and can <code>merge_and_unload()</code> for serving with no extra latency. QLoRA adds a 4-bit quantized base model.</p>",
+    "lesson": {
+     "href": "/hugging-face/lora-with-peft/",
+     "title": "LoRA with PEFT"
+    },
+    "quiz": {
+     "q": "In LoRA, which weights are trained?",
+     "options": [
+      "All pretrained weights",
+      "Small low-rank matrices added to chosen layers",
+      "Only the embedding layer",
+      "Only the tokenizer"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-31",
+    "q": "What are the main text-generation decoding strategies and their trade-offs?",
+    "level": "Medium",
+    "round": "Technical",
+    "hint": "Greedy, beam search, temperature, top-k, top-p; plus max_new_tokens and repetition penalties.",
+    "seen": [],
+    "answer": "<ul><li>Greedy: always the most likely next token. Deterministic, but repetitive.</li><li>Beam search: keeps several candidate sequences; good for translation/summarisation, bland for open-ended text.</li><li>Sampling with temperature: &lt;1 sharpens the distribution (safer), &gt;1 flattens it (more creative, more errors).</li><li>Top-k / top-p (nucleus): sample only from the k most likely tokens or the smallest set with cumulative probability p.</li></ul><p>In <code>model.generate</code> you also set <code>max_new_tokens</code>, <code>eos_token_id</code> / <code>pad_token_id</code>, and optionally <code>repetition_penalty</code>. Fix the seed when you need reproducible samples.</p>",
+    "lesson": {
+     "href": "/hugging-face/generating-text/",
+     "title": "Generating text"
+    },
+    "quiz": {
+     "q": "Raising the sampling temperature above 1 makes generated text...",
+     "options": [
+      "Shorter",
+      "Fully deterministic",
+      "Identical to greedy decoding",
+      "More varied and more likely to go off track"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-32",
+    "q": "Why train a tokenizer from scratch, and how does BPE build its vocabulary?",
+    "level": "Hard",
+    "round": "Technical",
+    "hint": "New language/domain; BPE starts from characters and repeatedly merges the most frequent adjacent pair.",
+    "seen": [],
+    "answer": "<p>Train a new tokenizer when your text differs a lot from the original model&#x27;s (a new language, code, chemistry, logs). A mismatched tokenizer splits words into many pieces, making sequences long and learning harder. A new tokenizer also requires pretraining (or at least new embeddings), not just fine-tuning.</p><p>Byte-Pair Encoding starts with single characters (or bytes) and repeatedly merges the most frequent adjacent pair into a new token until it reaches the target vocabulary size. Frequent words become single tokens; rare words split into pieces, so nothing is out of vocabulary. With <code>tokenizers</code> this takes seconds; <code>AutoTokenizer.train_new_from_iterator</code> reuses an existing pipeline.</p>",
+    "lesson": {
+     "href": "/hugging-face/training-a-bpe-tokenizer/",
+     "title": "Training a BPE tokenizer"
+    },
+    "quiz": {
+     "q": "How does BPE grow its vocabulary?",
+     "options": [
+      "By adding every word in the corpus",
+      "By random sampling of characters",
+      "By repeatedly merging the most frequent adjacent pair of tokens",
+      "By removing rare letters"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-33",
+    "q": "Implement k-means in NumPy. What edge cases do you handle?",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Vectorised assign/update loop; empty clusters, convergence check, k-means++ init, k > n.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>def kmeans(X, k, iters=100, seed=0):\n    rng = np.random.default_rng(seed)\n    C = X[rng.choice(len(X), k, replace=False)]\n    for _ in range(iters):\n        d = ((X[:, None] - C[None]) ** 2).sum(-1)   # (n, k)\n        labels = d.argmin(1)\n        newC = np.array([X[labels == j].mean(0) if (labels == j).any() else C[j]\n                         for j in range(k)])\n        if np.allclose(newC, C):\n            break\n        C = newC\n    return labels, C</code></pre><p>Edge cases: empty clusters (keep or re-seed the centre), k &gt; n, convergence check, and k-means++ initialisation plus several restarts to avoid bad local minima. Cost O(n·k·d) per iteration.</p>",
+    "lesson": {
+     "href": "/ml-coding/k-means/",
+     "title": "k-means"
+    },
+    "quiz": {
+     "q": "In k-means, what should your code do when a cluster ends up with no points?",
+     "options": [
+      "Delete the whole dataset",
+      "Set the centre to NaN",
+      "Keep its old centre or re-seed it, instead of taking a mean of nothing",
+      "Stop and return an error"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-34",
+    "q": "Write logistic regression with gradient descent. What is the gradient?",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "p = sigmoid(Xw + b); grad_w = Xᵀ(p − y)/n, grad_b = mean(p − y); use a stable sigmoid.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>def fit(X, y, lr=0.1, steps=1000):\n    w, b = np.zeros(X.shape[1]), 0.0\n    for _ in range(steps):\n        p = 1 / (1 + np.exp(-np.clip(X @ w + b, -500, 500)))\n        w -= lr * X.T @ (p - y) / len(y)\n        b -= lr * (p - y).mean()\n    return w, b</code></pre><p>With binary cross-entropy and a sigmoid, dL/dz = p − y, so ∇w = Xᵀ(p − y)/n. Mention numerical stability (clip or branch on sign, add eps in logs), L2 regularisation (+λw), feature scaling, and validating against scikit-learn with the penalty turned off.</p>",
+    "lesson": {
+     "href": "/ml-coding/logistic-regression/",
+     "title": "Logistic regression"
+    },
+    "quiz": {
+     "q": "For logistic regression with cross-entropy loss, the gradient with respect to w is...",
+     "options": [
+      "Xᵀ(y − p)² / n",
+      "p(1 − p)",
+      "Xᵀ(p − y) / n",
+      "(p − y) / Xᵀ"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-35",
+    "q": "Implement softmax cross-entropy and its gradient for a batch of logits.",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Stable log-softmax via max subtraction; loss = −mean log p[y]; grad = (softmax − one_hot)/n.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>def ce_and_grad(z, y):\n    z = z - z.max(1, keepdims=True)\n    logp = z - np.log(np.exp(z).sum(1, keepdims=True))\n    n = len(y)\n    loss = -logp[np.arange(n), y].mean()\n    grad = np.exp(logp)\n    grad[np.arange(n), y] -= 1\n    return loss, grad / n</code></pre><p>Points to make: subtract the max for stability, compute from logits (log-softmax) not log(softmax), use fancy indexing for the true class, and check the gradient numerically with central differences.</p>",
+    "lesson": {
+     "href": "/ml-coding/softmax-and-cross-entropy/",
+     "title": "Softmax and cross-entropy"
+    },
+    "quiz": {
+     "q": "What is the gradient of softmax cross-entropy with respect to the logits?",
+     "options": [
+      "softmax(z) minus the one-hot label",
+      "The logits themselves",
+      "One minus the softmax",
+      "Zero for the true class"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-36",
+    "q": "Implement scaled dot-product self-attention in NumPy, with a causal mask.",
+    "level": "Hard",
+    "round": "Coding",
+    "hint": "scores = QKᵀ/√d, mask future with −inf, softmax rows, multiply by V.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>def attention(x, Wq, Wk, Wv, causal=True):\n    Q, K, V = x @ Wq, x @ Wk, x @ Wv\n    s = Q @ K.T / np.sqrt(K.shape[-1])\n    if causal:\n        s[np.triu(np.ones_like(s, dtype=bool), 1)] = -np.inf\n    s = s - s.max(-1, keepdims=True)\n    w = np.exp(s); w /= w.sum(-1, keepdims=True)\n    return w @ V</code></pre><p>Explain √d scaling (keeps softmax from saturating), the mask (no attending to future tokens), O(n²·d) cost, and how multi-head attention reshapes to (heads, n, d/h) and batches the same computation.</p>",
+    "lesson": {
+     "href": "/ml-coding/self-attention-in-numpy/",
+     "title": "Self-attention in NumPy"
+    },
+    "quiz": {
+     "q": "In a causal attention mask, which scores are set to −inf?",
+     "options": [
+      "The diagonal",
+      "Those where the key comes after the query position",
+      "Those before the query position",
+      "Random positions, like dropout"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-37",
+    "q": "Compute ROC AUC from scratch without scikit-learn.",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Sort by score and integrate TPR over FPR, or use ranks: P(score_pos > score_neg).",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<p>Two ways:</p><pre class=\"iq-code\" data-lang=\"\"><code># 1) pairwise: fraction of (pos, neg) pairs ranked correctly, O(n1*n0)\nauc = (pos[:, None] &gt; neg[None]).mean() + 0.5 * (pos[:, None] == neg[None]).mean()\n\n# 2) ranks (Mann-Whitney), O(n log n)\nr = scipy.stats.rankdata(scores)          # average ranks handle ties\nauc = (r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)</code></pre><p>Or sort by score descending, cumulative-sum positives and negatives to get TPR/FPR, and integrate with the trapezoid rule. AUC only depends on the ordering, so it ignores calibration.</p>",
+    "lesson": {
+     "href": "/ml-coding/roc-auc-from-scratch/",
+     "title": "ROC AUC from scratch"
+    },
+    "quiz": {
+     "q": "What does a ROC AUC of 0.8 mean?",
+     "options": [
+      "80% of predictions are correct",
+      "The threshold should be 0.8",
+      "A random positive outranks a random negative 80% of the time",
+      "Precision is 0.8"
+     ],
+     "correct": 2
+    }
+   },
+   {
+    "id": "applied-ml-engineer-38",
+    "q": "Find the top k items from a stream of a billion scores. What data structure and complexity?",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Size-k min-heap: O(n log k) time, O(k) memory; argpartition if it fits in an array.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<p>Keep a min-heap of size k (<code>heapq</code>). Push items until it holds k; after that, if a new score beats the heap&#x27;s root (the current k-th best), replace the root with <code>heapreplace</code>. Time O(n log k), memory O(k), one pass, works on streams.</p><p>If everything is already in a NumPy array, <code>np.argpartition(-scores, k)[:k]</code> finds the top k in O(n) then sort those k. For sharded data, take each shard&#x27;s top k and heap-merge them. In recommenders this is the final ranking step after scoring candidates.</p>",
+    "lesson": {
+     "href": "/ml-coding/top-k-with-a-heap/",
+     "title": "Top-k with a heap"
+    },
+    "quiz": {
+     "q": "What is the time complexity of keeping the top k of n streamed items with a min-heap?",
+     "options": [
+      "O(n log k)",
+      "O(n²)",
+      "O(k log n)",
+      "O(n log n) always"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-39",
+    "q": "Implement matrix factorisation for recommendations with SGD.",
+    "level": "Hard",
+    "round": "Coding",
+    "hint": "Learn user and item vectors so u·v ≈ rating on observed entries; SGD updates with L2; add biases.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>for epoch in range(E):\n    for u, i, r in shuffled(ratings):           # observed entries only\n        err = r - (mu + bu[u] + bi[i] + U[u] @ V[i])\n        bu[u] += lr * (err - lam * bu[u]); bi[i] += lr * (err - lam * bi[i])\n        U[u], V[i] = (U[u] + lr * (err * V[i] - lam * U[u]),\n                      V[i] + lr * (err * U[u] - lam * V[i]))</code></pre><p>Key points: train only on observed ratings (missing is not zero), update U and V from the old values together, regularise, and include global/user/item biases. Alternatives: ALS (parallel closed-form updates) and implicit-feedback variants. Item vectors double as embeddings for similar-item lookup.</p>",
+    "lesson": {
+     "href": "/ml-coding/matrix-factorisation/",
+     "title": "Matrix factorisation"
+    },
+    "quiz": {
+     "q": "Why not run plain SVD on a user-item rating matrix full of missing values?",
+     "options": [
+      "SVD cannot handle more than 2 dimensions",
+      "SVD would treat missing ratings as zeros",
+      "SVD is always slower than SGD",
+      "SVD ignores the item dimension"
+     ],
+     "correct": 1
+    }
+   },
+   {
+    "id": "applied-ml-engineer-40",
+    "q": "Code the best split search for a decision tree node.",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "For each feature and threshold, compute size-weighted child Gini; pick the minimum; sort + incremental counts for speed.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>def gini(y):\n    p = np.bincount(y) / len(y)\n    return 1 - (p ** 2).sum()\n\ndef best_split(X, y):\n    best = (None, None, gini(y))\n    for f in range(X.shape[1]):\n        for t in np.unique(X[:, f])[:-1]:\n            m = X[:, f] &lt;= t\n            g = m.mean() * gini(y[m]) + (~m).mean() * gini(y[~m])\n            if g &lt; best[2]:\n                best = (f, t, g)\n    return best</code></pre><p>This is O(d·n²). Sorting each feature once and sweeping thresholds while updating class counts makes it O(d·n log n); histogram binning (LightGBM) is faster still. For regression use variance instead of Gini.</p>",
+    "lesson": {
+     "href": "/ml-coding/a-decision-tree-split/",
+     "title": "A decision tree split"
+    },
+    "quiz": {
+     "q": "What does a decision tree minimise when choosing a split?",
+     "options": [
+      "The number of features used",
+      "The depth of the tree",
+      "The impurity of the parent only",
+      "The size-weighted impurity of the two child nodes"
+     ],
+     "correct": 3
+    }
+   },
+   {
+    "id": "applied-ml-engineer-41",
+    "q": "Write mini-batch gradient descent for linear regression with L2 regularisation.",
+    "level": "Easy",
+    "round": "Coding",
+    "hint": "Shuffle each epoch, slice batches, grad = 2Xᵀ(Xw + b − y)/m + 2λw; do not regularise the bias.",
+    "seen": [
+     "IB"
+    ],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>for epoch in range(E):\n    idx = rng.permutation(n)\n    for s in range(0, n, B):\n        b_idx = idx[s:s + B]\n        err = X[b_idx] @ w + b - y[b_idx]\n        w -= lr * (2 * X[b_idx].T @ err / len(b_idx) + 2 * lam * w)\n        b -= lr * 2 * err.mean()</code></pre><p>Mention: shuffle every epoch, scale features first, the L2 term is weight decay and is not applied to the bias, check against the closed-form <code>lstsq</code> solution, and watch the loss fall to choose a learning rate.</p>",
+    "lesson": {
+     "href": "/ml-coding/linear-regression-with-gradient-descent/",
+     "title": "Linear regression with gradient descent"
+    },
+    "quiz": {
+     "q": "How does an L2 penalty λ‖w‖² change the weight gradient?",
+     "options": [
+      "It adds 2λw",
+      "It adds λ·sign(w)",
+      "It multiplies the gradient by λ",
+      "It sets small weights to exactly zero"
+     ],
+     "correct": 0
+    }
+   },
+   {
+    "id": "applied-ml-engineer-42",
+    "q": "Implement stratified k-fold splitting by hand.",
+    "level": "Medium",
+    "round": "Coding",
+    "hint": "Group indices by class, shuffle within class, deal them round-robin into k folds.",
+    "seen": [],
+    "answer": "<pre class=\"iq-code\" data-lang=\"\"><code>def stratified_kfold(y, k, seed=0):\n    rng = np.random.default_rng(seed)\n    folds = [[] for _ in range(k)]\n    for c in np.unique(y):\n        idx = rng.permutation(np.flatnonzero(y == c))\n        for j, i in enumerate(idx):\n            folds[j % k].append(i)\n    for f in range(k):\n        val = np.array(sorted(folds[f]))\n        train = np.setdiff1d(np.arange(len(y)), val)\n        yield train, val</code></pre><p>Each fold keeps the class ratio of the full data, which matters with rare classes. Mention group k-fold when rows from the same user must stay together, and forward-chaining splits for time series.</p>",
+    "lesson": {
+     "href": "/ml-coding/splits-and-k-fold-by-hand/",
+     "title": "Splits and k-fold by hand"
+    },
+    "quiz": {
+     "q": "What does stratification guarantee in k-fold cross-validation?",
+     "options": [
+      "Each fold has the same number of features",
+      "Each fold keeps roughly the same class proportions as the full data",
+      "Folds are ordered by time",
+      "Each user appears in only one fold"
+     ],
+     "correct": 1
+    }
+   }
+  ]
  }
 ]

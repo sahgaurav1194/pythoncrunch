@@ -1,0 +1,80 @@
+{
+ "slug": "save-pretrained-and-from-pretrained",
+ "part": 0,
+ "order": 2,
+ "title": "save_pretrained and from_pretrained",
+ "summary": "Save a model and tokenizer to a folder, look at the files, and load them back with the Auto classes. The same call loads from the Hub.",
+ "minutes": 5,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "Save to a folder",
+   "code": "import os\nfrom transformers import AutoModelForSequenceClassification\nmodel = AutoModelForSequenceClassification.from_config(config)\nmodel.save_pretrained(\"my-model\")\ntok.save_pretrained(\"my-model\")\nprint(sorted(os.listdir(\"my-model\")))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "save_pretrained writes the config and weights; the tokenizer writes its own files."
+    },
+    {
+     "to": 6,
+     "say": "config.json, model.safetensors and tokenizer files."
+    }
+   ],
+   "explain": {
+    "beginner": "`save_pretrained` writes everything needed to rebuild the model into one folder: the config, the weights and the tokenizer files.",
+    "interview": "Weights are stored as safetensors (no pickle, safe and fast to memory-map). `push_to_hub()` uploads the same folder layout to the Hugging Face Hub."
+   },
+   "takeaway": "save_pretrained(folder) saves config + weights; do the same for the tokenizer.",
+   "interview": {
+    "q": "Why does Hugging Face use safetensors instead of pickle?",
+    "a": "Safetensors cannot execute code on load (pickle can), and it is fast and memory-mappable, enabling lazy and zero-copy loading."
+   }
+  },
+  {
+   "title": "Load it back",
+   "code": "from transformers import (AutoModelForSequenceClassification,\n                          AutoTokenizer)\na = AutoModelForSequenceClassification.from_config(config).eval()\na.save_pretrained(\"m2\"); tok.save_pretrained(\"m2\")\nb = AutoModelForSequenceClassification.from_pretrained(\"m2\").eval()\nt2 = AutoTokenizer.from_pretrained(\"m2\")\nx = t2(\"loved the film\", return_tensors=\"pt\")\nprint(torch.allclose(a(**x).logits, b(**x).logits))\nprint(type(b).__name__, type(t2).__name__)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "from_pretrained reads config.json to pick the class, then loads weights."
+    },
+    {
+     "to": 9,
+     "say": "Same outputs, same classes."
+    }
+   ],
+   "explain": {
+    "beginner": "Load the folder with `from_pretrained`. Pass a Hub name like \"bert-base-uncased\" instead of a folder and it downloads the files first.",
+    "interview": "Auto classes read `model_type` from config.json to choose the class. Useful kwargs: `torch_dtype`, `device_map=\"auto\"` (big models across devices), `revision` (pin a commit), `trust_remote_code` (runs repo code; use with care)."
+   },
+   "takeaway": "from_pretrained(folder or hub id) rebuilds the model and tokenizer.",
+   "interview": {
+    "q": "How do you make Hub model loading reproducible?",
+    "a": "Pin the revision (commit hash) in from_pretrained, record library versions, and cache or mirror the files."
+   }
+  },
+  {
+   "title": "Change the label names",
+   "code": "from transformers import AutoModelForSequenceClassification\nlabels = [\"negative\", \"positive\"]\ncfg = config.__class__.from_dict(config.to_dict())\ncfg.id2label = dict(enumerate(labels))\ncfg.label2id = {l: i for i, l in enumerate(labels)}\nm = AutoModelForSequenceClassification.from_config(cfg)\nprint(m.config.id2label)\nprint(m.num_labels)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Copy the config and set id2label and label2id."
+    },
+    {
+     "to": 8,
+     "say": "They set the head size and the names pipelines will show."
+    }
+   ],
+   "explain": {
+    "beginner": "Store label names in the config so the saved model says \"positive\" instead of \"LABEL_1\".",
+    "interview": "When fine-tuning, pass `num_labels`, `id2label`, `label2id` to from_pretrained; they are saved with the model and used by pipelines and the Hub widget."
+   },
+   "takeaway": "Put id2label/label2id in the config so predictions have real names.",
+   "interview": {
+    "q": "Your pipeline outputs LABEL_0 and LABEL_1. Fix?",
+    "a": "Set id2label and label2id in the model config (at fine-tuning time or by editing config.json) and save again."
+   }
+  }
+ ]
+}

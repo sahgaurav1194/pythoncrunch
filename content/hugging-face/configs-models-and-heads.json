@@ -1,0 +1,84 @@
+{
+ "slug": "configs-models-and-heads",
+ "part": 0,
+ "order": 1,
+ "title": "Configs, models and heads",
+ "summary": "A Transformers model is a config (the blueprint) plus weights. Build a tiny BERT from a config, then put different task heads on the same body.",
+ "minutes": 6,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "A config is the blueprint",
+   "code": "from transformers import BertConfig\ncfg = BertConfig(vocab_size=200, hidden_size=32,\n                 num_hidden_layers=2, num_attention_heads=2,\n                 intermediate_size=64)\nprint(cfg.model_type, cfg.hidden_size, cfg.num_hidden_layers)\nbig = BertConfig()\nprint(big.hidden_size, big.num_hidden_layers, big.vocab_size)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A tiny BERT: 2 layers, hidden size 32. We cannot download real weights on this page, so we build small models."
+    },
+    {
+     "to": 5,
+     "say": "The config just stores settings."
+    },
+    {
+     "to": 7,
+     "say": "The default config is BERT-base: 768 wide, 12 layers, 30,522 tokens."
+    }
+   ],
+   "explain": {
+    "beginner": "Every model has a config: how many layers, how wide, how many words it knows. The config is the blueprint; the weights are the building.",
+    "interview": "`AutoConfig.from_pretrained(\"bert-base-uncased\")` downloads config.json from the Hub. Changing a config and building from it gives random weights, which is how you pretrain or test code cheaply."
+   },
+   "takeaway": "Config = architecture settings. Weights come separately.",
+   "interview": {
+    "q": "What is in a Hugging Face model config?",
+    "a": "The architecture hyperparameters (model type, hidden size, layers, heads, vocab size, max positions, dropout, label maps), saved as config.json."
+   }
+  },
+  {
+   "title": "Build a model from it",
+   "code": "from transformers import BertModel\nmodel = BertModel(config)\nprint(f\"{model.num_parameters():,} parameters\")\nids = tok(\"the movie was great\", return_tensors=\"pt\")\nout = model(**ids)\nprint(out.last_hidden_state.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Randomly initialised weights for the tiny config."
+    },
+    {
+     "to": 6,
+     "say": "One sentence → one 32-number vector per token: [1, tokens, 32]."
+    }
+   ],
+   "explain": {
+    "beginner": "Build the model from the config and give it tokens. It returns one vector per token: the model's understanding of each word in context.",
+    "interview": "Bare `BertModel` is the body (encoder) with no task head. `tok` here is a small WordPiece tokenizer we trained locally; with the Hub you would use `AutoTokenizer.from_pretrained` and `AutoModel.from_pretrained`."
+   },
+   "takeaway": "The body returns hidden states: [batch, tokens, hidden].",
+   "interview": {
+    "q": "What does a bare AutoModel return?",
+    "a": "Hidden states (last_hidden_state [batch, seq, hidden], plus pooler output for BERT), with no task-specific head."
+   }
+  },
+  {
+   "title": "Same body, different heads",
+   "code": "from transformers import (AutoModelForSequenceClassification,\n                          AutoModelForTokenClassification,\n                          AutoModelForMaskedLM)\nids = tok(\"the cat sat\", return_tensors=\"pt\")\nfor cls in [AutoModelForSequenceClassification,\n            AutoModelForTokenClassification, AutoModelForMaskedLM]:\n    m = cls.from_config(config)\n    print(cls.__name__.replace(\"AutoModelFor\", \"\"),\n          list(m(**ids).logits.shape))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Auto classes pick the right architecture from the config."
+    },
+    {
+     "to": 9,
+     "say": "One label per sentence, one per token, or one score per vocabulary word for each position."
+    }
+   ],
+   "explain": {
+    "beginner": "The same body can answer different questions by adding a small \"head\" on top: one answer per sentence, one per word, or a guess for a hidden word.",
+    "interview": "Heads: SequenceClassification [B, num_labels], TokenClassification [B, T, num_labels] (NER), MaskedLM [B, T, vocab]. Loading a base checkpoint into a head model initialises the head randomly (you see a warning)."
+   },
+   "takeaway": "Auto* classes put task heads on the same body.",
+   "interview": {
+    "q": "You load bert-base-uncased into AutoModelForSequenceClassification and get a warning about newly initialised weights. Why?",
+    "a": "The checkpoint has the encoder but no classification head; the head is created randomly and must be fine-tuned."
+   }
+  }
+ ]
+}

@@ -10,7 +10,12 @@ Two lesson kinds (see schema/sql-lesson.schema.json and schema/diagram-lesson.sc
            "stages" (extra queries that show the rows at each clause).
   diagram  Papa System Design, Machine Learning, Generative AI. Each step is a scene of
            elements (boxes, edges, chips, bars, plots, grids) and frames that patch it.
+  code     Papa Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding. Each step's Python code is
+           split into frames at `to` lines. The printed output and variable summaries come from
+           content/_runs/<course>/<slug>.json, recorded by scripts/run_code.py (which needs the ML
+           libraries); here we only check the recording matches the code, so no ML library is needed.
 """
+import hashlib
 import json
 import sqlite3
 import sys
@@ -19,7 +24,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 OUT = ROOT / "src" / "generated"
-KINDS = {"sql": "sql", "system-design": "diagram", "machine-learning": "diagram", "generative-ai": "diagram"}
+KINDS = {"sql": "sql", "system-design": "diagram", "machine-learning": "diagram", "generative-ai": "diagram",
+         "scikit-learn": "code", "pytorch": "code", "keras": "code", "hugging-face": "code", "ml-coding": "code"}
+RUNS = CONTENT / "_runs"
+MAX_CODE_LINES = 14
 MAX_LINES = 12
 MAX_ROWS = 40
 MAX_FRAMES = 14
@@ -175,21 +183,59 @@ def check_diagram_step(step, need, i):
             need(ref in ids, f"step {i} frame {n}: unknown id {ref!r}")
 
 
+# ---------- Code ----------
+
+def code_hash(lesson, step):  # keep in sync with scripts/run_code.py step_hash
+    key = json.dumps([lesson.get("setup", ""), step.get("setup", ""), step["code"],
+                      [[f["to"], bool(f.get("error"))] for f in step["frames"]]])
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def build_code_step(lesson, step, need, i, rec):
+    code = step.get("code", "")
+    n = len(code.rstrip("\n").split("\n"))
+    need(n <= MAX_CODE_LINES, f"step {i}: code > {MAX_CODE_LINES} lines")
+    need(all(len(l) <= 72 for l in code.split("\n")), f"step {i}: code line > 72 chars")
+    frames = step.get("frames", [])
+    need(1 <= len(frames) <= MAX_FRAMES, f"step {i}: needs 1-{MAX_FRAMES} frames")
+    tos = [f.get("to", 0) for f in frames]
+    need(tos == sorted(set(tos)) and tos and tos[-1] == n, f"step {i}: frame 'to' lines must rise and end at line {n}")
+    need(all(isinstance(f.get("say"), str) and f["say"] for f in frames), f"step {i}: every frame needs 'say'")
+    got = rec["steps"][i - 1] if rec and len(rec["steps"]) >= i else None
+    if not got or got["hash"] != code_hash(lesson, step):
+        need(False, f"step {i}: recording missing or stale (run `python scripts/run_code.py`)")
+        return
+    out, start = [], 0
+    for f, r in zip(frames, got["frames"]):
+        out.append({"lines": list(range(start + 1, f["to"] + 1)), "say": f["say"], "out": r["out"], "vars": r["vars"],
+                    **({"error": True} if f.get("error") else {})})
+        start = f["to"]
+    step["frames"] = out
+
+
 # ---------- build ----------
 
 def build():
     outputs, errs = {}, []
     for course, kind in KINDS.items():
         index = []
-        for path in sorted((CONTENT / course).glob("*.json")):
+        for path in sorted((CONTENT / course).glob("*.json")) if (CONTENT / course).exists() else []:
             lesson = json.loads(path.read_text(encoding="utf-8"))
             e, need = common_errors(lesson, path)
             if e:
                 errs += e
                 continue
             lesson["kind"] = kind
+            rec = None
+            if kind == "code":
+                rp = RUNS / course / path.name
+                rec = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else None
             for i, step in enumerate(lesson["steps"], 1):
-                if kind == "sql":
+                if kind == "code":
+                    build_code_step(lesson, step, need, i, rec)
+                    for k in ("setup", "hide", "hideSetup"):
+                        step.pop(k, None)
+                elif kind == "sql":
                     if "sql" not in step:
                         need(False, f"step {i}: missing 'sql'")
                         continue

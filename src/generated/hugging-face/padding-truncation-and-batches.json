@@ -1,0 +1,212 @@
+{
+ "slug": "padding-truncation-and-batches",
+ "part": 1,
+ "order": 3,
+ "title": "Padding, truncation and batches",
+ "summary": "Pad a batch to the longest sentence, truncate long ones, and get PyTorch tensors ready for the model.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Pad a batch",
+   "code": "batch = [\"great film\", \"the movie was great and the acting was great\"]\nenc = tok(batch, padding=True, return_tensors=\"pt\")\nprint(enc[\"input_ids\"].shape)\nprint(enc[\"input_ids\"][0])\nprint(enc[\"attention_mask\"][0])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "padding=True pads to the longest sentence in this batch.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "batch",
+       "t": "list (2)",
+       "v": "['great film', 'the movie was great and the acting was great']",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 12], 'token_type_ids': [2, 12], 'attention_mask': [2, 12]}",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "say": "The short sentence is filled with [PAD] (id 0) and masked out.",
+     "out": "torch.Size([2, 12])\ntensor([ 2, 73, 92,  3,  0,  0,  0,  0,  0,  0,  0,  0])\ntensor([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0])\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "batch",
+       "t": "list (2)",
+       "v": "['great film', 'the movie was great and the acting was great']",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 12], 'token_type_ids': [2, 12], 'attention_mask': [2, 12]}",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Tensors must be rectangles, so short sentences get filled with padding tokens. The attention mask tells the model to ignore them.",
+    "interview": "Dynamic padding (to the batch max) wastes less compute than padding to a fixed max. Decoder-only models usually pad on the LEFT for batched generation (`tokenizer.padding_side = \"left\"`)."
+   },
+   "takeaway": "padding=True + return_tensors=\"pt\" gives model-ready tensors with a mask.",
+   "interview": {
+    "q": "Why pad on the left for batched text generation?",
+    "a": "Generation appends tokens at the end; with right padding, pads would sit between the prompt and new tokens. Left padding keeps every prompt's last real token at the end."
+   }
+  },
+  {
+   "title": "Truncate long text",
+   "code": "long = \" \".join([\"great\"] * 50)\nenc = tok(long, truncation=True, max_length=8)\nprint(len(enc[\"input_ids\"]))\nprint(tok.convert_ids_to_tokens(enc[\"input_ids\"]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Cut to at most 8 tokens.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "long",
+       "t": "str",
+       "v": "'great great great great great great great great great great great great great great grea…",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 73, 73, 73, 73, 73, 73, 3], 'token_type_ids': [0, 0, 0, 0, 0, 0, 0, 0], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1]}",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "Special tokens are kept; everything past the limit is cut off the end.",
+     "out": "8\n['[CLS]', 'great', 'great', 'great', 'great', 'great', 'great', '[SEP]']\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "long",
+       "t": "str",
+       "v": "'great great great great great great great great great great great great great great grea…",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 73, 73, 73, 73, 73, 73, 3], 'token_type_ids': [0, 0, 0, 0, 0, 0, 0, 0], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1]}",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Models have a maximum length. Truncation cuts longer texts so they fit, keeping the special tokens.",
+    "interview": "Truncation loses information; for long documents use chunking with overlap (`stride`, `return_overflowing_tokens=True`) and aggregate predictions, or a long-context model."
+   },
+   "takeaway": "truncation=True, max_length=N keeps inputs within the model limit.",
+   "interview": {
+    "q": "How do you classify documents longer than the model's max length?",
+    "a": "Split into overlapping chunks (stride), run each, and aggregate (mean/max of logits), or use a long-context model or summarise first."
+   }
+  },
+  {
+   "title": "Sentence pairs",
+   "code": "enc = tok(\"the cat sat\", \"on the mat\")\nprint(tok.convert_ids_to_tokens(enc[\"input_ids\"]))\nprint(enc[\"token_type_ids\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Two texts joined: [CLS] A [SEP] B [SEP].",
+     "out": "['[CLS]', 'the', 'cat', 'sat', '[SEP]', 'on', 'the', 'mat', '[SEP]']\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 52, 96, 78, 3, 66, 52, 107, 3], 'token_type_ids': [0, 0, 0, 0, 0, 1, 1, 1, 1], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1,…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "token_type_ids mark which part each token belongs to.",
+     "out": "[0, 0, 0, 0, 0, 1, 1, 1, 1]\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 52, 96, 78, 3, 66, 52, 107, 3], 'token_type_ids': [0, 0, 0, 0, 0, 1, 1, 1, 1], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1,…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some tasks compare two texts (question and passage, two sentences). The tokenizer joins them with separators and marks which part each token is from.",
+    "interview": "Used for NLI, QA and cross-encoder rerankers. `truncation=\"only_second\"` truncates just the passage, keeping the question."
+   },
+   "takeaway": "Pairs: [CLS] A [SEP] B [SEP], with token_type_ids 0 then 1.",
+   "interview": {
+    "q": "How is a cross-encoder reranker's input built?",
+    "a": "Query and passage are encoded together as a pair ([CLS] q [SEP] p [SEP]) so attention can compare them directly; the [CLS] output is scored."
+   }
+  }
+ ],
+ "kind": "code"
+}

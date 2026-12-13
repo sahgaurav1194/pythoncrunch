@@ -1,0 +1,58 @@
+// Player for the code courses (Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding).
+// Each frame runs a few lines; we show the code, what it printed so far, and every variable with its type and shape.
+import PlayerShell from './PlayerShell';
+import Inline from './Inline';
+import type { CodeStep, CourseLesson } from './course-types';
+
+function Panes({ step, f }: { step: CodeStep; f: number }) {
+  const frame = step.frames[f];
+  const lines = step.code.replace(/\n$/, '').split('\n');
+  const done = Math.max(...frame.lines);
+  const a = frame.lines[0], b = frame.lines[frame.lines.length - 1];
+  const before = step.frames.slice(0, f).map((x) => x.out).join('');
+  return (
+    <div className="panes code-panes">
+      <div className="pane">
+        <div className="pane-title">CODE</div>
+        <pre className="code">
+          {lines.map((l, i) => {
+            const n = i + 1;
+            const cls = frame.lines.includes(n) ? 'cur' : n > done ? 'later' : '';
+            return (
+              <div key={i} className={`ln ${cls}`}>
+                <span className="gutter">{n === a ? '➜' : n}</span>
+                <span>{l || ' '}</span>
+              </div>
+            );
+          })}
+        </pre>
+        <div className={`status${frame.error ? ' err' : ''}`}>
+          {frame.error ? 'Raised an error' : `Ran line${a === b ? '' : 's'} ${a}${a === b ? '' : `–${b}`}`}
+        </div>
+        <div className="pane-title">OUTPUT</div>
+        <pre className="output">
+          {before && <span className="old">{before}</span>}
+          {frame.out && <span className={frame.error ? 'new err' : 'new'}>{frame.out}</span>}
+          {!before && !frame.out && ' '}
+        </pre>
+      </div>
+      <div className="pane">
+        <div className="pane-title">VARIABLES: NAME → TYPE, SHAPE, VALUE</div>
+        {frame.vars.length === 0 && <p className="empty">(nothing yet)</p>}
+        <ul className="vars">
+          {frame.vars.map((v) => (
+            <li key={v.n} className={v.ch ? 'ch' : ''}>
+              <div className="var-head"><b>{v.n}</b><span className="var-t">{v.t}</span></div>
+              {v.v && <pre className="var-v">{v.v}</pre>}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="say code-say"><Inline text={frame.say} /></p>
+    </div>
+  );
+}
+
+export default function CodePlayer({ lesson }: { lesson: CourseLesson<CodeStep> }) {
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Panes step={s} f={f} />} delay={2200} />;
+}

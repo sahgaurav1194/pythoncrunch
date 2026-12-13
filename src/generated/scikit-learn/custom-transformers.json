@@ -1,0 +1,207 @@
+{
+ "slug": "custom-transformers",
+ "part": 1,
+ "order": 4,
+ "title": "Custom transformers",
+ "summary": "Wrap your own feature logic as a transformer with FunctionTransformer or a small class, so it fits into pipelines.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "FunctionTransformer",
+   "code": "from sklearn.preprocessing import FunctionTransformer\nlog = FunctionTransformer(np.log1p, inverse_func=np.expm1)\nX = np.array([[0.0], [9.0], [99.0]])\nout = log.transform(X)\nprint(out.round(3).ravel())\nprint(log.inverse_transform(out).ravel())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "log1p tames skewed values like prices or counts.",
+     "out": "[0.    2.303 4.605]\n",
+     "vars": [
+      {
+       "n": "log",
+       "t": "FunctionTransformer",
+       "v": "FunctionTransformer(func=<ufunc 'log1p'>, inverse_func=<ufunc 'expm1'>)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[0.], [9.], [99.]]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[0.], [2.303], [4.605]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "inverse_func maps back.",
+     "out": "[ 0.  9. 99.]\n",
+     "vars": [
+      {
+       "n": "log",
+       "t": "FunctionTransformer",
+       "v": "FunctionTransformer(func=<ufunc 'log1p'>, inverse_func=<ufunc 'expm1'>)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[0.], [9.], [99.]]",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[0.], [2.303], [4.605]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Any function can become a pipeline step. FunctionTransformer wraps it, for example a log to tame very skewed numbers.",
+    "interview": "Stateless transforms (no fitting) suit FunctionTransformer. If the step must learn something from data (a threshold, a vocabulary), write a class."
+   },
+   "takeaway": "FunctionTransformer turns a plain function into a pipeline step.",
+   "interview": {
+    "q": "When is FunctionTransformer not enough?",
+    "a": "When the transformation must learn parameters from training data; then write a class with fit and transform."
+   }
+  },
+  {
+   "title": "A transformer class",
+   "code": "from sklearn.base import BaseEstimator, TransformerMixin\nclass Clipper(BaseEstimator, TransformerMixin):\n    def __init__(self, q=0.9):\n        self.q = q\n    def fit(self, X, y=None):\n        self.hi_ = np.quantile(X, self.q, axis=0)\n        return self\n    def transform(self, X):\n        return np.minimum(X, self.hi_)\nX = np.array([[1.], [2.], [3.], [100.]])\nclip = Clipper(q=0.75)\nprint(clip.fit_transform(X).ravel(), clip.hi_)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "fit learns the 75th percentile; transform caps values at it.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      10,
+      11,
+      12
+     ],
+     "say": "The outlier 100 is clipped to the learned cap.",
+     "out": "[ 1.    2.    3.   27.25] [27.25]\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "ndarray float64 [4, 1]",
+       "v": "[[1.], [2.], [3.], [100.]]",
+       "ch": true
+      },
+      {
+       "n": "clip",
+       "t": "Clipper",
+       "v": "Clipper(q=0.75)",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To learn something from data, write a small class with `fit` (learn) and `transform` (apply). Inherit from BaseEstimator and TransformerMixin to get the rest for free.",
+    "interview": "Rules: store constructor args unchanged (for get_params/clone), set learned attributes with `_` in fit, return self. TransformerMixin supplies fit_transform; set_output works if you add get_feature_names_out."
+   },
+   "takeaway": "Custom transformer = class with __init__ (settings), fit (learn), transform (apply).",
+   "interview": {
+    "q": "What conventions must a custom scikit-learn estimator follow?",
+    "a": "Constructor only stores params with the same names; learning happens in fit, which sets trailing-underscore attributes and returns self."
+   }
+  },
+  {
+   "title": "Feature engineering step",
+   "code": "from sklearn.preprocessing import FunctionTransformer\ndef add_ratio(df):\n    df = df.copy()\n    df[\"area_per_room\"] = df[\"area\"] / df[\"rooms\"]\n    return df\nfe = FunctionTransformer(add_ratio)\nout = fe.transform(houses[[\"area\", \"rooms\"]])\nprint(out.head(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A new feature: area per room.",
+     "out": "",
+     "vars": [
+      {
+       "n": "houses",
+       "t": "DataFrame 10×4",
+       "v": "   area  rooms   city  price\n0    50      2   Pune     42\n1    80      3  Delhi     95\n2   120      4  Delhi    140\n3    65      2   Pune     50",
+       "ch": true
+      },
+      {
+       "n": "fe",
+       "t": "FunctionTransformer",
+       "v": "FunctionTransformer(func=<function add_ratio>)",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "DataFrames in, DataFrames out.",
+     "out": "   area  rooms  area_per_room\n0    50      2      25.000000\n1    80      3      26.666667\n2   120      4      30.000000\n",
+     "vars": [
+      {
+       "n": "houses",
+       "t": "DataFrame 10×4",
+       "v": "   area  rooms   city  price\n0    50      2   Pune     42\n1    80      3  Delhi     95\n2   120      4  Delhi    140\n3    65      2   Pune     50",
+       "ch": false
+      },
+      {
+       "n": "fe",
+       "t": "FunctionTransformer",
+       "v": "FunctionTransformer(func=<function add_ratio>)",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "DataFrame 10×3",
+       "v": "   area  rooms  area_per_room\n0    50      2    25.000000  \n1    80      3    26.666667  \n2   120      4    30.000000  \n3    65      2    32.500000  ",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Engineered features (like area per room) can be a pipeline step too, so they are computed the same way in training and in production.",
+    "interview": "Keeping feature engineering inside the pipeline guarantees train/serve consistency and lets cross-validation include it."
+   },
+   "takeaway": "Put feature engineering in the pipeline, not in a notebook cell.",
+   "interview": {
+    "q": "Why put feature engineering inside the model pipeline?",
+    "a": "So exactly the same code runs in training, validation and serving, avoiding skew and leakage across CV folds."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,87 @@
+{
+ "slug": "matrix-factorisation",
+ "part": 4,
+ "order": 2,
+ "title": "Matrix factorisation",
+ "summary": "Learn a small vector per user and per item so their dot product predicts the rating, trained with SGD on observed entries only.",
+ "minutes": 7,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Train with SGD",
+   "setup": "import numpy as np\n",
+   "code": "R = np.array([[5, 4, 0, 1], [4, 5, 0, 1], [1, 0, 5, 4],\n              [0, 1, 4, 5], [5, 4, 1, 0]], dtype=float)\nobs = np.argwhere(R > 0)\nrng = np.random.default_rng(0)\nk, lr, lam = 2, 0.05, 0.2\nU = rng.normal(0, 0.1, (5, k)); V = rng.normal(0, 0.1, (4, k))\nfor epoch in range(300):\n    for u, i in rng.permutation(obs):\n        err = R[u, i] - U[u] @ V[i]\n        U[u], V[i] = (U[u] + lr * (err * V[i] - lam * U[u]),\n                      V[i] + lr * (err * U[u] - lam * V[i]))\npred = U @ V.T\nrmse = np.sqrt(np.mean([(R[u, i] - pred[u, i]) ** 2 for u, i in obs]))\nprint(round(rmse, 3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Two-number vectors per user and per item; 0 = unknown, so train only on observed cells."
+    },
+    {
+     "to": 11,
+     "say": "For each rating: error, then nudge both vectors (with L2)."
+    },
+    {
+     "to": 14,
+     "say": "Training error is small."
+    }
+   ],
+   "explain": {
+    "beginner": "Give every user and every item a short list of numbers (taste factors). Learn them so that user·item matches the known ratings.",
+    "interview": "Update both U[u] and V[i] from the old values simultaneously. Only observed entries enter the loss, unlike SVD on a filled matrix. ALS is the parallel alternative."
+   },
+   "takeaway": "MF: rating ≈ uᵤ·vᵢ; SGD on observed entries with L2.",
+   "interview": {
+    "q": "Why not just run SVD on the rating matrix?",
+    "a": "Most entries are missing, not zero; SVD would treat them as zeros. MF fits only observed entries, with regularisation to avoid overfitting."
+   }
+  },
+  {
+   "title": "Predict the missing ratings",
+   "setup": "import numpy as np\nR = np.array([[5, 4, 0, 1], [4, 5, 0, 1], [1, 0, 5, 4], [0, 1, 4, 5], [5, 4, 1, 0]], dtype=float)\nobs = np.argwhere(R > 0)\nrng = np.random.default_rng(0)\nk, lr, lam = 2, 0.05, 0.2\nU = rng.normal(0, 0.1, (5, k)); V = rng.normal(0, 0.1, (4, k))\nfor epoch in range(300):\n    for u, i in rng.permutation(obs):\n        err = R[u, i] - U[u] @ V[i]\n        U[u], V[i] = (U[u] + lr * (err * V[i] - lam * U[u]), V[i] + lr * (err * U[u] - lam * V[i]))\n",
+   "code": "pred = np.clip(U @ V.T, 1, 5)\nprint(R)\nprint(pred.round(1))\nprint(\"user 0, item 2:\", round(pred[0, 2], 1))\nprint(\"user 3, item 0:\", round(pred[3, 0], 1))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The model fills every cell, including the unknown ones. We clip to the 1-5 rating scale."
+    },
+    {
+     "to": 5,
+     "say": "User 0 likes items 0-1, so item 2 is predicted low; user 3 is the opposite, so item 0 hits the floor."
+    }
+   ],
+   "explain": {
+    "beginner": "Once trained, the dot product gives a predicted rating for every user and item pair, including ones never rated. Recommend the highest unseen ones.",
+    "interview": "Add user/item bias terms (μ + bᵤ + bᵢ + uᵤ·vᵢ) in practice: they capture \"generous rater\" and \"popular item\" effects."
+   },
+   "takeaway": "Predictions for unseen pairs come from U·Vᵀ.",
+   "interview": {
+    "q": "What do the bias terms in matrix factorisation capture?",
+    "a": "bᵤ captures users who rate everything high or low; bᵢ captures items that are generally liked; factors then model the remaining interaction."
+   }
+  },
+  {
+   "title": "Factors as embeddings",
+   "setup": "import numpy as np\nR = np.array([[5, 4, 0, 1], [4, 5, 0, 1], [1, 0, 5, 4], [0, 1, 4, 5], [5, 4, 1, 0]], dtype=float)\nobs = np.argwhere(R > 0)\nrng = np.random.default_rng(0)\nk, lr, lam = 2, 0.05, 0.2\nU = rng.normal(0, 0.1, (5, k)); V = rng.normal(0, 0.1, (4, k))\nfor epoch in range(300):\n    for u, i in rng.permutation(obs):\n        err = R[u, i] - U[u] @ V[i]\n        U[u], V[i] = (U[u] + lr * (err * V[i] - lam * U[u]), V[i] + lr * (err * U[u] - lam * V[i]))\n",
+   "code": "norms = np.linalg.norm(V, axis=1, keepdims=True)\nVn = V / norms\nprint((Vn @ Vn.T).round(2))\nprint(V.round(2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Cosine similarity between item vectors: items 0-1 and items 2-3 pair up."
+    },
+    {
+     "to": 4,
+     "say": "The learned item vectors: two groups pointing in different directions."
+    }
+   ],
+   "explain": {
+    "beginner": "The learned item vectors are embeddings. Items liked by the same people end up pointing the same way, which also gives \"similar items\" for free.",
+    "interview": "Two-tower retrieval models generalise this: neural towers map user and item features to embeddings and use dot products with approximate nearest-neighbour search."
+   },
+   "takeaway": "MF item vectors are embeddings; cosine gives similar items.",
+   "interview": {
+    "q": "How does matrix factorisation relate to two-tower recommenders?",
+    "a": "Both score with a user·item dot product; two-tower models replace ID lookup tables with neural networks over features, which helps cold start."
+   }
+  }
+ ]
+}

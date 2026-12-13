@@ -1,0 +1,87 @@
+{
+ "slug": "train-and-eval-modes",
+ "part": 3,
+ "order": 2,
+ "title": "train() and eval() modes",
+ "summary": "Dropout and batch norm act differently while training and predicting. See the same input give different outputs until you call eval().",
+ "minutes": 5,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Dropout in train mode",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "drop = nn.Dropout(p=0.5)\nx = torch.ones(8)\nprint(drop(x))\nprint(drop(x))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "About half the values are zeroed; the rest are doubled."
+    },
+    {
+     "to": 4,
+     "say": "Run it again: a different random half."
+    }
+   ],
+   "explain": {
+    "beginner": "Dropout randomly switches off some numbers while training so the network cannot lean on any single one. The survivors are scaled up so the average stays the same.",
+    "interview": "Inverted dropout: keep with prob 1−p, scale by 1/(1−p) at train time, so inference needs no rescaling. It acts as an ensemble of thinned networks."
+   },
+   "takeaway": "Dropout zeroes random units in training and scales the rest by 1/(1−p).",
+   "interview": {
+    "q": "Why are kept activations multiplied by 1/(1−p) during training?",
+    "a": "To keep the expected activation the same as at test time, when dropout is off and nothing is scaled."
+   }
+  },
+  {
+   "title": "eval() turns it off",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Sequential(nn.Linear(4, 4), nn.Dropout(0.5))\nx = torch.ones(1, 4)\nmodel.eval()\na, b = model(x), model(x)\nprint(torch.equal(a, b), model.training)\nmodel.train()\nprint(model.training)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "In eval mode dropout does nothing, so two calls agree."
+    },
+    {
+     "to": 7,
+     "say": "train() switches back for the next epoch."
+    }
+   ],
+   "explain": {
+    "beginner": "Call `model.eval()` before predicting and `model.train()` before training again. Forgetting `eval()` makes predictions random and lower quality.",
+    "interview": "`train()/eval()` just set `self.training` recursively; layers like Dropout and BatchNorm read it. A classic bug: evaluating mid-training and forgetting to switch back with `model.train()`."
+   },
+   "takeaway": "model.eval() before validation and inference, model.train() before training.",
+   "interview": {
+    "q": "Your validation accuracy changes every time you run it on the same data. Why?",
+    "a": "The model is still in train mode, so dropout is active (and batch norm uses batch statistics). Call `model.eval()`."
+   }
+  },
+  {
+   "title": "BatchNorm keeps running stats",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "bn = nn.BatchNorm1d(1)\nx = torch.tensor([[1.], [2.], [3.], [4.]])\nout = bn(x)\nprint(out.squeeze().round(decimals=2))\nprint(bn.running_mean, bn.running_var)\nbn.eval()\nprint(bn(x).squeeze().round(decimals=2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "In train mode BatchNorm normalises with this batch's mean and variance."
+    },
+    {
+     "to": 5,
+     "say": "It also updates running averages (momentum 0.1)."
+    },
+    {
+     "to": 7,
+     "say": "In eval mode it uses the running averages instead, so outputs differ."
+    }
+   ],
+   "explain": {
+    "beginner": "Batch norm rescales each feature to mean 0 and spread 1 using the current batch. It also remembers long-run averages to use at prediction time, when there may be only one example.",
+    "interview": "Train: batch statistics plus a running EMA update; eval: running stats. Small or non-representative batches make running stats poor; that is why Transformers use LayerNorm, which normalises per example and has no train/eval difference."
+   },
+   "takeaway": "BatchNorm uses batch stats in training and running stats in eval.",
+   "interview": {
+    "q": "Why do Transformers use LayerNorm instead of BatchNorm?",
+    "a": "LayerNorm normalises each token over its features, so it does not depend on batch size or padding and behaves the same in training and inference."
+   }
+  }
+ ]
+}

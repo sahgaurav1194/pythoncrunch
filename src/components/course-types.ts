@@ -45,6 +45,11 @@ export interface DiagramStep extends StepText { scene: { w?: number; h?: number;
 
 export interface CourseLesson<S> {
   slug: string; part: number; order: number; title: string; summary: string; minutes: number;
-  kind: 'sql' | 'diagram'; steps: S[];
+  kind: 'sql' | 'diagram' | 'code'; steps: S[];
 }
 export interface IndexEntry { slug: string; part: number; order: number; title: string; summary: string; minutes: number }
+
+// ---- Code courses (Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding) ----
+export interface CodeVar { n: string; t: string; v: string; ch: boolean }
+export interface CodeFrame { lines: number[]; say: string; out: string; vars: CodeVar[]; error?: boolean }
+export interface CodeStep extends StepText { code: string; frames: CodeFrame[] }

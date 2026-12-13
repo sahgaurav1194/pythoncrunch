@@ -1,0 +1,471 @@
+{
+ "slug": "task-heads",
+ "part": 2,
+ "order": 2,
+ "title": "Task heads",
+ "summary": "Pass labels to a model with a head and it returns the loss too. See sequence classification, token classification and masked-LM heads in action.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Labels in, loss out",
+   "code": "from transformers import AutoModelForSequenceClassification\nmodel = AutoModelForSequenceClassification.from_config(config)\nenc = tok([\"loved it\", \"hated it\"], padding=True,\n          return_tensors=\"pt\")\nout = model(**enc, labels=torch.tensor([1, 0]))\nprint(out.loss)\nprint(out.logits.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Pass the true labels along with the inputs.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 6], 'token_type_ids': [2, 6], 'attention_mask': [2, 6]}",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "SequenceClassifierOutput (2)",
+       "v": "SequenceClassifierOutput(loss=tensor(0.6949, grad_fn=<NllLossBackward0>), logits=tensor([[-0.0051,  0.0062],\n        [-…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "The model computes cross-entropy for you.",
+     "out": "tensor(0.6949, grad_fn=<NllLossBackward0>)\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 6], 'token_type_ids': [2, 6], 'attention_mask': [2, 6]}",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "SequenceClassifierOutput (2)",
+       "v": "SequenceClassifierOutput(loss=tensor(0.6949, grad_fn=<NllLossBackward0>), logits=tensor([[-0.0051,  0.0062],\n        [-…",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "Logits: 2 sentences × 2 classes.",
+     "out": "torch.Size([2, 2])\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 6], 'token_type_ids': [2, 6], 'attention_mask': [2, 6]}",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "SequenceClassifierOutput (2)",
+       "v": "SequenceClassifierOutput(loss=tensor(0.6949, grad_fn=<NllLossBackward0>), logits=tensor([[-0.0051,  0.0062],\n        [-…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Give a model the right answers and it returns how wrong it was (the loss) along with its predictions. That loss is what training reduces.",
+    "interview": "Every *ForXxx head computes its task loss when `labels` is passed (cross-entropy, MSE when num_labels=1, etc.). Trainer relies on this."
+   },
+   "takeaway": "model(**inputs, labels=y) returns .loss and .logits.",
+   "interview": {
+    "q": "How does a Transformers model know which loss to use?",
+    "a": "Each head class defines it: classification uses cross-entropy (or MSE for regression with num_labels=1, BCE for multi-label via problem_type)."
+   }
+  },
+  {
+   "title": "Token classification (NER)",
+   "code": "from transformers import AutoModelForTokenClassification\ntags = [\"O\", \"B-ANIMAL\", \"B-PLACE\"]\ncfg = config.__class__.from_dict({**config.to_dict(),\n                                  \"num_labels\": len(tags)})\nmodel = AutoModelForTokenClassification.from_config(cfg)\nenc = tok(\"the cat sat on the mat\", return_tensors=\"pt\")\nlabels = torch.tensor([[-100, 0, 1, 0, 0, 0, 2, -100]])\nout = model(**enc, labels=labels)\nprint(out.logits.shape, round(out.loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "One prediction per token among 3 tags.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "tags",
+       "t": "list (3)",
+       "v": "['O', 'B-ANIMAL', 'B-PLACE']",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForTokenClassification · 24,483 params",
+       "v": "BertForTokenClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padd…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "Labels per token; -100 on [CLS] and [SEP] so they are ignored.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "tags",
+       "t": "list (3)",
+       "v": "['O', 'B-ANIMAL', 'B-PLACE']",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForTokenClassification · 24,483 params",
+       "v": "BertForTokenClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padd…",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 8], 'token_type_ids': [1, 8], 'attention_mask': [1, 8]}",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "Tensor int64 [1, 8]",
+       "v": "[[-100, 0, 1, 0, 0, 0, 2, -100]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "Logits [1, 8 tokens, 3 tags] and a loss.",
+     "out": "torch.Size([1, 8, 3]) 1.096\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "tags",
+       "t": "list (3)",
+       "v": "['O', 'B-ANIMAL', 'B-PLACE']",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForTokenClassification · 24,483 params",
+       "v": "BertForTokenClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padd…",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 8], 'token_type_ids': [1, 8], 'attention_mask': [1, 8]}",
+       "ch": false
+      },
+      {
+       "n": "labels",
+       "t": "Tensor int64 [1, 8]",
+       "v": "[[-100, 0, 1, 0, 0, 0, 2, -100]]",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "TokenClassifierOutput (2)",
+       "v": "TokenClassifierOutput(loss=tensor(1.0963, grad_fn=<NllLossBackward0>), logits=tensor([[[-0.2696,  0.1085,  0.0680],\n   …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For tagging words (like finding names or places), the head predicts a label for every token.",
+    "interview": "With subword tokens, label only the first piece of each word (others -100) using `word_ids()`. Decode spans with BIO tags. Same pattern for POS tagging and extractive QA."
+   },
+   "takeaway": "Token classification: one label per token; ignore special tokens with -100.",
+   "interview": {
+    "q": "How do you align word-level NER labels with subword tokens?",
+    "a": "Use the tokenizer's word_ids() to map tokens to words; label the first subword of each word and set the rest (and special tokens) to -100."
+   }
+  },
+  {
+   "title": "Masked-LM head",
+   "code": "from transformers import AutoModelForMaskedLM\nmodel = AutoModelForMaskedLM.from_config(config).eval()\nenc = tok(\"the cat sat on the [MASK]\", return_tensors=\"pt\")\npos = (enc[\"input_ids\"][0] == tok.mask_token_id).nonzero().item()\nwith torch.no_grad():\n    logits = model(**enc).logits\nprint(logits.shape, \"mask at\", pos)\ntop = logits[0, pos].topk(3).indices\nprint(tok.convert_ids_to_tokens(top))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Find where [MASK] is.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForMaskedLM · 25,664 params",
+       "v": "BertForMaskedLM( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) …",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 8], 'token_type_ids': [1, 8], 'attention_mask': [1, 8]}",
+       "ch": true
+      },
+      {
+       "n": "pos",
+       "t": "int",
+       "v": "6",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7
+     ],
+     "say": "Scores over the whole vocabulary at every position.",
+     "out": "torch.Size([1, 8, 160]) mask at 6\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForMaskedLM · 25,664 params",
+       "v": "BertForMaskedLM( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) …",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 8], 'token_type_ids': [1, 8], 'attention_mask': [1, 8]}",
+       "ch": false
+      },
+      {
+       "n": "pos",
+       "t": "int",
+       "v": "6",
+       "ch": false
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [1, 8, 160]",
+       "v": "[0., 0.08228, -0.05308, -0.1668, -0.1288, -0.005716, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "The top 3 guesses for the blank (random here: the model is untrained).",
+     "out": "['mat', 'hat', '##able']\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForMaskedLM · 25,664 params",
+       "v": "BertForMaskedLM( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) …",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 8], 'token_type_ids': [1, 8], 'attention_mask': [1, 8]}",
+       "ch": false
+      },
+      {
+       "n": "pos",
+       "t": "int",
+       "v": "6",
+       "ch": false
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [1, 8, 160]",
+       "v": "[0., 0.08228, -0.05308, -0.1668, -0.1288, -0.005716, …]",
+       "ch": false
+      },
+      {
+       "n": "top",
+       "t": "Tensor int64 [3]",
+       "v": "[107, 102, 119]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A masked-language model guesses a hidden word. This is how BERT was pretrained: hide 15% of words and learn to fill them in.",
+    "interview": "MLM gives bidirectional context, great for understanding tasks, but it cannot generate left to right like causal LMs. Pretrained models give sensible fills; ours is untrained so its guesses are random."
+   },
+   "takeaway": "MLM head: vocab scores at every position; read the [MASK] position.",
+   "interview": {
+    "q": "Masked LM vs causal LM objectives?",
+    "a": "MLM predicts randomly masked tokens using both sides of context (BERT, encoders); causal LM predicts the next token from the left only (GPT, decoders), which enables generation."
+   }
+  }
+ ],
+ "kind": "code"
+}

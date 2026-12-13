@@ -1,0 +1,85 @@
+{
+ "slug": "dropout-and-batch-normalisation",
+ "part": 2,
+ "order": 4,
+ "title": "Dropout and batch normalisation",
+ "summary": "Add Dropout and BatchNormalization layers, and see how they behave differently in training and inference.",
+ "minutes": 5,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Dropout only when training",
+   "code": "drop = layers.Dropout(0.5, seed=1)\nx = tf.ones((1, 8))\nprint(drop(x, training=True).numpy())\nprint(drop(x, training=False).numpy())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "In training, about half the values become 0 and the rest double."
+    },
+    {
+     "to": 4,
+     "say": "At inference, dropout passes everything through."
+    }
+   ],
+   "explain": {
+    "beginner": "Dropout switches off random units while training to stop the network relying on any one of them. At prediction time it does nothing.",
+    "interview": "fit() passes training=True automatically and predict/evaluate pass False. In custom loops you must pass the flag yourself."
+   },
+   "takeaway": "Dropout is active with training=True only. fit() handles the flag.",
+   "interview": {
+    "q": "How does dropout behave at inference time in Keras?",
+    "a": "It is a no-op; inverted dropout already scaled the kept activations during training so no rescaling is needed."
+   }
+  },
+  {
+   "title": "BatchNormalization",
+   "code": "bn = layers.BatchNormalization()\nx = tf.constant([[1.], [2.], [3.], [4.]])\nprint(bn(x, training=True).numpy().round(2).ravel())\nprint(bn(x, training=False).numpy().round(2).ravel())\nprint(bn.moving_mean.numpy(), bn.moving_variance.numpy())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Training: normalise with this batch's mean and variance."
+    },
+    {
+     "to": 4,
+     "say": "Inference: use moving averages, still near their start (0, 1)."
+    },
+    {
+     "to": 5,
+     "say": "The moving stats moved a little (momentum 0.99)."
+    }
+   ],
+   "explain": {
+    "beginner": "BatchNorm rescales each feature using batch statistics while training, and remembers long-run averages to use at prediction time.",
+    "interview": "Keras momentum 0.99 means moving stats update slowly; few training steps leave them near init, a classic cause of bad eval after short training. When fine-tuning, keep BN layers in inference mode (`training=False`) to protect their stats."
+   },
+   "takeaway": "BatchNorm: batch stats in training, moving averages at inference.",
+   "interview": {
+    "q": "Fine-tuning a pretrained CNN in Keras, what do you do with BatchNorm?",
+    "a": "Call the base model with training=False so BN uses its learned moving statistics, even after unfreezing layers."
+   }
+  },
+  {
+   "title": "A regularised model",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "model = keras.Sequential([\n    keras.Input(shape=(2,)),\n    layers.Dense(64, kernel_regularizer=\"l2\"),\n    layers.BatchNormalization(),\n    layers.Activation(\"relu\"),\n    layers.Dropout(0.3),\n    layers.Dense(2),\n])\nce = keras.losses.SparseCategoricalCrossentropy(True)\nmodel.compile(\"adam\", ce, metrics=[\"accuracy\"])\nh = model.fit(X, y, epochs=20, validation_split=0.25,\n              verbose=0).history\nprint(h[\"val_accuracy\"][-1], len(model.losses))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Dense with L2 weight penalty → BatchNorm → ReLU → Dropout."
+    },
+    {
+     "to": 13,
+     "say": "Trains fine; model.losses holds the L2 penalty term."
+    }
+   ],
+   "explain": {
+    "beginner": "A common block: dense layer, batch norm, activation, dropout. Add an L2 penalty to keep weights small.",
+    "interview": "Regularisation losses are added to the main loss automatically (`model.losses`). Order debates aside, Dense → BN → activation → Dropout is a solid default."
+   },
+   "takeaway": "Dense → BatchNorm → ReLU → Dropout, plus L2, is a solid regularised block.",
+   "interview": {
+    "q": "List ways to reduce overfitting in a Keras model.",
+    "a": "More data or augmentation, dropout, L2 weight decay, batch norm, early stopping, smaller model, and transfer learning."
+   }
+  }
+ ]
+}

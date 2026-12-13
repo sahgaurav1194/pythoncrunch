@@ -1,0 +1,83 @@
+{
+ "slug": "optimizers",
+ "part": 2,
+ "order": 4,
+ "title": "Optimizers",
+ "summary": "SGD takes a step down the gradient; momentum and Adam make those steps smarter. Watch one weight move under each.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "One SGD step by hand",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "w = torch.tensor(5.0, requires_grad=True)\nopt = torch.optim.SGD([w], lr=0.1)\nloss = w ** 2\nloss.backward()\nprint(\"grad\", w.grad.item())\nopt.step()\nprint(\"new w\", w.item())\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Minimise w² starting from w = 5."
+    },
+    {
+     "to": 5,
+     "say": "The gradient is 2w = 10."
+    },
+    {
+     "to": 7,
+     "say": "SGD: w = w − lr·grad = 5 − 0.1·10 = 4."
+    }
+   ],
+   "explain": {
+    "beginner": "An optimizer moves each weight a little bit against its gradient. The learning rate (`lr`) says how big a step to take.",
+    "interview": "Plain SGD: θ ← θ − η∇L. The optimizer only sees `.grad`; it does not care how it was computed. The learning rate is the most important hyperparameter to tune."
+   },
+   "takeaway": "step() does w = w − lr × grad (for plain SGD).",
+   "interview": {
+    "q": "What happens if the learning rate is too high or too low?",
+    "a": "Too high: loss oscillates or diverges. Too low: training is very slow or gets stuck. Use an LR finder or schedule."
+   }
+  },
+  {
+   "title": "SGD vs momentum vs Adam",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "for name in [\"SGD\", \"momentum\", \"Adam\"]:\n    w = torch.tensor(5.0, requires_grad=True)\n    if name == \"Adam\":\n        opt = torch.optim.Adam([w], lr=0.3)\n    else:\n        m = 0.9 if name == \"momentum\" else 0.0\n        opt = torch.optim.SGD([w], lr=0.01, momentum=m)\n    for _ in range(20):\n        opt.zero_grad()\n        (w ** 2).backward()\n        opt.step()\n    print(name, round(w.item(), 3))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Same problem, 20 steps, goal w = 0. SGD crawls to 3.34, momentum overshoots past 0 to -1.35, Adam lands near 0."
+    }
+   ],
+   "explain": {
+    "beginner": "Different optimizers walk downhill differently. Momentum keeps some speed from previous steps. Adam adapts the step size for each weight. After 20 steps plain SGD has barely moved, momentum has rushed past the target, and Adam is closest.",
+    "interview": "Momentum accumulates a velocity, damping oscillation and speeding up along consistent directions (can overshoot). Adam keeps per-parameter running means of g and g² and divides by √v, so step size is roughly lr regardless of gradient scale. AdamW decouples weight decay and is the default for Transformers."
+   },
+   "takeaway": "SGD steps by the gradient; momentum adds speed; Adam scales each weight's step.",
+   "interview": {
+    "q": "Why is AdamW preferred over Adam with weight_decay?",
+    "a": "In Adam, L2 weight decay is folded into the gradient and then rescaled by the adaptive denominator; AdamW applies decay directly to the weights, which regularises as intended."
+   }
+  },
+  {
+   "title": "Parameter groups",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Sequential(nn.Linear(4, 4), nn.Linear(4, 2))\nopt = torch.optim.AdamW([\n    {\"params\": model[0].parameters(), \"lr\": 1e-4},\n    {\"params\": model[1].parameters()},\n], lr=1e-3, weight_decay=0.01)\nfor g in opt.param_groups:\n    print(g[\"lr\"], g[\"weight_decay\"])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Two groups: the first layer gets a smaller learning rate."
+    },
+    {
+     "to": 7,
+     "say": "Each group keeps its own settings."
+    }
+   ],
+   "explain": {
+    "beginner": "You can give different parts of the model different learning rates. A common case: a small rate for pretrained layers, a bigger one for the new head.",
+    "interview": "Param groups enable discriminative learning rates for fine-tuning and excluding biases/LayerNorm from weight decay, a standard Transformer recipe. Schedulers scale each group's lr."
+   },
+   "takeaway": "Param groups give layers their own learning rates or weight decay.",
+   "interview": {
+    "q": "How would you fine-tune a pretrained backbone with a fresh classification head?",
+    "a": "Use parameter groups: a small LR (or frozen) for the backbone, a larger LR for the head; optionally unfreeze gradually."
+   }
+  }
+ ]
+}

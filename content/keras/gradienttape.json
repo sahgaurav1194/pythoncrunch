@@ -1,0 +1,80 @@
+{
+ "slug": "gradienttape",
+ "part": 0,
+ "order": 2,
+ "title": "GradientTape",
+ "summary": "Record operations on a tape, then ask it for gradients. This is how TensorFlow does autodiff and how fit() trains under the hood.",
+ "minutes": 5,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Your first gradient",
+   "code": "w = tf.Variable(3.0)\nwith tf.GradientTape() as tape:\n    y = w ** 2\ngrad = tape.gradient(y, w)\nprint(grad.numpy())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Inside the tape, TensorFlow records that y = w²."
+    },
+    {
+     "to": 5,
+     "say": "The tape plays the recording backwards: dy/dw = 2w = 6."
+    }
+   ],
+   "explain": {
+    "beginner": "GradientTape records the math you do, then works out how much each weight affected the result. That slope (gradient) is what training uses.",
+    "interview": "Variables are watched automatically; plain tensors need `tape.watch(x)`. A tape is released after one `gradient()` call unless `persistent=True`. Same reverse-mode autodiff idea as PyTorch autograd."
+   },
+   "takeaway": "Do the math inside GradientTape, then tape.gradient(result, weights).",
+   "interview": {
+    "q": "How does GradientTape differ from PyTorch's autograd API?",
+    "a": "Same reverse-mode idea, but TF records only inside an explicit tape context and returns gradients from `tape.gradient`, instead of storing them in `.grad` attributes."
+   }
+  },
+  {
+   "title": "Gradients for a layer",
+   "code": "layer = layers.Dense(1)\nx = tf.constant([[1.0, 2.0]])\nwith tf.GradientTape() as tape:\n    loss = tf.reduce_mean(layer(x) ** 2)\ngrads = tape.gradient(loss, layer.trainable_variables)\nfor v, g in zip(layer.trainable_variables, grads):\n    print(v.name, g.shape)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "The Dense layer builds its kernel and bias on first call."
+    },
+    {
+     "to": 7,
+     "say": "One gradient per trainable variable, with matching shapes."
+    }
+   ],
+   "explain": {
+    "beginner": "Ask the tape for the gradient of the loss with respect to all of a layer's weights at once. You get one gradient per weight tensor.",
+    "interview": "`trainable_variables` is the list the optimizer updates. Gradients for unconnected variables come back as None, a common sign the variable is not used in the computation."
+   },
+   "takeaway": "tape.gradient(loss, model.trainable_variables) gives one gradient per weight.",
+   "interview": {
+    "q": "tape.gradient returns None for a variable. What does that mean?",
+    "a": "The loss does not depend on it inside the tape: it was not used, the path went through a non-differentiable op, or the computation happened outside the tape."
+   }
+  },
+  {
+   "title": "Watch a constant",
+   "code": "x = tf.constant(2.0)\nwith tf.GradientTape() as tape:\n    tape.watch(x)\n    y = tf.sin(x) * x\nprint(tape.gradient(y, x).numpy())\nprint((tf.cos(x) * x + tf.sin(x)).numpy())\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Constants are not tracked unless you call tape.watch."
+    },
+    {
+     "to": 6,
+     "say": "Gradient of x·sin(x) is sin(x) + x·cos(x); both lines agree."
+    }
+   ],
+   "explain": {
+    "beginner": "To differentiate with respect to an input (not a weight), tell the tape to watch it.",
+    "interview": "Input gradients power saliency maps and adversarial examples (FGSM: step the input along the sign of its gradient)."
+   },
+   "takeaway": "tape.watch(x) to get gradients with respect to plain tensors.",
+   "interview": {
+    "q": "How would you compute which input pixels most affect a prediction?",
+    "a": "Watch the input in a GradientTape, take the gradient of the class score with respect to it, and plot its magnitude (a saliency map)."
+   }
+  }
+ ]
+}

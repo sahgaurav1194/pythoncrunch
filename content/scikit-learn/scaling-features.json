@@ -1,0 +1,84 @@
+{
+ "slug": "scaling-features",
+ "part": 1,
+ "order": 1,
+ "title": "Scaling features",
+ "summary": "StandardScaler, MinMaxScaler and RobustScaler side by side, and which models need scaling at all.",
+ "minutes": 5,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "Three scalers",
+   "code": "from sklearn.preprocessing import (StandardScaler, MinMaxScaler,\n                                   RobustScaler)\nx = np.array([[1.], [2.], [3.], [4.], [100.]])\nfor s in [StandardScaler(), MinMaxScaler(), RobustScaler()]:\n    out = s.fit_transform(x).ravel().round(2)\n    print(type(s).__name__, out)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Four normal values and one outlier (100)."
+    },
+    {
+     "to": 6,
+     "say": "Standard: mean 0, std 1. MinMax: squeezed into 0..1. Robust: uses median and quartiles, so the outlier does not squash the rest."
+    }
+   ],
+   "explain": {
+    "beginner": "Scalers put features on similar ranges. StandardScaler centres around 0, MinMaxScaler squeezes into 0..1, RobustScaler ignores extreme values when deciding the scale.",
+    "interview": "Outliers dominate mean/std and min/max; RobustScaler (median/IQR) is safer. Scale for distance- and gradient-based models (k-NN, SVM, linear models with regularisation, neural nets); trees do not need it."
+   },
+   "takeaway": "Standard for most, MinMax for bounded ranges, Robust when there are outliers.",
+   "interview": {
+    "q": "Which models need feature scaling and which do not?",
+    "a": "Distance- or gradient-based models (k-NN, SVM, k-means, regularised linear models, neural nets) need it; tree-based models (random forests, gradient boosting) do not."
+   }
+  },
+  {
+   "title": "Why k-NN cares",
+   "code": "from sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.datasets import load_wine\nX, y = load_wine(return_X_y=True)\nraw = cross_val_score(KNeighborsClassifier(), X, y).mean()\nXs = StandardScaler().fit_transform(X)\nscaled = cross_val_score(KNeighborsClassifier(), Xs, y).mean()\nprint(f\"raw {raw:.2f}  scaled {scaled:.2f}\")\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "k-NN on raw wine data: one feature (proline, in the hundreds) dominates distances."
+    },
+    {
+     "to": 9,
+     "say": "Scaling first makes every feature count: accuracy jumps. (Scaling before CV leaks slightly; the next lessons fix that with a Pipeline.)"
+    }
+   ],
+   "explain": {
+    "beginner": "k-NN measures distances. If one column is in thousands and another in fractions, only the big one matters. Scaling fixes that.",
+    "interview": "Scaling the whole dataset before cross-validation leaks test-fold statistics into training. The effect is small here but real; Pipelines avoid it."
+   },
+   "takeaway": "Distance models need scaled features or the biggest-unit feature wins.",
+   "interview": {
+    "q": "Your k-NN model performs badly on mixed-unit features. Why?",
+    "a": "Distances are dominated by features with large numeric ranges; standardise features (inside a pipeline) so each contributes fairly."
+   }
+  },
+  {
+   "title": "Transform new data the same way",
+   "code": "from sklearn.preprocessing import StandardScaler\ntrain = np.array([[10.], [20.], [30.]])\nscaler = StandardScaler().fit(train)\nnew = np.array([[20.], [50.]])\nprint(scaler.transform(new).round(2).ravel())\nprint(scaler.inverse_transform([[1.0]]))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Learn mean 20 and std from training data only."
+    },
+    {
+     "to": 5,
+     "say": "New data is scaled with the training numbers: 50 is far above anything seen."
+    },
+    {
+     "to": 6,
+     "say": "inverse_transform maps back to the original units."
+    }
+   ],
+   "explain": {
+    "beginner": "New data must be scaled with the numbers learned from training data, not its own. Otherwise the model sees a different scale than it learned.",
+    "interview": "Persist the fitted scaler with the model (a Pipeline does this). inverse_transform is handy for scaled regression targets (or use TransformedTargetRegressor)."
+   },
+   "takeaway": "Scale new data with the training scaler; never refit on it.",
+   "interview": {
+    "q": "In production, how do you scale incoming requests?",
+    "a": "With the scaler fitted on training data and saved with the model, ideally inside the same Pipeline, so production uses identical statistics."
+   }
+  }
+ ]
+}

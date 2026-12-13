@@ -1,0 +1,81 @@
+{
+ "slug": "custom-transformers",
+ "part": 1,
+ "order": 4,
+ "title": "Custom transformers",
+ "summary": "Wrap your own feature logic as a transformer with FunctionTransformer or a small class, so it fits into pipelines.",
+ "minutes": 5,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "FunctionTransformer",
+   "code": "from sklearn.preprocessing import FunctionTransformer\nlog = FunctionTransformer(np.log1p, inverse_func=np.expm1)\nX = np.array([[0.0], [9.0], [99.0]])\nout = log.transform(X)\nprint(out.round(3).ravel())\nprint(log.inverse_transform(out).ravel())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "log1p tames skewed values like prices or counts."
+    },
+    {
+     "to": 6,
+     "say": "inverse_func maps back."
+    }
+   ],
+   "explain": {
+    "beginner": "Any function can become a pipeline step. FunctionTransformer wraps it, for example a log to tame very skewed numbers.",
+    "interview": "Stateless transforms (no fitting) suit FunctionTransformer. If the step must learn something from data (a threshold, a vocabulary), write a class."
+   },
+   "takeaway": "FunctionTransformer turns a plain function into a pipeline step.",
+   "interview": {
+    "q": "When is FunctionTransformer not enough?",
+    "a": "When the transformation must learn parameters from training data; then write a class with fit and transform."
+   }
+  },
+  {
+   "title": "A transformer class",
+   "code": "from sklearn.base import BaseEstimator, TransformerMixin\nclass Clipper(BaseEstimator, TransformerMixin):\n    def __init__(self, q=0.9):\n        self.q = q\n    def fit(self, X, y=None):\n        self.hi_ = np.quantile(X, self.q, axis=0)\n        return self\n    def transform(self, X):\n        return np.minimum(X, self.hi_)\nX = np.array([[1.], [2.], [3.], [100.]])\nclip = Clipper(q=0.75)\nprint(clip.fit_transform(X).ravel(), clip.hi_)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "fit learns the 75th percentile; transform caps values at it."
+    },
+    {
+     "to": 12,
+     "say": "The outlier 100 is clipped to the learned cap."
+    }
+   ],
+   "explain": {
+    "beginner": "To learn something from data, write a small class with `fit` (learn) and `transform` (apply). Inherit from BaseEstimator and TransformerMixin to get the rest for free.",
+    "interview": "Rules: store constructor args unchanged (for get_params/clone), set learned attributes with `_` in fit, return self. TransformerMixin supplies fit_transform; set_output works if you add get_feature_names_out."
+   },
+   "takeaway": "Custom transformer = class with __init__ (settings), fit (learn), transform (apply).",
+   "interview": {
+    "q": "What conventions must a custom scikit-learn estimator follow?",
+    "a": "Constructor only stores params with the same names; learning happens in fit, which sets trailing-underscore attributes and returns self."
+   }
+  },
+  {
+   "title": "Feature engineering step",
+   "setup": "import numpy as np\nimport pandas as pd\nhouses = pd.DataFrame({\n    \"area\": [50, 80, 120, 65, 150, 95, 40, 110, 70, 130],\n    \"rooms\": [2, 3, 4, 2, 5, 3, 1, 4, 3, 4],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Pune\", \"Delhi\", \"Mumbai\", \"Mumbai\", \"Pune\"],\n    \"price\": [42, 95, 140, 50, 260, 80, 45, 190, 120, 115],\n})\n",
+   "code": "from sklearn.preprocessing import FunctionTransformer\ndef add_ratio(df):\n    df = df.copy()\n    df[\"area_per_room\"] = df[\"area\"] / df[\"rooms\"]\n    return df\nfe = FunctionTransformer(add_ratio)\nout = fe.transform(houses[[\"area\", \"rooms\"]])\nprint(out.head(3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A new feature: area per room."
+    },
+    {
+     "to": 8,
+     "say": "DataFrames in, DataFrames out."
+    }
+   ],
+   "explain": {
+    "beginner": "Engineered features (like area per room) can be a pipeline step too, so they are computed the same way in training and in production.",
+    "interview": "Keeping feature engineering inside the pipeline guarantees train/serve consistency and lets cross-validation include it."
+   },
+   "takeaway": "Put feature engineering in the pipeline, not in a notebook cell.",
+   "interview": {
+    "q": "Why put feature engineering inside the model pipeline?",
+    "a": "So exactly the same code runs in training, validation and serving, avoiding skew and leakage across CV folds."
+   }
+  }
+ ]
+}

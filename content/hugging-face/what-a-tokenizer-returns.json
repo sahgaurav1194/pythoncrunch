@@ -1,0 +1,85 @@
+{
+ "slug": "what-a-tokenizer-returns",
+ "part": 1,
+ "order": 1,
+ "title": "What a tokenizer returns",
+ "summary": "Turn text into input_ids, attention_mask and token_type_ids, map ids back to tokens, and decode them to text.",
+ "minutes": 5,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\n",
+ "steps": [
+  {
+   "title": "input_ids and attention_mask",
+   "code": "enc = tok(\"The movie was great\")\nprint(list(enc.keys()))\nprint(enc[\"input_ids\"])\nprint(tok.convert_ids_to_tokens(enc[\"input_ids\"]))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "A tokenizer returns several aligned lists."
+    },
+    {
+     "to": 3,
+     "say": "The token ids the model sees."
+    },
+    {
+     "to": 4,
+     "say": "Back to tokens: lowercased words wrapped in [CLS] and [SEP]."
+    }
+   ],
+   "explain": {
+    "beginner": "A tokenizer cuts text into tokens and maps each to a number. It also returns an attention mask (1 for real tokens) and adds special start and end markers.",
+    "interview": "Model-specific: BERT adds [CLS] … [SEP] and token_type_ids; GPT-style models add none or a BOS token. Always use the tokenizer that matches the model checkpoint. Here `tok` is a small WordPiece tokenizer we trained on a few sentences."
+   },
+   "takeaway": "Tokenizer output = input_ids + attention_mask (+ token_type_ids), with special tokens added.",
+   "interview": {
+    "q": "What is the attention_mask for?",
+    "a": "It marks real tokens (1) vs padding (0) so attention ignores padded positions."
+   }
+  },
+  {
+   "title": "Words become pieces",
+   "code": "for w in [\"playing\", \"unhappy\", \"zebra\"]:\n    print(w, tok.tokenize(w))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Known words stay whole; rarer ones split into pieces (## means \"continues the word\"); a word it has never seen falls apart into single letters."
+    }
+   ],
+   "explain": {
+    "beginner": "Tokenizers split rare words into smaller known pieces, so they never run out of words. \"##\" marks a piece that continues the previous one.",
+    "interview": "Subword tokenization (WordPiece, BPE, Unigram) balances vocabulary size against sequence length. Our tiny vocab shows splits that big vocabularies would not; real tokenizers rarely produce [UNK] (byte-level BPE never does)."
+   },
+   "takeaway": "Subword tokenizers split rare words into known pieces.",
+   "interview": {
+    "q": "Why do modern models use subword tokenization instead of words?",
+    "a": "It keeps the vocabulary small while still representing any word (no out-of-vocabulary problem), and shares pieces between related words."
+   }
+  },
+  {
+   "title": "Decode back to text",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\n",
+   "code": "ids = tok(\"i loved the film\")[\"input_ids\"]\nprint(tok.decode(ids))\nprint(tok.decode(ids, skip_special_tokens=True))\nprint(len(tok), tok.pad_token_id, tok.cls_token_id)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "decode joins tokens back into text, special tokens included."
+    },
+    {
+     "to": 3,
+     "say": "skip_special_tokens drops [CLS] and [SEP]."
+    },
+    {
+     "to": 4,
+     "say": "Vocabulary size and the ids of special tokens."
+    }
+   ],
+   "explain": {
+    "beginner": "`decode` turns ids back into text. Skip the special markers for clean output.",
+    "interview": "Decoding is lossy for some tokenizers (lowercasing, whitespace normalisation). For generation, decode only the new tokens (slice off the prompt)."
+   },
+   "takeaway": "decode(ids, skip_special_tokens=True) gives clean text.",
+   "interview": {
+    "q": "Why might decode(encode(text)) not equal the original text?",
+    "a": "Normalisation (lowercasing, accent stripping, whitespace cleanup) and unknown-token replacement lose information."
+   }
+  }
+ ]
+}

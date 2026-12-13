@@ -1,0 +1,83 @@
+{
+ "slug": "dataset-and-dataloader",
+ "part": 4,
+ "order": 1,
+ "title": "Dataset and DataLoader",
+ "summary": "Wrap your data in a Dataset with __len__ and __getitem__, then let DataLoader shuffle it and cut it into batches.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "A Dataset is len + getitem",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "from torch.utils.data import Dataset\nclass Squares(Dataset):\n    def __init__(self, n):\n        self.x = torch.arange(n, dtype=torch.float32)\n    def __len__(self):\n        return len(self.x)\n    def __getitem__(self, i):\n        return self.x[i], self.x[i] ** 2\nds = Squares(10)\nprint(len(ds), ds[3])\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "A Dataset needs two methods: how many items, and how to get item i."
+    },
+    {
+     "to": 10,
+     "say": "10 items; item 3 is (3, 9)."
+    }
+   ],
+   "explain": {
+    "beginner": "A `Dataset` answers two questions: how many examples are there, and what is example number i? That is all PyTorch needs to load your data.",
+    "interview": "Map-style datasets implement `__len__`/`__getitem__`; do lazy loading (read the file in `__getitem__`) so huge datasets do not sit in RAM. `IterableDataset` is for streams with no random access."
+   },
+   "takeaway": "A Dataset is just __len__ and __getitem__.",
+   "interview": {
+    "q": "Map-style vs iterable-style datasets?",
+    "a": "Map-style supports random access by index (shuffling is easy); iterable-style yields a stream, useful for huge or streamed data, but shuffling and sharding across workers are your job."
+   }
+  },
+  {
+   "title": "DataLoader makes batches",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "from torch.utils.data import TensorDataset, DataLoader\nX = torch.arange(10.).unsqueeze(1)\ny = X.squeeze(1) * 2\nds = TensorDataset(X, y)\ndl = DataLoader(ds, batch_size=4, shuffle=True)\nfor xb, yb in dl:\n    print(xb.shape, yb.tolist())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Wrap tensors in a TensorDataset; ask for batches of 4, shuffled."
+    },
+    {
+     "to": 7,
+     "say": "10 items → batches of 4, 4 and 2, in a random order."
+    }
+   ],
+   "explain": {
+    "beginner": "The `DataLoader` shuffles your dataset, groups examples into batches, and stacks them into tensors. The last batch is smaller if the numbers do not divide evenly.",
+    "interview": "Use `drop_last=True` if your model needs fixed batch sizes (e.g. BatchNorm with tiny last batch). Shuffle training data every epoch, never validation data. `len(dl)` is the number of batches."
+   },
+   "takeaway": "DataLoader = shuffle + batch + stack. The last batch may be smaller.",
+   "interview": {
+    "q": "What does `drop_last=True` do, and when do you want it?",
+    "a": "It discards the final incomplete batch; useful when batch statistics (BatchNorm) or fixed shapes (some compiled graphs) need full batches."
+   }
+  },
+  {
+   "title": "Workers and pinned memory",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "from torch.utils.data import TensorDataset, DataLoader\nds = TensorDataset(torch.randn(1000, 8))\ndl = DataLoader(ds, batch_size=256, shuffle=True,\n                num_workers=0, pin_memory=False)\nprint(len(dl), \"batches\")\nfirst = next(iter(dl))[0]\nprint(first.shape)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "num_workers > 0 loads batches in parallel processes; pin_memory speeds CPU→GPU copies."
+    },
+    {
+     "to": 7,
+     "say": "1000 rows / 256 = 4 batches; the first is [256, 8]."
+    }
+   ],
+   "explain": {
+    "beginner": "Loading data can be slower than the GPU. `num_workers` starts helper processes that prepare the next batches while the model trains.",
+    "interview": "If GPU utilisation is low, the input pipeline is often the bottleneck: raise `num_workers`, set `pin_memory=True` and `non_blocking=True` on `.to()`, use `persistent_workers`, and move heavy decoding off the main process. Seed workers via `worker_init_fn`/`generator` for reproducibility."
+   },
+   "takeaway": "Low GPU use? Add DataLoader workers and pin memory.",
+   "interview": {
+    "q": "GPU utilisation is 30% during training. What do you check?",
+    "a": "Whether data loading is the bottleneck: profile, increase `num_workers`, use pinned memory and non-blocking copies, cache or pre-process data, and raise batch size."
+   }
+  }
+ ]
+}

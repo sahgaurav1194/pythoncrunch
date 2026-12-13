@@ -1,0 +1,91 @@
+{
+ "slug": "a-custom-training-loop",
+ "part": 2,
+ "order": 3,
+ "title": "A custom training loop",
+ "summary": "Write the loop fit() runs for you: GradientTape, apply_gradients and a metric, wrapped in tf.function for speed.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "One training step",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "model = keras.Sequential([keras.Input(shape=(2,)),\n                          layers.Dense(16, activation=\"relu\"),\n                          layers.Dense(2)])\nloss_fn = keras.losses.SparseCategoricalCrossentropy(True)\nopt = keras.optimizers.Adam(0.02)\n@tf.function\ndef train_step(xb, yb):\n    with tf.GradientTape() as tape:\n        loss = loss_fn(yb, model(xb, training=True))\n    grads = tape.gradient(loss, model.trainable_variables)\n    opt.apply_gradients(zip(grads, model.trainable_variables))\n    return loss\nprint(round(float(train_step(X[:32], y[:32])), 3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Model, loss and optimizer."
+    },
+    {
+     "to": 12,
+     "say": "Forward inside a tape, take gradients, apply them."
+    },
+    {
+     "to": 13,
+     "say": "Run one step on a batch."
+    }
+   ],
+   "explain": {
+    "beginner": "fit() hides a simple loop. Writing it yourself gives full control: forward pass in a tape, gradients, then the optimizer applies them.",
+    "interview": "Note the argument order: Keras losses take (y_true, y_pred). Wrap the step in tf.function for graph speed. Custom loops are used for GANs, RL, and multi-model training."
+   },
+   "takeaway": "Train step = tape forward, tape.gradient, optimizer.apply_gradients.",
+   "interview": {
+    "q": "When would you write a custom training loop instead of fit()?",
+    "a": "For non-standard updates: GANs (two optimizers), RL, gradient accumulation, custom regularisers or research ideas. Or override Model.train_step and keep fit()."
+   }
+  },
+  {
+   "title": "Epochs and a metric",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\ndef train_step(model, loss_fn, opt, xb, yb):\n    with tf.GradientTape() as tape:\n        loss = loss_fn(yb, model(xb, training=True))\n    grads = tape.gradient(loss, model.trainable_variables)\n    opt.apply_gradients(zip(grads, model.trainable_variables))\n",
+   "code": "model = keras.Sequential([keras.Input(shape=(2,)),\n                          layers.Dense(16, activation=\"relu\"),\n                          layers.Dense(2)])\nloss_fn = keras.losses.SparseCategoricalCrossentropy(True)\nopt, acc = keras.optimizers.Adam(0.02), keras.metrics.Accuracy()\nds = tf.data.Dataset.from_tensor_slices((X, y)).batch(32)\nfor epoch in range(15):\n    acc.reset_state()\n    for xb, yb in ds:\n        train_step(model, loss_fn, opt, xb, yb)\n        acc.update_state(yb, tf.argmax(model(xb), axis=1))\n    if epoch % 7 == 0:\n        print(epoch, round(float(acc.result()), 3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Batches from tf.data; an accuracy metric. train_step is the function from the last step."
+    },
+    {
+     "to": 13,
+     "say": "Reset the metric each epoch, update it every batch. Accuracy climbs."
+    }
+   ],
+   "explain": {
+    "beginner": "Wrap the step in loops over epochs and batches. Metrics objects keep a running score you reset each epoch.",
+    "interview": "Stateful metrics accumulate across batches (`update_state`, `result`, `reset_state`). Forgetting to reset gives cumulative numbers across epochs."
+   },
+   "takeaway": "Metrics accumulate; reset_state() each epoch.",
+   "interview": {
+    "q": "Why do Keras metrics need reset_state()?",
+    "a": "They accumulate totals across update_state calls; without resetting, each epoch's value includes all previous epochs."
+   }
+  },
+  {
+   "title": "Or override train_step",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "class MyModel(keras.Sequential):\n    def train_step(self, data):\n        x, yb = data\n        with tf.GradientTape() as tape:\n            pred = self(x, training=True)\n            loss = self.compute_loss(y=yb, y_pred=pred)\n        ws = self.trainable_variables\n        self.optimizer.apply_gradients(zip(tape.gradient(loss, ws), ws))\n        return self.compute_metrics(x, yb, pred)\nmodel = MyModel([keras.Input(shape=(2,)), layers.Dense(16, \"relu\"),\n                 layers.Dense(2, \"softmax\")])\nmodel.compile(\"adam\", \"sparse_categorical_crossentropy\",\n              metrics=[\"accuracy\"])\nprint(model.fit(X, y, epochs=3, verbose=0).history[\"accuracy\"])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Override train_step with your own update; compute_metrics updates the compiled metrics."
+    },
+    {
+     "to": 13,
+     "say": "Keep using compile() and fit(), with callbacks and all."
+    },
+    {
+     "to": 14,
+     "say": "fit now calls your step: accuracy per epoch."
+    }
+   ],
+   "explain": {
+    "beginner": "A middle path: keep `fit()` and its callbacks, but replace what happens in each step by overriding `train_step`.",
+    "interview": "Best of both: custom logic with fit's distribution, callbacks and progress. `compute_loss` applies the compiled loss and regularisation losses."
+   },
+   "takeaway": "Override train_step to customise training but keep fit().",
+   "interview": {
+    "q": "How can you customise a training step but keep fit() features?",
+    "a": "Subclass keras.Model and override train_step (and test_step); fit then handles batching, callbacks and distribution."
+   }
+  }
+ ]
+}

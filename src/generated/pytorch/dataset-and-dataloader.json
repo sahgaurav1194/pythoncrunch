@@ -1,0 +1,223 @@
+{
+ "slug": "dataset-and-dataloader",
+ "part": 4,
+ "order": 1,
+ "title": "Dataset and DataLoader",
+ "summary": "Wrap your data in a Dataset with __len__ and __getitem__, then let DataLoader shuffle it and cut it into batches.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A Dataset is len + getitem",
+   "code": "from torch.utils.data import Dataset\nclass Squares(Dataset):\n    def __init__(self, n):\n        self.x = torch.arange(n, dtype=torch.float32)\n    def __len__(self):\n        return len(self.x)\n    def __getitem__(self, i):\n        return self.x[i], self.x[i] ** 2\nds = Squares(10)\nprint(len(ds), ds[3])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "A Dataset needs two methods: how many items, and how to get item i.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      9,
+      10
+     ],
+     "say": "10 items; item 3 is (3, 9).",
+     "out": "10 (tensor(3.), tensor(9.))\n",
+     "vars": [
+      {
+       "n": "ds",
+       "t": "Squares",
+       "v": "10 items",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A `Dataset` answers two questions: how many examples are there, and what is example number i? That is all PyTorch needs to load your data.",
+    "interview": "Map-style datasets implement `__len__`/`__getitem__`; do lazy loading (read the file in `__getitem__`) so huge datasets do not sit in RAM. `IterableDataset` is for streams with no random access."
+   },
+   "takeaway": "A Dataset is just __len__ and __getitem__.",
+   "interview": {
+    "q": "Map-style vs iterable-style datasets?",
+    "a": "Map-style supports random access by index (shuffling is easy); iterable-style yields a stream, useful for huge or streamed data, but shuffling and sharding across workers are your job."
+   }
+  },
+  {
+   "title": "DataLoader makes batches",
+   "code": "from torch.utils.data import TensorDataset, DataLoader\nX = torch.arange(10.).unsqueeze(1)\ny = X.squeeze(1) * 2\nds = TensorDataset(X, y)\ndl = DataLoader(ds, batch_size=4, shuffle=True)\nfor xb, yb in dl:\n    print(xb.shape, yb.tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Wrap tensors in a TensorDataset; ask for batches of 4, shuffled.",
+     "out": "",
+     "vars": [
+      {
+       "n": "X",
+       "t": "Tensor float32 [10, 1]",
+       "v": "[[0.], [1.], [2.], [3.], [4.], [5.], [6.], [7.], [8.], [9.]]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [10]",
+       "v": "[0., 2., 4., 6., 8., 10., 12., 14., 16., 18.]",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "TensorDataset",
+       "v": "10 items",
+       "ch": true
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "3 batches of 4",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "10 items → batches of 4, 4 and 2, in a random order.",
+     "out": "torch.Size([4, 1]) [12.0, 14.0, 2.0, 8.0]\ntorch.Size([4, 1]) [4.0, 0.0, 18.0, 16.0]\ntorch.Size([2, 1]) [6.0, 10.0]\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "Tensor float32 [10, 1]",
+       "v": "[[0.], [1.], [2.], [3.], [4.], [5.], [6.], [7.], [8.], [9.]]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [10]",
+       "v": "[0., 2., 4., 6., 8., 10., 12., 14., 16., 18.]",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "TensorDataset",
+       "v": "10 items",
+       "ch": false
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "3 batches of 4",
+       "ch": false
+      },
+      {
+       "n": "xb",
+       "t": "Tensor float32 [2, 1]",
+       "v": "[[3.], [5.]]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "Tensor float32 [2]",
+       "v": "[6., 10.]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The `DataLoader` shuffles your dataset, groups examples into batches, and stacks them into tensors. The last batch is smaller if the numbers do not divide evenly.",
+    "interview": "Use `drop_last=True` if your model needs fixed batch sizes (e.g. BatchNorm with tiny last batch). Shuffle training data every epoch, never validation data. `len(dl)` is the number of batches."
+   },
+   "takeaway": "DataLoader = shuffle + batch + stack. The last batch may be smaller.",
+   "interview": {
+    "q": "What does `drop_last=True` do, and when do you want it?",
+    "a": "It discards the final incomplete batch; useful when batch statistics (BatchNorm) or fixed shapes (some compiled graphs) need full batches."
+   }
+  },
+  {
+   "title": "Workers and pinned memory",
+   "code": "from torch.utils.data import TensorDataset, DataLoader\nds = TensorDataset(torch.randn(1000, 8))\ndl = DataLoader(ds, batch_size=256, shuffle=True,\n                num_workers=0, pin_memory=False)\nprint(len(dl), \"batches\")\nfirst = next(iter(dl))[0]\nprint(first.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "num_workers > 0 loads batches in parallel processes; pin_memory speeds CPU→GPU copies.",
+     "out": "",
+     "vars": [
+      {
+       "n": "ds",
+       "t": "TensorDataset",
+       "v": "1000 items",
+       "ch": true
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "4 batches of 256",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7
+     ],
+     "say": "1000 rows / 256 = 4 batches; the first is [256, 8].",
+     "out": "4 batches\ntorch.Size([256, 8])\n",
+     "vars": [
+      {
+       "n": "ds",
+       "t": "TensorDataset",
+       "v": "1000 items",
+       "ch": false
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "4 batches of 256",
+       "ch": false
+      },
+      {
+       "n": "first",
+       "t": "Tensor float32 [256, 8]",
+       "v": "[-2.223, 0.9039, -1.348, -0.9086, 0.6142, -1.233, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Loading data can be slower than the GPU. `num_workers` starts helper processes that prepare the next batches while the model trains.",
+    "interview": "If GPU utilisation is low, the input pipeline is often the bottleneck: raise `num_workers`, set `pin_memory=True` and `non_blocking=True` on `.to()`, use `persistent_workers`, and move heavy decoding off the main process. Seed workers via `worker_init_fn`/`generator` for reproducibility."
+   },
+   "takeaway": "Low GPU use? Add DataLoader workers and pin memory.",
+   "interview": {
+    "q": "GPU utilisation is 30% during training. What do you check?",
+    "a": "Whether data loading is the bottleneck: profile, increase `num_workers`, use pinned memory and non-blocking copies, cache or pre-process data, and raise batch size."
+   }
+  }
+ ],
+ "kind": "code"
+}

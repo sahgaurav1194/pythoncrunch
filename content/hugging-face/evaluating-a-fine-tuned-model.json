@@ -1,0 +1,94 @@
+{
+ "slug": "evaluating-a-fine-tuned-model",
+ "part": 3,
+ "order": 4,
+ "title": "Evaluating a fine-tuned model",
+ "summary": "Add an eval set and compute_metrics, run evaluate() and predict(), and keep the best checkpoint.",
+ "minutes": 6,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "compute_metrics",
+   "code": "import numpy as np\ndef compute_metrics(pred):\n    logits, labels = pred\n    acc = (np.argmax(logits, axis=-1) == labels).mean()\n    return {\"accuracy\": float(acc)}\nfake = (np.array([[2., 1.], [0., 3.], [1., 0.]]), np.array([0, 1, 1]))\nprint(compute_metrics(fake))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Trainer passes (logits, labels) for the whole eval set."
+    },
+    {
+     "to": 7,
+     "say": "Here 2 of 3 are right."
+    }
+   ],
+   "explain": {
+    "beginner": "Tell Trainer how to score predictions with a `compute_metrics` function. It receives the model scores and the true labels.",
+    "interview": "Use the `evaluate` library or scikit-learn metrics (F1, precision/recall) here. For generation tasks, set `predict_with_generate` (Seq2SeqTrainer) and decode."
+   },
+   "takeaway": "compute_metrics(eval_pred) → dict of metric names to numbers.",
+   "interview": {
+    "q": "What does compute_metrics receive?",
+    "a": "An EvalPrediction with predictions (logits) and label_ids for the whole evaluation set, as NumPy arrays."
+   }
+  },
+  {
+   "title": "evaluate() during training",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\nfrom datasets import Dataset\n_texts = [\"great film\", \"loved it\", \"great acting\", \"loved the story\", \"great fun\", \"i loved the music\",\n          \"boring plot\", \"terrible film\", \"hated it\", \"awful acting\", \"boring film\", \"i hated the ending\"]\nraw = Dataset.from_dict({\"text\": _texts * 4, \"label\": ([1] * 6 + [0] * 6) * 4})\nimport transformers.trainer_callback as _tc\n_tc.PrinterCallback.on_log = lambda *a, **k: None\nimport numpy as np\nfrom transformers import AutoModelForSequenceClassification, Trainer, TrainingArguments, DataCollatorWithPadding\nds = raw.map(lambda b: tok(b[\"text\"]), batched=True)\ndef compute_metrics(pred):\n    logits, labels = pred\n    return {\"accuracy\": float((np.argmax(logits, axis=-1) == labels).mean())}\n",
+   "code": "sp = ds.train_test_split(0.25, seed=0)\nargs = TrainingArguments(\n    output_dir=\"out\", num_train_epochs=15, learning_rate=5e-3,\n    per_device_train_batch_size=8, eval_strategy=\"epoch\",\n    save_strategy=\"epoch\", load_best_model_at_end=True,\n    metric_for_best_model=\"accuracy\", report_to=\"none\", seed=0)\nmodel = AutoModelForSequenceClassification.from_config(config)\ntr = Trainer(model=model, args=args, train_dataset=sp[\"train\"],\n             eval_dataset=sp[\"test\"], compute_metrics=compute_metrics,\n             data_collator=DataCollatorWithPadding(tok))\ntr.train()\nprint(tr.evaluate()[\"eval_accuracy\"])\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "Hold back a quarter of the tokenized reviews (ds) for evaluation."
+    },
+    {
+     "to": 7,
+     "say": "Evaluate and save every epoch; reload the best checkpoint at the end."
+    },
+    {
+     "to": 11,
+     "say": "Train with evaluation, using compute_metrics from the last step."
+    },
+    {
+     "to": 12,
+     "say": "Accuracy on the held-out rows."
+    }
+   ],
+   "explain": {
+    "beginner": "Give Trainer a test set and it scores the model after every epoch, keeping the best version.",
+    "interview": "load_best_model_at_end needs matching eval and save strategies. Add EarlyStoppingCallback to stop when the metric plateaus. Our held-out rows repeat training phrases (the toy data is 12 phrases × 4), so this score is optimistic; real eval sets must not overlap training."
+   },
+   "takeaway": "eval_strategy + load_best_model_at_end keeps the best checkpoint.",
+   "interview": {
+    "q": "How do you add early stopping with the Trainer?",
+    "a": "Set eval/save strategy, load_best_model_at_end=True and metric_for_best_model, then add EarlyStoppingCallback(early_stopping_patience=N)."
+   }
+  },
+  {
+   "title": "predict() for analysis",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\nfrom datasets import Dataset\n_texts = [\"great film\", \"loved it\", \"great acting\", \"loved the story\", \"great fun\", \"i loved the music\",\n          \"boring plot\", \"terrible film\", \"hated it\", \"awful acting\", \"boring film\", \"i hated the ending\"]\nraw = Dataset.from_dict({\"text\": _texts * 4, \"label\": ([1] * 6 + [0] * 6) * 4})\nimport transformers.trainer_callback as _tc\n_tc.PrinterCallback.on_log = lambda *a, **k: None\nimport numpy as np\nfrom transformers import AutoModelForSequenceClassification, Trainer, TrainingArguments, DataCollatorWithPadding\nds = raw.map(lambda b: tok(b[\"text\"]), batched=True)\ndef compute_metrics(pred):\n    logits, labels = pred\n    return {\"accuracy\": float((np.argmax(logits, axis=-1) == labels).mean())}\n",
+   "code": "args = TrainingArguments(output_dir=\"out\", num_train_epochs=15,\n                         per_device_train_batch_size=8,\n                         learning_rate=5e-3, report_to=\"none\", seed=0)\nmodel = AutoModelForSequenceClassification.from_config(config)\ntr = Trainer(model=model, args=args, train_dataset=ds,\n             data_collator=DataCollatorWithPadding(tok))\ntr.train()\nout = tr.predict(ds.select(range(12)))\nprint(out.predictions.shape, out.label_ids[:6])\nprint(out.predictions.argmax(-1)[:6])\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Train."
+    },
+    {
+     "to": 8,
+     "say": "predict returns logits, labels and metrics for a dataset."
+    },
+    {
+     "to": 10,
+     "say": "Compare predictions with labels to find mistakes."
+    }
+   ],
+   "explain": {
+    "beginner": "`predict` returns raw scores for a whole dataset so you can analyse mistakes, choose thresholds or build a confusion matrix.",
+    "interview": "Error analysis on predict() outputs (which texts fail, by length or topic) guides the next data or model change. Apply softmax to logits for probabilities and calibrate if needed."
+   },
+   "takeaway": "trainer.predict(ds) gives logits and labels for analysis.",
+   "interview": {
+    "q": "After fine-tuning, how do you find what the model gets wrong?",
+    "a": "Run trainer.predict on validation data, compare argmax with labels, inspect misclassified examples by slice, and look at the confusion matrix."
+   }
+  }
+ ]
+}

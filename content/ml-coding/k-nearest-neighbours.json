@@ -1,0 +1,84 @@
+{
+ "slug": "k-nearest-neighbours",
+ "part": 1,
+ "order": 3,
+ "title": "k-nearest neighbours",
+ "summary": "Vectorised distances, argpartition for the k nearest, and a majority vote. Then the same idea for regression.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Classify by vote",
+   "code": "def knn_predict(X_tr, y_tr, X_q, k=3):\n    d = ((X_q[:, None] - X_tr[None]) ** 2).sum(-1)\n    nn = np.argpartition(d, k, axis=1)[:, :k]\n    votes = y_tr[nn]\n    return np.array([np.bincount(v).argmax() for v in votes])\nX_tr = np.array([[0, 0], [0, 1], [1, 0], [5, 5], [5, 6], [6, 5]])\ny_tr = np.array([0, 0, 0, 1, 1, 1])\nprint(knn_predict(X_tr, y_tr, np.array([[0.5, 0.5], [5.5, 5.2]])))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Squared distances to all training points, the k smallest, then a majority vote."
+    },
+    {
+     "to": 7,
+     "say": "Two clusters of training points."
+    },
+    {
+     "to": 8,
+     "say": "Each query joins its neighbours' class."
+    }
+   ],
+   "explain": {
+    "beginner": "To classify a new point, find the k closest training points and take the most common label among them.",
+    "interview": "argpartition finds the k smallest in O(n) instead of a full O(n log n) sort. Squared distances suffice for ranking. Ties: use odd k or weight by distance."
+   },
+   "takeaway": "k-NN = distances, k smallest (argpartition), majority vote.",
+   "interview": {
+    "q": "Implement k-NN prediction. What is its complexity?",
+    "a": "For each query compute distances to all n training points (O(n·d)), select the k nearest with argpartition (O(n)), and vote; no training cost, so prediction dominates."
+   }
+  },
+  {
+   "title": "Regression and weights",
+   "code": "def knn_regress(X_tr, y_tr, X_q, k=2):\n    d = np.sqrt(((X_q[:, None] - X_tr[None]) ** 2).sum(-1))\n    nn = np.argsort(d, axis=1)[:, :k]\n    w = 1 / (np.take_along_axis(d, nn, 1) + 1e-9)\n    return (y_tr[nn] * w).sum(1) / w.sum(1)\nX_tr = np.array([[0.], [1.], [2.], [3.]])\ny_tr = np.array([0., 10., 20., 30.])\nprint(knn_regress(X_tr, y_tr, np.array([[1.25], [2.5]])).round(2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Average the neighbours' values, weighted by 1/distance."
+    },
+    {
+     "to": 8,
+     "say": "1.25 sits closer to 1 than 2, so its prediction leans toward 10."
+    }
+   ],
+   "explain": {
+    "beginner": "For numbers instead of classes, average the neighbours' values. Closer neighbours can count more.",
+    "interview": "take_along_axis gathers per-row indices. The 1e-9 avoids division by zero for exact matches. Large-scale k-NN uses approximate indexes (FAISS, HNSW)."
+   },
+   "takeaway": "k-NN regression = (weighted) average of the k nearest targets.",
+   "interview": {
+    "q": "How do you scale k-NN to millions of points?",
+    "a": "Use approximate nearest-neighbour indexes (HNSW, IVF/PQ in FAISS, ScaNN), reduce dimensionality, and batch queries; exact search is O(n·d) per query."
+   }
+  },
+  {
+   "title": "Check with scikit-learn",
+   "code": "from sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.datasets import load_iris\nX, y = load_iris(return_X_y=True)\ndef knn_predict(X_tr, y_tr, X_q, k=5):\n    d = ((X_q[:, None] - X_tr[None]) ** 2).sum(-1)\n    nn = np.argsort(d, axis=1, kind=\"stable\")[:, :k]\n    return np.array([np.bincount(v).argmax() for v in y_tr[nn]])\nours = knn_predict(X[::2], y[::2], X[1::2])\nsk = KNeighborsClassifier(5).fit(X[::2], y[::2]).predict(X[1::2])\nprint((ours == sk).mean(), (ours == y[1::2]).mean())\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Train on even rows, predict odd rows, with ours and sklearn's."
+    },
+    {
+     "to": 10,
+     "say": "Our predictions agree with sklearn's and the accuracy is high."
+    }
+   ],
+   "explain": {
+    "beginner": "Run your k-NN and scikit-learn's on the same split. They should agree on (nearly) every prediction.",
+    "interview": "Minor disagreements can come from tie-breaking among equidistant neighbours. Agreement plus good accuracy is strong evidence of correctness."
+   },
+   "takeaway": "Validate against sklearn on a real dataset.",
+   "interview": {
+    "q": "Why might your k-NN disagree with sklearn on a few points?",
+    "a": "Ties: equal distances or equal vote counts are broken differently (index order, algorithm). Use a stable sort and a fixed tie rule."
+   }
+  }
+ ]
+}

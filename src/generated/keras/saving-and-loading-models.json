@@ -1,0 +1,229 @@
+{
+ "slug": "saving-and-loading-models",
+ "part": 5,
+ "order": 1,
+ "title": "Saving and loading models",
+ "summary": "Save the whole model to one .keras file, reload it, and compare outputs. Save only the weights when you rebuild the model in code.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One .keras file",
+   "code": "model = keras.Sequential([keras.Input(shape=(3,)),\n                          layers.Dense(4, activation=\"relu\"),\n                          layers.Dense(1)])\nmodel.compile(\"adam\", \"mse\")\nmodel.save(\"model.keras\")\nagain = keras.models.load_model(\"model.keras\")\nx = np.ones((2, 3), \"float32\")\nsame = np.allclose(model(x), again(x))\nprint(same, again.optimizer.__class__.__name__)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "model.save writes architecture, weights and optimizer state into one zip.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 21 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "Reload it.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 21 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "again",
+       "t": "Sequential · 21 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9
+     ],
+     "say": "The compile settings came back too.",
+     "out": "True Adam\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 21 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "again",
+       "t": "Sequential · 21 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "ndarray float32 [2, 3]",
+       "v": "[[1., 1., 1.], [1., 1., 1.]]",
+       "ch": true
+      },
+      {
+       "n": "same",
+       "t": "bool",
+       "v": "True",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Save the whole model to a `.keras` file and load it later with `load_model`. You get the same predictions, ready to keep training.",
+    "interview": "The .keras format is a zip with config JSON and weights (H5). Custom layers need `get_config` and `@keras.saving.register_keras_serializable()`. Loading untrusted files is risky if `safe_mode=False`."
+   },
+   "takeaway": "model.save(\"x.keras\") and keras.models.load_model(\"x.keras\").",
+   "interview": {
+    "q": "What does a .keras file contain?",
+    "a": "The model config (architecture), weights, and compile/optimizer state, so it can be restored and trained further."
+   }
+  },
+  {
+   "title": "Weights only",
+   "code": "def build():\n    return keras.Sequential([keras.Input(shape=(3,)),\n                             layers.Dense(2)])\na = build()\na.save_weights(\"w.weights.h5\")\nb = build()\nb.load_weights(\"w.weights.h5\")\nprint(all(np.array_equal(u, v) for u, v in\n          zip(a.get_weights(), b.get_weights())))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Save only the numbers.",
+     "out": "",
+     "vars": [
+      {
+       "n": "a",
+       "t": "Sequential · 8 params",
+       "v": "1 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "Rebuild the architecture in code and load them.",
+     "out": "",
+     "vars": [
+      {
+       "n": "a",
+       "t": "Sequential · 8 params",
+       "v": "1 layers",
+       "ch": false
+      },
+      {
+       "n": "b",
+       "t": "Sequential · 8 params",
+       "v": "1 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "Identical weights.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "Sequential · 8 params",
+       "v": "1 layers",
+       "ch": false
+      },
+      {
+       "n": "b",
+       "t": "Sequential · 8 params",
+       "v": "1 layers",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you have the code that builds the model, you only need to save its weights.",
+    "interview": "Weights files are smaller and avoid serialising custom code, but the architecture must match exactly. Checkpoints during training typically save weights only."
+   },
+   "takeaway": "save_weights/load_weights when the architecture comes from code.",
+   "interview": {
+    "q": "When would you save weights only?",
+    "a": "For frequent training checkpoints or when the model is defined in code you control; full .keras saves for handing models to others."
+   }
+  },
+  {
+   "title": "Custom objects",
+   "code": "@keras.saving.register_keras_serializable()\nclass Double(layers.Layer):\n    def call(self, x):\n        return x * 2\nmodel = keras.Sequential([keras.Input(shape=(2,)), Double()])\nmodel.save(\"double.keras\")\nloaded = keras.models.load_model(\"double.keras\")\nprint(loaded(np.array([[1., 2.]])).numpy())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Register the custom layer so Keras can find it when loading.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "It saves and loads like a built-in layer.",
+     "out": "[[2. 4.]]\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 0 params",
+       "v": "1 layers",
+       "ch": true
+      },
+      {
+       "n": "loaded",
+       "t": "Sequential · 0 params",
+       "v": "1 layers",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Keras must know your custom layer classes to rebuild a saved model. The register decorator takes care of it.",
+    "interview": "Layers with constructor args must also implement `get_config()` returning them. Alternatively pass `custom_objects={...}` to load_model."
+   },
+   "takeaway": "Register custom layers (and implement get_config) so models save and load.",
+   "interview": {
+    "q": "load_model fails with \"Unknown layer\". Fix?",
+    "a": "Register the class with register_keras_serializable (and implement get_config), or pass custom_objects to load_model."
+   }
+  }
+ ],
+ "kind": "code"
+}

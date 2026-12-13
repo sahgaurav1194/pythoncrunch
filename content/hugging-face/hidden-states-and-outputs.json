@@ -1,0 +1,96 @@
+{
+ "slug": "hidden-states-and-outputs",
+ "part": 2,
+ "order": 1,
+ "title": "Hidden states and outputs",
+ "summary": "Read last_hidden_state, every layer's hidden states and the attention weights, and build a sentence embedding by mean pooling.",
+ "minutes": 6,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "last_hidden_state",
+   "code": "from transformers import BertModel\nmodel = BertModel(config).eval()\nenc = tok([\"great film\", \"the plot was boring\"], padding=True,\n          return_tensors=\"pt\")\nwith torch.no_grad():\n    out = model(**enc)\nprint(out.last_hidden_state.shape)\nprint(out.pooler_output.shape)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Run two sentences through the encoder."
+    },
+    {
+     "to": 7,
+     "say": "One 32-number vector per token per sentence: [2, tokens, 32]."
+    },
+    {
+     "to": 8,
+     "say": "BERT also returns a pooled [CLS] vector per sentence."
+    }
+   ],
+   "explain": {
+    "beginner": "The model gives back a vector for every token. Each vector describes that word in the context of the whole sentence.",
+    "interview": "Outputs are ModelOutput dataclasses (attribute or key access). pooler_output is tanh(Linear([CLS])) trained on next-sentence prediction; for embeddings, mean pooling usually works better."
+   },
+   "takeaway": "last_hidden_state is [batch, tokens, hidden]: one contextual vector per token.",
+   "interview": {
+    "q": "What is the shape of BERT's last_hidden_state?",
+    "a": "[batch_size, sequence_length, hidden_size], e.g. [8, 128, 768] for BERT-base."
+   }
+  },
+  {
+   "title": "All layers and attention",
+   "code": "from transformers import AutoModel\nmodel = AutoModel.from_config(config, attn_implementation=\"eager\")\nmodel.eval()\nenc = tok(\"the cat sat\", return_tensors=\"pt\")\nwith torch.no_grad():\n    out = model(**enc, output_hidden_states=True,\n                output_attentions=True)\nprint(len(out.hidden_states), out.hidden_states[0].shape)\nprint(len(out.attentions), out.attentions[0].shape)\nprint(out.attentions[0][0, 0].sum(-1))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Ask for every layer's states and the attention weights."
+    },
+    {
+     "to": 8,
+     "say": "Embeddings + 2 layers = 3 hidden-state tensors."
+    },
+    {
+     "to": 9,
+     "say": "Attention per layer: [batch, heads, tokens, tokens]."
+    },
+    {
+     "to": 10,
+     "say": "Each row of attention weights sums to 1."
+    }
+   ],
+   "explain": {
+    "beginner": "You can also look inside: the vectors after every layer, and how much each token paid attention to each other token.",
+    "interview": "Intermediate layers are useful features (probing, layer-wise pooling). Attention maps are popular for visualisation but are not a faithful explanation of predictions. Fused attention kernels (SDPA, FlashAttention) do not return weights, so we load the model with `attn_implementation=\"eager\"`."
+   },
+   "takeaway": "output_hidden_states and output_attentions expose every layer.",
+   "interview": {
+    "q": "How many hidden_states tensors does a 12-layer BERT return?",
+    "a": "13: the embedding output plus one per layer."
+   }
+  },
+  {
+   "title": "Mean pooling for sentence vectors",
+   "code": "from transformers import BertModel\nmodel = BertModel(config).eval()\nenc = tok([\"great film\", \"the plot was boring\"], padding=True,\n          return_tensors=\"pt\")\nwith torch.no_grad():\n    h = model(**enc).last_hidden_state\nmask = enc[\"attention_mask\"].unsqueeze(-1).float()\nemb = (h * mask).sum(1) / mask.sum(1)\nprint(emb.shape)\nprint(torch.nn.functional.cosine_similarity(emb[0], emb[1], dim=0))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Token vectors for two sentences of different lengths."
+    },
+    {
+     "to": 8,
+     "say": "Average only the real tokens, using the mask."
+    },
+    {
+     "to": 10,
+     "say": "One vector per sentence, ready for similarity search."
+    }
+   ],
+   "explain": {
+    "beginner": "To get one vector per sentence, average its token vectors, skipping padding. Sentences can then be compared by cosine similarity.",
+    "interview": "Mean pooling with the mask is the standard for sentence-transformers. Without masking, padding changes the embedding. Real embedding models are trained contrastively; this tiny random model only shows the mechanics."
+   },
+   "takeaway": "Sentence embedding = masked mean of token vectors.",
+   "interview": {
+    "q": "Why must mean pooling use the attention mask?",
+    "a": "Otherwise padding positions are averaged in, so the same sentence gets different embeddings depending on the batch it was padded with."
+   }
+  }
+ ]
+}

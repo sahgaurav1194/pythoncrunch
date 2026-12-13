@@ -1,0 +1,94 @@
+{
+ "slug": "merging-and-sharing-adapters",
+ "part": 4,
+ "order": 2,
+ "title": "Merging and sharing adapters",
+ "summary": "Save just the adapter (a few kilobytes), load it onto the base model, and merge it into the weights for fast serving.",
+ "minutes": 5,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "Save only the adapter",
+   "code": "import os\nfrom transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\ntorch.manual_seed(0)\nbase = AutoModelForSequenceClassification.from_config(config)\nbase.save_pretrained(\"base\")\ncfg = LoraConfig(r=4, target_modules=[\"query\"], task_type=\"SEQ_CLS\")\nmodel = get_peft_model(base, cfg)\nmodel.save_pretrained(\"adapter\")\nkb = lambda p: os.path.getsize(p) // 1024\nprint(sorted(os.listdir(\"adapter\")))\nprint(kb(\"base/model.safetensors\"), \"KB base vs\",\n      kb(\"adapter/adapter_model.safetensors\"), \"KB adapter\")\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Saving a PEFT model writes only the adapter and its config."
+    },
+    {
+     "to": 13,
+     "say": "The adapter is far smaller than the base model. (For a 7B model: megabytes vs gigabytes.)"
+    }
+   ],
+   "explain": {
+    "beginner": "A LoRA adapter is tiny compared with the model. Share or store just the adapter, and everyone reuses the same base model.",
+    "interview": "One base model can serve many adapters (per customer or task) and swap them at request time (multi-LoRA serving in vLLM/TGI). Adapters are tied to the exact base model they were trained on."
+   },
+   "takeaway": "Save and share adapters; they are tiny and reuse one base model.",
+   "interview": {
+    "q": "Why is serving many LoRA adapters cheaper than many fine-tuned models?",
+    "a": "All adapters share one copy of the base weights in GPU memory; each adapter adds only small matrices and can be swapped per request."
+   }
+  },
+  {
+   "title": "Load and merge",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\nimport os\nfrom transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\ntorch.manual_seed(0)\n_b = AutoModelForSequenceClassification.from_config(config)\n_b.save_pretrained(\"base\")\nget_peft_model(_b, LoraConfig(r=4, target_modules=[\"query\"], task_type=\"SEQ_CLS\")).save_pretrained(\"adapter\")\n",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import PeftModel\nbase = AutoModelForSequenceClassification.from_pretrained(\"base\")\nmodel = PeftModel.from_pretrained(base, \"adapter\").eval()\nfor n, p in model.named_parameters():\n    if \"lora_B\" in n:\n        p.data.normal_(0, 0.5)\nx = tok(\"loved it\", return_tensors=\"pt\")\nwith torch.no_grad():\n    before = model(**x).logits\n    merged = model.merge_and_unload()\n    after = merged(**x).logits\nprint(type(merged).__name__, torch.allclose(before, after, atol=1e-5))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Load the base, then attach the saved adapter."
+    },
+    {
+     "to": 7,
+     "say": "Pretend it was trained: give B some values."
+    },
+    {
+     "to": 12,
+     "say": "merge_and_unload folds B·A into the weights and removes the adapter layers."
+    },
+    {
+     "to": 13,
+     "say": "A plain model again, with the same outputs."
+    }
+   ],
+   "explain": {
+    "beginner": "For serving one task, merge the adapter into the model weights. You get an ordinary model with no extra layers and the same answers.",
+    "interview": "Merging removes the adapter's extra latency. Keep adapters unmerged if you need to swap them. Merging into a quantized base needs care (dequantize first)."
+   },
+   "takeaway": "merge_and_unload() folds the adapter in: same outputs, no extra cost.",
+   "interview": {
+    "q": "Should you merge LoRA adapters before deployment?",
+    "a": "Merge for a single-task deployment (no extra latency, simple serving); keep them separate when serving many adapters on one base model."
+   }
+  },
+  {
+   "title": "Swap adapters on one base",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\nimport os\nfrom transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\ntorch.manual_seed(0)\nAutoModelForSequenceClassification.from_config(config).save_pretrained(\"base\")\nfor _n in [\"a\", \"b\"]:\n    _m = get_peft_model(AutoModelForSequenceClassification.from_pretrained(\"base\"), LoraConfig(r=4, target_modules=[\"query\"], task_type=\"SEQ_CLS\"))\n    for _k, _p in _m.named_parameters():\n        if \"lora_B\" in _k or \"classifier\" in _k:\n            _p.data.normal_(0, 0.5)\n    _m.save_pretrained(\"adapter_\" + _n)\n",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import PeftModel\nbase = AutoModelForSequenceClassification.from_pretrained(\"base\")\nmodel = PeftModel.from_pretrained(base, \"adapter_a\", adapter_name=\"a\")\nmodel.load_adapter(\"adapter_b\", adapter_name=\"b\")\nmodel.eval()\nx = tok(\"loved it\", return_tensors=\"pt\")\nfor name in [\"a\", \"b\"]:\n    model.set_adapter(name)\n    with torch.no_grad():\n        print(name, model(**x).logits.round(decimals=3))\nwith model.disable_adapter(), torch.no_grad():\n    print(\"base\", model(**x).logits.round(decimals=3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Load one base model, then attach two adapters by name."
+    },
+    {
+     "to": 11,
+     "say": "Switch adapters per request: each gives its own answer."
+    },
+    {
+     "to": 13,
+     "say": "Turn adapters off to get the plain base model."
+    }
+   ],
+   "explain": {
+    "beginner": "One base model in memory can carry several adapters, one per task or customer, and switch between them instantly.",
+    "interview": "set_adapter switches the active adapter; disable_adapter() is a context manager for the base model. Serving stacks (vLLM, TGI, LoRAX) batch requests across different adapters on one base."
+   },
+   "takeaway": "One base, many named adapters: load_adapter, set_adapter, disable_adapter.",
+   "interview": {
+    "q": "How would you serve 100 customer-specific fine-tunes cheaply?",
+    "a": "Train one LoRA adapter per customer on a shared base and serve them with multi-LoRA batching, switching adapters per request instead of hosting 100 full models."
+   }
+  }
+ ]
+}

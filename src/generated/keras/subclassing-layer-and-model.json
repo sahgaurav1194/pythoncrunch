@@ -1,0 +1,197 @@
+{
+ "slug": "subclassing-layer-and-model",
+ "part": 1,
+ "order": 3,
+ "title": "Subclassing Layer and Model",
+ "summary": "Write a custom layer with build() and call(), then a custom Model class for full control. This is how research code is written.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A custom layer",
+   "code": "class Scale(layers.Layer):\n    def build(self, input_shape):\n        self.w = self.add_weight(shape=(input_shape[-1],),\n                                 initializer=\"ones\")\n    def call(self, x):\n        return x * self.w\nlayer = Scale()\nprint(layer(tf.constant([[1., 2., 3.]])).numpy())\nprint([w.shape for w in layer.weights])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "build creates weights once the input size is known; call does the math.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "First call builds, then multiplies by ones.",
+     "out": "[[1. 2. 3.]]\n",
+     "vars": [
+      {
+       "n": "layer",
+       "t": "Layer Scale",
+       "v": "scale",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9
+     ],
+     "say": "One weight of shape [3].",
+     "out": "[TensorShape([3])]\n",
+     "vars": [
+      {
+       "n": "layer",
+       "t": "Layer Scale",
+       "v": "scale",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A custom layer creates its weights in `build` (when it first sees the input) and says what to compute in `call`.",
+    "interview": "`add_weight` registers a tracked Variable (saved, trained, counted). Implement `get_config` so the layer can be saved and reloaded in .keras files."
+   },
+   "takeaway": "Custom layers: weights in build(), math in call().",
+   "interview": {
+    "q": "Why create weights in build() instead of __init__?",
+    "a": "build receives the input shape, so weights can be sized lazily from the data instead of requiring the input size up front."
+   }
+  },
+  {
+   "title": "A custom Model",
+   "code": "class MLP(keras.Model):\n    def __init__(self):\n        super().__init__()\n        self.hidden = layers.Dense(32, activation=\"relu\")\n        self.drop = layers.Dropout(0.5)\n        self.out = layers.Dense(2)\n    def call(self, x, training=False):\n        return self.out(self.drop(self.hidden(x),\n                                  training=training))\nmodel = MLP()\nx = tf.ones((1, 4))\nsame = lambda a, b: bool(tf.reduce_all(a == b))\nprint(same(model(x), model(x)))\nprint(same(model(x, training=True), model(x)))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Layers in __init__, forward pass in call, with a training flag.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "In inference mode dropout is off: identical outputs.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "MLP · 226 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 4]",
+       "v": "[[1., 1., 1., 1.]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      14
+     ],
+     "say": "With training=True dropout changes the result.",
+     "out": "False\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "MLP · 226 params",
+       "v": "3 layers",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 4]",
+       "v": "[[1., 1., 1., 1.]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Subclassing `keras.Model` looks just like a PyTorch module: layers in `__init__`, computation in `call`. The `training` flag switches dropout and batch norm.",
+    "interview": "Most flexible but least introspectable: no static graph until called, `summary()` needs a build, and saving needs `get_config`. Prefer Functional unless you need dynamic behaviour."
+   },
+   "takeaway": "Subclassed models: layers in __init__, logic in call(x, training).",
+   "interview": {
+    "q": "Sequential vs Functional vs Subclassing: when to use each?",
+    "a": "Sequential for simple stacks; Functional for most DAG models with easy inspection and saving; Subclassing for dynamic or research logic needing Python control flow."
+   }
+  },
+  {
+   "title": "Custom loss function",
+   "code": "def huber(y_true, y_pred, delta=1.0):\n    err = y_true - y_pred\n    small = tf.abs(err) <= delta\n    sq = 0.5 * err ** 2\n    lin = delta * (tf.abs(err) - 0.5 * delta)\n    return tf.reduce_mean(tf.where(small, sq, lin))\ny, p = tf.constant([0., 0., 0.]), tf.constant([0.5, 2., 4.])\nprint(huber(y, p).numpy())\nprint(keras.losses.Huber()(y, p).numpy())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Huber loss: squared for small errors, linear for big ones.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9
+     ],
+     "say": "Our version and the built-in agree.",
+     "out": "1.7083334\n1.7083334\n",
+     "vars": [
+      {
+       "n": "y",
+       "t": "Tensor float32 [3]",
+       "v": "[0., 0., 0.]",
+       "ch": true
+      },
+      {
+       "n": "p",
+       "t": "Tensor float32 [3]",
+       "v": "[0.5, 2., 4.]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A loss is just a function of the true and predicted values. Write your own with TensorFlow ops and pass it to `compile`.",
+    "interview": "Use TF ops (not NumPy) so it is differentiable and graph-compatible. Huber combines MSE's smoothness near zero with MAE's robustness to outliers."
+   },
+   "takeaway": "A custom loss is a function (y_true, y_pred) → scalar, written with tf ops.",
+   "interview": {
+    "q": "Why might you choose Huber loss for regression?",
+    "a": "It is quadratic for small errors (smooth gradients) and linear for large ones, so outliers do not dominate training."
+   }
+  }
+ ],
+ "kind": "code"
+}

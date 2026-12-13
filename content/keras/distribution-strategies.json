@@ -1,0 +1,89 @@
+{
+ "slug": "distribution-strategies",
+ "part": 5,
+ "order": 4,
+ "title": "Distribution strategies",
+ "summary": "Train on several GPUs with MirroredStrategy by building the model inside strategy.scope(). Here on one CPU replica, same code.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "MirroredStrategy",
+   "code": "strategy = tf.distribute.MirroredStrategy()\nprint(\"replicas:\", strategy.num_replicas_in_sync)\nwith strategy.scope():\n    model = keras.Sequential([keras.Input(shape=(2,)),\n                              layers.Dense(2)])\n    model.compile(\"adam\", \"mse\")\nprint(model.weights[0].__class__.__name__)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "One replica per GPU; this machine has just the CPU, so 1."
+    },
+    {
+     "to": 6,
+     "say": "Create and compile the model inside the scope."
+    },
+    {
+     "to": 7,
+     "say": "Its variables are mirrored across replicas."
+    }
+   ],
+   "explain": {
+    "beginner": "MirroredStrategy copies the model onto every GPU in one machine. Each GPU trains on part of each batch and they average gradients.",
+    "interview": "Synchronous data parallelism with all-reduce (NCCL). Variables created in scope are MirroredVariables. `fit` handles the splitting. Multi-machine: MultiWorkerMirroredStrategy; TPUs: TPUStrategy."
+   },
+   "takeaway": "Build and compile inside strategy.scope(); fit does the rest.",
+   "interview": {
+    "q": "How does MirroredStrategy train on 4 GPUs?",
+    "a": "It replicates the model on each GPU, splits each global batch into 4, computes gradients per replica, all-reduces (averages) them and applies the same update everywhere."
+   }
+  },
+  {
+   "title": "Global batch size",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "strategy = tf.distribute.MirroredStrategy()\nper_replica = 64\nglobal_batch = per_replica * strategy.num_replicas_in_sync\nds = tf.data.Dataset.from_tensor_slices((X, y)).batch(global_batch)\nwith strategy.scope():\n    model = keras.Sequential([keras.Input(shape=(2,)),\n                              layers.Dense(16, activation=\"relu\"),\n                              layers.Dense(2, activation=\"softmax\")])\n    model.compile(\"adam\", \"sparse_categorical_crossentropy\",\n                  metrics=[\"accuracy\"])\nh = model.fit(ds, epochs=40, verbose=0)\nprint(global_batch, round(h.history[\"accuracy\"][-1], 2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Batch the dataset by the GLOBAL batch: per-replica × replicas."
+    },
+    {
+     "to": 10,
+     "say": "Model inside the scope."
+    },
+    {
+     "to": 12,
+     "say": "fit splits each batch across replicas."
+    }
+   ],
+   "explain": {
+    "beginner": "With 8 GPUs and 64 examples each, the dataset should give batches of 512. Each GPU gets its 64.",
+    "interview": "Scale the learning rate with global batch size (linear scaling rule, with warmup). Custom loops need `strategy.run` and `experimental_distribute_dataset`."
+   },
+   "takeaway": "Batch by the global batch size = per-replica × num_replicas_in_sync.",
+   "interview": {
+    "q": "You go from 1 to 8 GPUs. What changes in your training config?",
+    "a": "Global batch size ×8, learning rate scaled up (often linearly with warmup), dataset sharding/prefetch tuned, and checkpointing handled by the chief."
+   }
+  },
+  {
+   "title": "Strategies at a glance",
+   "code": "options = {\n    \"MirroredStrategy\": \"many GPUs, one machine\",\n    \"MultiWorkerMirroredStrategy\": \"many machines\",\n    \"TPUStrategy\": \"TPU pods\",\n    \"ParameterServerStrategy\": \"async, huge clusters\",\n}\nfor name, use in options.items():\n    print(f\"{name:28} {use}\")\nprint(hasattr(tf.distribute, \"TPUStrategy\"))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Pick the strategy for your hardware; the model code inside scope stays the same."
+    },
+    {
+     "to": 9,
+     "say": "All live in tf.distribute."
+    }
+   ],
+   "explain": {
+    "beginner": "TensorFlow has a strategy for each setup. You change one line; the model code inside `scope()` stays the same.",
+    "interview": "Multi-worker needs TF_CONFIG describing the cluster. Parameter servers allow async updates for very large embedding models. For PyTorch-style flexibility Keras 3 offers `keras.distribution` (JAX backend) for data and model parallelism."
+   },
+   "takeaway": "Swap strategies for different hardware; the model code stays the same.",
+   "interview": {
+    "q": "Synchronous vs asynchronous data-parallel training?",
+    "a": "Synchronous waits for all workers and averages gradients each step (consistent, standard); async lets workers update parameter servers independently (no stragglers, but stale gradients)."
+   }
+  }
+ ]
+}

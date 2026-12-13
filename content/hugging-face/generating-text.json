@@ -1,0 +1,87 @@
+{
+ "slug": "generating-text",
+ "part": 2,
+ "order": 3,
+ "title": "Generating text",
+ "summary": "Use generate() with a small GPT-2-style model: greedy decoding, sampling with temperature, and stopping rules.",
+ "minutes": 7,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "Greedy decoding",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import GPT2Config, GPT2LMHeadModel\n_cfg = GPT2Config(vocab_size=len(tok), n_positions=32, n_embd=32, n_layer=2, n_head=2, bos_token_id=tok.cls_token_id, eos_token_id=tok.sep_token_id, pad_token_id=tok.pad_token_id)\ntorch.manual_seed(0)\nlm = GPT2LMHeadModel(_cfg)\n_enc = tok([\"the cat sat on the mat [SEP]\", \"the dog sat on the mat [SEP]\"] * 8, return_tensors=\"pt\", add_special_tokens=False, padding=True)\n_labels = _enc[\"input_ids\"].masked_fill(_enc[\"attention_mask\"] == 0, -100)\n_opt = torch.optim.AdamW(lm.parameters(), lr=3e-3)\nfor _ in range(300):\n    _loss = lm(**_enc, labels=_labels).loss\n    _loss.backward(); _opt.step(); _opt.zero_grad()\nlm.eval()\n",
+   "code": "prompt = tok(\"the cat\", return_tensors=\"pt\",\n             add_special_tokens=False)\nout = lm.generate(**prompt, max_new_tokens=4, do_sample=False)\nprint(out.shape)\nprint(tok.decode(out[0]))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "lm is a tiny GPT-2 we trained (hidden) on two sentences: \"the cat sat on the mat\" and \"the dog sat on the log\"."
+    },
+    {
+     "to": 3,
+     "say": "Greedy: always take the most likely next token, 4 times."
+    },
+    {
+     "to": 5,
+     "say": "It continues the sentence it learned."
+    }
+   ],
+   "explain": {
+    "beginner": "A language model writes one token at a time, each time picking from its predicted next-token scores. Greedy decoding always picks the top one.",
+    "interview": "generate() runs the autoregressive loop with a KV cache. Greedy is deterministic but can be repetitive; beam search keeps several candidates. Real usage: `AutoModelForCausalLM.from_pretrained(...)` with the same call."
+   },
+   "takeaway": "generate() loops: predict next token, append, repeat.",
+   "interview": {
+    "q": "How does autoregressive generation work?",
+    "a": "Feed the prompt, take the next-token distribution, pick a token (greedy or sampled), append it, and repeat until max length or an end token; a KV cache avoids recomputing earlier positions."
+   }
+  },
+  {
+   "title": "Sampling and temperature",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import GPT2Config, GPT2LMHeadModel\n_cfg = GPT2Config(vocab_size=len(tok), n_positions=32, n_embd=32, n_layer=2, n_head=2, bos_token_id=tok.cls_token_id, eos_token_id=tok.sep_token_id, pad_token_id=tok.pad_token_id)\ntorch.manual_seed(0)\nlm = GPT2LMHeadModel(_cfg)\n_enc = tok([\"the cat sat on the mat [SEP]\", \"the dog sat on the mat [SEP]\"] * 8, return_tensors=\"pt\", add_special_tokens=False, padding=True)\n_labels = _enc[\"input_ids\"].masked_fill(_enc[\"attention_mask\"] == 0, -100)\n_opt = torch.optim.AdamW(lm.parameters(), lr=3e-3)\nfor _ in range(300):\n    _loss = lm(**_enc, labels=_labels).loss\n    _loss.backward(); _opt.step(); _opt.zero_grad()\nlm.eval()\n",
+   "code": "prompt = tok(\"the\", return_tensors=\"pt\", add_special_tokens=False)\nfor t in [0.3, 1.5]:\n    torch.manual_seed(0)\n    out = lm.generate(**prompt, do_sample=True, temperature=t,\n                      max_new_tokens=5, num_return_sequences=3)\n    print(t, [tok.decode(o, skip_special_tokens=True) for o in out])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Low temperature sticks to what it learned; high temperature takes more surprising paths."
+    }
+   ],
+   "explain": {
+    "beginner": "Sampling picks randomly according to the scores. Temperature sharpens (low) or flattens (high) the choices: low is safe and repetitive, high is creative and error-prone.",
+    "interview": "Temperature divides logits before softmax. top_k and top_p (nucleus) truncate the tail. Seeds make sampling reproducible for tests."
+   },
+   "takeaway": "Low temperature = predictable, high = diverse. Set a seed to reproduce samples.",
+   "interview": {
+    "q": "What do temperature, top-k and top-p do?",
+    "a": "Temperature rescales logits (sharper or flatter); top-k samples from the k most likely tokens; top-p samples from the smallest set whose probability mass reaches p."
+   }
+  },
+  {
+   "title": "Stopping and lengths",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import GPT2Config, GPT2LMHeadModel\n_cfg = GPT2Config(vocab_size=len(tok), n_positions=32, n_embd=32, n_layer=2, n_head=2, bos_token_id=tok.cls_token_id, eos_token_id=tok.sep_token_id, pad_token_id=tok.pad_token_id)\ntorch.manual_seed(0)\nlm = GPT2LMHeadModel(_cfg)\n_enc = tok([\"the cat sat on the mat [SEP]\", \"the dog sat on the mat [SEP]\"] * 8, return_tensors=\"pt\", add_special_tokens=False, padding=True)\n_labels = _enc[\"input_ids\"].masked_fill(_enc[\"attention_mask\"] == 0, -100)\n_opt = torch.optim.AdamW(lm.parameters(), lr=3e-3)\nfor _ in range(300):\n    _loss = lm(**_enc, labels=_labels).loss\n    _loss.backward(); _opt.step(); _opt.zero_grad()\nlm.eval()\n",
+   "code": "prompt = tok(\"the dog\", return_tensors=\"pt\", add_special_tokens=False)\nout = lm.generate(**prompt, max_new_tokens=20,\n                  eos_token_id=tok.sep_token_id,\n                  pad_token_id=tok.pad_token_id)\nnew = out[0, prompt[\"input_ids\"].shape[1]:]\nprint(len(new), \"new tokens\")\nprint(tok.decode(new))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Stop at the end-of-sequence token, even if 20 tokens are allowed."
+    },
+    {
+     "to": 5,
+     "say": "Slice off the prompt to keep only the new tokens."
+    },
+    {
+     "to": 7,
+     "say": "It stopped by itself after the sentence ended."
+    }
+   ],
+   "explain": {
+    "beginner": "Generation stops when the model writes its end token or hits the length limit. Keep only the new part by slicing off the prompt.",
+    "interview": "Set max_new_tokens (not max_length) to bound cost; use eos_token_id and stop strings for structured outputs. GenerationConfig stores defaults with the model."
+   },
+   "takeaway": "Bound generation with max_new_tokens and an end token; decode only new tokens.",
+   "interview": {
+    "q": "Why use max_new_tokens rather than max_length?",
+    "a": "max_length counts the prompt too, so long prompts leave little or no room; max_new_tokens bounds just the generated part."
+   }
+  }
+ ]
+}

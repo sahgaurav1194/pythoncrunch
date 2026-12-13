@@ -1,0 +1,96 @@
+{
+ "slug": "item-item-similarity",
+ "part": 4,
+ "order": 1,
+ "title": "Item-item similarity",
+ "summary": "Cosine similarity between item columns of a user-item matrix, then recommend items similar to what a user liked.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Cosine similarity between items",
+   "code": "R = np.array([[5, 4, 0, 0, 1],\n              [4, 5, 1, 0, 0],\n              [0, 1, 5, 4, 0],\n              [0, 0, 4, 5, 1],\n              [5, 5, 0, 1, 0]], dtype=float)\nitems = [\"Matrix\", \"Inception\", \"Notebook\", \"Titanic\", \"Cars\"]\nnorms = np.linalg.norm(R, axis=0)\nS = (R.T @ R) / np.outer(norms, norms)\nnp.fill_diagonal(S, 0)\nprint(S.round(2))\nprint(items[S[0].argmax()])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Rows are users, columns are films; 0 means not rated."
+    },
+    {
+     "to": 8,
+     "say": "Cosine similarity of every pair of item columns."
+    },
+    {
+     "to": 10,
+     "say": "Zero the diagonal so an item is not its own best match."
+    },
+    {
+     "to": 11,
+     "say": "Most similar to Matrix: Inception."
+    }
+   ],
+   "explain": {
+    "beginner": "Two items are similar if the same users rated them highly. Cosine similarity compares their columns of ratings.",
+    "interview": "Item-item CF (Amazon-style) is stable because item similarities change slowly and can be precomputed. Centre ratings per user (adjusted cosine) to remove rating-scale bias."
+   },
+   "takeaway": "Item similarity = cosine of rating columns: RᵀR / (‖a‖‖b‖).",
+   "interview": {
+    "q": "Why do large shops prefer item-item over user-user collaborative filtering?",
+    "a": "There are usually fewer items than users and item similarities change slowly, so they can be precomputed and cached; user tastes change quickly."
+   }
+  },
+  {
+   "title": "Recommend for a user",
+   "code": "R = np.array([[5, 4, 0, 0, 1], [4, 5, 1, 0, 0], [0, 1, 5, 4, 0],\n              [0, 0, 4, 5, 1], [5, 5, 0, 1, 0]], dtype=float)\nitems = [\"Matrix\", \"Inception\", \"Notebook\", \"Titanic\", \"Cars\"]\nn = np.linalg.norm(R, axis=0)\nS = R.T @ R / np.outer(n, n); np.fill_diagonal(S, 0)\nuser = np.array([0, 0, 5, 0, 0], dtype=float)\nscores = S @ user / (np.abs(S).sum(1) + 1e-9)\nscores[user > 0] = -np.inf\ntop = np.argsort(-scores)[:2]\nprint([(items[i], round(float(scores[i]), 2)) for i in top])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A new user who only rated Notebook."
+    },
+    {
+     "to": 8,
+     "say": "Score unrated items by similarity to what they rated; hide what they have seen."
+    },
+    {
+     "to": 10,
+     "say": "Titanic comes first."
+    }
+   ],
+   "explain": {
+    "beginner": "To recommend, score each unseen item by how similar it is to the items the user already liked, and show the top ones.",
+    "interview": "Normalise by total similarity to avoid favouring popular items with many neighbours. Production systems keep only top-k neighbours per item for speed."
+   },
+   "takeaway": "Score(item) = Σ sim(item, rated) × rating / Σ |sim|; skip seen items.",
+   "interview": {
+    "q": "How do you handle a brand-new user with no ratings (cold start)?",
+    "a": "Fall back to popular or trending items, ask for a few preferences on signup, or use content features (genre, text embeddings) until interactions accumulate."
+   }
+  },
+  {
+   "title": "Sparse at scale",
+   "code": "from scipy.sparse import csr_matrix\nrng = np.random.default_rng(0)\nrows = rng.integers(0, 10_000, 50_000)\ncols = rng.integers(0, 2_000, 50_000)\nR = csr_matrix((np.ones(50_000), (rows, cols)), shape=(10_000, 2_000))\nprint(f\"density {R.nnz / (10_000 * 2_000):.4%}\")\nco = (R.T @ R).tocsr()\nprint(co.shape, f\"{co.nnz:,} non-zero pairs\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "10,000 users × 2,000 items with 50,000 interactions."
+    },
+    {
+     "to": 6,
+     "say": "Fewer than 0.3% of cells are filled."
+    },
+    {
+     "to": 8,
+     "say": "Sparse RᵀR gives item co-occurrence counts without a dense matrix."
+    }
+   ],
+   "explain": {
+    "beginner": "Real rating matrices are almost all empty. Sparse matrices store only the filled cells, so the same math works at large scale.",
+    "interview": "Dense would be 20M cells; CSR stores ~50k. Item-item co-occurrence via sparse RᵀR is the basis of \"people who bought X also bought Y\"."
+   },
+   "takeaway": "Use sparse matrices: real interaction data is >99% empty.",
+   "interview": {
+    "q": "How would you compute \"customers also bought\" for millions of items?",
+    "a": "Sparse co-occurrence (RᵀR) in a distributed job, normalised (cosine/PMI), keep top-k neighbours per item, precompute offline and serve from a key-value store."
+   }
+  }
+ ]
+}

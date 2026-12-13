@@ -1,0 +1,276 @@
+{
+ "slug": "pipelines-stop-data-leakage",
+ "part": 2,
+ "order": 3,
+ "title": "Pipelines stop data leakage",
+ "summary": "Scaling or selecting features before cross-validation leaks test information. See the inflated score, then the honest one with a Pipeline.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Leaky feature selection",
+   "code": "from sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score\nrng = np.random.default_rng(0)\nX = rng.normal(size=(100, 5000))\ny = rng.integers(0, 2, 100)\nX_sel = SelectKBest(f_classif, k=20).fit_transform(X, y)\nleaky = cross_val_score(LogisticRegression(), X_sel, y).mean()\nprint(f\"leaky CV accuracy {leaky:.2f}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Pure noise: 5,000 random features, random labels. The honest accuracy is 50%.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 5000]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [100]",
+       "v": "[1, 0, 0, 1, 1, 1, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "Pick the 20 features most correlated with y, using ALL rows.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 5000]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [100]",
+       "v": "[1, 0, 0, 1, 1, 1, …]",
+       "ch": false
+      },
+      {
+       "n": "X_sel",
+       "t": "ndarray float64 [100, 20]",
+       "v": "[0.3039, -0.1256, 0.3417, -0.9426, -0.1753, 1.47, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "Cross-validation then reports a great score on noise.",
+     "out": "leaky CV accuracy 0.85\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 5000]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [100]",
+       "v": "[1, 0, 0, 1, 1, 1, …]",
+       "ch": false
+      },
+      {
+       "n": "X_sel",
+       "t": "ndarray float64 [100, 20]",
+       "v": "[0.3039, -0.1256, 0.3417, -0.9426, -0.1753, 1.47, …]",
+       "ch": false
+      },
+      {
+       "n": "leaky",
+       "t": "float64",
+       "v": "0.85",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you choose features using all the data and then cross-validate, the test folds helped choose the features. The model looks great even on pure noise.",
+    "interview": "Any data-dependent step (feature selection, scaling, imputation, target encoding, oversampling) must be fitted inside each training fold. Otherwise the CV estimate is optimistically biased, sometimes massively."
+   },
+   "takeaway": "Fitting any step on all data before CV leaks the test folds into training.",
+   "interview": {
+    "q": "Give an example of data leakage in cross-validation.",
+    "a": "Selecting features (or scaling, or SMOTE) on the full dataset before CV; the held-out folds influenced the transformation, inflating scores."
+   }
+  },
+  {
+   "title": "The honest version",
+   "code": "from sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.pipeline import make_pipeline\nrng = np.random.default_rng(0)\nX = rng.normal(size=(100, 5000))\ny = rng.integers(0, 2, 100)\npipe = make_pipeline(SelectKBest(f_classif, k=20),\n                     LogisticRegression())\nhonest = cross_val_score(pipe, X, y).mean()\nprint(f\"honest CV accuracy {honest:.2f}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Same steps, but inside a Pipeline.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 5000]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [100]",
+       "v": "[1, 0, 0, 1, 1, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "pipe",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('selectkbest', SelectKBest(k=20)), ('logisticregression', LogisticRegression())])",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      10,
+      11
+     ],
+     "say": "Now selection is refit on each training fold: the score drops to about chance, the truth.",
+     "out": "honest CV accuracy 0.48\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 5000]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [100]",
+       "v": "[1, 0, 0, 1, 1, 1, …]",
+       "ch": false
+      },
+      {
+       "n": "pipe",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('selectkbest', SelectKBest(k=20)), ('logisticregression', LogisticRegression())])",
+       "ch": false
+      },
+      {
+       "n": "honest",
+       "t": "float64",
+       "v": "0.48",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Put the selection step inside a Pipeline. Cross-validation then redoes it on each training fold only, and the score tells the truth.",
+    "interview": "cross_val_score clones and fits the whole pipeline per fold. Same for GridSearchCV. This is the main practical reason to use pipelines."
+   },
+   "takeaway": "Put every data-dependent step in the Pipeline and cross-validate the Pipeline.",
+   "interview": {
+    "q": "How do you prevent leakage when tuning a model with preprocessing?",
+    "a": "Wrap preprocessing and model in a Pipeline and pass the pipeline to cross_val_score/GridSearchCV, so each fold fits preprocessing on its own training part."
+   }
+  },
+  {
+   "title": "Target leakage",
+   "code": "df = pd.DataFrame({\n    \"days_overdue\": [0, 40, 2, 90, 0, 60],\n    \"sent_to_collections\": [0, 1, 0, 1, 0, 1],\n    \"defaulted\": [0, 1, 0, 1, 0, 1],\n})\nprint(df.corr()[\"defaulted\"].round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "sent_to_collections only happens AFTER a default.",
+     "out": "",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 6×3",
+       "v": "   days_overdue  sent_to_collections  defaulted\n0            0             0                  0\n1           40             1                  1\n2            2             0                  0\n3           90             1                  1",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "It correlates perfectly with the label: a leak, not a feature.",
+     "out": "days_overdue           0.91\nsent_to_collections    1.00\ndefaulted              1.00\nName: defaulted, dtype: float64\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 6×3",
+       "v": "   days_overdue  sent_to_collections  defaulted\n0            0             0                  0\n1           40             1                  1\n2            2             0                  0\n3           90             1                  1",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some columns are only known after the answer. \"Sent to collections\" happens because someone already defaulted. A model using it looks perfect in testing and fails in real life.",
+    "interview": "Target leakage: features unavailable at prediction time. Audit each feature's timestamp vs the prediction moment; suspiciously high scores are a red flag."
+   },
+   "takeaway": "Drop any feature you would not have at prediction time.",
+   "interview": {
+    "q": "Your model gets 99.9% AUC on the first try. What do you suspect?",
+    "a": "Leakage: a feature derived from or recorded after the target, duplicate rows across splits, or preprocessing fitted on all data."
+   }
+  }
+ ],
+ "kind": "code"
+}

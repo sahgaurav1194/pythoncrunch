@@ -1,0 +1,88 @@
+{
+ "slug": "cnns-with-conv2d",
+ "part": 5,
+ "order": 1,
+ "title": "CNNs with Conv2d",
+ "summary": "Slide small filters over an image. Track how Conv2d, padding, stride and pooling change the shape from [N, C, H, W] to class scores.",
+ "minutes": 7,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "One Conv2d layer",
+   "code": "conv = nn.Conv2d(in_channels=1, out_channels=4,\n                 kernel_size=3, padding=1)\nimg = torch.randn(2, 1, 28, 28)\nout = conv(img)\nprint(out.shape)\nprint(conv.weight.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "2 grayscale images, 28×28. A conv layer with 4 filters of size 3×3."
+    },
+    {
+     "to": 5,
+     "say": "padding=1 keeps 28×28; we now have 4 channels."
+    },
+    {
+     "to": 6,
+     "say": "Weights: 4 filters × 1 input channel × 3 × 3."
+    }
+   ],
+   "explain": {
+    "beginner": "A convolution slides a small 3×3 filter over the image and writes how strongly each patch matches it. With 4 filters you get 4 \"feature maps\", one per pattern.",
+    "interview": "Output size = ⌊(H + 2p − k)/s⌋ + 1. Parameters = out·in·k·k + out, independent of image size; weights are shared across positions, which gives translation equivariance and far fewer parameters than a dense layer."
+   },
+   "takeaway": "Conv2d turns [N, C_in, H, W] into [N, C_out, H', W'] with shared small filters.",
+   "interview": {
+    "q": "Give the output size formula for a convolution.",
+    "a": "H_out = ⌊(H + 2·padding − kernel)/stride⌋ + 1 (same for width, with dilation adjusting the effective kernel)."
+   }
+  },
+  {
+   "title": "Stride and pooling shrink it",
+   "code": "x = torch.randn(1, 4, 28, 28)\ns2 = nn.Conv2d(4, 8, kernel_size=3, stride=2, padding=1)\nprint(s2(x).shape)\npool = nn.MaxPool2d(2)\nprint(pool(x).shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Stride 2 skips every other position: 28 → 14."
+    },
+    {
+     "to": 5,
+     "say": "MaxPool2d(2) keeps the biggest value in each 2×2 block: 28 → 14."
+    }
+   ],
+   "explain": {
+    "beginner": "Stride and pooling make the picture smaller so later layers see a bigger area of the original image with less work.",
+    "interview": "Downsampling grows the receptive field and cuts compute. Max pooling has no parameters; strided convs learn the downsampling. Global average pooling at the end replaces big flatten+dense layers."
+   },
+   "takeaway": "Stride 2 or MaxPool2d(2) halves height and width.",
+   "interview": {
+    "q": "Why do CNNs downsample as they go deeper?",
+    "a": "To grow each unit's receptive field and reduce compute and memory, while increasing channels to hold more abstract features."
+   }
+  },
+  {
+   "title": "A small CNN end to end",
+   "code": "model = nn.Sequential(\n    nn.Conv2d(1, 8, 3, padding=1), nn.ReLU(),\n    nn.MaxPool2d(2),\n    nn.Conv2d(8, 16, 3, padding=1), nn.ReLU(),\n    nn.AdaptiveAvgPool2d(1),\n    nn.Flatten(),\n    nn.Linear(16, 10),\n)\nx = torch.randn(5, 1, 28, 28)\nprint(model(x).shape)\nfor layer in model[:3]:\n    x = layer(x)\nprint(x.shape)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Conv → pool → conv → global average pool → flatten → 10 class scores."
+    },
+    {
+     "to": 10,
+     "say": "5 images in, 5 rows of 10 logits out."
+    },
+    {
+     "to": 13,
+     "say": "After the first block the shape is [5, 8, 14, 14]."
+    }
+   ],
+   "explain": {
+    "beginner": "A CNN stacks conv blocks that find edges, then shapes, then objects, and ends with a small linear layer that turns features into class scores.",
+    "interview": "`AdaptiveAvgPool2d(1)` makes the head independent of input size. Print shapes layer by layer when building; the usual bug is a wrong `in_features` after Flatten."
+   },
+   "takeaway": "Conv blocks extract features; global pooling + Linear produce class scores.",
+   "interview": {
+    "q": "What does global average pooling give you over flatten + dense?",
+    "a": "Far fewer parameters, less overfitting, and the model accepts any input size."
+   }
+  }
+ ]
+}

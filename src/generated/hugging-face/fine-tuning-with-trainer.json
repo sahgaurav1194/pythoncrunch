@@ -1,0 +1,443 @@
+{
+ "slug": "fine-tuning-with-trainer",
+ "part": 3,
+ "order": 3,
+ "title": "Fine-tuning with Trainer",
+ "summary": "Fine-tune a classifier with TrainingArguments and Trainer: batches, optimizer, schedule and logging, handled for you.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "TrainingArguments",
+   "code": "from transformers import TrainingArguments\nargs = TrainingArguments(\n    output_dir=\"out\", num_train_epochs=15,\n    per_device_train_batch_size=8, learning_rate=5e-3,\n    weight_decay=0.01, lr_scheduler_type=\"linear\",\n    warmup_steps=5, logging_steps=10, report_to=\"none\", seed=0)\nprint(args.learning_rate, args.num_train_epochs)\nprint(args.lr_scheduler_type.value, args.optim.value)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "All training settings live in one object.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": true
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "Defaults include AdamW and a linear decay schedule.",
+     "out": "0.005 15\nlinear adamw_torch_fused\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "TrainingArguments collects every training setting: epochs, batch size, learning rate, logging and where to save.",
+    "interview": "Key knobs: learning_rate (2e-5–5e-5 for pretrained BERTs; we use a big rate because our tiny model starts from scratch), batch size and gradient_accumulation_steps, warmup, weight decay, bf16/fp16, eval/save strategies, load_best_model_at_end."
+   },
+   "takeaway": "TrainingArguments = the whole training recipe in one object.",
+   "interview": {
+    "q": "Typical learning rate for fine-tuning BERT-base?",
+    "a": "Around 2e-5 to 5e-5 with AdamW, linear decay and a short warmup, for 2–4 epochs."
+   }
+  },
+  {
+   "title": "Train",
+   "code": "from transformers import (AutoModelForSequenceClassification,\n                          Trainer, TrainingArguments,\n                          DataCollatorWithPadding)\nds = raw.map(lambda b: tok(b[\"text\"]), batched=True)\nmodel = AutoModelForSequenceClassification.from_config(config)\nargs = TrainingArguments(output_dir=\"out\", num_train_epochs=15,\n                         per_device_train_batch_size=8,\n                         learning_rate=5e-3, report_to=\"none\",\n                         logging_steps=10, seed=0)\ntrainer = Trainer(model=model, args=args, train_dataset=ds,\n                  data_collator=DataCollatorWithPadding(tok))\ntrainer.train()\nlogs = trainer.state.log_history\nprint([round(l[\"loss\"], 3) for l in logs if \"loss\" in l])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Tokenize 48 tiny reviews (12 phrases × 4).",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Trainer gets the model, settings, data and collator.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": true
+      },
+      {
+       "n": "trainer",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      12
+     ],
+     "say": "train() runs the whole loop.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "trainer",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      13,
+      14
+     ],
+     "say": "The logged loss falls as it learns.",
+     "out": "[0.702, 0.697, 0.579, 0.169, 0.025, 0.055, 0.006, 0.005, 0.005]\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "trainer",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": false
+      },
+      {
+       "n": "logs",
+       "t": "list (10)",
+       "v": "[{'loss': 0.7021703720092773, 'grad_norm': 0.087088942527771, 'learning_rate': 0.0045000000000000005, 'epoch': 1.666666…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Trainer runs the training loop for you: batching, padding, forward and backward passes, optimizer steps and logging.",
+    "interview": "Trainer handles devices, mixed precision, gradient accumulation, distributed training (via Accelerate), checkpointing and resuming. Subclass it (compute_loss) for custom losses."
+   },
+   "takeaway": "Trainer(model, args, train_dataset, data_collator).train() fine-tunes end to end.",
+   "interview": {
+    "q": "What does the Hugging Face Trainer take care of?",
+    "a": "The training loop: batching and collation, optimizer and scheduler, mixed precision, gradient accumulation, multi-GPU via Accelerate, logging, evaluation, checkpointing and resuming."
+   }
+  },
+  {
+   "title": "Predict with the result",
+   "code": "from transformers import (AutoModelForSequenceClassification,\n                          Trainer, TrainingArguments,\n                          DataCollatorWithPadding)\nds = raw.map(lambda b: tok(b[\"text\"]), batched=True)\nmodel = AutoModelForSequenceClassification.from_config(config)\nargs = TrainingArguments(output_dir=\"out\", num_train_epochs=15,\n                         per_device_train_batch_size=8,\n                         learning_rate=5e-3, report_to=\"none\", seed=0)\nTrainer(model=model, args=args, train_dataset=ds,\n        data_collator=DataCollatorWithPadding(tok)).train()\nenc = tok([\"loved the acting\", \"boring and terrible\"],\n          padding=True, return_tensors=\"pt\")\nprint(model.eval()(**enc).logits.argmax(-1))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Same training as before.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      11,
+      12,
+      13
+     ],
+     "say": "New phrases: positive → 1, negative → 0.",
+     "out": "tensor([1, 0])\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 7], 'token_type_ids': [2, 7], 'attention_mask': [2, 7]}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After training, the model classifies new sentences correctly, including phrases it never saw word for word.",
+    "interview": "Save with trainer.save_model() (also saves the tokenizer if passed as processing_class) and load later with from_pretrained."
+   },
+   "takeaway": "After train(), use the model (eval mode) or trainer.predict on new data.",
+   "interview": {
+    "q": "How do you save a Trainer model for serving?",
+    "a": "trainer.save_model(dir) plus tokenizer.save_pretrained(dir) (or pass processing_class), then from_pretrained(dir) or pipeline(task, model=dir) in the service."
+   }
+  }
+ ],
+ "kind": "code"
+}

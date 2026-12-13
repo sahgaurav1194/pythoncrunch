@@ -1,0 +1,536 @@
+{
+ "slug": "linear-regression-with-gradient-descent",
+ "part": 1,
+ "order": 1,
+ "title": "Linear regression with gradient descent",
+ "summary": "Write the prediction, the MSE loss and its gradient, then loop. Check the answer against the closed-form solution.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Data and the closed form",
+   "code": "rng = np.random.default_rng(0)\nX = rng.normal(size=(100, 2))\ntrue_w, true_b = np.array([2.0, -3.0]), 0.5\ny = X @ true_w + true_b + rng.normal(scale=0.1, size=100)\nXb = np.c_[X, np.ones(len(X))]\nw_exact = np.linalg.lstsq(Xb, y, rcond=None)[0]\nprint(w_exact.round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Make data from y = 2x₁ − 3x₂ + 0.5 plus noise.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "true_w",
+       "t": "ndarray float64 [2]",
+       "v": "[2., -3.]",
+       "ch": true
+      },
+      {
+       "n": "true_b",
+       "t": "float",
+       "v": "0.5",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [100]",
+       "v": "[1.081, 1.405, -1.817, 0.3397, 2.969, -0.9182, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Add a column of ones for the bias and solve least squares exactly.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "true_w",
+       "t": "ndarray float64 [2]",
+       "v": "[2., -3.]",
+       "ch": false
+      },
+      {
+       "n": "true_b",
+       "t": "float",
+       "v": "0.5",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [100]",
+       "v": "[1.081, 1.405, -1.817, 0.3397, 2.969, -0.9182, …]",
+       "ch": false
+      },
+      {
+       "n": "Xb",
+       "t": "ndarray float64 [100, 3]",
+       "v": "[0.1257, -0.1321, 1., 0.6404, 0.1049, 1., …]",
+       "ch": true
+      },
+      {
+       "n": "w_exact",
+       "t": "ndarray float64 [3]",
+       "v": "[1.989, -2.983, 0.4837]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "Close to [2, −3, 0.5].",
+     "out": "[ 1.989 -2.983  0.484]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "true_w",
+       "t": "ndarray float64 [2]",
+       "v": "[2., -3.]",
+       "ch": false
+      },
+      {
+       "n": "true_b",
+       "t": "float",
+       "v": "0.5",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [100]",
+       "v": "[1.081, 1.405, -1.817, 0.3397, 2.969, -0.9182, …]",
+       "ch": false
+      },
+      {
+       "n": "Xb",
+       "t": "ndarray float64 [100, 3]",
+       "v": "[0.1257, -0.1321, 1., 0.6404, 0.1049, 1., …]",
+       "ch": false
+      },
+      {
+       "n": "w_exact",
+       "t": "ndarray float64 [3]",
+       "v": "[1.989, -2.983, 0.4837]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Make data where we know the answer, so we can check our code. Least squares gives the exact best line in one step.",
+    "interview": "Normal equation w = (XᵀX)⁻¹Xᵀy is O(d³); prefer lstsq/QR for stability. Gradient descent scales to large d and streaming data."
+   },
+   "takeaway": "Build test data with a known answer; compare with the closed form.",
+   "interview": {
+    "q": "When would you use gradient descent instead of the normal equation?",
+    "a": "When features are many (d³ inversion is costly), data does not fit in memory (mini-batches), or with non-quadratic losses/regularisers."
+   }
+  },
+  {
+   "title": "Gradient descent",
+   "code": "rng = np.random.default_rng(0)\nX = rng.normal(size=(100, 2))\ny = X @ np.array([2.0, -3.0]) + 0.5 + rng.normal(scale=0.1, size=100)\nw, b, lr = np.zeros(2), 0.0, 0.1\nfor step in range(200):\n    err = X @ w + b - y\n    grad_w = 2 * X.T @ err / len(y)\n    grad_b = 2 * err.mean()\n    w -= lr * grad_w\n    b -= lr * grad_b\n    if step % 50 == 0:\n        print(step, round(np.mean(err ** 2), 4))\nprint(w.round(3), round(b, 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Start at zero.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [100]",
+       "v": "[1.081, 1.405, -1.817, 0.3397, 2.969, -0.9182, …]",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "ndarray float64 [2]",
+       "v": "[0., 0.]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "float",
+       "v": "0.",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "0.1",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Each step: the MSE gradient 2·Xᵀ(Xw + b − y)/n, then a step downhill. The loss falls.",
+     "out": "0 10.1704\n50 0.0121\n100 0.0121\n150 0.0121\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [100]",
+       "v": "[1.081, 1.405, -1.817, 0.3397, 2.969, -0.9182, …]",
+       "ch": false
+      },
+      {
+       "n": "w",
+       "t": "ndarray float64 [2]",
+       "v": "[1.989, -2.983]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "float64",
+       "v": "0.4837",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "0.1",
+       "ch": false
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "199",
+       "ch": true
+      },
+      {
+       "n": "err",
+       "t": "ndarray float64 [100]",
+       "v": "[0.04635, 0.03991, 0.1563, -0.08684, -0.1114, 0.03877, …]",
+       "ch": true
+      },
+      {
+       "n": "grad_w",
+       "t": "ndarray float64 [2]",
+       "v": "[-3.476e-14, 4.357e-14]",
+       "ch": true
+      },
+      {
+       "n": "grad_b",
+       "t": "float64",
+       "v": "-2.708e-14",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      13
+     ],
+     "say": "We recover the true weights.",
+     "out": "[ 1.989 -2.983] 0.484\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [100, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [100]",
+       "v": "[1.081, 1.405, -1.817, 0.3397, 2.969, -0.9182, …]",
+       "ch": false
+      },
+      {
+       "n": "w",
+       "t": "ndarray float64 [2]",
+       "v": "[1.989, -2.983]",
+       "ch": false
+      },
+      {
+       "n": "b",
+       "t": "float64",
+       "v": "0.4837",
+       "ch": false
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "0.1",
+       "ch": false
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "199",
+       "ch": false
+      },
+      {
+       "n": "err",
+       "t": "ndarray float64 [100]",
+       "v": "[0.04635, 0.03991, 0.1563, -0.08684, -0.1114, 0.03877, …]",
+       "ch": false
+      },
+      {
+       "n": "grad_w",
+       "t": "ndarray float64 [2]",
+       "v": "[-3.476e-14, 4.357e-14]",
+       "ch": false
+      },
+      {
+       "n": "grad_b",
+       "t": "float64",
+       "v": "-2.708e-14",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Predict, measure the error, compute the slope of the loss for each weight, and step downhill. Repeat until the loss stops falling.",
+    "interview": "Vectorised gradient: ∇w = (2/n)·Xᵀ(Xw+b−y). Interviewers check the transpose and the 1/n. Mention feature scaling (speeds convergence) and the learning-rate choice."
+   },
+   "takeaway": "∇w MSE = 2/n · Xᵀ(Xw + b − y). Step: w −= lr · grad.",
+   "interview": {
+    "q": "Derive the gradient of mean squared error for linear regression.",
+    "a": "L = (1/n)‖Xw + b − y‖²; ∂L/∂w = (2/n)Xᵀ(Xw + b − y), ∂L/∂b = (2/n)Σ(Xw + b − y)."
+   }
+  },
+  {
+   "title": "Mini-batches and L2",
+   "code": "rng = np.random.default_rng(0)\nX = rng.normal(size=(1000, 2))\ny = X @ np.array([2.0, -3.0]) + 0.5\nw, b, lr, lam = np.zeros(2), 0.0, 0.05, 0.01\nfor epoch in range(5):\n    idx = rng.permutation(len(X))\n    for s in range(0, len(X), 32):\n        bi = idx[s:s + 32]\n        err = X[bi] @ w + b - y[bi]\n        w -= lr * (2 * X[bi].T @ err / len(bi) + 2 * lam * w)\n        b -= lr * 2 * err.mean()\n    print(epoch, w.round(3), round(b, 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Add an L2 penalty strength.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [1000, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [1000]",
+       "v": "[1.148, 1.466, -1.656, 0.2668, 2.889, -0.8705, …]",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "ndarray float64 [2]",
+       "v": "[0., 0.]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "float",
+       "v": "0.",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "0.05",
+       "ch": true
+      },
+      {
+       "n": "lam",
+       "t": "float",
+       "v": "0.01",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Shuffle each epoch, take batches of 32, and add 2·λ·w to the weight gradient (not the bias). Weights settle near (2, −3), shrunk slightly by L2.",
+     "out": "0 [ 1.93  -2.875] 0.483\n1 [ 1.979 -2.966] 0.497\n2 [ 1.981 -2.968] 0.501\n3 [ 1.982 -2.969] 0.499\n4 [ 1.981 -2.968] 0.5\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [1000, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray float64 [1000]",
+       "v": "[1.148, 1.466, -1.656, 0.2668, 2.889, -0.8705, …]",
+       "ch": false
+      },
+      {
+       "n": "w",
+       "t": "ndarray float64 [2]",
+       "v": "[1.981, -2.968]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "float64",
+       "v": "0.4999",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "0.05",
+       "ch": false
+      },
+      {
+       "n": "lam",
+       "t": "float",
+       "v": "0.01",
+       "ch": false
+      },
+      {
+       "n": "epoch",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "idx",
+       "t": "ndarray int64 [1000]",
+       "v": "[99, 800, 673, 105, 93, 192, …]",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "int",
+       "v": "992",
+       "ch": true
+      },
+      {
+       "n": "bi",
+       "t": "ndarray int64 [8]",
+       "v": "[33, 527, 146, 882, 6, 273, 4, 432]",
+       "ch": true
+      },
+      {
+       "n": "err",
+       "t": "ndarray float64 [8]",
+       "v": "[0.008625, 0.03022, 0.01024, -0.0677, 0.04003, 0.004212, -0.02476, -0.0007474]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Use small random batches instead of all the data each step, and add a penalty that keeps weights small.",
+    "interview": "SGD with mini-batches is how real models train. L2 adds 2λw to the gradient (weight decay); do not regularise the bias. Shuffling each epoch matters."
+   },
+   "takeaway": "Mini-batch SGD + L2: shuffle, slice batches, add 2λw to the weight gradient.",
+   "interview": {
+    "q": "How does L2 regularisation change the gradient update?",
+    "a": "It adds 2λw to the gradient, so each step also shrinks weights toward zero (weight decay); the bias is usually not regularised."
+   }
+  }
+ ],
+ "kind": "code"
+}

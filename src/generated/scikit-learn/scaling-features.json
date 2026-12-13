@@ -1,0 +1,253 @@
+{
+ "slug": "scaling-features",
+ "part": 1,
+ "order": 1,
+ "title": "Scaling features",
+ "summary": "StandardScaler, MinMaxScaler and RobustScaler side by side, and which models need scaling at all.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Three scalers",
+   "code": "from sklearn.preprocessing import (StandardScaler, MinMaxScaler,\n                                   RobustScaler)\nx = np.array([[1.], [2.], [3.], [4.], [100.]])\nfor s in [StandardScaler(), MinMaxScaler(), RobustScaler()]:\n    out = s.fit_transform(x).ravel().round(2)\n    print(type(s).__name__, out)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Four normal values and one outlier (100).",
+     "out": "",
+     "vars": [
+      {
+       "n": "x",
+       "t": "ndarray float64 [5, 1]",
+       "v": "[[1.], [2.], [3.], [4.], [100.]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "say": "Standard: mean 0, std 1. MinMax: squeezed into 0..1. Robust: uses median and quartiles, so the outlier does not squash the rest.",
+     "out": "StandardScaler [-0.54 -0.51 -0.49 -0.46  2.  ]\nMinMaxScaler [0.   0.01 0.02 0.03 1.  ]\nRobustScaler [-1.  -0.5  0.   0.5 48.5]\n",
+     "vars": [
+      {
+       "n": "x",
+       "t": "ndarray float64 [5, 1]",
+       "v": "[[1.], [2.], [3.], [4.], [100.]]",
+       "ch": false
+      },
+      {
+       "n": "s",
+       "t": "RobustScaler",
+       "v": "RobustScaler()",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "ndarray float64 [5]",
+       "v": "[-1., -0.5, 0., 0.5, 48.5]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Scalers put features on similar ranges. StandardScaler centres around 0, MinMaxScaler squeezes into 0..1, RobustScaler ignores extreme values when deciding the scale.",
+    "interview": "Outliers dominate mean/std and min/max; RobustScaler (median/IQR) is safer. Scale for distance- and gradient-based models (k-NN, SVM, linear models with regularisation, neural nets); trees do not need it."
+   },
+   "takeaway": "Standard for most, MinMax for bounded ranges, Robust when there are outliers.",
+   "interview": {
+    "q": "Which models need feature scaling and which do not?",
+    "a": "Distance- or gradient-based models (k-NN, SVM, k-means, regularised linear models, neural nets) need it; tree-based models (random forests, gradient boosting) do not."
+   }
+  },
+  {
+   "title": "Why k-NN cares",
+   "code": "from sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.datasets import load_wine\nX, y = load_wine(return_X_y=True)\nraw = cross_val_score(KNeighborsClassifier(), X, y).mean()\nXs = StandardScaler().fit_transform(X)\nscaled = cross_val_score(KNeighborsClassifier(), Xs, y).mean()\nprint(f\"raw {raw:.2f}  scaled {scaled:.2f}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "k-NN on raw wine data: one feature (proline, in the hundreds) dominates distances.",
+     "out": "",
+     "vars": [
+      {
+       "n": "X",
+       "t": "ndarray float64 [178, 13]",
+       "v": "[14.23, 1.71, 2.43, 15.6, 127., 2.8, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [178]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "float64",
+       "v": "0.6913",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9
+     ],
+     "say": "Scaling first makes every feature count: accuracy jumps. (Scaling before CV leaks slightly; the next lessons fix that with a Pipeline.)",
+     "out": "raw 0.69  scaled 0.96\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "ndarray float64 [178, 13]",
+       "v": "[14.23, 1.71, 2.43, 15.6, 127., 2.8, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [178]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "float64",
+       "v": "0.6913",
+       "ch": false
+      },
+      {
+       "n": "Xs",
+       "t": "ndarray float64 [178, 13]",
+       "v": "[1.519, -0.5622, 0.2321, -1.17, 1.914, 0.809, …]",
+       "ch": true
+      },
+      {
+       "n": "scaled",
+       "t": "float64",
+       "v": "0.9551",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "k-NN measures distances. If one column is in thousands and another in fractions, only the big one matters. Scaling fixes that.",
+    "interview": "Scaling the whole dataset before cross-validation leaks test-fold statistics into training. The effect is small here but real; Pipelines avoid it."
+   },
+   "takeaway": "Distance models need scaled features or the biggest-unit feature wins.",
+   "interview": {
+    "q": "Your k-NN model performs badly on mixed-unit features. Why?",
+    "a": "Distances are dominated by features with large numeric ranges; standardise features (inside a pipeline) so each contributes fairly."
+   }
+  },
+  {
+   "title": "Transform new data the same way",
+   "code": "from sklearn.preprocessing import StandardScaler\ntrain = np.array([[10.], [20.], [30.]])\nscaler = StandardScaler().fit(train)\nnew = np.array([[20.], [50.]])\nprint(scaler.transform(new).round(2).ravel())\nprint(scaler.inverse_transform([[1.0]]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Learn mean 20 and std from training data only.",
+     "out": "",
+     "vars": [
+      {
+       "n": "train",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[10.], [20.], [30.]]",
+       "ch": true
+      },
+      {
+       "n": "scaler",
+       "t": "StandardScaler",
+       "v": "StandardScaler()",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "New data is scaled with the training numbers: 50 is far above anything seen.",
+     "out": "[0.   3.67]\n",
+     "vars": [
+      {
+       "n": "train",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[10.], [20.], [30.]]",
+       "ch": false
+      },
+      {
+       "n": "scaler",
+       "t": "StandardScaler",
+       "v": "StandardScaler()",
+       "ch": false
+      },
+      {
+       "n": "new",
+       "t": "ndarray float64 [2, 1]",
+       "v": "[[20.], [50.]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "inverse_transform maps back to the original units.",
+     "out": "[[28.16496581]]\n",
+     "vars": [
+      {
+       "n": "train",
+       "t": "ndarray float64 [3, 1]",
+       "v": "[[10.], [20.], [30.]]",
+       "ch": false
+      },
+      {
+       "n": "scaler",
+       "t": "StandardScaler",
+       "v": "StandardScaler()",
+       "ch": false
+      },
+      {
+       "n": "new",
+       "t": "ndarray float64 [2, 1]",
+       "v": "[[20.], [50.]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "New data must be scaled with the numbers learned from training data, not its own. Otherwise the model sees a different scale than it learned.",
+    "interview": "Persist the fitted scaler with the model (a Pipeline does this). inverse_transform is handy for scaled regression targets (or use TransformedTargetRegressor)."
+   },
+   "takeaway": "Scale new data with the training scaler; never refit on it.",
+   "interview": {
+    "q": "In production, how do you scale incoming requests?",
+    "a": "With the scaler fitted on training data and saved with the model, ideally inside the same Pipeline, so production uses identical statistics."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,88 @@
+{
+ "slug": "exporting-a-savedmodel-for-serving",
+ "part": 5,
+ "order": 2,
+ "title": "Exporting a SavedModel for serving",
+ "summary": "Export an inference-only SavedModel with a serving signature, the format TensorFlow Serving and cloud endpoints load.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "model.export",
+   "code": "model = keras.Sequential([keras.Input(shape=(3,)),\n                          layers.Dense(1, activation=\"sigmoid\")])\nmodel.export(\"export/1\", verbose=False)\nreloaded = tf.saved_model.load(\"export/1\")\nprint(list(reloaded.signatures))\nx = tf.ones((2, 3))\nprint(reloaded.serve(x).shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "export writes a SavedModel to a versioned folder (1)."
+    },
+    {
+     "to": 5,
+     "say": "It has a serving_default signature."
+    },
+    {
+     "to": 7,
+     "say": "Call it without Keras: plain TensorFlow."
+    }
+   ],
+   "explain": {
+    "beginner": "For production, export the model as a SavedModel: a folder with the graph and weights that servers can load without your Python code.",
+    "interview": "TF Serving watches a base path and serves the highest numeric version folder, enabling zero-downtime rollouts. SavedModel is also the input for TF Lite and TF.js converters."
+   },
+   "takeaway": "model.export(\"path/1\") writes a SavedModel servers can load.",
+   "interview": {
+    "q": "Why is the SavedModel folder named with a version number?",
+    "a": "TensorFlow Serving loads numbered versions and switches to the newest automatically, which supports rollouts and rollbacks."
+   }
+  },
+  {
+   "title": "A custom signature",
+   "code": "model = keras.Sequential([keras.Input(shape=(2,)), layers.Dense(1)])\nclass Server(tf.Module):\n    def __init__(self, m):\n        self.m = m\n    @tf.function(input_signature=[tf.TensorSpec([None, 2])])\n    def predict(self, x):\n        return {\"score\": self.m(x), \"rounded\": tf.round(self.m(x))}\nserver = Server(model)\ntf.saved_model.save(server, \"export/2\",\n                    signatures={\"serving_default\": server.predict})\nsig = tf.saved_model.load(\"export/2\").signatures[\"serving_default\"]\nprint(sig.structured_outputs.keys())\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "A signature fixes input shape/dtype and names the outputs."
+    },
+    {
+     "to": 10,
+     "say": "Save with that signature as the default."
+    },
+    {
+     "to": 12,
+     "say": "Clients get named outputs."
+    }
+   ],
+   "explain": {
+    "beginner": "A signature is the contract of your API: what inputs it takes and what outputs it returns, by name.",
+    "interview": "Signatures with `None` batch dims accept any batch size. Put pre/post-processing (e.g. thresholds, label mapping) in the signature so clients stay thin."
+   },
+   "takeaway": "Signatures define the serving API: typed inputs, named outputs.",
+   "interview": {
+    "q": "What is a serving signature?",
+    "a": "A typed function exported in a SavedModel (input TensorSpecs, named outputs) that serving systems call; it is the model's API contract."
+   }
+  },
+  {
+   "title": "Calling TF Serving",
+   "code": "import json\nrequest = {\"signature_name\": \"serving_default\",\n           \"instances\": [[1.0, 2.0], [0.5, 0.1]]}\nbody = json.dumps(request)\nprint(\"POST /v1/models/clf:predict\")\nprint(body)\nprint(json.dumps({\"predictions\": [[0.73], [0.41]]}))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "TF Serving exposes REST at /v1/models/<name>:predict."
+    },
+    {
+     "to": 7,
+     "say": "It answers with a predictions list. (Response shown for illustration; we do not run a server here.)"
+    }
+   ],
+   "explain": {
+    "beginner": "TensorFlow Serving runs your SavedModel as a web service. Clients send JSON rows and get predictions back.",
+    "interview": "Run with `docker run -p 8501:8501 -v $PWD/export:/models/clf -e MODEL_NAME=clf tensorflow/serving`. gRPC on 8500 is faster than REST. Batching config trades latency for throughput."
+   },
+   "takeaway": "TF Serving: POST JSON instances to /v1/models/name:predict.",
+   "interview": {
+    "q": "How would you deploy a Keras model behind an API?",
+    "a": "Export a SavedModel, serve it with TF Serving (or a cloud endpoint like Vertex AI), with versioned folders, batching, health checks and monitoring."
+   }
+  }
+ ]
+}

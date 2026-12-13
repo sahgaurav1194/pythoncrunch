@@ -1,0 +1,95 @@
+{
+ "slug": "compile-and-fit",
+ "part": 2,
+ "order": 1,
+ "title": "compile() and fit()",
+ "summary": "Pick an optimizer, loss and metrics with compile(), then train with fit() and read the History. The quickest way to train in Keras.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Compile the model",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "model = keras.Sequential([\n    keras.Input(shape=(2,)),\n    layers.Dense(16, activation=\"relu\"),\n    layers.Dense(2),\n])\nmodel.compile(optimizer=keras.optimizers.Adam(0.02),\n              loss=keras.losses.SparseCategoricalCrossentropy(\n                  from_logits=True),\n              metrics=[\"accuracy\"])\nprint(model.optimizer.learning_rate.numpy())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "A small classifier for points that are class 1 when x·y > 0."
+    },
+    {
+     "to": 9,
+     "say": "compile wires up the optimizer, loss and metrics."
+    },
+    {
+     "to": 10,
+     "say": "The optimizer's learning rate."
+    }
+   ],
+   "explain": {
+    "beginner": "`compile` tells the model how to learn: which optimizer, which loss to minimise, and which metrics to report.",
+    "interview": "`Sparse` categorical cross-entropy takes integer labels; non-sparse takes one-hot. `from_logits=True` when the last layer has no softmax (more stable)."
+   },
+   "takeaway": "compile(optimizer, loss, metrics). Use sparse CE for integer labels, from_logits if no softmax.",
+   "interview": {
+    "q": "SparseCategoricalCrossentropy vs CategoricalCrossentropy?",
+    "a": "Same loss; sparse takes integer class ids, the other one-hot vectors. Use from_logits=True when outputs are raw scores."
+   }
+  },
+  {
+   "title": "fit with validation",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "model = keras.Sequential([\n    keras.Input(shape=(2,)),\n    layers.Dense(16, activation=\"relu\"),\n    layers.Dense(2),\n])\nmodel.compile(optimizer=keras.optimizers.Adam(0.02),\n              loss=keras.losses.SparseCategoricalCrossentropy(\n                  from_logits=True),\n              metrics=[\"accuracy\"])\nhist = model.fit(X, y, epochs=30, batch_size=32,\n                 validation_split=0.2, verbose=0)\nh = hist.history\nprint(h[\"accuracy\"][-1], h[\"val_accuracy\"][-1])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Same model as before."
+    },
+    {
+     "to": 11,
+     "say": "Train 30 epochs; hold out the last 20% for validation."
+    },
+    {
+     "to": 13,
+     "say": "Final training and validation accuracy."
+    }
+   ],
+   "explain": {
+    "beginner": "`fit` loops over the data for you: batches, gradients, updates. `validation_split` keeps part of the data aside to check the model on examples it never trained on.",
+    "interview": "`validation_split` takes the LAST fraction of the arrays (before shuffling), so shuffle first if data is ordered. `History.history` holds per-epoch metrics for plotting learning curves."
+   },
+   "takeaway": "fit(X, y, epochs, batch_size, validation_split) trains and returns History.",
+   "interview": {
+    "q": "What is a gotcha with validation_split in Keras?",
+    "a": "It slices the last fraction of the data without shuffling, so sorted data gives a biased validation set; shuffle first or pass validation_data."
+   }
+  },
+  {
+   "title": "evaluate and predict",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "model = keras.Sequential([keras.Input(shape=(2,)),\n                          layers.Dense(16, activation=\"relu\"),\n                          layers.Dense(2)])\nce = keras.losses.SparseCategoricalCrossentropy(from_logits=True)\nmodel.compile(\"adam\", ce, metrics=[\"accuracy\"])\nmodel.fit(X[:300], y[:300], epochs=40, verbose=0)\nloss, acc = model.evaluate(X[300:], y[300:], verbose=0)\nprint(f\"test accuracy {acc:.2f}\")\nlogits = model.predict(X[300:303], verbose=0)\nprint(logits.argmax(axis=1), y[300:303])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Train on the first 300 points."
+    },
+    {
+     "to": 8,
+     "say": "evaluate scores held-out data."
+    },
+    {
+     "to": 10,
+     "say": "predict returns raw scores; argmax picks classes."
+    }
+   ],
+   "explain": {
+    "beginner": "`evaluate` gives loss and metrics on test data. `predict` gives the model's outputs for new inputs.",
+    "interview": "`predict` batches internally and returns NumPy; for a single small batch, `model(x, training=False)` is faster. Keep a truly untouched test set for the final number."
+   },
+   "takeaway": "evaluate for scores on test data, predict for outputs on new data.",
+   "interview": {
+    "q": "model.predict(x) vs model(x)?",
+    "a": "predict loops over batches and returns NumPy, good for large data; calling the model directly is better for small batches or inside tf.function and keeps tensors."
+   }
+  }
+ ]
+}
