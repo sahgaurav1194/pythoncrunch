@@ -1,0 +1,96 @@
+{
+ "slug": "json-schema-from-a-model",
+ "part": 0,
+ "order": 3,
+ "title": "JSON Schema from a model",
+ "summary": "model_json_schema() turns a model into JSON Schema: the format LLM APIs use for tool parameters and structured output.",
+ "minutes": 5,
+ "setup": "import json\nfrom typing import Literal\nfrom pydantic import BaseModel, Field\n",
+ "steps": [
+  {
+   "title": "Model to schema",
+   "code": "class Weather(BaseModel):\n    \"\"\"Get the weather for a city.\"\"\"\n    city: str = Field(description=\"City name, e.g. Pune\")\n    unit: Literal[\"C\", \"F\"] = \"C\"\n\ns = Weather.model_json_schema()\nprint(s[\"description\"])\nprint(json.dumps(s[\"properties\"][\"unit\"]))\nprint(s[\"required\"])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Docstring and field descriptions become schema text."
+    },
+    {
+     "to": 7,
+     "say": "The docstring is the description."
+    },
+    {
+     "to": 8,
+     "say": "Literal becomes an enum with a default."
+    },
+    {
+     "to": 9,
+     "say": "Only fields without defaults are required."
+    }
+   ],
+   "explain": {
+    "beginner": "Pydantic can describe a model as JSON Schema, the standard way to tell an LLM what JSON to produce or what arguments a tool takes.",
+    "interview": "Tool-calling APIs (OpenAI, Anthropic, Gemini) and MCP all take JSON Schema for parameters. Generating it from Pydantic keeps one source of truth for the schema and the validation."
+   },
+   "takeaway": "One Pydantic model gives both the schema and the validator.",
+   "interview": {
+    "q": "How do you produce a tool's parameter schema from Python?",
+    "a": "Define a Pydantic model (with descriptions) and call model_json_schema(); frameworks like LangChain and MCP SDKs do this automatically from type-hinted functions."
+   }
+  },
+  {
+   "title": "Schema as a tool definition",
+   "code": "class SearchDocs(BaseModel):\n    \"\"\"Search internal docs.\"\"\"\n    query: str = Field(description=\"What to look for\")\n    top_k: int = Field(default=3, ge=1, le=10)\n\nschema = SearchDocs.model_json_schema()\ntool = {\"name\": \"search_docs\",\n        \"description\": schema.pop(\"description\"),\n        \"input_schema\": schema}\nprint(json.dumps(tool[\"input_schema\"][\"properties\"][\"top_k\"]))\nprint(sorted(tool))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Constraints (ge/le) will appear in the schema."
+    },
+    {
+     "to": 9,
+     "say": "Wrap it in the shape a tool API expects."
+    },
+    {
+     "to": 11,
+     "say": "The model sees min/max and the default."
+    }
+   ],
+   "explain": {
+    "beginner": "This is how a tool definition is built: a name, a description and a schema for its inputs.",
+    "interview": "Keep descriptions precise: they are prompt text. Large nested schemas cost tokens on every call; flatten where you can."
+   },
+   "takeaway": "A tool definition is name + description + JSON Schema.",
+   "interview": {
+    "q": "Why do field descriptions matter in tool schemas?",
+    "a": "They are part of the prompt the model reads; precise descriptions, examples and constraints improve argument quality and tool choice."
+   }
+  },
+  {
+   "title": "Round trip",
+   "code": "class Weather(BaseModel):\n    city: str\n    unit: Literal[\"C\", \"F\"] = \"C\"\n\nraw = '{\"city\": \"Delhi\", \"unit\": \"F\"}'\nw = Weather.model_validate_json(raw)\nprint(w.city, w.unit)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "The model the schema came from."
+    },
+    {
+     "to": 6,
+     "say": "The LLM returns JSON; validate it straight into the model."
+    },
+    {
+     "to": 7,
+     "say": "Now it is typed data."
+    }
+   ],
+   "explain": {
+    "beginner": "The model writes JSON that follows the schema; Pydantic turns it straight back into a checked Python object.",
+    "interview": "model_validate_json parses and validates in one fast step (in Rust), faster than json.loads + model_validate."
+   },
+   "takeaway": "Schema out to the model, validated JSON back in.",
+   "interview": {
+    "q": "Why use model_validate_json instead of json.loads then validate?",
+    "a": "It parses and validates in one pass in pydantic-core, which is faster and gives precise errors for both syntax and schema problems."
+   }
+  }
+ ]
+}

@@ -1,0 +1,206 @@
+{
+ "slug": "gpus-and-batch-jobs",
+ "part": 2,
+ "order": 3,
+ "title": "GPUs and batch jobs",
+ "summary": "Kubernetes schedules GPUs as resources Pods request, runs training and batch scoring as Jobs and CronJobs, and isolates GPU nodes with taints.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Requesting a GPU",
+   "scene": {
+    "els": [
+     {
+      "id": "r1",
+      "type": "text",
+      "x": 360,
+      "y": 140,
+      "text": "resources:"
+     },
+     {
+      "id": "r2",
+      "type": "text",
+      "x": 360,
+      "y": 185,
+      "text": "  limits:  nvidia.com/gpu: 1"
+     },
+     {
+      "id": "r3",
+      "type": "text",
+      "x": 360,
+      "y": 230,
+      "text": "nodeSelector: gpu-type: a100"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A Pod asks for GPUs like it asks for CPU and memory.",
+     "hot": [
+      "r2"
+     ]
+    },
+    {
+     "say": "Selectors and taints place it on the right GPU nodes.",
+     "hot": [
+      "r3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A job asks for a GPU, and Kubernetes finds a machine that has one free.",
+    "interview": "The NVIDIA device plugin exposes GPUs; taints keep CPU workloads off expensive GPU nodes; MIG or time-slicing shares big GPUs among small models."
+   },
+   "takeaway": "Pods request nvidia.com/gpu; taints reserve GPU nodes.",
+   "interview": {
+    "q": "How do you share one large GPU between several small models on Kubernetes?",
+    "a": "Use NVIDIA MIG partitions (hardware isolation) or time-slicing/MPS (soft sharing) exposed through the device plugin, so multiple Pods each get a slice."
+   }
+  },
+  {
+   "title": "Jobs and CronJobs",
+   "scene": {
+    "els": [
+     {
+      "id": "j",
+      "type": "box",
+      "label": "Job",
+      "x": 160,
+      "y": 200,
+      "tone": "yellow",
+      "sub": "run to completion",
+      "w": 160
+     },
+     {
+      "id": "cj",
+      "type": "box",
+      "label": "CronJob",
+      "x": 360,
+      "y": 200,
+      "tone": "lav",
+      "sub": "nightly 02:00",
+      "w": 120
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "label": "Batch scores",
+      "x": 560,
+      "y": 200,
+      "tone": "sage",
+      "sub": "written to table",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "cj",
+      "to": "j"
+     },
+     {
+      "type": "edge",
+      "from": "j",
+      "to": "o"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A CronJob starts a Job on a schedule.",
+     "hot": [
+      "cj>j"
+     ]
+    },
+    {
+     "say": "The Job runs to completion and writes its results.",
+     "hot": [
+      "j>o",
+      "o"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some work is not a server but a task that runs and finishes, like scoring all customers every night.",
+    "interview": "Jobs retry failed Pods (backoffLimit) and can run in parallel. For multi-step ML pipelines use Argo Workflows, Kubeflow Pipelines or Airflow on top."
+   },
+   "takeaway": "Jobs run to completion; CronJobs schedule them.",
+   "interview": {
+    "q": "How do you run nightly batch inference on Kubernetes?",
+    "a": "A CronJob that launches a Job (possibly parallel Pods over data shards) running the scoring container, writing predictions to storage, with retries and alerts on failure; or an orchestrator like Argo/Airflow for multi-step flows."
+   }
+  },
+  {
+   "title": "Distributed training",
+   "scene": {
+    "els": [
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Launcher",
+      "x": 160,
+      "y": 200,
+      "tone": "yellow"
+     },
+     {
+      "id": "w1",
+      "type": "box",
+      "label": "Worker GPU 0",
+      "x": 360,
+      "y": 200,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "w2",
+      "type": "box",
+      "label": "Worker GPU 1",
+      "x": 560,
+      "y": 200,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "w1"
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "w2"
+     },
+     {
+      "type": "edge",
+      "from": "w1",
+      "to": "w2",
+      "label": "all-reduce",
+      "both": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Operators start a group of workers that train together.",
+     "hot": [
+      "l>w1",
+      "l>w2"
+     ]
+    },
+    {
+     "say": "They sync gradients every step.",
+     "hot": [
+      "w1>w2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Big training jobs use several GPU workers at once that share what they learn after every batch.",
+    "interview": "Kubeflow Training Operator (PyTorchJob), Ray on Kubernetes or Volcano for gang scheduling (all workers start together or none). See DDP in Papa PyTorch."
+   },
+   "takeaway": "Training operators run multi-worker GPU jobs with gang scheduling.",
+   "interview": {
+    "q": "What is gang scheduling and why does distributed training need it?",
+    "a": "Scheduling all workers of a job together or not at all; without it some workers start and wait idle holding GPUs while others cannot be placed, wasting resources or deadlocking."
+   }
+  }
+ ]
+}

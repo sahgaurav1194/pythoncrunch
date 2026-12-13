@@ -1,0 +1,68 @@
+{
+ "slug": "window-functions",
+ "part": 1,
+ "order": 4,
+ "title": "Window functions",
+ "summary": "Window functions compute over a group of rows related to the current row, keeping every row. Partition, order, then rank, lag or running sum.",
+ "minutes": 6,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.sql.window import Window\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ndf = spark.createDataFrame(\n    [(\"ml\", \"Asha\", 30), (\"ml\", \"Ben\", 34), (\"ml\", \"Chen\", 30),\n     (\"ml\", \"Dia\", 28), (\"web\", \"Dev\", 22), (\"web\", \"Eli\", 25)],\n    \"dept STRING, name STRING, pay INT\")\n",
+ "steps": [
+  {
+   "title": "Rank within a group",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Asha and Chen tie. After the tie rank jumps to 4; dense_rank goes to 3."
+    }
+   ],
+   "code": "w = Window.partitionBy(\"dept\").orderBy(F.desc(\"pay\"))\n(df.withColumn(\"rn\", F.row_number().over(w))\n   .withColumn(\"rk\", F.rank().over(w))\n   .withColumn(\"dr\", F.dense_rank().over(w))\n   .orderBy(\"dept\", \"rn\").show())\n",
+   "explain": {
+    "beginner": "A window looks at rows in the same group, like ranking people within their department.",
+    "interview": "Same semantics as SQL window functions; top-N per group = row_number then filter."
+   },
+   "takeaway": "partitionBy + orderBy + rank functions.",
+   "interview": {
+    "q": "Get the top earner per department in PySpark.",
+    "a": "w = Window.partitionBy(\"dept\").orderBy(desc(\"pay\")); df.withColumn(\"rn\", row_number().over(w)).filter(\"rn = 1\")."
+   }
+  },
+  {
+   "title": "lag and running totals",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Previous value and running total per user."
+    }
+   ],
+   "code": "s = spark.createDataFrame([(\"a\", 1, 5), (\"a\", 2, 7), (\"a\", 3, 4),\n                           (\"b\", 1, 10), (\"b\", 2, 2)],\n                          \"user STRING, day INT, amt INT\")\nw = Window.partitionBy(\"user\").orderBy(\"day\")\nrun = w.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n(s.withColumn(\"prev\", F.lag(\"amt\").over(w))\n  .withColumn(\"running\", F.sum(\"amt\").over(run))\n  .orderBy(\"user\", \"day\").show())\n",
+   "explain": {
+    "beginner": "lag looks at the previous row; a running sum adds everything so far in the group.",
+    "interview": "Specify the frame explicitly (rowsBetween) to avoid RANGE frame surprises with ties."
+   },
+   "takeaway": "lag and frame-based sums make sequence features.",
+   "interview": {
+    "q": "What does rowsBetween(Window.unboundedPreceding, Window.currentRow) mean?",
+    "a": "The window frame runs from the first row of the partition to the current row, giving running aggregates."
+   }
+  },
+  {
+   "title": "Window without partition",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Works, but all rows go to ONE partition."
+    }
+   ],
+   "code": "w = Window.orderBy(\"pay\")\ndf.withColumn(\"pct\", F.round(F.percent_rank().over(w), 2)).show()\n",
+   "explain": {
+    "beginner": "A window with no grouping puts every row in one place, which is slow on big data.",
+    "interview": "Spark warns \"No Partition Defined for Window operation\": all data moves to a single task, a common performance bug."
+   },
+   "takeaway": "Windows without partitionBy funnel data into one task.",
+   "interview": {
+    "q": "Why is a window with no partitionBy dangerous at scale?",
+    "a": "All rows are shuffled to a single partition processed by one task, which is slow and can run out of memory."
+   }
+  }
+ ]
+}

@@ -50,6 +50,18 @@ ROLES = [
     ("aml", "applied-ml-engineer", "Applied ML Engineer", "pytorch",
      "Hands-on PyTorch, Keras, scikit-learn and Hugging Face, plus the from-scratch ML coding round.",
      [("IB", "Peng Shao / Inside the Machine Learning Interview (book)", "https://leanpub.com/insidethemachinelearninginterview")]),
+    ("agentic", "agentic-ai-engineer", "Agentic AI Engineer", "ai-agents",
+     "Agents and workflows, LangGraph, MCP and OAuth, Pydantic, evals, guardrails and LLM serving.",
+     [("HU", "Chip Huyen / AI Engineering (book)", "https://www.oreilly.com/library/view/ai-engineering/9781098166298/"),
+      ("LH", "Iusztin & Labonne / LLM Engineer's Handbook (book)", "https://www.packtpub.com/product/llm-engineers-handbook/9781836200079"),
+      ("LC", "Oshin & Campos / Learning LangChain (book)", "https://www.oreilly.com/library/view/learning-langchain/9781098167271/")]),
+    ("mlops", "mlops-engineer", "MLOps Engineer", "mlops",
+     "Containers, Kubernetes, MLflow, CI/CD, monitoring and drift, cloud ML, Spark and Kafka.",
+     [("LH", "Iusztin & Labonne / LLM Engineer's Handbook (book)", "https://www.packtpub.com/product/llm-engineers-handbook/9781836200079"),
+      ("HU", "Chip Huyen / AI Engineering (book)", "https://www.oreilly.com/library/view/ai-engineering/9781098166298/")]),
+    ("dsa", "coding-interview", "Coding Interview (DSA)", "dsa",
+     "Arrays, hashing, two pointers, trees, graphs, heaps, dynamic programming and backtracking.",
+     []),
 ]
 LEVEL = {"E": "Easy", "M": "Medium", "H": "Hard"}
 ROUND = {"S": "Screening", "T": "Technical", "C": "Coding", "D": "Design"}

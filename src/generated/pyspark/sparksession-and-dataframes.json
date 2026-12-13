@@ -1,0 +1,192 @@
+{
+ "slug": "sparksession-and-dataframes",
+ "part": 0,
+ "order": 1,
+ "title": "SparkSession and DataFrames",
+ "summary": "Spark splits data across many machines and runs work in parallel. You talk to it through a SparkSession and DataFrames that look like tables.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Start a session",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "One SparkSession is the entry point (here Spark 4, running locally).",
+     "out": "4\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "local[2]: two worker threads on this machine. On a cluster this is YARN or Kubernetes.",
+     "out": "local[2]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "print(spark.version.split(\".\")[0])\nprint(spark.sparkContext.master)\n",
+   "explain": {
+    "beginner": "Spark is a tool for working with data too big for one computer. A SparkSession is how your code connects to it.",
+    "interview": "The driver runs your program and plans work; executors on worker nodes run tasks on partitions of the data."
+   },
+   "takeaway": "SparkSession is the entry point; the driver plans, executors run.",
+   "interview": {
+    "q": "What are the driver and executors in Spark?",
+    "a": "The driver runs the user program, builds the execution plan and schedules tasks; executors are processes on worker nodes that run tasks on data partitions and hold cached data."
+   }
+  },
+  {
+   "title": "Make a DataFrame",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "A distributed table with named columns.",
+     "out": "+----+----+---+\n|name|team|pay|\n+----+----+---+\n|Asha|  ml| 30|\n| Ben| web| 22|\n|Chen|  ml| 28|\n+----+----+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (3)",
+       "v": "[('Asha', 'ml', 30), ('Ben', 'web', 22), ('Chen', 'ml', 28)]",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[name: string, team: string, pay: bigint]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4
+     ],
+     "say": "Every column has a type, inferred here.",
+     "out": "root\n |-- name: string (nullable = true)\n |-- team: string (nullable = true)\n |-- pay: long (nullable = true)\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "rows",
+       "t": "list (3)",
+       "v": "[('Asha', 'ml', 30), ('Ben', 'web', 22), ('Chen', 'ml', 28)]",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[name: string, team: string, pay: bigint]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "rows = [(\"Asha\", \"ml\", 30), (\"Ben\", \"web\", 22), (\"Chen\", \"ml\", 28)]\ndf = spark.createDataFrame(rows, [\"name\", \"team\", \"pay\"])\ndf.show()\ndf.printSchema()\n",
+   "explain": {
+    "beginner": "A Spark DataFrame is a table spread across many computers, but it looks like a normal table to you.",
+    "interview": "Prefer explicit schemas (StructType or DDL string) when reading files; inference costs an extra pass and can guess wrong."
+   },
+   "takeaway": "Spark DataFrames are distributed tables with a schema.",
+   "interview": {
+    "q": "Why give Spark an explicit schema when reading data?",
+    "a": "It avoids an extra pass to infer types, prevents wrong guesses (e.g. IDs as strings vs ints), and fails fast on bad data."
+   }
+  },
+  {
+   "title": "Spark vs pandas",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "count runs a job across partitions.",
+     "out": "2 ['id', 'tag']\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df2",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, tag: string]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "toPandas pulls everything to the driver: only for small results.",
+     "out": "DataFrame 2\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "df2",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, tag: string]",
+       "ch": false
+      },
+      {
+       "n": "pdf",
+       "t": "DataFrame 2×2",
+       "v": "   id tag\n0   1   a\n1   2   b",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "df2 = spark.createDataFrame([(1, \"a\"), (2, \"b\")], \"id INT, tag STRING\")\nprint(df2.count(), df2.columns)\npdf = df2.toPandas()\nprint(type(pdf).__name__, len(pdf))\n",
+   "explain": {
+    "beginner": "pandas works on one computer; Spark works on many. You can turn a small Spark result into pandas.",
+    "interview": "toPandas/collect bring all data to the driver and can crash it with out-of-memory; aggregate or limit first."
+   },
+   "takeaway": "Bring data to the driver only after it is small.",
+   "interview": {
+    "q": "When should you use Spark instead of pandas?",
+    "a": "When data doesn't fit in one machine's memory or processing must be parallelised across a cluster; for data that fits in RAM, pandas (or Polars/DuckDB) is simpler and faster."
+   }
+  }
+ ],
+ "kind": "code"
+}

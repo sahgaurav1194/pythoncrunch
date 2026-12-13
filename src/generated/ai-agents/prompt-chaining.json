@@ -1,0 +1,261 @@
+{
+ "slug": "prompt-chaining",
+ "part": 1,
+ "order": 1,
+ "title": "Prompt chaining",
+ "summary": "Split a task into fixed steps where each LLM call works on the previous output, with code checks (gates) in between.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A chain of small calls",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Outline",
+      "x": 135,
+      "y": 170,
+      "tone": "lav"
+     },
+     {
+      "id": "g",
+      "type": "box",
+      "label": "Gate",
+      "x": 285,
+      "y": 170,
+      "tone": "yellow",
+      "shape": "pill",
+      "w": 90
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Draft",
+      "x": 435,
+      "y": 170,
+      "tone": "lav"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Translate",
+      "x": 585,
+      "y": 170,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "g",
+      "id": "a>g"
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "b",
+      "id": "g>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "Fail: fix or stop",
+      "tone": "red",
+      "w": 190,
+      "hidden": true
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "f",
+      "hidden": true,
+      "id": "g>f"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Call 1 writes an outline.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Code checks it: has 5 sections? No banned words?",
+     "hot": [
+      "a>g",
+      "g"
+     ]
+    },
+    {
+     "say": "Call 2 drafts from the outline, call 3 translates.",
+     "hot": [
+      "g>b",
+      "b>c"
+     ]
+    },
+    {
+     "say": "If the gate fails, retry or stop early.",
+     "set": {
+      "f": {
+       "hidden": false
+      },
+      "g>f": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "f"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of one giant prompt, do the job in steps. Each step is a small, focused prompt, and code checks the result before moving on.",
+    "interview": "Chaining trades latency for accuracy: each call is easier. Gates are cheap programmatic checks (schema, length, keywords) or a small classifier, and they stop errors from flowing downstream."
+   },
+   "takeaway": "Small focused calls with checks beat one giant prompt.",
+   "interview": {
+    "q": "When does prompt chaining help?",
+    "a": "When a task splits cleanly into fixed subtasks; each call gets a simpler job and you can validate intermediate outputs, at the cost of extra latency."
+   }
+  },
+  {
+   "title": "Why it is more reliable",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "bars",
+      "x": 180,
+      "y": 120,
+      "w": 380,
+      "label": "Task success (illustrative eval)",
+      "items": [
+       [
+        "One big prompt",
+        0.71
+       ],
+       [
+        "3-step chain",
+        0.88
+       ],
+       [
+        "Chain + gates",
+        0.93
+       ]
+      ],
+      "max": 1,
+      "fmt": "pct"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Smaller steps and gates usually lift quality, which you confirm with evals.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each small step is easier to get right and easier to test on its own.",
+    "interview": "Debugging also improves: you can see which step failed, and test and improve each prompt separately."
+   },
+   "takeaway": "Chains are easier to test step by step.",
+   "interview": {
+    "q": "How do you debug a failing prompt chain?",
+    "a": "Log every intermediate output, evaluate each step separately with its own test cases, and fix the first step whose output goes wrong."
+   }
+  },
+  {
+   "title": "Chains in code",
+   "scene": {
+    "els": [
+     {
+      "id": "c1",
+      "type": "text",
+      "x": 360,
+      "y": 110,
+      "text": "outline = llm(outline_prompt(topic))"
+     },
+     {
+      "id": "c2",
+      "type": "text",
+      "x": 360,
+      "y": 160,
+      "text": "check(outline)  # gate",
+      "hidden": true
+     },
+     {
+      "id": "c3",
+      "type": "text",
+      "x": 360,
+      "y": 210,
+      "text": "draft = llm(draft_prompt(outline))",
+      "hidden": true
+     },
+     {
+      "id": "c4",
+      "type": "text",
+      "x": 360,
+      "y": 260,
+      "text": "return llm(translate_prompt(draft))",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A chain is just ordinary code calling the model several times.",
+     "hot": [
+      "c1"
+     ]
+    },
+    {
+     "say": "Gates are normal if-statements or validators.",
+     "set": {
+      "c2": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "c2"
+     ]
+    },
+    {
+     "say": "Each output feeds the next prompt.",
+     "set": {
+      "c3": {
+       "hidden": false
+      },
+      "c4": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "c3",
+      "c4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You do not need a framework for a chain. A few function calls in a row, with checks in between, is enough.",
+    "interview": "Frameworks (LangChain's LCEL, LangGraph) add streaming, retries, tracing and parallel branches, but the control flow is still fixed by you. Keep each prompt in version control and test it alone."
+   },
+   "takeaway": "A chain is plain code; frameworks add tracing and retries.",
+   "interview": {
+    "q": "Do you need a framework to build an LLM workflow?",
+    "a": "No; a workflow is ordinary code calling the model. Frameworks help with tracing, streaming, retries, state and parallelism, but add abstraction; start simple and adopt one when those needs appear."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

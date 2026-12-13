@@ -25,7 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 OUT = ROOT / "src" / "generated"
 KINDS = {"sql": "sql", "system-design": "diagram", "machine-learning": "diagram", "generative-ai": "diagram",
-         "scikit-learn": "code", "pytorch": "code", "keras": "code", "hugging-face": "code", "ml-coding": "code"}
+         "scikit-learn": "code", "pytorch": "code", "keras": "code", "hugging-face": "code", "ml-coding": "code",
+         "ai-agents": "diagram", "llmops": "diagram", "mlops": "diagram",
+         "langgraph": "code", "pandas": "code", "pyspark": "code", "dsa": "code"}
 RUNS = CONTENT / "_runs"
 MAX_CODE_LINES = 14
 MAX_LINES = 12

@@ -1,0 +1,174 @@
+{
+ "slug": "apply-vs-vectorized-code",
+ "part": 3,
+ "order": 4,
+ "title": "apply vs vectorized code",
+ "summary": "apply runs a Python function per row or value, which is slow. Prefer built-in vectorised methods, np.where, map or merge.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Same result, different speed",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Identical answers.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 50000×2",
+       "v": "          a         b\n0  0.636962  0.568556\n1  0.269787  0.942899\n2  0.040974  0.211183\n3  0.016528  0.911515",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "say": "Timing both: the vectorised add wins by a wide margin.",
+     "out": "vectorised at least 20x faster: True\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 50000×2",
+       "v": "          a         b\n0  0.636962  0.568556\n1  0.269787  0.942899\n2  0.040974  0.211183\n3  0.016528  0.911515",
+       "ch": false
+      },
+      {
+       "n": "t1",
+       "t": "float",
+       "v": "0.1548",
+       "ch": true
+      },
+      {
+       "n": "t2",
+       "t": "float",
+       "v": "0.0005268",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "f_apply = lambda: df.apply(lambda r: r[\"a\"] + r[\"b\"], axis=1)\nf_vec = lambda: df[\"a\"] + df[\"b\"]\nprint(np.allclose(f_apply(), f_vec()))\nt1 = timeit.timeit(f_apply, number=1)\nt2 = timeit.timeit(f_vec, number=1)\nprint(\"vectorised at least 20x faster:\", t1 / t2 > 20)\n",
+   "explain": {
+    "beginner": "apply asks Python to handle each row one by one; column maths does all rows in fast compiled code.",
+    "interview": "apply(axis=1) builds a Series per row; that overhead dominates. It is a last resort, fine for small data or truly custom logic."
+   },
+   "takeaway": "Row-wise apply is a last resort.",
+   "interview": {
+    "q": "Why is df.apply(f, axis=1) slow?",
+    "a": "It calls a Python function once per row, constructing a Series each time, so it runs at Python speed instead of vectorised C loops."
+   }
+  },
+  {
+   "title": "Replace common apply patterns",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "if/else, binning and ranks without apply.",
+     "out": "          a         b label bin  rank\n0  0.636962  0.568556  high   m  0.63\n1  0.269787  0.942899   low   l  0.27\n2  0.040974  0.211183   low   s  0.04\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 50000×5",
+       "v": "          a         b label bin  rank\n0  0.636962  0.568556  high   m  0.63\n1  0.269787  0.942899   low   l  0.27\n2  0.040974  0.211183   low   s  0.04\n3  0.016528  0.911515   low   l  0.02",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "df[\"label\"] = np.where(df[\"a\"] > 0.5, \"high\", \"low\")\ndf[\"bin\"] = pd.cut(df[\"b\"], [0, 0.3, 0.7, 1],\n                   labels=[\"s\", \"m\", \"l\"])\ndf[\"rank\"] = df[\"a\"].rank(pct=True).round(2)\nprint(df.head(3))\n",
+   "explain": {
+    "beginner": "Most custom row logic has a built-in fast version.",
+    "interview": "np.where/np.select for conditions, pd.cut/qcut for bins, .str/.dt accessors, merge instead of lookups inside apply."
+   },
+   "takeaway": "np.where, cut, str and merge replace most applies.",
+   "interview": {
+    "q": "Rewrite df.apply(lambda r: \"hi\" if r.x > 5 else \"lo\", axis=1) faster.",
+    "a": "np.where(df[\"x\"] > 5, \"hi\", \"lo\"), a single vectorised operation."
+   }
+  },
+  {
+   "title": "When apply is fine",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "apply per group: few calls, so it is fine.",
+     "out": "g\nx    2\ny    0\nName: v, dtype: int64\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 50000×2",
+       "v": "          a         b\n0  0.636962  0.568556\n1  0.269787  0.942899\n2  0.040974  0.211183\n3  0.016528  0.911515",
+       "ch": true
+      },
+      {
+       "n": "df2",
+       "t": "DataFrame 3×2",
+       "v": "   g  v\n0  x  1\n1  y  5\n2  x  3",
+       "ch": true
+      },
+      {
+       "n": "spread",
+       "t": "Series 2",
+       "v": "{'x': 2, 'y': 0}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "df2 = pd.DataFrame({\"g\": [\"x\", \"y\", \"x\"], \"v\": [1, 5, 3]})\nspread = df2.groupby(\"g\")[\"v\"].apply(lambda s: s.max() - s.min())\nprint(spread)\n",
+   "explain": {
+    "beginner": "apply is okay when it runs only a few times, like once per group.",
+    "interview": "Cost scales with the number of calls; per-group apply with few groups is fine. For heavy custom per-row code consider numba or rewriting."
+   },
+   "takeaway": "apply is fine when the call count is small.",
+   "interview": {
+    "q": "When is groupby().apply acceptable?",
+    "a": "When the number of groups is small or the logic can't be expressed with built-in aggregations; each call handles a whole group vectorised."
+   }
+  }
+ ],
+ "kind": "code"
+}

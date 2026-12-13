@@ -1,0 +1,161 @@
+{
+ "slug": "an-mcp-server-with-tools",
+ "part": 4,
+ "order": 1,
+ "title": "An MCP server with tools",
+ "summary": "The official MCP Python SDK turns typed functions into MCP tools with one decorator. Here a client connects in memory so we can watch the protocol work.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Declare tools",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "A server is a name plus decorated functions: type hints and docstrings become the tool schema.",
+     "out": "tickets\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "server = MCPServer(\"tickets\")\n\n@server.tool()\ndef create_ticket(title: str, priority: int = 3) -> dict:\n    \"\"\"Open a support ticket. priority: 1 (urgent) to 4 (low).\"\"\"\n    return {\"id\": 101, \"title\": title, \"priority\": priority}\n\n@server.tool()\ndef close_ticket(ticket_id: int) -> str:\n    \"\"\"Close a ticket by id.\"\"\"\n    return f\"closed {ticket_id}\"\nprint(server.name)\n",
+   "explain": {
+    "beginner": "An MCP server is a small program that offers tools. In Python you write normal functions and decorate them.",
+    "interview": "SDK v2 renamed FastMCP to MCPServer (v1 code: from mcp.server.fastmcp import FastMCP; @mcp.tool()). server.run() would serve it over stdio or Streamable HTTP; here we connect in memory."
+   },
+   "takeaway": "@server.tool() turns a typed function into an MCP tool.",
+   "interview": {
+    "q": "How do you expose a Python function as an MCP tool?",
+    "a": "Create a server with the official SDK (MCPServer, formerly FastMCP) and decorate the function with @server.tool(); the SDK builds the input schema from type hints and the description from the docstring, then serves it over stdio or HTTP."
+   }
+  },
+  {
+   "title": "What a client sees",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "The client connects, initializes and lists the tools with their JSON Schemas.",
+     "out": "create_ticket | Open a support ticket. priority: 1 (urgent) to 4 (low).\n{'title': {'title': 'Title', 'type': 'string'}, 'priority': {'default': 3, 'title': 'Priority', 'type': 'integer'}}\n['title']\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "async def main():\n    async with Client(server) as c:\n        listed = await c.list_tools()\n        t = listed.tools[0]\n        print(t.name, \"|\", t.description)\n        print(t.input_schema[\"properties\"])\n        print(t.input_schema[\"required\"])\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "A client asks the server what tools it has and gets back each tool's name, description and input rules.",
+    "interview": "That is tools/list over JSON-RPC after the initialize handshake. Hosts pass these schemas to the LLM as tool definitions."
+   },
+   "takeaway": "list_tools returns names, descriptions and input schemas.",
+   "interview": {
+    "q": "Where does an MCP tool's input schema come from in the Python SDK?",
+    "a": "It is generated from the function's type hints (via Pydantic), with defaults marking optional fields, and returned to clients in tools/list as inputSchema."
+   }
+  },
+  {
+   "title": "Call a tool",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "tools/call runs the function: text content for the model, structured content for code.",
+     "out": "False\n{\n  \"id\": 101,\n  \"title\": \"VPN down\",\n  \"priority\": 1\n}\n{'id': 101, 'title': 'VPN down', 'priority': 1}\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "async def main():\n    async with Client(server) as c:\n        r = await c.call_tool(\"create_ticket\",\n                              {\"title\": \"VPN down\", \"priority\": 1})\n        print(r.is_error)\n        print(r.content[0].text)\n        print(r.structured_content)\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "Calling a tool sends its name and arguments; the server runs your function and sends back the result.",
+    "interview": "Results carry content blocks (text, image, resource links) for the model. Because this tool returns a Pydantic model, the SDK also publishes an output schema and fills structured_content, which code can use without parsing text."
+   },
+   "takeaway": "call_tool returns content for the model and structured data for code.",
+   "interview": {
+    "q": "What does an MCP tools/call result contain?",
+    "a": "A list of content blocks (text, images, embedded resources), optional structuredContent matching the tool's outputSchema, and an isError flag for tool execution failures."
+   }
+  },
+  {
+   "title": "Bad arguments",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Invalid arguments come back as an error result the model can read and fix.",
+     "out": "True\nError executing tool close_ticket: 1 validation error for close_ticket\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "async def main():\n    async with Client(server) as c:\n        r = await c.call_tool(\"close_ticket\", {\"ticket_id\": \"abc\"})\n        print(r.is_error)\n        print(r.content[0].text[:70])\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "If the model sends a wrong argument, the server answers with an error message instead of crashing.",
+    "interview": "Validation happens server-side from the schema; returning isError lets the LLM self-correct. Never trust arguments: validate, authorise and sanitise inside every tool."
+   },
+   "takeaway": "Bad arguments return an error result, not a crash.",
+   "interview": {
+    "q": "Should an MCP server trust tool arguments from the client?",
+    "a": "No; validate types and ranges, check the caller is authorised for that resource, and sanitise anything used in queries, paths or shell commands, because arguments are produced by an LLM that may be manipulated."
+   }
+  }
+ ],
+ "kind": "code"
+}

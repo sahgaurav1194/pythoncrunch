@@ -1,0 +1,126 @@
+{
+ "slug": "state-nodes-and-edges",
+ "part": 2,
+ "order": 1,
+ "title": "State, nodes and edges",
+ "summary": "A LangGraph app is a graph: a typed state, nodes that are functions returning state updates, and edges that say which node runs next.",
+ "minutes": 6,
+ "setup": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n",
+ "steps": [
+  {
+   "title": "Define the state",
+   "code": "class State(TypedDict):\n    question: str\n    answer: str\n    steps: int\n\ns: State = {\"question\": \"2+2?\", \"answer\": \"\", \"steps\": 0}\nprint(sorted(State.__annotations__))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "The state is a typed dict shared by every node."
+    },
+    {
+     "to": 7,
+     "say": "It is the single source of truth that flows through the graph."
+    }
+   ],
+   "explain": {
+    "beginner": "The state is the graph's notebook: every node reads it and writes updates to it.",
+    "interview": "State can be a TypedDict, dataclass or Pydantic model. Each key has a reducer that decides how updates merge (default: overwrite)."
+   },
+   "takeaway": "State is a typed dict every node reads and updates.",
+   "interview": {
+    "q": "What is the state in LangGraph?",
+    "a": "A typed schema (TypedDict, dataclass or Pydantic) holding all data that flows between nodes; nodes return partial updates that are merged into it via per-key reducers."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Nodes return updates",
+   "setup": "class State(TypedDict):\n    question: str\n    answer: str\n    steps: int\n",
+   "code": "def think(state: State) -> dict:\n    return {\"steps\": state[\"steps\"] + 1}\n\ndef answer(state: State) -> dict:\n    return {\"answer\": \"4\", \"steps\": state[\"steps\"] + 1}\n\nprint(think({\"question\": \"2+2?\", \"answer\": \"\", \"steps\": 0}))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "A node is a plain function: state in, partial update out."
+    },
+    {
+     "to": 7,
+     "say": "It returns only the keys it changes."
+    }
+   ],
+   "explain": {
+    "beginner": "A node is just a Python function. It looks at the state and returns the parts it wants to change.",
+    "interview": "Nodes can be sync or async, call models, tools or anything else. Returning partial dicts keeps nodes decoupled."
+   },
+   "takeaway": "Nodes are functions that return partial state updates.",
+   "interview": {
+    "q": "What does a LangGraph node return?",
+    "a": "A dict of state updates (only the keys it changes), which LangGraph merges into the state using each key's reducer."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Wire and run",
+   "setup": "class State(TypedDict):\n    question: str\n    answer: str\n    steps: int\ndef think(state):\n    return {\"steps\": state[\"steps\"] + 1}\ndef answer(state):\n    return {\"answer\": \"4\", \"steps\": state[\"steps\"] + 1}\n",
+   "code": "g = StateGraph(State)\ng.add_node(\"think\", think)\ng.add_node(\"answer\", answer)\ng.add_edge(START, \"think\")\ng.add_edge(\"think\", \"answer\")\ng.add_edge(\"answer\", END)\napp = g.compile()\nout = app.invoke({\"question\": \"2+2?\", \"answer\": \"\", \"steps\": 0})\nprint(out)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Register the nodes by name."
+    },
+    {
+     "to": 6,
+     "say": "Edges: START → think → answer → END."
+    },
+    {
+     "to": 7,
+     "say": "compile() checks the graph and makes it runnable."
+    },
+    {
+     "to": 9,
+     "say": "invoke runs it and returns the final state."
+    }
+   ],
+   "explain": {
+    "beginner": "Add the functions as nodes, draw arrows between them, compile, and run. The result is the final state.",
+    "interview": "The compiled graph is a Runnable (invoke, stream, batch, async). Execution is in \"super-steps\" (Pregel model): nodes that are ready run, their updates merge, then the next set runs."
+   },
+   "takeaway": "add_node, add_edge, compile, invoke.",
+   "interview": {
+    "q": "What does compile() do in LangGraph?",
+    "a": "Validates the graph (no dangling nodes, entry point set), attaches options like a checkpointer and interrupts, and returns a runnable CompiledStateGraph."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "See the graph",
+   "setup": "class State(TypedDict):\n    steps: int\ng = StateGraph(State)\ng.add_node(\"think\", lambda s: {\"steps\": 1})\ng.add_node(\"answer\", lambda s: {\"steps\": 2})\ng.add_edge(START, \"think\")\ng.add_edge(\"think\", \"answer\")\ng.add_edge(\"answer\", END)\napp = g.compile()\n",
+   "code": "graph = app.get_graph()\nprint(list(graph.nodes))\nprint([(e.source, e.target) for e in graph.edges])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "You can inspect the compiled graph's nodes and edges."
+    }
+   ],
+   "explain": {
+    "beginner": "You can print the graph's boxes and arrows to check you wired it the way you meant.",
+    "interview": "get_graph().draw_mermaid() gives a Mermaid diagram for docs or debugging; LangGraph Studio shows it live with state at each step."
+   },
+   "takeaway": "get_graph() shows the nodes and edges you built.",
+   "interview": {
+    "q": "How can you visualise a LangGraph?",
+    "a": "app.get_graph().draw_mermaid() (or draw_mermaid_png / draw_ascii), or open it in LangGraph Studio to see nodes, edges and state per step."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  }
+ ]
+}

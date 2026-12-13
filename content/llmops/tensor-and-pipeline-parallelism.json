@@ -1,0 +1,209 @@
+{
+ "slug": "tensor-and-pipeline-parallelism",
+ "part": 4,
+ "order": 6,
+ "title": "Tensor and pipeline parallelism",
+ "summary": "When a model does not fit on one GPU, split it: tensor parallelism splits each layer's matrices across GPUs; pipeline parallelism gives each GPU a group of layers.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Tensor parallelism",
+   "scene": {
+    "els": [
+     {
+      "id": "w",
+      "type": "box",
+      "x": 360,
+      "y": 90,
+      "label": "One layer's weight matrix",
+      "tone": "lav",
+      "w": 260
+     },
+     {
+      "id": "g1",
+      "type": "box",
+      "label": "GPU 0: columns 1-half",
+      "x": 220,
+      "y": 230,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "id": "g2",
+      "type": "box",
+      "label": "GPU 1: columns 2-half",
+      "x": 500,
+      "y": 230,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "id": "ar",
+      "type": "chip",
+      "x": 360,
+      "y": 340,
+      "label": "Combine",
+      "value": "all-reduce every layer",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "g1"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "g2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Split each layer's matrices across GPUs.",
+     "hot": [
+      "w>g1",
+      "w>g2"
+     ]
+    },
+    {
+     "say": "They compute in parallel and combine results every layer.",
+     "hot": [
+      "ar"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every layer is cut in pieces, and each GPU works on its piece at the same time.",
+    "interview": "Needs fast interconnect (NVLink) because of per-layer all-reduce; typically used within a node (2-8 GPUs). Cuts latency as well as memory per GPU."
+   },
+   "takeaway": "Tensor parallel splits matrices; needs fast links.",
+   "interview": {
+    "q": "When do you use tensor parallelism for inference?",
+    "a": "When a model's weights don't fit on one GPU or you need lower latency: each layer's matrices are sharded across GPUs within a node connected by NVLink, with all-reduce after each layer."
+   }
+  },
+  {
+   "title": "Pipeline parallelism",
+   "scene": {
+    "els": [
+     {
+      "id": "s1",
+      "type": "box",
+      "label": "GPU 0: layers 1-20",
+      "x": 100,
+      "y": 200,
+      "tone": "lav",
+      "w": 210
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "label": "GPU 1: layers 21-40",
+      "x": 355,
+      "y": 200,
+      "tone": "lav",
+      "w": 220
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "label": "GPU 2: layers 41-60",
+      "x": 615,
+      "y": 200,
+      "tone": "lav",
+      "w": 220
+     },
+     {
+      "type": "edge",
+      "from": "s1",
+      "to": "s2"
+     },
+     {
+      "type": "edge",
+      "from": "s2",
+      "to": "s3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each GPU holds a block of layers and passes activations on.",
+     "hot": [
+      "s1>s2",
+      "s2>s3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model is split into stages like an assembly line; each GPU does its stage and passes the work along.",
+    "interview": "Less communication (only activations at boundaries), works across nodes, but adds pipeline bubbles; micro-batching keeps stages busy. Often combined: TP within nodes, PP across nodes."
+   },
+   "takeaway": "Pipeline parallel splits layers into stages.",
+   "interview": {
+    "q": "Tensor vs pipeline parallelism?",
+    "a": "Tensor parallelism shards each layer across GPUs (heavy per-layer communication, lower latency, intra-node); pipeline parallelism assigns layer ranges to GPUs (light communication, works across nodes, bubbles need micro-batching)."
+   }
+  },
+  {
+   "title": "Data parallel replicas",
+   "scene": {
+    "els": [
+     {
+      "id": "lb",
+      "type": "box",
+      "label": "Load balancer",
+      "x": 160,
+      "y": 200,
+      "tone": "yellow",
+      "w": 160
+     },
+     {
+      "id": "r1",
+      "type": "box",
+      "label": "Replica 1",
+      "x": 360,
+      "y": 200,
+      "tone": "sage"
+     },
+     {
+      "id": "r2",
+      "type": "box",
+      "label": "Replica 2",
+      "x": 560,
+      "y": 200,
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "r1"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "r2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "If the model fits, just run more copies and spread the traffic.",
+     "hot": [
+      "lb>r1",
+      "lb>r2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If one GPU (or one group) can hold the model, the simplest way to serve more users is to run more copies.",
+    "interview": "Replicas scale throughput linearly with no model-internal communication; combine with TP inside each replica. Autoscale replicas on queue length or KV usage."
+   },
+   "takeaway": "More replicas = more throughput, no extra communication.",
+   "interview": {
+    "q": "How do you scale an LLM service to more users?",
+    "a": "Add data-parallel replicas behind a load balancer (each replica possibly using tensor parallelism), autoscale on queue depth or KV-cache utilisation, and route with prefix/cache awareness."
+   }
+  }
+ ]
+}

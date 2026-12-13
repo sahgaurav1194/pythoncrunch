@@ -1,0 +1,68 @@
+{
+ "slug": "reading-the-query-plan",
+ "part": 2,
+ "order": 5,
+ "title": "Reading the query plan",
+ "summary": "explain shows how Spark will run a query: the optimised logical plan and the physical plan with scans, filters, exchanges and joins.",
+ "minutes": 5,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\na = spark.range(100).withColumn(\"k\", F.col(\"id\") % 5)\nb = spark.createDataFrame([(i, f\"name{i}\") for i in range(5)], \"k LONG, n STRING\")\n",
+ "steps": [
+  {
+   "title": "A simple plan",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Read bottom-up: Range, Filter, partial HashAggregate, Exchange, final HashAggregate."
+    }
+   ],
+   "code": "q = a.filter(\"id > 50\").groupBy(\"k\").count()\nq.explain()\n",
+   "explain": {
+    "beginner": "explain prints Spark's plan. Read it from the bottom (the data source) to the top (the result).",
+    "interview": "Look for Exchange (shuffle), the join strategy, and whether filters sit next to the scan (pushdown)."
+   },
+   "takeaway": "Read physical plans bottom-up; Exchange = shuffle.",
+   "interview": {
+    "q": "What do you look for in a Spark physical plan?",
+    "a": "Exchanges (shuffles), join strategy (BroadcastHashJoin vs SortMergeJoin), pushed filters and read schema at the scan, and unexpected Cartesian products."
+   }
+  },
+  {
+   "title": "A join plan",
+   "frames": [
+    {
+     "to": 2,
+     "say": "b is hinted as small: BroadcastExchange + BroadcastHashJoin, no shuffle of a."
+    }
+   ],
+   "code": "q = a.join(F.broadcast(b), \"k\").groupBy(\"n\").count()\nq.explain()\n",
+   "explain": {
+    "beginner": "This plan shows the small table being sent to every worker before the join.",
+    "interview": "A plan with SortMergeJoin on a tiny table suggests stats are missing; broadcast hints or ANALYZE TABLE fix it."
+   },
+   "takeaway": "Check the join strategy in the plan.",
+   "interview": {
+    "q": "Your join of a 5-row table with a big table is slow. What do you check?",
+    "a": "explain(): if it shows SortMergeJoin, broadcast the small side (F.broadcast or a hint) or fix table statistics so the planner chooses BroadcastHashJoin."
+   }
+  },
+  {
+   "title": "The optimizer at work",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Two filters merged into one, unused columns pruned."
+    }
+   ],
+   "code": "q = (a.select(\"id\", \"k\").filter(\"k = 1\").filter(\"id > 90\")\n      .select(\"id\"))\nq.explain(mode=\"simple\")\n",
+   "explain": {
+    "beginner": "Spark rewrites your query to be faster, like merging two filters into one.",
+    "interview": "Catalyst applies rules: predicate pushdown, constant folding, column pruning, filter combination, join reordering (with CBO)."
+   },
+   "takeaway": "Catalyst rewrites plans before running them.",
+   "interview": {
+    "q": "What is the Catalyst optimizer?",
+    "a": "Spark SQL's rule- and cost-based optimiser that turns the logical plan into an optimised one (pushdown, pruning, constant folding, join selection) before generating physical plans and code."
+   }
+  }
+ ]
+}

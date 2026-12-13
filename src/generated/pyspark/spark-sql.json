@@ -1,0 +1,158 @@
+{
+ "slug": "spark-sql",
+ "part": 0,
+ "order": 4,
+ "title": "Spark SQL",
+ "summary": "Register a DataFrame as a temp view and query it with SQL. SQL and the DataFrame API compile to the same optimised plan.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "Query with SQL",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Plain SQL over a DataFrame.",
+     "out": "+----+-----+---+\n|city|total|  n|\n+----+-----+---+\n| Goa|   60|  2|\n|Pune|   45|  3|\n+----+-----+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[city: string, item: string, amt: int]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "sales.createOrReplaceTempView(\"sales\")\nspark.sql(\"\"\"\n  SELECT city, SUM(amt) AS total, COUNT(*) AS n\n  FROM sales GROUP BY city ORDER BY total DESC\n\"\"\").show()\n",
+   "explain": {
+    "beginner": "You can write normal SQL against Spark tables.",
+    "interview": "Temp views are session-scoped; createGlobalTempView or a metastore/Unity Catalog table persists beyond the session."
+   },
+   "takeaway": "createOrReplaceTempView makes a DataFrame queryable.",
+   "interview": {
+    "q": "What is a temp view in Spark?",
+    "a": "A name for a DataFrame's logical plan, visible to SQL in the current SparkSession; it stores no data itself."
+   }
+  },
+  {
+   "title": "Same plan either way",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Same answer; both go through the Catalyst optimizer.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[city: string, item: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "DataFrame",
+       "v": "DataFrame[city: string, t: bigint]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "DataFrame",
+       "v": "DataFrame[city: string, t: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "a = spark.sql(\"SELECT city, SUM(amt) t FROM sales GROUP BY city\")\nb = sales.groupBy(\"city\").agg(F.sum(\"amt\").alias(\"t\"))\nprint(sorted(a.collect()) == sorted(b.collect()))\n",
+   "explain": {
+    "beginner": "SQL and Python DataFrame code produce the same result and run the same way.",
+    "interview": "Performance is the same; choose the style that is clearer. Mix freely: spark.sql returns a DataFrame."
+   },
+   "takeaway": "SQL and DataFrame API are equally fast.",
+   "interview": {
+    "q": "Is Spark SQL slower than the DataFrame API?",
+    "a": "No, both compile to the same logical plan, optimised by Catalyst and executed by the same engine."
+   }
+  },
+  {
+   "title": "Mix SQL expressions",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "selectExpr takes SQL snippets.",
+     "out": "+----+----------+\n|city|double_amt|\n+----+----------+\n|Pune|        20|\n|Pune|        60|\n+----+----------+\nonly showing top 2 rows\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[city: string, item: string, amt: int]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "filter accepts a SQL string too.",
+     "out": "+----+----+---+\n|city|item|amt|\n+----+----+---+\n| Goa| pen| 15|\n+----+----+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[city: string, item: string, amt: int]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "sales.selectExpr(\"city\", \"amt * 2 AS double_amt\").show(2)\nsales.filter(\"amt > 12 AND item = 'pen'\").show()\n",
+   "explain": {
+    "beginner": "You can mix small bits of SQL into Python code.",
+    "interview": "selectExpr and expr() are handy for SQL-only functions and readable conditions."
+   },
+   "takeaway": "selectExpr and string filters mix SQL into the API.",
+   "interview": {
+    "q": "How do you use a SQL expression inside the DataFrame API?",
+    "a": "df.selectExpr(\"a * 2 AS b\") or F.expr(\"...\"), and filter(\"a > 1\") accepts SQL strings."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,223 @@
+{
+ "slug": "dockerfiles-and-layers",
+ "part": 1,
+ "order": 2,
+ "title": "Dockerfiles and layers",
+ "summary": "Each Dockerfile instruction makes a cached layer. Order them from rarely to often changing so rebuilds reuse the cache.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A model-server Dockerfile",
+   "scene": {
+    "els": [
+     {
+      "id": "l1",
+      "type": "text",
+      "x": 360,
+      "y": 70,
+      "text": "FROM python:3.13-slim"
+     },
+     {
+      "id": "l2",
+      "type": "text",
+      "x": 360,
+      "y": 115,
+      "text": "WORKDIR /app"
+     },
+     {
+      "id": "l3",
+      "type": "text",
+      "x": 360,
+      "y": 160,
+      "text": "COPY requirements.txt ."
+     },
+     {
+      "id": "l4",
+      "type": "text",
+      "x": 360,
+      "y": 205,
+      "text": "RUN pip install --no-cache-dir -r requirements.txt"
+     },
+     {
+      "id": "l5",
+      "type": "text",
+      "x": 360,
+      "y": 250,
+      "text": "COPY src/ ./src  &&  COPY model.joblib ."
+     },
+     {
+      "id": "l6",
+      "type": "text",
+      "x": 360,
+      "y": 295,
+      "text": "EXPOSE 8000"
+     },
+     {
+      "id": "l7",
+      "type": "text",
+      "x": 360,
+      "y": 340,
+      "text": "CMD [\"uvicorn\", \"src.app:app\", \"--host\", \"0.0.0.0\"]"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Start from a small base image.",
+     "hot": [
+      "l1"
+     ]
+    },
+    {
+     "say": "Install dependencies before copying code.",
+     "hot": [
+      "l3",
+      "l4"
+     ]
+    },
+    {
+     "say": "Copy the code and model, then say how to start.",
+     "hot": [
+      "l5",
+      "l7"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A Dockerfile lists steps: choose a base, install libraries, copy your code and model, and say how to start the app.",
+    "interview": "Use slim or distroless bases, pin versions, run as a non-root user, and keep secrets out of images (use runtime secrets)."
+   },
+   "takeaway": "A Dockerfile is base + dependencies + code + start command.",
+   "interview": {
+    "q": "What makes a good production Dockerfile for a Python model server?",
+    "a": "A slim pinned base, dependencies installed before code for caching, no build tools or secrets left in the final image, a non-root user, a health check and a single clear start command."
+   }
+  },
+  {
+   "title": "Layer caching",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Base",
+      "x": 120,
+      "y": 200,
+      "tone": "sage",
+      "sub": "cached"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "pip install",
+      "x": 280,
+      "y": 200,
+      "tone": "sage",
+      "sub": "cached",
+      "w": 140
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "COPY src",
+      "x": 440,
+      "y": 200,
+      "tone": "yellow",
+      "sub": "rebuilt"
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "CMD",
+      "x": 600,
+      "y": 200,
+      "tone": "yellow",
+      "sub": "rebuilt"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Change only your code: earlier layers come from cache.",
+     "hot": [
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "Only the layers after the change rebuild.",
+     "hot": [
+      "c",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Docker remembers each step. If you only change your code, it skips reinstalling libraries.",
+    "interview": "A change invalidates its layer and every layer after it. COPY . . before pip install means every code edit reinstalls everything."
+   },
+   "takeaway": "Put rarely-changing steps first to reuse the cache.",
+   "interview": {
+    "q": "Why copy requirements.txt before the rest of the code?",
+    "a": "So the dependency-install layer is cached and only rebuilt when requirements change, not on every code edit."
+   }
+  },
+  {
+   "title": "Multi-stage builds",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Build stage",
+      "x": 210,
+      "y": 200,
+      "tone": "lav",
+      "sub": "compilers, 2.1 GB",
+      "w": 160
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Final stage",
+      "x": 510,
+      "y": 200,
+      "tone": "sage",
+      "sub": "only wheels + app, 400 MB",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "f",
+      "COPY --from": "build"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Build heavy things in one stage.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Copy only the results into a small final image.",
+     "hot": [
+      "b>f",
+      "f"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Use a big image to build, then copy just the finished pieces into a small clean image.",
+    "interview": "Smaller images pull faster (quicker autoscaling), have fewer vulnerabilities and less attack surface."
+   },
+   "takeaway": "Multi-stage builds ship small, clean images.",
+   "interview": {
+    "q": "What is a multi-stage Docker build and why use it?",
+    "a": "A Dockerfile with several FROM stages where heavy build tooling lives in early stages and only the needed artifacts are copied into a minimal final image, reducing size and attack surface."
+   }
+  }
+ ]
+}

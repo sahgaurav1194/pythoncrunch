@@ -1,0 +1,101 @@
+{
+ "slug": "subgraphs",
+ "part": 3,
+ "order": 2,
+ "title": "Subgraphs",
+ "summary": "A compiled graph can be a node inside another graph. Teams, tools or whole agents become reusable, testable blocks.",
+ "minutes": 5,
+ "setup": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\n",
+ "steps": [
+  {
+   "title": "A graph as a node",
+   "code": "class State(TypedDict):\n    text: str\n\ninner = StateGraph(State)\ninner.add_node(\"clean\", lambda s: {\"text\": s[\"text\"].strip()})\ninner.add_node(\"upper\", lambda s: {\"text\": s[\"text\"].upper()})\ninner.add_edge(START, \"clean\"); inner.add_edge(\"clean\", \"upper\")\ninner.add_edge(\"upper\", END)\nouter = StateGraph(State)\nouter.add_node(\"prep\", inner.compile())\nouter.add_node(\"sign\", lambda s: {\"text\": s[\"text\"] + \" -- bot\"})\nouter.add_edge(START, \"prep\"); outer.add_edge(\"prep\", \"sign\")\nouter.add_edge(\"sign\", END)\nprint(outer.compile().invoke({\"text\": \"  hello  \"}))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "A small graph of its own."
+    },
+    {
+     "to": 10,
+     "say": "The compiled inner graph is added as one node."
+    },
+    {
+     "to": 14,
+     "say": "The outer graph runs the whole subgraph as a single step."
+    }
+   ],
+   "explain": {
+    "beginner": "A subgraph is a graph inside a graph, like a function that calls another function.",
+    "interview": "With the same state keys, a compiled subgraph is added directly. With different schemas, call it inside a node function and map inputs and outputs. Subgraphs get their own checkpoint namespace."
+   },
+   "takeaway": "Add a compiled graph as a node to reuse it.",
+   "interview": {
+    "q": "How do you use a subgraph with a different state schema?",
+    "a": "Wrap it in a node function that maps the parent state to the subgraph's input, invokes it, and maps its output back to parent keys."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Different schemas",
+   "code": "class Parent(TypedDict):\n    question: str\n    answer: str\nclass Child(TypedDict):\n    q: str\n    a: str\n\nsub = StateGraph(Child)\nsub.add_node(\"solve\", lambda s: {\"a\": s[\"q\"][::-1]})\nsub.add_edge(START, \"solve\"); sub.add_edge(\"solve\", END)\nsolver = sub.compile()\ndef call_child(s: Parent):\n    return {\"answer\": solver.invoke({\"q\": s[\"question\"], \"a\": \"\"})[\"a\"]}\nprint(call_child({\"question\": \"abc\", \"answer\": \"\"}))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Parent and child use different keys."
+    },
+    {
+     "to": 11,
+     "say": "Compile the child on its own: it can be tested alone."
+    },
+    {
+     "to": 13,
+     "say": "A wrapper node translates between the two."
+    },
+    {
+     "to": 14,
+     "say": "The parent only sees question in, answer out."
+    }
+   ],
+   "explain": {
+    "beginner": "When the inner graph uses different names, write a small function that translates in both directions.",
+    "interview": "This keeps team-level state private (scratch notes, tool chatter) and is the clean way to build hierarchical multi-agent systems."
+   },
+   "takeaway": "Wrap a subgraph in a node to map different state keys.",
+   "interview": {
+    "q": "Why use subgraphs in multi-agent systems?",
+    "a": "Each agent or team keeps private state and tools, can be developed and tested in isolation, and exposes a narrow input/output contract to the parent graph."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "See inside with subgraphs=True",
+   "setup": "class State(TypedDict):\n    text: str\ninner = StateGraph(State)\ninner.add_node(\"clean\", lambda s: {\"text\": s[\"text\"].strip()})\ninner.add_node(\"upper\", lambda s: {\"text\": s[\"text\"].upper()})\ninner.add_edge(START, \"clean\"); inner.add_edge(\"clean\", \"upper\")\ninner.add_edge(\"upper\", END)\nouter = StateGraph(State)\nouter.add_node(\"prep\", inner.compile())\nouter.add_edge(START, \"prep\"); outer.add_edge(\"prep\", END)\napp = outer.compile()\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "subgraphs=True also streams the steps inside the subgraph, tagged by namespace."
+    }
+   ],
+   "code": "for ns, update in app.stream({\"text\": \" hi \"}, stream_mode=\"updates\",\n                             subgraphs=True):\n    print(ns[0].split(\":\")[0] if ns else \"parent\", update)\n",
+   "explain": {
+    "beginner": "Streaming with subgraphs on shows every inner step, so you can see what each team did.",
+    "interview": "The namespace tuple identifies the nested graph (node name plus task id). Essential for debugging hierarchical agents and for showing sub-agent progress in a UI."
+   },
+   "takeaway": "stream(..., subgraphs=True) reveals the inner steps.",
+   "interview": {
+    "q": "How do you debug what happens inside a LangGraph subgraph?",
+    "a": "Stream with subgraphs=True to get namespaced updates from nested graphs, use get_state(config, subgraphs=True) for their state, and inspect traces in LangSmith or Studio."
+   },
+   "hide": [
+    "END",
+    "START"
+   ]
+  }
+ ]
+}

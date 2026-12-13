@@ -1,0 +1,222 @@
+{
+ "slug": "categoricals-and-memory",
+ "part": 3,
+ "order": 3,
+ "title": "Categoricals and memory",
+ "summary": "Choosing dtypes well can cut memory many times over. category stores repeated labels as small integer codes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Measure memory",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "deep=True counts the real size of text.",
+     "out": "Index    0.0\ncity     1.2\nqty      0.8\ndtype: float64\ncity      str\nqty     int64\ndtype: object\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 100000×2",
+       "v": "    city  qty\n0  Delhi   46\n1    Goa   56\n2    Goa   10\n3   Pune   94",
+       "ch": true
+      },
+      {
+       "n": "mb",
+       "t": "Series 3",
+       "v": "{'Index': 0.000132, 'city': 1.199775, 'qty': 0.8}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "mb = df.memory_usage(deep=True) / 1e6\nprint(mb.round(2))\nprint(df.dtypes)\n",
+   "explain": {
+    "beginner": "memory_usage shows how much space each column takes.",
+    "interview": "Without deep=True, object columns report only pointer size; always measure deep."
+   },
+   "takeaway": "Measure with memory_usage(deep=True).",
+   "interview": {
+    "q": "How do you find which columns use the most memory?",
+    "a": "df.memory_usage(deep=True).sort_values(); deep=True includes the actual string payloads."
+   }
+  },
+  {
+   "title": "category and downcasting",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Three labels become int8 codes; qty fits in int8.",
+     "out": "10.0 x smaller\ncity    category\nqty         int8\ndtype: object\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 100000×2",
+       "v": "    city  qty\n0  Delhi   46\n1    Goa   56\n2    Goa   10\n3   Pune   94",
+       "ch": true
+      },
+      {
+       "n": "small",
+       "t": "DataFrame 100000×2",
+       "v": "    city  qty\n0  Delhi   46\n1    Goa   56\n2    Goa   10\n3   Pune   94",
+       "ch": true
+      },
+      {
+       "n": "before",
+       "t": "int64",
+       "v": "1999907",
+       "ch": true
+      },
+      {
+       "n": "after",
+       "t": "int64",
+       "v": "200169",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "small = df.assign(city=df[\"city\"].astype(\"category\"),\n                  qty=pd.to_numeric(df[\"qty\"], downcast=\"integer\"))\nbefore = df.memory_usage(deep=True).sum()\nafter = small.memory_usage(deep=True).sum()\nprint(round(before / after, 1), \"x smaller\")\nprint(small.dtypes)\n",
+   "explain": {
+    "beginner": "Storing repeated words as small codes and using smaller number types saves a lot of memory.",
+    "interview": "category helps when unique values are few relative to rows; it also speeds groupby. Set dtypes at read time (dtype=) for big files."
+   },
+   "takeaway": "category + downcasting shrink frames a lot.",
+   "interview": {
+    "q": "When does converting a column to category save memory?",
+    "a": "When it has few unique values relative to rows: each value is stored once and rows hold small integer codes."
+   }
+  },
+  {
+   "title": "Category gotchas",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Categories are sorted, not in a meaningful order.",
+     "out": "['hi', 'lo', 'mid']\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 100000×2",
+       "v": "    city  qty\n0  Delhi   46\n1    Goa   56\n2    Goa   10\n3   Pune   94",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Series 3",
+       "v": "{0: 'lo', 1: 'hi', 2: 'mid'}",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "say": "Ordered categories sort and compare correctly.",
+     "out": "['lo', 'mid', 'hi'] [False, True, True]\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": false
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 100000×2",
+       "v": "    city  qty\n0  Delhi   46\n1    Goa   56\n2    Goa   10\n3   Pune   94",
+       "ch": false
+      },
+      {
+       "n": "c",
+       "t": "Series 3",
+       "v": "{0: 'lo', 1: 'hi', 2: 'mid'}",
+       "ch": false
+      },
+      {
+       "n": "order",
+       "t": "CategoricalDtype",
+       "v": "CategoricalDtype(categories=['lo', 'mid', 'hi'], ordered=True, categories_dtype=str)",
+       "ch": true
+      },
+      {
+       "n": "o",
+       "t": "Series 3",
+       "v": "{0: 'lo', 1: 'hi', 2: 'mid'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "c = pd.Series([\"lo\", \"hi\", \"mid\"], dtype=\"category\")\nprint(c.cat.categories.tolist())\norder = pd.CategoricalDtype([\"lo\", \"mid\", \"hi\"], ordered=True)\no = c.astype(order)\nprint(o.sort_values().tolist(), (o > \"lo\").tolist())\n",
+   "explain": {
+    "beginner": "You can give categories a real order, like low, medium, high.",
+    "interview": "groupby on categoricals includes unseen categories unless observed=True (default in pandas 3); ordered categoricals enable comparisons."
+   },
+   "takeaway": "Use ordered categoricals for ranked labels.",
+   "interview": {
+    "q": "How do you make \"low < mid < high\" sort correctly?",
+    "a": "Cast to pd.CategoricalDtype([\"low\", \"mid\", \"high\"], ordered=True); sorting and comparisons then follow that order."
+   }
+  }
+ ],
+ "kind": "code"
+}

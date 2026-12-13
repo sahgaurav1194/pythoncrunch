@@ -1,0 +1,159 @@
+{
+ "slug": "reading-the-query-plan",
+ "part": 2,
+ "order": 5,
+ "title": "Reading the query plan",
+ "summary": "explain shows how Spark will run a query: the optimised logical plan and the physical plan with scans, filters, exchanges and joins.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A simple plan",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Read bottom-up: Range, Filter, partial HashAggregate, Exchange, final HashAggregate.",
+     "out": "== Physical Plan ==\n*(2) HashAggregate(keys=[k#1L], functions=[count(1)])\n+- Exchange hashpartitioning(k#1L, 4), ENSURE_REQUIREMENTS, [plan_id=23]\n   +- *(1) HashAggregate(keys=[k#1L], functions=[partial_count(1)])\n      +- *(1) Project [(id#0L % 5) AS k#1L]\n         +- *(1) Filter (id#0L > 50)\n            +- *(1) Range (0, 100, step=1, splits=2)\n\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, k: bigint]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "DataFrame",
+       "v": "DataFrame[k: bigint, n: string]",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "DataFrame",
+       "v": "DataFrame[k: bigint, count: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "q = a.filter(\"id > 50\").groupBy(\"k\").count()\nq.explain()\n",
+   "explain": {
+    "beginner": "explain prints Spark's plan. Read it from the bottom (the data source) to the top (the result).",
+    "interview": "Look for Exchange (shuffle), the join strategy, and whether filters sit next to the scan (pushdown)."
+   },
+   "takeaway": "Read physical plans bottom-up; Exchange = shuffle.",
+   "interview": {
+    "q": "What do you look for in a Spark physical plan?",
+    "a": "Exchanges (shuffles), join strategy (BroadcastHashJoin vs SortMergeJoin), pushed filters and read schema at the scan, and unexpected Cartesian products."
+   }
+  },
+  {
+   "title": "A join plan",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "b is hinted as small: BroadcastExchange + BroadcastHashJoin, no shuffle of a.",
+     "out": "== Physical Plan ==\n*(3) HashAggregate(keys=[n#13], functions=[count(1)])\n+- Exchange hashpartitioning(n#13, 4), ENSURE_REQUIREMENTS, [plan_id=87]\n   +- *(2) HashAggregate(keys=[n#13], functions=[partial_count(1)])\n      +- *(2) Project [n#13]\n         +- *(2) BroadcastHashJoin [k#11L], [k#12L], Inner, BuildRight, false, false\n            :- *(2) Project [(id#10L % 5) AS k#11L]\n            :  +- *(2) Filter isnotnull((id#10L % 5))\n            :     +- *(2) Range (0, 100, step=1, splits=2)\n            +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=81]\n               +- *(1) Filter isnotnull(k#12L)\n                  +- *(1) Scan ExistingRDD[k#12L,n#13]\n\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, k: bigint]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "DataFrame",
+       "v": "DataFrame[k: bigint, n: string]",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "DataFrame",
+       "v": "DataFrame[n: string, count: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "q = a.join(F.broadcast(b), \"k\").groupBy(\"n\").count()\nq.explain()\n",
+   "explain": {
+    "beginner": "This plan shows the small table being sent to every worker before the join.",
+    "interview": "A plan with SortMergeJoin on a tiny table suggests stats are missing; broadcast hints or ANALYZE TABLE fix it."
+   },
+   "takeaway": "Check the join strategy in the plan.",
+   "interview": {
+    "q": "Your join of a 5-row table with a big table is slow. What do you check?",
+    "a": "explain(): if it shows SortMergeJoin, broadcast the small side (F.broadcast or a hint) or fix table statistics so the planner chooses BroadcastHashJoin."
+   }
+  },
+  {
+   "title": "The optimizer at work",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Two filters merged into one, unused columns pruned.",
+     "out": "== Physical Plan ==\n*(1) Filter (((id#21L % 5) = 1) AND (id#21L > 90))\n+- *(1) Range (0, 100, step=1, splits=2)\n\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, k: bigint]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "DataFrame",
+       "v": "DataFrame[k: bigint, n: string]",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "q = (a.select(\"id\", \"k\").filter(\"k = 1\").filter(\"id > 90\")\n      .select(\"id\"))\nq.explain(mode=\"simple\")\n",
+   "explain": {
+    "beginner": "Spark rewrites your query to be faster, like merging two filters into one.",
+    "interview": "Catalyst applies rules: predicate pushdown, constant folding, column pruning, filter combination, join reordering (with CBO)."
+   },
+   "takeaway": "Catalyst rewrites plans before running them.",
+   "interview": {
+    "q": "What is the Catalyst optimizer?",
+    "a": "Spark SQL's rule- and cost-based optimiser that turns the logical plan into an optimised one (pushdown, pruning, constant folding, join selection) before generating physical plans and code."
+   }
+  }
+ ],
+ "kind": "code"
+}

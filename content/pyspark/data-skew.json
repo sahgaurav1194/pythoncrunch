@@ -1,0 +1,72 @@
+{
+ "slug": "data-skew",
+ "part": 2,
+ "order": 4,
+ "title": "Data skew",
+ "summary": "Skew is when a few keys hold most rows, so one task does most of the work. Fix with AQE skew joins, broadcasting, or salting.",
+ "minutes": 6,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nkeys = [\"hot\"] * 900 + [\"a\", \"b\", \"c\", \"d\"] * 25\nev = spark.createDataFrame([(k, i) for i, k in enumerate(keys)], \"k STRING, v INT\")\n",
+ "steps": [
+  {
+   "title": "See the skew",
+   "frames": [
+    {
+     "to": 1,
+     "say": "One key has 90% of rows."
+    },
+    {
+     "to": 3,
+     "say": "After shuffling by key, one partition is huge."
+    }
+   ],
+   "code": "ev.groupBy(\"k\").count().orderBy(F.desc(\"count\")).show()\nsizes = ev.repartition(\"k\").rdd.glom().map(len).collect()\nprint(sorted(sizes, reverse=True))\n",
+   "explain": {
+    "beginner": "When one value is very common, the computer that handles it gets almost all the work and everyone waits for it.",
+    "interview": "Symptoms: one task runs far longer than the rest of its stage, or OOMs; check task duration percentiles in the Spark UI."
+   },
+   "takeaway": "Skew = one hot key, one slow task.",
+   "interview": {
+    "q": "How do you detect data skew in Spark?",
+    "a": "In the Spark UI one or few tasks in a stage take much longer or process far more data (max vs median shuffle read); count rows per key to confirm."
+   }
+  },
+  {
+   "title": "Salting",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Same totals; the hot key became 4 groups of 225, one task each."
+    }
+   ],
+   "code": "n = 4\nsalted = ev.withColumn(\"salt\", (F.col(\"v\") % n).cast(\"int\"))\npart = (salted.groupBy(\"k\", \"salt\").agg(F.sum(\"v\").alias(\"s\")))\nfinal = part.groupBy(\"k\").agg(F.sum(\"s\").alias(\"total\"))\nfinal.orderBy(\"k\").show()\nhot = salted.filter(\"k = 'hot'\").groupBy(\"salt\").count()\nprint(sorted(r[\"count\"] for r in hot.collect()))\n",
+   "explain": {
+    "beginner": "Salting adds a small random-like number to the hot key so its rows spread over several tasks, then you combine the pieces.",
+    "interview": "For joins, salt the big side and explode the small side with all salt values. Two-phase aggregation is the groupBy version."
+   },
+   "takeaway": "Salt hot keys, aggregate in two steps.",
+   "interview": {
+    "q": "How does salting fix a skewed join?",
+    "a": "Append a random salt (0..n-1) to the key on the skewed side, replicate the other side n times with each salt, join on (key, salt), so the hot key is split across n tasks."
+   }
+  },
+  {
+   "title": "Let AQE help",
+   "frames": [
+    {
+     "to": 3,
+     "say": "AQE splits oversized shuffle partitions in sort-merge joins at runtime."
+    }
+   ],
+   "code": "spark.conf.set(\"spark.sql.adaptive.enabled\", \"true\")\nspark.conf.set(\"spark.sql.adaptive.skewJoin.enabled\", \"true\")\nprint(spark.conf.get(\"spark.sql.adaptive.skewJoin.enabled\"))\n",
+   "explain": {
+    "beginner": "Spark can notice a huge piece while running and split it automatically.",
+    "interview": "Adaptive Query Execution (on by default since 3.2) coalesces small partitions, switches to broadcast joins and splits skewed join partitions using runtime stats."
+   },
+   "takeaway": "AQE handles much skew automatically.",
+   "interview": {
+    "q": "What does Adaptive Query Execution do?",
+    "a": "Re-optimises at runtime using shuffle statistics: coalesces small partitions, converts sort-merge to broadcast joins when a side is small, and splits skewed partitions."
+   }
+  }
+ ]
+}

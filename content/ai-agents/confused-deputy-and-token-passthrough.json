@@ -1,0 +1,221 @@
+{
+ "slug": "confused-deputy-and-token-passthrough",
+ "part": 5,
+ "order": 5,
+ "title": "Confused deputy and token passthrough",
+ "summary": "Two classic MCP security bugs: a proxy server tricked into using its own authority for an attacker, and servers forwarding tokens that were not issued for them.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The confused deputy",
+   "scene": {
+    "els": [
+     {
+      "id": "at",
+      "type": "box",
+      "label": "Attacker",
+      "x": 160,
+      "y": 200,
+      "tone": "red",
+      "shape": "user"
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "MCP proxy",
+      "x": 360,
+      "y": 200,
+      "tone": "yellow",
+      "sub": "static client id",
+      "w": 150
+     },
+     {
+      "id": "api",
+      "type": "box",
+      "label": "Third-party API",
+      "x": 560,
+      "y": 200,
+      "tone": "peach",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "at",
+      "to": "p",
+      "label": "crafted link",
+      "hidden": true
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "api",
+      "label": "uses saved consent",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "An MCP proxy uses one static client id with a third-party API.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "An attacker sends the user a crafted authorization link.",
+     "set": {
+      "at>p": {
+       "hidden": false
+      }
+     },
+     "hot": []
+    },
+    {
+     "say": "The API sees the earlier consent cookie and skips the consent screen: the code goes to the attacker.",
+     "set": {
+      "p>api": {
+       "hidden": false
+      },
+      "api": {
+       "tone": "red"
+      }
+     },
+     "hot": []
+    }
+   ],
+   "explain": {
+    "beginner": "A trusted middleman (the deputy) is tricked into using its own permissions for someone else.",
+    "interview": "The MCP security best practices require proxy servers to get per-client user consent before forwarding to third-party authorization, validate redirect URIs exactly, and protect against CSRF with state."
+   },
+   "takeaway": "Proxies must get per-client consent, not reuse old consent.",
+   "interview": {
+    "q": "What is the confused deputy problem in MCP?",
+    "a": "An MCP proxy server using a static client id with a third-party authorization server can be tricked, via an existing consent cookie and a malicious redirect, into issuing codes to an attacker; fix with per-client consent and strict redirect validation."
+   }
+  },
+  {
+   "title": "Token passthrough is forbidden",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Client",
+      "tone": "yellow",
+      "w": 110
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 360,
+      "y": 200,
+      "label": "MCP server",
+      "tone": "peach",
+      "w": 140
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 600,
+      "y": 200,
+      "label": "Downstream API",
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "m",
+      "label": "token for API",
+      "tone": "red"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "d",
+      "label": "forwards it",
+      "tone": "red"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A client sends a token meant for some other API.",
+     "hot": [
+      "c>m"
+     ]
+    },
+    {
+     "say": "The MCP server forwards it unchanged.",
+     "hot": [
+      "m>d"
+     ],
+     "set": {
+      "m": {
+       "tone": "red"
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "An MCP server must only accept tokens made for it. Passing other tokens through breaks audit trails and lets clients skip the server's checks.",
+    "interview": "The spec forbids token passthrough: servers must validate the audience and, for downstream calls, obtain their own token (e.g. token exchange or their own OAuth client), never forward the inbound one."
+   },
+   "takeaway": "Accept only tokens issued for you; never forward them.",
+   "interview": {
+    "q": "Why is token passthrough an anti-pattern?",
+    "a": "It bypasses the MCP server's controls (rate limits, validation, auditing), lets stolen tokens be reused across services, and breaks accountability; servers must reject tokens not issued for them and use separate tokens downstream."
+   }
+  },
+  {
+   "title": "Session hijacking",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "chip",
+      "x": 360,
+      "y": 140,
+      "label": "Session id",
+      "value": "secure random, bound to user",
+      "w": 380
+     },
+     {
+      "id": "n",
+      "type": "chip",
+      "x": 360,
+      "y": 250,
+      "label": "Never",
+      "value": "use a session id as auth",
+      "w": 320
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Session ids must be unguessable and tied to the user.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "Authorization comes from the token on every request, not the session.",
+     "hot": [
+      "n"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A session id only says \"which conversation\". It must never be treated as proof of who you are.",
+    "interview": "Bind session ids to user identity (e.g. userId:sessionId), use secure random ids, and verify the token on all inbound requests."
+   },
+   "takeaway": "Session ids identify, tokens authorise.",
+   "interview": {
+    "q": "How do you prevent MCP session hijacking?",
+    "a": "Use secure random, non-guessable session ids bound to the authenticated user, never use sessions for authorization, and verify tokens on every request."
+   }
+  }
+ ]
+}

@@ -1,0 +1,72 @@
+{
+ "slug": "partitions",
+ "part": 2,
+ "order": 1,
+ "title": "Partitions",
+ "summary": "A partition is a chunk of rows processed by one task. Partition count controls parallelism; repartition shuffles, coalesce only merges.",
+ "minutes": 5,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ndf = spark.range(0, 1000, numPartitions=8)\n",
+ "steps": [
+  {
+   "title": "See the partitions",
+   "frames": [
+    {
+     "to": 1,
+     "say": "8 partitions: up to 8 tasks per stage."
+    },
+    {
+     "to": 3,
+     "say": "Rows per partition."
+    }
+   ],
+   "code": "print(df.rdd.getNumPartitions())\nsizes = df.rdd.glom().map(len).collect()\nprint(sizes)\n",
+   "explain": {
+    "beginner": "Spark cuts data into pieces called partitions. Each piece is worked on by one task.",
+    "interview": "Aim for partitions of ~100-200 MB and at least 2-4× the number of cores; too few underuse the cluster, too many add scheduling overhead."
+   },
+   "takeaway": "One partition = one task.",
+   "interview": {
+    "q": "How do you choose the number of partitions?",
+    "a": "Enough for parallelism (2-4× total cores) and sized around 100-200 MB each; tune spark.sql.shuffle.partitions or let AQE coalesce."
+   }
+  },
+  {
+   "title": "repartition vs coalesce",
+   "frames": [
+    {
+     "to": 4,
+     "say": "coalesce merges neighbours without a shuffle."
+    }
+   ],
+   "code": "r = df.repartition(4)\nc = df.coalesce(2)\nprint(r.rdd.getNumPartitions(), c.rdd.getNumPartitions())\nprint(c.rdd.glom().map(len).collect())\n",
+   "explain": {
+    "beginner": "repartition reshuffles everything into new pieces; coalesce just glues pieces together.",
+    "interview": "repartition does a full shuffle (balanced); coalesce avoids the shuffle but can create uneven partitions. Use coalesce to reduce output file count."
+   },
+   "takeaway": "repartition shuffles; coalesce merges cheaply.",
+   "interview": {
+    "q": "What is the difference between repartition and coalesce?",
+    "a": "repartition(n) performs a full shuffle to n balanced partitions (can increase or decrease); coalesce(n) only merges existing partitions without a shuffle (decrease only)."
+   }
+  },
+  {
+   "title": "Partition by key on write",
+   "frames": [
+    {
+     "to": 6,
+     "say": "One folder per value: queries on c skip other folders."
+    }
+   ],
+   "code": "import tempfile, os\npath = tempfile.mkdtemp() + \"/sales\"\ns = spark.createDataFrame([(\"IN\", 1), (\"US\", 2), (\"IN\", 3)],\n                          \"c STRING, v INT\")\ns.write.partitionBy(\"c\").parquet(path)\nprint(sorted(d for d in os.listdir(path) if d.startswith(\"c=\")))\n",
+   "explain": {
+    "beginner": "Saving data split into folders by a column lets later reads skip folders they don't need.",
+    "interview": "Partition on low-cardinality columns used in filters (date, country); high-cardinality partitioning creates millions of tiny files."
+   },
+   "takeaway": "partitionBy on write enables partition pruning.",
+   "interview": {
+    "q": "What is the small files problem?",
+    "a": "Too many tiny files (e.g. from over-partitioning) overload metadata and slow reads; fix with fewer partition columns, coalesce/repartition before write, or compaction (e.g. Delta OPTIMIZE)."
+   }
+  }
+ ]
+}

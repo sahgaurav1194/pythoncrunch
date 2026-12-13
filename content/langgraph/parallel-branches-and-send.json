@@ -1,0 +1,112 @@
+{
+ "slug": "parallel-branches-and-send",
+ "part": 3,
+ "order": 1,
+ "title": "Parallel branches and Send",
+ "summary": "Several edges out of one node run their targets in the same step, in parallel. Send goes further: it fans out one task per item, map-reduce style.",
+ "minutes": 6,
+ "setup": "import operator\nfrom typing import Annotated, TypedDict\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.types import Send\n",
+ "steps": [
+  {
+   "title": "Fan out, fan in",
+   "code": "class State(TypedDict):\n    topic: str\n    notes: Annotated[list, operator.add]\n\ng = StateGraph(State)\ng.add_node(\"web\", lambda s: {\"notes\": [f\"web on {s['topic']}\"]})\ng.add_node(\"docs\", lambda s: {\"notes\": [f\"docs on {s['topic']}\"]})\ng.add_node(\"merge\", lambda s: {\"notes\": [f\"{len(s['notes'])} merged\"]})\ng.add_edge(START, \"web\"); g.add_edge(START, \"docs\")\ng.add_edge([\"web\", \"docs\"], \"merge\"); g.add_edge(\"merge\", END)\nout = g.compile().invoke({\"topic\": \"MCP\", \"notes\": []})\nprint(out[\"notes\"])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "notes has a reducer, so parallel writes are combined."
+    },
+    {
+     "to": 9,
+     "say": "Two edges from START: web and docs run in the same step."
+    },
+    {
+     "to": 10,
+     "say": "merge waits for both before running."
+    },
+    {
+     "to": 12,
+     "say": "Both notes arrived, then the merge."
+    }
+   ],
+   "explain": {
+    "beginner": "Two nodes can run at the same time when they do not depend on each other. A later node can wait for both.",
+    "interview": "Nodes in the same super-step run concurrently; their updates are applied together (hence reducers). add_edge([a, b], c) makes c wait for both a and b."
+   },
+   "takeaway": "Multiple edges out = parallel; a list of sources = wait for all.",
+   "interview": {
+    "q": "How do you make a LangGraph node wait for two parallel branches?",
+    "a": "add_edge([\"branch_a\", \"branch_b\"], \"join\"): the join node runs only after both have completed in the step; shared keys need reducers to merge their updates."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Map-reduce with Send",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A router returns one Send per item: node name + its own input."
+    },
+    {
+     "to": 8,
+     "say": "Each copy of summarise gets just its item."
+    },
+    {
+     "to": 12,
+     "say": "The number of branches is decided at run time."
+    },
+    {
+     "to": 14,
+     "say": "Three summaries came back and were combined."
+    }
+   ],
+   "code": "class State(TypedDict):\n    docs: list\n    summaries: Annotated[list, operator.add]\n\ndef fan_out(s):\n    return [Send(\"summarise\", {\"doc\": d}) for d in s[\"docs\"]]\ndef summarise(task):\n    return {\"summaries\": [task[\"doc\"][:4] + \"…\"]}\ng = StateGraph(State)\ng.add_node(\"summarise\", summarise)\ng.add_conditional_edges(START, fan_out, [\"summarise\"])\ng.add_edge(\"summarise\", END)\ndocs = [\"alpha doc\", \"beta doc\", \"gamma doc\"]\nprint(g.compile().invoke({\"docs\": docs, \"summaries\": []})[\"summaries\"])\n",
+   "explain": {
+    "beginner": "Send lets you say \"run this node once for each item in my list\", even if you do not know how many items there will be until the run.",
+    "interview": "Send(node, arg) delivers a custom payload (not the whole state) to each parallel invocation; results merge via reducers. This is how orchestrator-workers is built in LangGraph."
+   },
+   "takeaway": "Send fans out one node call per item at run time.",
+   "interview": {
+    "q": "How do you implement map-reduce in LangGraph?",
+    "a": "A conditional edge returns a list of Send(node, payload) objects (one per item); each runs in parallel with its own payload and writes to a reducer key; a later node reduces the combined results."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Limits and partial failures",
+   "code": "class State(TypedDict):\n    ids: list\n    out: Annotated[list, operator.add]\ndef work(t):\n    if t[\"i\"] == 2:\n        return {\"out\": [f\"{t['i']}: failed, retry later\"]}\n    return {\"out\": [f\"{t['i']}: ok\"]}\ndef fan(s):\n    return [Send(\"work\", {\"i\": i}) for i in s[\"ids\"]]\ng = StateGraph(State); g.add_node(\"work\", work)\ng.add_conditional_edges(START, fan, [\"work\"]); g.add_edge(\"work\", END)\ncfg = {\"max_concurrency\": 2}\nres = g.compile().invoke({\"ids\": [1, 2, 3], \"out\": []}, cfg)\nprint(sorted(res[\"out\"]))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Each worker reports its own failure instead of raising."
+    },
+    {
+     "to": 13,
+     "say": "max_concurrency caps how many branches run at once."
+    },
+    {
+     "to": 14,
+     "say": "Sort results: parallel branches can finish in any order."
+    }
+   ],
+   "explain": {
+    "beginner": "When many copies run at once, limit how many run together, let each one report its own problem, and do not rely on the order they finish in.",
+    "interview": "An uncaught exception in one branch fails the whole super-step. Catch per item and record status, add retry policies (add_node(..., retry_policy=RetryPolicy(...))) and cap concurrency for rate limits."
+   },
+   "takeaway": "Cap concurrency, catch errors per branch, sort the results.",
+   "interview": {
+    "q": "What can go wrong with large Send fan-outs?",
+    "a": "Rate limits and cost spikes, nondeterministic result order, and one failing branch failing the whole step; cap concurrency, catch errors per item, use retry policies and key results by item."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  }
+ ]
+}

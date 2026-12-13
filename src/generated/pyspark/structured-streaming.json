@@ -1,0 +1,210 @@
+{
+ "slug": "structured-streaming",
+ "part": 3,
+ "order": 3,
+ "title": "Structured Streaming",
+ "summary": "Structured Streaming treats a stream as a table that keeps growing. You write the same DataFrame code; Spark runs it in micro-batches with checkpoints.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A streaming query",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Same groupBy code as batch; each trigger processes new files.",
+     "out": "+----+-----+\n|user|total|\n+----+-----+\n|   a|    5|\n|   b|    7|\n+----+-----+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "inbox",
+       "t": "str",
+       "v": "'/tmp/tmptao0_bwv'",
+       "ch": true
+      },
+      {
+       "n": "schema",
+       "t": "str",
+       "v": "'user STRING, amt INT, ts TIMESTAMP'",
+       "ch": true
+      },
+      {
+       "n": "stream",
+       "t": "DataFrame",
+       "v": "DataFrame[user: string, amt: int, ts: timestamp]",
+       "ch": true
+      },
+      {
+       "n": "totals",
+       "t": "DataFrame",
+       "v": "DataFrame[user: string, total: bigint]",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "StreamingQuery",
+       "v": "pyspark.StreamingQuery",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "drop(\"1.json\", [{\"user\": \"a\", \"amt\": 5, \"ts\": \"2026-01-01 10:00:01\"},\n                {\"user\": \"b\", \"amt\": 7, \"ts\": \"2026-01-01 10:00:20\"}])\nstream = spark.readStream.schema(schema).json(inbox)\ntotals = stream.groupBy(\"user\").agg(F.sum(\"amt\").alias(\"total\"))\nq = (totals.writeStream.outputMode(\"complete\").format(\"memory\")\n     .queryName(\"totals\").trigger(availableNow=True).start())\nq.awaitTermination()\nspark.sql(\"SELECT * FROM totals ORDER BY user\").show()\n",
+   "explain": {
+    "beginner": "Streaming lets Spark keep processing new data as it arrives, using the same code you write for tables.",
+    "interview": "Sources: Kafka, files, sockets; sinks: Kafka, files, Delta, foreachBatch. Output modes: append, update, complete. availableNow processes what's there, then stops."
+   },
+   "takeaway": "A stream is an unbounded table processed in micro-batches.",
+   "interview": {
+    "q": "What output modes does Structured Streaming support?",
+    "a": "append (only new final rows), update (changed rows since last trigger), and complete (the whole result table each trigger, only for aggregations)."
+   }
+  },
+  {
+   "title": "Event-time windows",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Sums per 1-minute window, using the event's own timestamp.",
+     "out": "+-------------------+---+\n|start              |amt|\n+-------------------+---+\n|2026-01-01 10:00:00|7  |\n|2026-01-01 10:01:00|7  |\n+-------------------+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "inbox",
+       "t": "str",
+       "v": "'/tmp/tmpk4qwgyct'",
+       "ch": true
+      },
+      {
+       "n": "schema",
+       "t": "str",
+       "v": "'user STRING, amt INT, ts TIMESTAMP'",
+       "ch": true
+      },
+      {
+       "n": "win",
+       "t": "DataFrame",
+       "v": "DataFrame[window: struct<start:timestamp,end:timestamp>, amt: bigint]",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "StreamingQuery",
+       "v": "pyspark.StreamingQuery",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "drop(\"2.json\", [{\"user\": \"a\", \"amt\": 7, \"ts\": \"2026-01-01 10:00:20\"},\n                {\"user\": \"a\", \"amt\": 3, \"ts\": \"2026-01-01 10:01:10\"},\n                {\"user\": \"b\", \"amt\": 4, \"ts\": \"2026-01-01 10:01:40\"}])\nwin = (spark.readStream.schema(schema).json(inbox)\n       .groupBy(F.window(\"ts\", \"1 minute\"))\n       .agg(F.sum(\"amt\").alias(\"amt\")))\nq = (win.writeStream.outputMode(\"complete\").format(\"memory\")\n     .queryName(\"win\").trigger(availableNow=True).start())\nq.awaitTermination()\nspark.sql(\"SELECT window.start, amt FROM win ORDER BY start\") \\\n     .show(truncate=False)\n",
+   "explain": {
+    "beginner": "Windows group events into time buckets, like \"every minute\", based on when each event happened.",
+    "interview": "Event time (in the data) differs from processing time; tumbling windows don't overlap, sliding windows do (window(ts, \"10 min\", \"5 min\"))."
+   },
+   "takeaway": "Group by window(event_time, size) for time buckets.",
+   "interview": {
+    "q": "What is the difference between event time and processing time?",
+    "a": "Event time is when the event happened (a field in the data); processing time is when Spark sees it. Windowing by event time gives correct results even with delays."
+   }
+  },
+  {
+   "title": "Watermarks and checkpoints",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "The watermark bounds state; the checkpoint lets a restart resume.",
+     "out": "['.metadata.crc', 'commits', 'metadata']\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "inbox",
+       "t": "str",
+       "v": "'/tmp/tmp8j62ieke'",
+       "ch": true
+      },
+      {
+       "n": "schema",
+       "t": "str",
+       "v": "'user STRING, amt INT, ts TIMESTAMP'",
+       "ch": true
+      },
+      {
+       "n": "ck",
+       "t": "str",
+       "v": "'/tmp/tmp6mqp2ign'",
+       "ch": true
+      },
+      {
+       "n": "late_ok",
+       "t": "DataFrame",
+       "v": "DataFrame[window: struct<start:timestamp,end:timestamp>, count: bigint]",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "StreamingQuery",
+       "v": "pyspark.StreamingQuery",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "ck = tempfile.mkdtemp()\nlate_ok = (spark.readStream.schema(schema).json(inbox)\n           .withWatermark(\"ts\", \"10 minutes\")\n           .groupBy(F.window(\"ts\", \"1 minute\")).count())\nq = (late_ok.writeStream.outputMode(\"update\").format(\"memory\")\n     .queryName(\"wm\").option(\"checkpointLocation\", ck)\n     .trigger(availableNow=True).start())\nq.awaitTermination()\nprint(sorted(os.listdir(ck))[:3])\n",
+   "explain": {
+    "beginner": "A watermark says how late data may arrive; after that, old windows are closed. A checkpoint remembers progress so a restart continues where it stopped.",
+    "interview": "Watermark = max event time seen minus delay; state for older windows is dropped and later events ignored. Checkpoints + replayable sources + idempotent sinks give exactly-once results."
+   },
+   "takeaway": "Watermarks bound state; checkpoints enable recovery.",
+   "interview": {
+    "q": "What does withWatermark do in Structured Streaming?",
+    "a": "It tells Spark how late events may arrive; windows older than (max event time − delay) are finalised and their state dropped, so memory stays bounded and late data beyond it is ignored."
+   }
+  }
+ ],
+ "kind": "code"
+}

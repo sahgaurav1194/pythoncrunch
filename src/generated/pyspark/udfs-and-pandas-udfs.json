@@ -1,0 +1,136 @@
+{
+ "slug": "udfs-and-pandas-udfs",
+ "part": 3,
+ "order": 1,
+ "title": "UDFs and pandas UDFs",
+ "summary": "Python UDFs send rows to Python one at a time. pandas UDFs send Arrow batches, which is much faster. Built-in functions beat both.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A Python UDF",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Works, but each row is pickled to a Python worker and back.",
+     "out": "+---+----+-----+\n| id| amt|gross|\n+---+----+-----+\n|  1|20.0| 23.6|\n|  2|35.5|41.89|\n|  3| 9.0|10.62|\n+---+----+-----+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, amt: double]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "@F.udf(\"double\")\ndef with_tax(x):\n    return round(x * 1.18, 2)\ndf.withColumn(\"gross\", with_tax(\"amt\")).show()\n",
+   "explain": {
+    "beginner": "A UDF lets you run your own Python function on a column, but it is slow because data has to travel to Python.",
+    "interview": "Plain UDFs are black boxes to Catalyst (no pushdown) and pay per-row serialisation."
+   },
+   "takeaway": "Plain Python UDFs are slow black boxes.",
+   "interview": {
+    "q": "Why are Python UDFs slow in PySpark?",
+    "a": "Rows are serialised from the JVM to a Python worker and back one at a time, and Catalyst can't optimise inside them."
+   }
+  },
+  {
+   "title": "A pandas UDF",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Columns arrive as pandas Series in Arrow batches: vectorised.",
+     "out": "+---+----+-----+\n| id| amt|gross|\n+---+----+-----+\n|  1|20.0| 23.6|\n|  2|35.5|41.89|\n|  3| 9.0|10.62|\n+---+----+-----+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, amt: double]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "@F.pandas_udf(\"double\")\ndef with_tax_vec(x: pd.Series) -> pd.Series:\n    return (x * 1.18).round(2)\ndf.withColumn(\"gross\", with_tax_vec(\"amt\")).show()\n",
+   "explain": {
+    "beginner": "A pandas UDF gets a whole batch of values as a pandas column, so it runs much faster.",
+    "interview": "Arrow transfers columnar batches with little overhead; typical speedups are several times to 100× over row UDFs."
+   },
+   "takeaway": "pandas UDFs process Arrow batches.",
+   "interview": {
+    "q": "What is a pandas UDF?",
+    "a": "A vectorised UDF that receives and returns pandas Series (or DataFrames) via Apache Arrow batches, avoiding per-row serialisation."
+   }
+  },
+  {
+   "title": "Group-wise pandas",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Each group arrives as a pandas DataFrame, e.g. to train one model per group.",
+     "out": "+---+----+\n|  k|   v|\n+---+----+\n|  a|-1.0|\n|  a| 1.0|\n|  b| 0.0|\n+---+----+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, amt: double]",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, v: double]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "g = spark.createDataFrame([(\"a\", 1.0), (\"a\", 3.0), (\"b\", 5.0)],\n                          \"k STRING, v DOUBLE\")\ndef centre(pdf: pd.DataFrame) -> pd.DataFrame:\n    return pdf.assign(v=pdf.v - pdf.v.mean())\ng.groupBy(\"k\").applyInPandas(centre, \"k STRING, v DOUBLE\") \\\n .orderBy(\"k\", \"v\").show()\n",
+   "explain": {
+    "beginner": "applyInPandas gives each group to your function as a small pandas table.",
+    "interview": "Common for per-entity model training or scoring; every group must fit in one executor's memory."
+   },
+   "takeaway": "applyInPandas runs pandas code per group.",
+   "interview": {
+    "q": "How do you train one small model per store in Spark?",
+    "a": "groupBy(\"store\").applyInPandas(train_fn, schema): each store's rows arrive as a pandas DataFrame on an executor; groups must fit in memory."
+   }
+  }
+ ],
+ "kind": "code"
+}

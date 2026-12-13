@@ -1,0 +1,88 @@
+{
+  "slug": "solid-and-composition",
+  "part": 6,
+  "order": 11,
+  "title": "SOLID and composition",
+  "summary": "The five SOLID principles in small Python examples, plus composition over inheritance and dependency injection for testable code.",
+  "minutes": 7,
+  "steps": [
+    {
+      "title": "S: one reason to change",
+      "code": "class Report:\n    def __init__(self, sales):\n        self.sales = sales\n    def total(self):\n        return sum(self.sales)\n\ndef as_text(report):\n    return f\"Total: {report.total()}\"\n\nr = Report([120, 80, 45])\nprint(as_text(r))",
+      "explain": {
+        "beginner": "The `Report` class only does the maths. Turning it into text is a separate function. If the text format changes, the maths code is not touched.",
+        "interview": "Single Responsibility: a unit should have one reason to change (one actor it serves). Separating calculation from presentation lets you add HTML or JSON output without editing and re-testing the domain class."
+      },
+      "takeaway": "Single Responsibility: keep calculation and formatting apart so each changes for one reason.",
+      "interview": {
+        "q": "What is the Single Responsibility Principle?",
+        "a": "A class or module should have one reason to change, i.e. serve one concern. E.g. keep business logic separate from formatting, persistence and I/O so changes in one don't ripple into the others."
+      }
+    },
+    {
+      "title": "O: add behaviour without editing",
+      "code": "class NoDiscount:\n    def apply(self, price):\n        return price\n\nclass TenPercent:\n    def apply(self, price):\n        return price * 0.9\n\ndef checkout(price, discount):\n    return round(discount.apply(price), 2)\n\nprint(checkout(200, NoDiscount()), checkout(200, TenPercent()))",
+      "explain": {
+        "beginner": "`checkout` works with any object that has an `apply` method. To add a new kind of discount you write a new class; `checkout` itself never changes.",
+        "interview": "Open/Closed: open for extension, closed for modification. Polymorphism (duck typing or a Protocol) replaces growing if/elif chains on a type field, so new variants don't touch tested code."
+      },
+      "takeaway": "Open/Closed: add a new class instead of another `elif` in old code.",
+      "interview": {
+        "q": "How does the Open/Closed Principle look in Python?",
+        "a": "Code depends on a behaviour (a method or Protocol) rather than branching on types; new variants are new classes or functions passed in, so existing, tested functions don't need edits."
+      }
+    },
+    {
+      "title": "L: subclasses must keep promises",
+      "code": "class Rect:\n    def __init__(self, w, h):\n        self.w, self.h = w, h\n    def set_width(self, w):\n        self.w = w\n\nclass Square(Rect):\n    def set_width(self, w):\n        self.w = self.h = w\n\ns = Square(2, 2); s.set_width(5)\nprint(s.w * s.h, \"but a Rect user expects\", 5 * 2)",
+      "explain": {
+        "beginner": "Code written for rectangles expects that changing the width keeps the height. The square secretly changes both, so that code gets a surprise: 25 instead of 10.",
+        "interview": "Liskov Substitution: any subclass instance must work wherever the base is expected, keeping its contracts (pre/postconditions, invariants). Square-is-a-Rect breaks setter expectations; model them as separate types or make them immutable."
+      },
+      "takeaway": "Liskov: a subclass must be usable anywhere its parent is, with no surprises.",
+      "interview": {
+        "q": "Why is Square inheriting from Rectangle a classic LSP violation?",
+        "a": "Callers of Rectangle assume setting width leaves height unchanged; Square must change both, so substituting it breaks their expectations. Prefer separate classes, a shared read-only Shape interface, or immutability."
+      }
+    },
+    {
+      "title": "I and D: depend on small interfaces",
+      "code": "from typing import Protocol\nclass Sender(Protocol):\n    def send(self, to: str, text: str) -> None: ...\n\nclass EmailSender:\n    def send(self, to, text):\n        print(f\"email to {to}: {text}\")\n\ndef welcome(user, sender: Sender):\n    sender.send(user, f\"Welcome, {user}!\")\nwelcome(\"asha\", EmailSender())",
+      "explain": {
+        "beginner": "`welcome` only needs something that can `send`. Here we pass an email sender; tomorrow it could be SMS, and in tests a fake. `welcome` never changes.",
+        "interview": "Interface Segregation: depend on the smallest interface you use (a one-method Protocol), not a fat class. Dependency Inversion: high-level code depends on that abstraction and receives the concrete implementation (dependency injection), which makes it testable."
+      },
+      "takeaway": "Ask for a small interface and pass the real thing in. Tests can pass a fake.",
+      "interview": {
+        "q": "What is dependency injection and why does it help testing?",
+        "a": "Passing collaborators (senders, DB clients, model clients) into a function or constructor instead of creating them inside. High-level code depends on an abstraction, and tests inject fakes without patching."
+      }
+    },
+    {
+      "title": "Use the fake in a test",
+      "code": "class FakeSender:\n    def __init__(self):\n        self.sent = []\n    def send(self, to, text):\n        self.sent.append((to, text))\n\ndef welcome(user, sender):\n    sender.send(user, f\"Welcome, {user}!\")\n\nfake = FakeSender()\nwelcome(\"asha\", fake)\nprint(fake.sent)",
+      "explain": {
+        "beginner": "The test hands `welcome` a fake sender, then checks what it recorded. No real email is sent.",
+        "interview": "This is the payoff of dependency inversion: deterministic unit tests with no network, and swapping providers (e.g. one LLM client for another) without touching business logic."
+      },
+      "takeaway": "Injected dependencies make tests simple: pass a fake, then check what it recorded.",
+      "interview": {
+        "q": "How would you unit test code that calls an external API?",
+        "a": "Inject the client as a dependency behind a small interface, pass a fake or stub in tests that records calls and returns canned data, and keep a few integration tests against the real service."
+      }
+    },
+    {
+      "title": "Composition over inheritance",
+      "code": "class Engine:\n    def start(self):\n        return \"vroom\"\n\nclass Car:\n    def __init__(self, engine):\n        self.engine = engine\n    def drive(self):\n        return self.engine.start() + \", driving\"\n\ncar = Car(Engine())\nprint(car.drive())",
+      "explain": {
+        "beginner": "A car has an engine; it isn't a kind of engine. Building objects out of parts keeps each part simple and easy to swap.",
+        "interview": "Prefer has-a (composition) to is-a (inheritance) when you only want to reuse behaviour. Deep hierarchies couple subclasses to parent internals (fragile base class); composition plus small interfaces keeps changes local."
+      },
+      "takeaway": "Prefer has-a over is-a: build objects from parts you can swap.",
+      "interview": {
+        "q": "When should you prefer composition over inheritance?",
+        "a": "When the relationship is has-a or you only need to reuse behaviour; composition avoids fragile base classes and deep hierarchies, and parts can be swapped at runtime. Use inheritance for true is-a with substitutable behaviour."
+      }
+    }
+  ]
+}

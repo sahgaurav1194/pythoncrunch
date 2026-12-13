@@ -1,0 +1,264 @@
+{
+ "slug": "a-supervisor-multi-agent-graph",
+ "part": 3,
+ "order": 3,
+ "title": "A supervisor multi-agent graph",
+ "summary": "A supervisor node picks which worker runs next using structured output; workers report back; the supervisor ends the run with FINISH.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Supervisor and workers",
+   "code": "class State(TypedDict):\n    task: str\n    log: Annotated[list, operator.add]\n\nboss = ScriptedSupervisor([\"researcher\", \"writer\", \"FINISH\"])\ndef supervisor(s):\n    return {\"log\": [f\"boss -> {boss.invoke(s).next}\"]}\ndef researcher(s):\n    return {\"log\": [\"researcher: found 3 sources\"]}\ndef writer(s):\n    return {\"log\": [\"writer: drafted the post\"]}\nprint(Next.model_json_schema()[\"properties\"][\"next\"][\"enum\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "In real code: llm.with_structured_output(Next), forcing one of three choices.",
+     "out": "",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "The supervisor records its decision.",
+     "out": "",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Workers do their part.",
+     "out": "",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      12
+     ],
+     "say": "The choices the model is allowed to make.",
+     "out": "['researcher', 'writer', 'FINISH']\n",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The boss chooses who works next, from a fixed list. Each worker does its job and adds a note.",
+    "interview": "A Literal schema makes routing reliable. Include FINISH so the supervisor can end; include the task and worker outputs in its prompt."
+   },
+   "takeaway": "A Literal schema makes supervisor routing reliable.",
+   "interview": {
+    "q": "How do you make a supervisor's routing decision robust?",
+    "a": "Use structured output constrained to valid worker names plus FINISH, give it the task and recent results, cap total turns, and evaluate routing decisions on test cases."
+   }
+  },
+  {
+   "title": "Wire the loop",
+   "code": "def supervisor(s):\n    pick = boss.invoke(s).next\n    return {\"nxt\": pick, \"log\": [f\"boss -> {pick}\"]}\ng = StateGraph(State)\ng.add_node(\"supervisor\", supervisor)\ng.add_node(\"researcher\", researcher)\ng.add_node(\"writer\", writer)\ng.add_edge(START, \"supervisor\")\ng.add_conditional_edges(\"supervisor\", lambda s: s[\"nxt\"],\n    {\"researcher\": \"researcher\", \"writer\": \"writer\", \"FINISH\": END})\nfor w in [\"researcher\", \"writer\"]:\n    g.add_edge(w, \"supervisor\")\nout = g.compile().invoke({\"task\": \"post on MCP\", \"log\": [], \"nxt\": \"\"})\nprint(\"\\n\".join(out[\"log\"]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "The supervisor stores its pick in state.",
+     "out": "",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Route on the pick; FINISH maps to END.",
+     "out": "",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": false
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      11,
+      12
+     ],
+     "say": "Every worker returns to the supervisor.",
+     "out": "",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": false
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": false
+      },
+      {
+       "n": "w",
+       "t": "str",
+       "v": "'writer'",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      13,
+      14
+     ],
+     "say": "The full run: boss, worker, boss, worker, boss, done.",
+     "out": "boss -> researcher\nresearcher: found 3 sources\nboss -> writer\nwriter: drafted the post\nboss -> FINISH\n",
+     "vars": [
+      {
+       "n": "boss",
+       "t": "ScriptedSupervisor",
+       "v": "<__main__.ScriptedSupervisor object>",
+       "ch": false
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": false
+      },
+      {
+       "n": "w",
+       "t": "str",
+       "v": "'writer'",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "dict (3)",
+       "v": "{'task': 'post on MCP', 'log': ['boss -> researcher', 'researcher: found 3 sources', 'boss -> writer', 'writer: drafted…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The boss sends work out, gets it back, and decides again, until it says finish.",
+    "interview": "langgraph-supervisor packages this (create_supervisor) with handoff tools; a Command(goto=...) return from nodes is another way to route without conditional edges."
+   },
+   "takeaway": "Workers edge back to the supervisor; FINISH routes to END.",
+   "interview": {
+    "q": "What is Command(goto=...) in LangGraph?",
+    "a": "A node return value that both updates state and names the next node, letting a node route dynamically (used for handoffs between agents) without separate conditional edges."
+   }
+  },
+  {
+   "title": "Routing with Command",
+   "code": "from langgraph.types import Command\ndef triage(s) -> Command[Literal[\"billing\", \"__end__\"]]:\n    dest = \"billing\" if \"refund\" in s[\"task\"] else END\n    return Command(goto=dest, update={\"log\": [f\"triage -> {dest}\"]})\n\nclass S(TypedDict):\n    task: str\n    log: Annotated[list, operator.add]\ng = StateGraph(S)\ng.add_node(\"triage\", triage)\ng.add_node(\"billing\", lambda s: {\"log\": [\"billing handled it\"]})\ng.add_edge(START, \"triage\"); g.add_edge(\"billing\", END)\nprint(g.compile().invoke({\"task\": \"refund pls\", \"log\": []})[\"log\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "The node updates state and chooses where to go next in one return.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "No conditional edge needed: the handoff is in the node.",
+     "out": "['triage -> billing', 'billing handled it']\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A node can say \"update this, and go there next\" in one go. That is how agents hand off to each other.",
+    "interview": "The return annotation lists possible destinations so the graph can be drawn. Command(graph=Command.PARENT) can jump to a node in the parent graph, used for handoffs out of subgraph agents."
+   },
+   "takeaway": "Command(goto, update) routes from inside a node.",
+   "interview": {
+    "q": "How are agent handoffs implemented in LangGraph?",
+    "a": "A handoff tool or node returns Command(goto=\"other_agent\", update={...}) (with graph=Command.PARENT from inside a subgraph agent), moving control and state to the target agent."
+   }
+  }
+ ],
+ "kind": "code"
+}

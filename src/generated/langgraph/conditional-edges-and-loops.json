@@ -1,0 +1,185 @@
+{
+ "slug": "conditional-edges-and-loops",
+ "part": 2,
+ "order": 2,
+ "title": "Conditional edges and loops",
+ "summary": "A conditional edge calls a function on the state to pick the next node. Point it back to an earlier node and you get a loop: the heart of every agent.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Branch on the state",
+   "code": "class State(TypedDict):\n    n: int\n    label: str\n\ndef route(state: State) -> str:\n    return \"even\" if state[\"n\"] % 2 == 0 else \"odd\"\n\ng = StateGraph(State)\ng.add_node(\"even\", lambda s: {\"label\": \"even\"})\ng.add_node(\"odd\", lambda s: {\"label\": \"odd\"})\ng.add_conditional_edges(START, route)\ng.add_edge(\"even\", END); g.add_edge(\"odd\", END)\napp = g.compile()\nprint(app.invoke({\"n\": 7, \"label\": \"\"})[\"label\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A router function returns the name of the next node.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "add_conditional_edges uses it to choose.",
+     "out": "",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      12,
+      13,
+      14
+     ],
+     "say": "7 is odd, so the \"odd\" node ran.",
+     "out": "odd\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": false
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A conditional edge is a fork in the road: a small function looks at the state and says which way to go.",
+    "interview": "The router can return a node name, a list of names (fan-out) or END. Pass a path_map dict to map labels to nodes and to make the graph drawable."
+   },
+   "takeaway": "Conditional edges pick the next node from the state.",
+   "interview": {
+    "q": "How does routing work in LangGraph?",
+    "a": "add_conditional_edges(source, fn, path_map?) calls fn(state) after the source node; its return value (node name, list, or END) decides the next node(s)."
+   }
+  },
+  {
+   "title": "A loop with a stop rule",
+   "code": "class State(TypedDict):\n    draft: str\n    tries: int\n\ndef write(s):\n    return {\"draft\": s[\"draft\"] + \"!\", \"tries\": s[\"tries\"] + 1}\ndef good_enough(s):\n    return END if len(s[\"draft\"]) >= 4 or s[\"tries\"] >= 5 else \"write\"\n\ng = StateGraph(State)\ng.add_node(\"write\", write)\ng.add_edge(START, \"write\")\ng.add_conditional_edges(\"write\", good_enough)\nprint(g.compile().invoke({\"draft\": \"Hi\", \"tries\": 0}))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "The router returns END when good, else loops back.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "write → check → write → check → END.",
+     "out": "",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      14
+     ],
+     "say": "Two passes were enough.",
+     "out": "{'draft': 'Hi!!', 'tries': 2}\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An edge that points back to an earlier node makes a loop. The router decides when to stop.",
+    "interview": "Always include a hard cap (tries) in loop conditions. LangGraph also enforces recursion_limit (default 25 super-steps) and raises GraphRecursionError when exceeded."
+   },
+   "takeaway": "Route back to loop; route to END to stop.",
+   "interview": {
+    "q": "How does LangGraph prevent infinite loops?",
+    "a": "A recursion_limit on super-steps per run (default 25, configurable in config) raises GraphRecursionError; you should also add explicit counters or budgets to your routing logic."
+   }
+  },
+  {
+   "title": "Hitting the recursion limit",
+   "code": "from langgraph.errors import GraphRecursionError\ntry:\n    app.invoke({\"n\": 0}, {\"recursion_limit\": 5})\nexcept GraphRecursionError as e:\n    print(type(e).__name__)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "A graph that never stops is cut off by the recursion limit.",
+     "out": "GraphRecursionError\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If a loop never ends, LangGraph stops it after a set number of steps and raises an error.",
+    "interview": "Treat GraphRecursionError as a signal to inspect the trace: usually a router that never returns END or a tool that keeps failing."
+   },
+   "takeaway": "recursion_limit is the safety net for runaway loops.",
+   "interview": {
+    "q": "What is GraphRecursionError?",
+    "a": "The error LangGraph raises when a run exceeds its recursion_limit of super-steps, usually from a loop whose exit condition is never met."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,80 @@
+{
+ "slug": "merge-and-join",
+ "part": 2,
+ "order": 2,
+ "title": "merge and join",
+ "summary": "merge joins two tables on key columns like SQL. Choose how (inner, left, right, outer) and validate the key relationship to avoid row blow-ups.",
+ "minutes": 6,
+ "setup": "import pandas as pd\norders = pd.DataFrame({\"oid\": [1, 2, 3, 4],\n                       \"cust\": [\"a\", \"b\", \"a\", \"z\"],\n                       \"amt\": [50, 20, 70, 10]})\ncusts = pd.DataFrame({\"cust\": [\"a\", \"b\", \"c\"],\n                      \"name\": [\"Asha\", \"Ben\", \"Chen\"]})\n",
+ "steps": [
+  {
+   "title": "Inner and left",
+   "frames": [
+    {
+     "to": 1,
+     "say": "Inner: only keys in both. Order 4 (cust z) is gone."
+    },
+    {
+     "to": 2,
+     "say": "Left: keep every order; missing names become NaN."
+    }
+   ],
+   "code": "print(orders.merge(custs, on=\"cust\"))\nprint(orders.merge(custs, on=\"cust\", how=\"left\"))\n",
+   "explain": {
+    "beginner": "merge lines up rows from two tables using a shared column, like matching orders to customers.",
+    "interview": "Same semantics as SQL joins; left joins are the usual choice to keep the fact table's rows."
+   },
+   "takeaway": "how picks which unmatched rows survive.",
+   "interview": {
+    "q": "What does a left merge keep?",
+    "a": "Every row of the left table; matching right rows are attached and non-matches get NaN in right columns."
+   }
+  },
+  {
+   "title": "Find unmatched rows",
+   "frames": [
+    {
+     "to": 2,
+     "say": "_merge says where each row came from."
+    },
+    {
+     "to": 3,
+     "say": "Orders with no customer record."
+    }
+   ],
+   "code": "m = orders.merge(custs, on=\"cust\", how=\"outer\", indicator=True)\nprint(m[[\"oid\", \"cust\", \"_merge\"]])\nprint(m[m[\"_merge\"] == \"left_only\"][\"oid\"].tolist())\n",
+   "explain": {
+    "beginner": "indicator adds a column telling you which table each row matched in.",
+    "interview": "An outer merge with indicator=True is the standard way to reconcile two datasets."
+   },
+   "takeaway": "indicator=True reveals unmatched keys.",
+   "interview": {
+    "q": "How do you find rows in A with no match in B?",
+    "a": "A.merge(B, on=key, how=\"left\", indicator=True) then keep _merge == \"left_only\" (an anti-join)."
+   }
+  },
+  {
+   "title": "Duplicate keys blow up",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Customer a had 2 orders x 2 rows = 4 rows."
+    },
+    {
+     "to": 6,
+     "say": "validate catches it."
+    }
+   ],
+   "code": "dup = pd.DataFrame({\"cust\": [\"a\", \"a\"], \"tier\": [\"gold\", \"vip\"]})\nprint(len(orders.merge(dup, on=\"cust\")))\ntry:\n    orders.merge(dup, on=\"cust\", validate=\"many_to_one\")\nexcept Exception as e:\n    print(type(e).__name__)\n",
+   "explain": {
+    "beginner": "If the key repeats on both sides, every pair matches and rows multiply.",
+    "interview": "validate=\"one_to_one\" / \"many_to_one\" raises MergeError on unexpected duplicates; check row counts after every merge."
+   },
+   "takeaway": "Use validate= to guard key assumptions.",
+   "interview": {
+    "q": "Why did my row count grow after a merge?",
+    "a": "The key is duplicated in the right table, so each left row matches several right rows (many-to-many); dedupe or use validate=\"many_to_one\" to catch it."
+   }
+  }
+ ]
+}

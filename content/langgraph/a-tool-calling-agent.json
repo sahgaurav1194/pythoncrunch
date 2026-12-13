@@ -1,0 +1,110 @@
+{
+ "slug": "a-tool-calling-agent",
+ "part": 2,
+ "order": 4,
+ "title": "A tool-calling agent",
+ "summary": "The classic agent graph: an LLM node, a ToolNode, and a conditional edge that loops through tools until the model answers without calling one.",
+ "minutes": 7,
+ "setup": "from langgraph.graph import StateGraph, START, END, MessagesState\nfrom langgraph.prebuilt import ToolNode, tools_condition\nfrom langchain_core.tools import tool\nfrom langchain_core.messages import HumanMessage, AIMessage\nfrom langchain_core.language_models.fake_chat_models import GenericFakeChatModel\nclass Scripted(GenericFakeChatModel):\n    \"\"\"A fake chat model that plays back scripted replies, tools included.\"\"\"\n    def bind_tools(self, tools, **kw):\n        return self\ndef calls(*specs):\n    return AIMessage(\"\", tool_calls=[{\"name\": n, \"args\": a, \"id\": f\"c{i}\"}\n                                     for i, (n, a) in enumerate(specs)])\n@tool\ndef weather(city: str) -> str:\n    \"\"\"Current temperature in a city.\"\"\"\n    return {\"Pune\": \"31C\", \"Delhi\": \"24C\"}.get(city, \"unknown\")\n",
+ "steps": [
+  {
+   "title": "The two nodes",
+   "code": "first = calls((\"weather\", {\"city\": \"Pune\"}),\n              (\"weather\", {\"city\": \"Delhi\"}))\nfinal = AIMessage(\"Pune is warmer: 31C vs 24C.\")\nllm = Scripted(messages=iter([first, final])).bind_tools([weather])\n\ndef agent(state: MessagesState):\n    return {\"messages\": [llm.invoke(state[\"messages\"])]}\n\ntools = ToolNode([weather])\nprint(type(tools).__name__)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A model bound to tools. Its first reply asks for two weather calls."
+    },
+    {
+     "to": 7,
+     "say": "The agent node calls the model with the history."
+    },
+    {
+     "to": 10,
+     "say": "ToolNode runs every tool call in the last AI message."
+    }
+   ],
+   "explain": {
+    "beginner": "Two nodes do all the work: one asks the model what to do, the other runs the tools it asked for.",
+    "interview": "In real code: llm = ChatAnthropic(...).bind_tools([weather]). bind_tools sends the schemas with every call; the scripted model just replays what a real one would return."
+   },
+   "takeaway": "An agent graph = a model node + a ToolNode.",
+   "interview": {
+    "q": "What does ToolNode do?",
+    "a": "It reads the tool_calls on the last AIMessage, executes each tool (in parallel), and returns ToolMessages with matching tool_call_ids, optionally catching errors as error messages."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Wire the loop",
+   "setup": "llm = Scripted(messages=iter([\n    calls((\"weather\", {\"city\": \"Pune\"}), (\"weather\", {\"city\": \"Delhi\"})),\n    AIMessage(\"Pune is warmer: 31C vs 24C.\")])).bind_tools([weather])\ndef agent(state):\n    return {\"messages\": [llm.invoke(state[\"messages\"])]}\n",
+   "code": "g = StateGraph(MessagesState)\ng.add_node(\"agent\", agent)\ng.add_node(\"tools\", ToolNode([weather]))\ng.add_edge(START, \"agent\")\ng.add_conditional_edges(\"agent\", tools_condition)\ng.add_edge(\"tools\", \"agent\")\napp = g.compile()\nout = app.invoke({\"messages\": [HumanMessage(\"Pune or Delhi warmer?\")]})\nfor m in out[\"messages\"]:\n    print(m.type, \"|\", m.content or m.tool_calls[0][\"name\"] + \" x2\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "tools_condition: tool calls → \"tools\", otherwise END."
+    },
+    {
+     "to": 6,
+     "say": "After tools, always go back to the agent."
+    },
+    {
+     "to": 8,
+     "say": "Run it."
+    },
+    {
+     "to": 10,
+     "say": "human → ai (2 calls) → 2 tool results → final ai answer."
+    }
+   ],
+   "explain": {
+    "beginner": "The agent asks for tools, the tools run, the results go back to the agent, and it repeats until it answers in plain text.",
+    "interview": "This is ReAct as a graph. create_react_agent (langgraph.prebuilt, now also create_agent in LangChain 1.x) builds exactly this loop with extras like structured responses and hooks."
+   },
+   "takeaway": "Agent → tools → agent until no tool calls, then END.",
+   "interview": {
+    "q": "Draw the minimal LangGraph ReAct agent.",
+    "a": "START → agent (LLM with bound tools) → conditional edge (tools_condition): if tool_calls go to ToolNode, which edges back to agent; otherwise END. State is MessagesState."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "The prebuilt shortcut",
+   "setup": "llm = Scripted(messages=iter([calls((\"weather\", {\"city\": \"Delhi\"})),\n                              AIMessage(\"Delhi is 24C.\")]))\n",
+   "code": "from langgraph.prebuilt import create_react_agent\napp = create_react_agent(llm, [weather])\nout = app.invoke({\"messages\": [HumanMessage(\"Delhi weather?\")]})\nprint(out[\"messages\"][-1].content)\nprint(list(app.get_graph().nodes))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "One call builds the same agent + tools loop."
+    },
+    {
+     "to": 4,
+     "say": "Same answer."
+    },
+    {
+     "to": 5,
+     "say": "Same nodes inside."
+    }
+   ],
+   "explain": {
+    "beginner": "Because this loop is so common, LangGraph gives you a one-line version.",
+    "interview": "Use the prebuilt for standard agents; drop to a custom graph when you need extra nodes (validation, approval, memory writes) or custom routing."
+   },
+   "takeaway": "create_react_agent builds the standard tool loop for you.",
+   "interview": {
+    "q": "When would you write a custom graph instead of create_react_agent?",
+    "a": "When you need custom control flow: approval steps, validation or reflection nodes, special routing, multiple agents, custom state or non-standard memory handling."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,299 @@
+{
+ "slug": "feature-pipelines-with-spark-ml",
+ "part": 3,
+ "order": 2,
+ "title": "Feature pipelines with Spark ML",
+ "summary": "Spark ML chains feature transformers and a model into a Pipeline that trains and scores at cluster scale, like scikit-learn pipelines.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Feature stages",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Models need one vector column; these stages build it.",
+     "out": "+----+----+----------+\n|plan|mins|features  |\n+----+----+----------+\n|pro |30.0|[0.0,30.0]|\n|free|2.0 |[1.0,2.0] |\n|pro |25.0|[0.0,25.0]|\n+----+----+----------+\nonly showing top 3 rows\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (30)",
+       "v": "[('pro', 30.0, 1.0), ('free', 2.0, 0.0), ('pro', 25.0, 1.0), ('free', 5.0, 0.0), ('free', 22.0, 1.0), ('pro', 3.0, 0.0)…",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "idx",
+       "t": "StringIndexer",
+       "v": "StringIndexer_652c7e01f783",
+       "ch": true
+      },
+      {
+       "n": "ohe",
+       "t": "OneHotEncoder",
+       "v": "OneHotEncoder_d69f7f2af6ae",
+       "ch": true
+      },
+      {
+       "n": "vec",
+       "t": "VectorAssembler",
+       "v": "VectorAssembler_00c11e819b7e",
+       "ch": true
+      },
+      {
+       "n": "step1",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double, plan_i: double]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double, plan_i: double, plan_v: vector, features: vect…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "idx = StringIndexer(inputCol=\"plan\", outputCol=\"plan_i\")\nohe = OneHotEncoder(inputCols=[\"plan_i\"], outputCols=[\"plan_v\"])\nvec = VectorAssembler(inputCols=[\"plan_v\", \"mins\"],\n                      outputCol=\"features\")\nstep1 = idx.fit(data).transform(data)\nout = vec.transform(ohe.fit(step1).transform(step1))\nout.select(\"plan\", \"mins\", \"features\").show(3, truncate=False)\n",
+   "explain": {
+    "beginner": "Models in Spark want all inputs packed into one list of numbers called a feature vector.",
+    "interview": "StringIndexer maps categories to indices, OneHotEncoder to sparse vectors, VectorAssembler concatenates into \"features\"."
+   },
+   "takeaway": "Spark ML models read one \"features\" vector column.",
+   "interview": {
+    "q": "What does VectorAssembler do?",
+    "a": "Combines several numeric/vector columns into a single vector column, the input format Spark ML estimators expect."
+   }
+  },
+  {
+   "title": "A full pipeline",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "One fit trains every stage in order.",
+     "out": "+----+----+-----+----------+\n|plan|mins|label|prediction|\n+----+----+-----+----------+\n|free| 2.0|  0.0|       0.0|\n|free|22.0|  1.0|       1.0|\n| pro| 3.0|  0.0|       0.0|\n| pro|25.0|  1.0|       1.0|\n+----+----+-----+----------+\nonly showing top 4 rows\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (30)",
+       "v": "[('pro', 30.0, 1.0), ('free', 2.0, 0.0), ('pro', 25.0, 1.0), ('free', 5.0, 0.0), ('free', 22.0, 1.0), ('pro', 3.0, 0.0)…",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "idx",
+       "t": "StringIndexer",
+       "v": "StringIndexer_960c07445da0",
+       "ch": true
+      },
+      {
+       "n": "ohe",
+       "t": "OneHotEncoder",
+       "v": "OneHotEncoder_feeeb94a2c9c",
+       "ch": true
+      },
+      {
+       "n": "vec",
+       "t": "VectorAssembler",
+       "v": "VectorAssembler_640a4d2271d8",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "LogisticRegression",
+       "v": "LogisticRegression_c566db198606",
+       "ch": true
+      },
+      {
+       "n": "pipe",
+       "t": "Pipeline",
+       "v": "Pipeline_3179c7e93034",
+       "ch": true
+      },
+      {
+       "n": "train",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "test",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PipelineModel",
+       "v": "PipelineModel_e4c8a163e184",
+       "ch": true
+      },
+      {
+       "n": "pred",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double, plan_i: double, plan_v: vector, features: vect…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "lr = LogisticRegression(featuresCol=\"features\", labelCol=\"label\")\npipe = Pipeline(stages=[idx, ohe, vec, lr])\ntrain, test = data.randomSplit([0.7, 0.3], seed=7)\nmodel = pipe.fit(train)\npred = model.transform(test)\npred.select(\"plan\", \"mins\", \"label\", \"prediction\").show(4)\n",
+   "explain": {
+    "beginner": "A Pipeline runs all the steps in order, so training and prediction always use the same preparation.",
+    "interview": "Fitting the whole pipeline on train only prevents leakage; the fitted PipelineModel applies identical transforms at scoring."
+   },
+   "takeaway": "Pipeline.fit trains every stage on training data only.",
+   "interview": {
+    "q": "Why use a Pipeline in Spark ML?",
+    "a": "It packages feature transforms and the model so they're fit only on training data and applied identically at inference, and it saves/loads as one artifact."
+   }
+  },
+  {
+   "title": "Evaluate and save",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Saved pipelines reload for batch scoring jobs.",
+     "out": "1.0\n4 stages reloaded\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (30)",
+       "v": "[('pro', 30.0, 1.0), ('free', 2.0, 0.0), ('pro', 25.0, 1.0), ('free', 5.0, 0.0), ('free', 22.0, 1.0), ('pro', 3.0, 0.0)…",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "idx",
+       "t": "StringIndexer",
+       "v": "StringIndexer_29a338900cb3",
+       "ch": true
+      },
+      {
+       "n": "ohe",
+       "t": "OneHotEncoder",
+       "v": "OneHotEncoder_1033255ac2ba",
+       "ch": true
+      },
+      {
+       "n": "vec",
+       "t": "VectorAssembler",
+       "v": "VectorAssembler_14a36977bcc7",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "LogisticRegression",
+       "v": "LogisticRegression_c012caf5be3f",
+       "ch": true
+      },
+      {
+       "n": "train",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "test",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PipelineModel",
+       "v": "PipelineModel_3adb48525f81",
+       "ch": true
+      },
+      {
+       "n": "pred",
+       "t": "DataFrame",
+       "v": "DataFrame[plan: string, mins: double, label: double, plan_i: double, plan_v: vector, features: vect…",
+       "ch": true
+      },
+      {
+       "n": "auc",
+       "t": "float",
+       "v": "1.",
+       "ch": true
+      },
+      {
+       "n": "path",
+       "t": "str",
+       "v": "'/tmp/tmpgg2cuum9/m'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "from pyspark.ml.evaluation import BinaryClassificationEvaluator\nimport tempfile\nfrom pyspark.ml import PipelineModel\nauc = BinaryClassificationEvaluator(labelCol=\"label\").evaluate(pred)\nprint(round(auc, 2))\npath = tempfile.mkdtemp() + \"/m\"\nmodel.write().save(path)\nprint(len(PipelineModel.load(path).stages), \"stages reloaded\")\n",
+   "explain": {
+    "beginner": "Check how good the model is, then save the whole pipeline to use later.",
+    "interview": "Batch scoring jobs load the PipelineModel and transform new partitions; for heavy deep learning, Spark often orchestrates while models run in pandas UDFs."
+   },
+   "takeaway": "Evaluate, then save the whole PipelineModel.",
+   "interview": {
+    "q": "How would you score 1 billion rows with a trained model?",
+    "a": "Run a Spark batch job: load the saved PipelineModel (or broadcast a scikit-learn/PyTorch model into a pandas UDF) and transform partitions in parallel, writing results to Parquet/Delta."
+   }
+  }
+ ],
+ "kind": "code"
+}

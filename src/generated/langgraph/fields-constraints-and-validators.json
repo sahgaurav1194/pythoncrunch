@@ -1,0 +1,165 @@
+{
+ "slug": "fields-constraints-and-validators",
+ "part": 0,
+ "order": 2,
+ "title": "Fields, constraints and validators",
+ "summary": "Field adds limits like ranges and lengths; Literal restricts to fixed values; validators run your own checks and clean-ups.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Constraints with Field",
+   "code": "class Review(BaseModel):\n    stars: int = Field(ge=1, le=5)\n    text: str = Field(min_length=3, max_length=200)\n    tone: Literal[\"pos\", \"neg\", \"mixed\"]\n\nprint(Review(stars=5, text=\"Great\", tone=\"pos\"))\ntry:\n    Review(stars=9, text=\"ok\", tone=\"angry\")\nexcept ValidationError as e:\n    for err in e.errors():\n        print(err[\"loc\"][0], \"->\", err[\"type\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "ge/le bound numbers, lengths bound strings, Literal fixes choices.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Valid data passes.",
+     "out": "stars=5 text='Great' tone='pos'\n",
+     "vars": []
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "One bad call, three errors reported together.",
+     "out": "stars -> less_than_equal\ntext -> string_too_short\ntone -> literal_error\n",
+     "vars": [
+      {
+       "n": "err",
+       "t": "dict (6)",
+       "v": "{'type': 'literal_error', 'loc': ('tone',), 'msg': \"Input should be 'pos', 'neg' or 'mixed'\", 'input': 'angry', 'ctx': …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You can say \"stars must be 1 to 5\" or \"tone must be one of these three words\", and Pydantic enforces it.",
+    "interview": "Constraints also appear in the generated JSON Schema (minimum, maxLength, enum), so the LLM sees the same rules you validate against."
+   },
+   "takeaway": "Field and Literal put limits in the type itself.",
+   "interview": {
+    "q": "How do you restrict an LLM's output field to fixed labels?",
+    "a": "Type the field as Literal[...] or an Enum; the JSON Schema gets an enum the model can follow, and validation rejects anything else."
+   }
+  },
+  {
+   "title": "Field validators",
+   "code": "class Signup(BaseModel):\n    email: str\n    @field_validator(\"email\")\n    @classmethod\n    def clean(cls, v: str) -> str:\n        v = v.strip().lower()\n        if \"@\" not in v:\n            raise ValueError(\"not an email\")\n        return v\nprint(Signup(email=\"  Asha@Example.COM \").email)\ntry:\n    Signup(email=\"nope\")\nexcept ValidationError as e:\n    print(e.errors()[0][\"msg\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "A field_validator can clean the value and return it, or raise.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      10
+     ],
+     "say": "The email is trimmed and lower-cased.",
+     "out": "asha@example.com\n",
+     "vars": []
+    },
+    {
+     "lines": [
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "A ValueError becomes a validation error with your message.",
+     "out": "Value error, not an email\n",
+     "vars": []
+    }
+   ],
+   "explain": {
+    "beginner": "A validator is your own check on a field. It can tidy the value or reject it with a message.",
+    "interview": "mode=\"after\" (default) runs after type validation; mode=\"before\" sees raw input. Raise ValueError (not ValidationError) inside validators."
+   },
+   "takeaway": "field_validator cleans or rejects one field.",
+   "interview": {
+    "q": "What is the difference between before and after field validators?",
+    "a": "Before validators receive the raw input prior to type coercion (good for normalising formats); after validators get the already-typed value (good for business rules)."
+   }
+  },
+  {
+   "title": "Cross-field checks",
+   "code": "class Booking(BaseModel):\n    start: int\n    end: int\n    @model_validator(mode=\"after\")\n    def order(self):\n        if self.end <= self.start:\n            raise ValueError(\"end must be after start\")\n        return self\n\nprint(Booking(start=9, end=11))\ntry:\n    Booking(start=11, end=9)\nexcept ValidationError as e:\n    print(e.errors()[0][\"msg\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "model_validator sees the whole object, for rules across fields.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      10
+     ],
+     "say": "Valid booking.",
+     "out": "start=9 end=11\n",
+     "vars": []
+    },
+    {
+     "lines": [
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "The rule fires.",
+     "out": "Value error, end must be after start\n",
+     "vars": []
+    }
+   ],
+   "explain": {
+    "beginner": "Some rules involve two fields at once, like \"end after start\". A model validator checks the whole object.",
+    "interview": "Use these for invariants an LLM often violates (date ranges, totals matching line items); the error message becomes retry feedback."
+   },
+   "takeaway": "model_validator checks rules that span fields.",
+   "interview": {
+    "q": "How do you validate that two fields are consistent in Pydantic?",
+    "a": "With a @model_validator(mode=\"after\") that receives the constructed model, checks the relationship and raises ValueError if violated."
+   }
+  }
+ ],
+ "kind": "code"
+}

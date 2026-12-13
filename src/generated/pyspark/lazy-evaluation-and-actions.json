@@ -1,0 +1,261 @@
+{
+ "slug": "lazy-evaluation-and-actions",
+ "part": 0,
+ "order": 2,
+ "title": "Lazy evaluation and actions",
+ "summary": "Transformations (select, filter, groupBy) only build a plan. Actions (show, count, collect, write) run it. Laziness lets Spark optimise the whole plan.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Transformations are lazy",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Nothing has run yet: we only have a recipe.",
+     "out": "DataFrame\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "evens",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "doubled",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, x2: bigint]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4
+     ],
+     "say": "show is an action: now Spark executes the plan.",
+     "out": "+---+---+\n| id| x2|\n+---+---+\n|  2|  4|\n|  4|  8|\n|  6| 12|\n|  8| 16|\n| 10| 20|\n+---+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": false
+      },
+      {
+       "n": "evens",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": false
+      },
+      {
+       "n": "doubled",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, x2: bigint]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "evens = df.filter(F.col(\"id\") % 2 == 0)\ndoubled = evens.withColumn(\"x2\", F.col(\"id\") * 2)\nprint(type(doubled).__name__)\ndoubled.show()\n",
+   "explain": {
+    "beginner": "Spark writes down your steps but waits to do them until you ask for a result.",
+    "interview": "Laziness lets Catalyst combine filters, prune columns and pick join strategies before any data moves."
+   },
+   "takeaway": "Transformations plan; actions execute.",
+   "interview": {
+    "q": "What is lazy evaluation in Spark and why is it useful?",
+    "a": "Transformations only build a logical plan; execution waits for an action. This lets Spark optimise the whole pipeline (predicate pushdown, column pruning, stage fusion) before running."
+   }
+  },
+  {
+   "title": "Common actions",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "count",
+     "out": "3\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "doubled_count",
+       "t": "int",
+       "v": "3",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "take returns a few rows to the driver.",
+     "out": "[Row(id=1), Row(id=2)]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": false
+      },
+      {
+       "n": "doubled_count",
+       "t": "int",
+       "v": "3",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "first returns one row.",
+     "out": "55\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": false
+      },
+      {
+       "n": "doubled_count",
+       "t": "int",
+       "v": "3",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "print(doubled_count := df.filter(\"id > 7\").count())\nprint(df.take(2))\nprint(df.agg(F.sum(\"id\")).first()[0])\n",
+   "explain": {
+    "beginner": "Actions like count, take and first give you answers back.",
+    "interview": "Each action triggers a job; repeating actions on the same uncached DataFrame recomputes it from source."
+   },
+   "takeaway": "Every action is a new job.",
+   "interview": {
+    "q": "Name three Spark actions.",
+    "a": "count, collect, show, take, first, write/save, foreach; each triggers a job."
+   }
+  },
+  {
+   "title": "Errors show up late",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Division by zero is not an error yet; nothing ran.",
+     "out": "planned fine\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "bad",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, y: double]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "Spark 4 runs in ANSI mode, so the action fails with DIVIDE_BY_ZERO.",
+     "out": "ArithmeticException: [DIVIDE_BY_ZERO] Division by zero. Use `try_divide` to tolerate divisor being 0 and return NULL instead. If necessary set \"spark.sql.ansi.enabled\" to \"false\" t…\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": false
+      },
+      {
+       "n": "bad",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, y: double]",
+       "ch": false
+      }
+     ],
+     "error": true
+    }
+   ],
+   "code": "bad = df.withColumn(\"y\", F.col(\"id\") / 0)\nprint(\"planned fine\")\nbad.show(2)\n",
+   "explain": {
+    "beginner": "Because Spark waits, a mistake in your data steps may only show up when you finally ask for results.",
+    "interview": "Analysis errors (a missing column) appear when you define the step; data errors (divide by zero under ANSI mode, bad casts) appear only at the action."
+   },
+   "takeaway": "Data errors surface at the action, not the transformation.",
+   "interview": {
+    "q": "Why did my Spark job fail at .count() when the bug was in an earlier line?",
+    "a": "Transformations are lazy, so faulty logic only executes, and fails, when an action triggers the job."
+   }
+  }
+ ],
+ "kind": "code"
+}

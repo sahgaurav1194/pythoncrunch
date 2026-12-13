@@ -1,0 +1,157 @@
+{
+ "slug": "rolling-and-running-metrics",
+ "part": 4,
+ "order": 3,
+ "title": "Rolling and running metrics",
+ "summary": "rolling computes moving windows, expanding computes running totals, and both work per group. They power time-series features.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Moving average",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "First two are NaN: not enough data yet.",
+     "out": "[nan, nan, 10.3, 12.0, 14.7, 17.7]\n",
+     "vars": [
+      {
+       "n": "s",
+       "t": "Series 6",
+       "v": "{Timestamp('2026-01-01 00:00:00'): 10, Timestamp('2026-01-02 00:00:00'): 12, Timestamp('2…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "min_periods allows partial windows.",
+     "out": "[10.0, 11.0, 10.3, 12.0, 14.7, 17.7]\n",
+     "vars": [
+      {
+       "n": "s",
+       "t": "Series 6",
+       "v": "{Timestamp('2026-01-01 00:00:00'): 10, Timestamp('2026-01-02 00:00:00'): 12, Timestamp('2…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "print(s.rolling(3).mean().round(1).tolist())\nprint(s.rolling(3, min_periods=1).mean().round(1).tolist())\n",
+   "explain": {
+    "beginner": "A moving average looks at the last few values to smooth out ups and downs.",
+    "interview": "Windows include the current row; shift(1) first when building features so they use only past data."
+   },
+   "takeaway": "rolling(n) = moving window over the last n rows.",
+   "interview": {
+    "q": "How do you avoid leakage in a rolling-mean feature?",
+    "a": "Shift by one before rolling (s.shift(1).rolling(n).mean()) so each row only sees strictly past values."
+   }
+  },
+  {
+   "title": "Running totals",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "Running total.",
+     "out": "[10, 22, 31, 46, 66, 84]\n",
+     "vars": [
+      {
+       "n": "s",
+       "t": "Series 6",
+       "v": "{Timestamp('2026-01-01 00:00:00'): 10, Timestamp('2026-01-02 00:00:00'): 12, Timestamp('2…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "Best value so far.",
+     "out": "[10.0, 12.0, 12.0, 15.0, 20.0, 20.0]\n",
+     "vars": [
+      {
+       "n": "s",
+       "t": "Series 6",
+       "v": "{Timestamp('2026-01-01 00:00:00'): 10, Timestamp('2026-01-02 00:00:00'): 12, Timestamp('2…",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "Time-based window: last 3 days.",
+     "out": "[10.0, 22.0, 31.0, 36.0, 44.0, 53.0]\n",
+     "vars": [
+      {
+       "n": "s",
+       "t": "Series 6",
+       "v": "{Timestamp('2026-01-01 00:00:00'): 10, Timestamp('2026-01-02 00:00:00'): 12, Timestamp('2…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "print(s.cumsum().tolist())\nprint(s.expanding().max().tolist())\nprint(s.rolling(\"3D\").sum().tolist())\n",
+   "explain": {
+    "beginner": "Running totals add up everything so far; expanding max tracks the best so far.",
+    "interview": "Offset windows like \"3D\" handle irregular timestamps correctly, unlike count-based windows."
+   },
+   "takeaway": "cumsum and expanding are running metrics.",
+   "interview": {
+    "q": "What is the difference between rolling(3) and rolling(\"3D\")?",
+    "a": "rolling(3) uses the last 3 rows; rolling(\"3D\") uses all rows in the last 3 days, which differs when timestamps are irregular."
+   }
+  },
+  {
+   "title": "Per group",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Each user gets its own running total and window.",
+     "out": "  user  amt  running  avg2\n0    a    5        5   NaN\n1    a    7       12   6.0\n2    a    3       15   5.0\n3    b   10       10   NaN\n4    b    2       12   6.0\n5    b    4       16   3.0\n",
+     "vars": [
+      {
+       "n": "s",
+       "t": "Series 6",
+       "v": "{Timestamp('2026-01-01 00:00:00'): 10, Timestamp('2026-01-02 00:00:00'): 12, Timestamp('2…",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 6×4",
+       "v": "  user  amt  running  avg2\n0    a    5        5   NaN\n1    a    7       12   6.0\n2    a    3       15   5.0\n3    b   10       10   NaN",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "df = pd.DataFrame({\"user\": list(\"aaabbb\"),\n                   \"amt\": [5, 7, 3, 10, 2, 4]})\ndf[\"running\"] = df.groupby(\"user\")[\"amt\"].cumsum()\ndf[\"avg2\"] = (df.groupby(\"user\")[\"amt\"]\n                .transform(lambda x: x.rolling(2).mean()))\nprint(df)\n",
+   "explain": {
+    "beginner": "Do running totals separately for each user so numbers never mix between people.",
+    "interview": "Group-wise rolling features (spend in last N events per user) are standard in fraud and churn models."
+   },
+   "takeaway": "groupby + cumsum/rolling keep metrics per entity.",
+   "interview": {
+    "q": "How do you compute each user's running total of purchases?",
+    "a": "df.sort_values(\"ts\").groupby(\"user\")[\"amt\"].cumsum()."
+   }
+  }
+ ],
+ "kind": "code"
+}

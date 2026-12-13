@@ -19,11 +19,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 RUNS = CONTENT / "_runs"
-COURSES = ["scikit-learn", "pytorch", "keras", "hugging-face", "ml-coding"]
+COURSES = ["scikit-learn", "pytorch", "keras", "hugging-face", "ml-coding", "langgraph", "pandas", "pyspark", "dsa"]
 ENV = {"TF_CPP_MIN_LOG_LEVEL": "3", "CUDA_VISIBLE_DEVICES": "", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
        "HF_DATASETS_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false", "PYTHONHASHSEED": "0", "KERAS_BACKEND": "tensorflow",
        "TF_ENABLE_ONEDNN_OPTS": "0", "PYTHONWARNINGS": "ignore", "HF_HUB_DISABLE_PROGRESS_BARS": "1",
-       "TRANSFORMERS_VERBOSITY": "error", "DATASETS_VERBOSITY": "error", "OMP_NUM_THREADS": "1"}
+       "TRANSFORMERS_VERBOSITY": "error", "DATASETS_VERBOSITY": "error", "OMP_NUM_THREADS": "1",
+       "PYSPARK_PYTHON": sys.executable, "PYSPARK_DRIVER_PYTHON": sys.executable}
 MAX_OUT_LINES = 24
 
 
@@ -91,6 +92,8 @@ def summarize(v):
     """(type label, value text) or None to skip."""
     import types
     if isinstance(v, (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type, types.MethodType)):
+        return None
+    if type(v).__module__ == "typing":
         return None
     mods = sys.modules
     name = type(v).__name__

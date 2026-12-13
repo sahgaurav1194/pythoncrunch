@@ -1,0 +1,147 @@
+{
+ "slug": "caching-and-persistence",
+ "part": 2,
+ "order": 3,
+ "title": "Caching and persistence",
+ "summary": "Without caching, every action recomputes a DataFrame from its source. cache keeps it in memory when you reuse it several times.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Reuse costs recomputation",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "200: two actions computed the map twice.",
+     "out": "200\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "Accumulator",
+       "v": "Accumulator<id=0, value=200>",
+       "ch": true
+      },
+      {
+       "n": "rdd",
+       "t": "PipelinedRDD",
+       "v": "PythonRDD[3] at RDD at PythonRDD.scala:59",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "calls = spark.sparkContext.accumulator(0)\ndef tag(x):\n    calls.add(1)\n    return x\nrdd = spark.sparkContext.parallelize(range(100), 2).map(tag)\nrdd.count(); rdd.sum()\nprint(calls.value)\n",
+   "explain": {
+    "beginner": "If you use the same result twice, Spark rebuilds it twice unless you cache it.",
+    "interview": "Lineage-based recomputation gives fault tolerance but repeats work for reused intermediate results."
+   },
+   "takeaway": "Each action recomputes uncached lineage.",
+   "interview": {
+    "q": "Why might a Spark job compute the same transformation twice?",
+    "a": "Multiple actions on an uncached DataFrame each re-execute its full lineage; cache/persist the reused result."
+   }
+  },
+  {
+   "title": "cache it",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "100: the second action read the cached partitions.",
+     "out": "100\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "Accumulator",
+       "v": "Accumulator<id=1, value=100>",
+       "ch": true
+      },
+      {
+       "n": "rdd",
+       "t": "PipelinedRDD",
+       "v": "PythonRDD[5] at RDD at PythonRDD.scala:59",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "calls = spark.sparkContext.accumulator(0)\ndef tag(x):\n    calls.add(1)\n    return x\nrdd = spark.sparkContext.parallelize(range(100), 2).map(tag).cache()\nrdd.count(); rdd.sum()\nprint(calls.value)\n",
+   "explain": {
+    "beginner": "After caching, the second use reads the saved copy.",
+    "interview": "cache is lazy: data is stored by the first action. unpersist when done to free executor memory."
+   },
+   "takeaway": "cache after the first action saves repeat work.",
+   "interview": {
+    "q": "Is cache() an action?",
+    "a": "No, it only marks the DataFrame for caching; the data is materialised by the next action."
+   }
+  },
+  {
+   "title": "Storage levels",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "MEMORY_AND_DISK spills partitions that don't fit.",
+     "out": "True True\nFalse\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "df = spark.range(10).persist(StorageLevel.MEMORY_AND_DISK)\ndf.count()\nprint(df.storageLevel.useMemory, df.storageLevel.useDisk)\ndf.unpersist()\nprint(df.is_cached)\n",
+   "explain": {
+    "beginner": "You can choose to keep the saved copy in memory, on disk, or both.",
+    "interview": "DataFrame cache() defaults to MEMORY_AND_DISK; cache only data reused in multiple actions, ideally after filters reduce it."
+   },
+   "takeaway": "persist picks a storage level; unpersist frees it.",
+   "interview": {
+    "q": "When should you not cache?",
+    "a": "When data is used once, too big for memory (causing eviction/spill), or cheap to recompute; caching costs memory and serialisation."
+   }
+  }
+ ],
+ "kind": "code"
+}

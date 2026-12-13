@@ -1,0 +1,68 @@
+{
+ "slug": "columns-and-expressions",
+ "part": 0,
+ "order": 3,
+ "title": "Columns and expressions",
+ "summary": "Spark columns are expressions built with F.col, F.lit and functions. Expressions run inside the JVM, so built-in functions are fast.",
+ "minutes": 5,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ndf = spark.createDataFrame(\n    [(\"Asha\", 30, \"2026-01-05\"), (\"Ben\", 22, \"2026-02-11\"),\n     (\"Chen\", None, \"2026-02-20\")], \"name STRING, pay INT, d STRING\")\n",
+ "steps": [
+  {
+   "title": "Build columns",
+   "frames": [
+    {
+     "to": 4,
+     "say": "withColumn adds an expression column; lit makes a constant."
+    }
+   ],
+   "code": "out = (df.withColumn(\"bonus\", F.col(\"pay\") * 0.1)\n         .withColumn(\"currency\", F.lit(\"INR\"))\n         .withColumn(\"upper\", F.upper(\"name\")))\nout.show()\n",
+   "explain": {
+    "beginner": "You make new columns by writing formulas with column names.",
+    "interview": "Chaining many withColumn calls grows the plan; withColumns({...}) or one select is cleaner for many columns."
+   },
+   "takeaway": "F.col, F.lit and functions build column expressions.",
+   "interview": {
+    "q": "What does F.lit do?",
+    "a": "Wraps a Python constant as a Column expression so it can be used alongside other columns."
+   }
+  },
+  {
+   "title": "when / otherwise and nulls",
+   "frames": [
+    {
+     "to": 6,
+     "say": "when/otherwise is SQL CASE WHEN; coalesce fills nulls."
+    }
+   ],
+   "code": "df.select(\"name\", \"pay\",\n    F.when(F.col(\"pay\") >= 25, \"high\")\n     .when(F.col(\"pay\").isNull(), \"unknown\")\n     .otherwise(\"low\").alias(\"band\"),\n    F.coalesce(\"pay\", F.lit(0)).alias(\"pay0\"),\n).show()\n",
+   "explain": {
+    "beginner": "when and otherwise choose a value by condition. coalesce replaces a missing value.",
+    "interview": "Comparisons with NULL return NULL (not False), so put isNull checks first or use null-safe eqNullSafe."
+   },
+   "takeaway": "when/otherwise = CASE WHEN; coalesce handles nulls.",
+   "interview": {
+    "q": "Why does F.col(\"x\") == None never match?",
+    "a": "In SQL semantics NULL compared to anything is NULL, not true; use isNull() or eqNullSafe."
+   }
+  },
+  {
+   "title": "Dates",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Built-in date functions run in the JVM."
+    }
+   ],
+   "code": "d = df.withColumn(\"d\", F.to_date(\"d\"))\nd.select(\"name\", F.month(\"d\").alias(\"m\"),\n         F.date_add(\"d\", 30).alias(\"plus30\"),\n         F.datediff(F.lit(\"2026-03-01\"), \"d\").alias(\"days\")).show()\n",
+   "explain": {
+    "beginner": "Spark has many date helpers: month, adding days, and days between dates.",
+    "interview": "Built-in functions are optimised by Catalyst; a Python UDF doing the same is much slower."
+   },
+   "takeaway": "Prefer built-in functions over UDFs.",
+   "interview": {
+    "q": "Why prefer pyspark.sql.functions over Python UDFs?",
+    "a": "Built-ins run in the JVM, are optimised by Catalyst and avoid serialising rows to Python workers."
+   }
+  }
+ ]
+}

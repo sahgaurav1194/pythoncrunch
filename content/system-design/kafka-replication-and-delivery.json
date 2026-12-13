@@ -1,0 +1,234 @@
+{
+ "slug": "kafka-replication-and-delivery",
+ "part": 8,
+ "order": 5,
+ "title": "Kafka replication and delivery",
+ "summary": "Each partition is copied to several brokers. Producer acks, in-sync replicas and offset commits decide whether you get at-most-once, at-least-once or exactly-once.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Leaders and followers",
+   "scene": {
+    "els": [
+     {
+      "id": "ld",
+      "type": "box",
+      "x": 360,
+      "y": 100,
+      "label": "Broker 1",
+      "tone": "yellow",
+      "sub": "leader p0"
+     },
+     {
+      "id": "f1",
+      "type": "box",
+      "x": 200,
+      "y": 280,
+      "label": "Broker 2",
+      "tone": "plain",
+      "sub": "follower p0"
+     },
+     {
+      "id": "f2",
+      "type": "box",
+      "x": 520,
+      "y": 280,
+      "label": "Broker 3",
+      "tone": "plain",
+      "sub": "follower p0"
+     },
+     {
+      "id": "pd",
+      "type": "box",
+      "x": 120,
+      "y": 100,
+      "label": "Producer",
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "pd",
+      "to": "ld"
+     },
+     {
+      "type": "edge",
+      "from": "ld",
+      "to": "f1"
+     },
+     {
+      "type": "edge",
+      "from": "ld",
+      "to": "f2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Writes go to the partition leader.",
+     "hot": [
+      "pd",
+      "ld",
+      "pd>ld"
+     ]
+    },
+    {
+     "say": "Followers copy the leader; in-sync followers form the ISR.",
+     "hot": [
+      "f1",
+      "f2",
+      "ld>f1",
+      "ld>f2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each page of the notebook has a main copy and backups on other machines.",
+    "interview": "Replication factor 3 is typical. If the leader fails, an in-sync follower is elected leader (KRaft controller in modern Kafka)."
+   },
+   "takeaway": "Replication factor and ISR protect against broker loss.",
+   "interview": {
+    "q": "What is the ISR in Kafka?",
+    "a": "The in-sync replica set: followers fully caught up with the leader; only they are eligible to become leader without data loss."
+   }
+  },
+  {
+   "title": "Producer acks",
+   "scene": {
+    "els": [
+     {
+      "id": "a0",
+      "type": "box",
+      "label": "acks=0",
+      "x": 160,
+      "y": 160,
+      "tone": "plain",
+      "sub": "fire and forget",
+      "w": 140
+     },
+     {
+      "id": "a1",
+      "type": "box",
+      "label": "acks=1",
+      "x": 360,
+      "y": 160,
+      "tone": "lav",
+      "sub": "leader only"
+     },
+     {
+      "id": "aa",
+      "type": "box",
+      "label": "acks=all",
+      "x": 560,
+      "y": 160,
+      "tone": "sage",
+      "sub": "all ISR"
+     },
+     {
+      "id": "mi",
+      "type": "chip",
+      "x": 360,
+      "y": 300,
+      "label": "min.insync.replicas",
+      "value": "2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "acks=0 is fastest but can lose data silently.",
+     "hot": [
+      "a0"
+     ]
+    },
+    {
+     "say": "acks=1 loses data if the leader dies before followers copy it.",
+     "hot": [
+      "a1"
+     ]
+    },
+    {
+     "say": "acks=all with min.insync.replicas=2 survives a broker loss.",
+     "hot": [
+      "aa",
+      "mi"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The producer chooses how many copies must be saved before a write counts as done.",
+    "interview": "Kafka 3+ defaults: acks=all and enable.idempotence=true, so retries don't create duplicates within a partition."
+   },
+   "takeaway": "acks=all + min ISR 2 + idempotent producer = durable writes.",
+   "interview": {
+    "q": "How do you configure Kafka for no data loss?",
+    "a": "Replication factor 3, min.insync.replicas=2, producer acks=all with idempotence enabled, and unclean leader election disabled."
+   }
+  },
+  {
+   "title": "Delivery semantics",
+   "scene": {
+    "els": [
+     {
+      "id": "am",
+      "type": "box",
+      "label": "At-most-once",
+      "x": 160,
+      "y": 150,
+      "tone": "plain",
+      "sub": "commit, then process",
+      "w": 180
+     },
+     {
+      "id": "al",
+      "type": "box",
+      "label": "At-least-once",
+      "x": 360,
+      "y": 150,
+      "tone": "lav",
+      "sub": "process, then commit",
+      "w": 180
+     },
+     {
+      "id": "eo",
+      "type": "box",
+      "label": "Exactly-once",
+      "x": 560,
+      "y": 150,
+      "tone": "sage",
+      "sub": "transactions",
+      "w": 150
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Commit before processing: a crash skips messages.",
+     "hot": [
+      "am"
+     ]
+    },
+    {
+     "say": "Process before committing: a crash replays them (duplicates).",
+     "hot": [
+      "al"
+     ]
+    },
+    {
+     "say": "Kafka transactions write outputs and offsets atomically (read-process-write).",
+     "hot": [
+      "eo"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The order of \"do the work\" and \"save my place\" decides whether a crash loses messages or repeats them.",
+    "interview": "Exactly-once holds inside Kafka (transactions + idempotent producer); with external side effects you still need idempotent sinks or dedupe keys."
+   },
+   "takeaway": "Most pipelines are at-least-once + idempotent consumers.",
+   "interview": {
+    "q": "Compare at-most-once, at-least-once and exactly-once delivery.",
+    "a": "At-most-once commits before processing (may lose); at-least-once processes then commits (may duplicate); exactly-once uses transactions to commit output and offsets atomically, end to end only with idempotent/transactional sinks."
+   }
+  }
+ ]
+}

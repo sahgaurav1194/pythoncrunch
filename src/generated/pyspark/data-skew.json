@@ -1,0 +1,209 @@
+{
+ "slug": "data-skew",
+ "part": 2,
+ "order": 4,
+ "title": "Data skew",
+ "summary": "Skew is when a few keys hold most rows, so one task does most of the work. Fix with AQE skew joins, broadcasting, or salting.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "See the skew",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "One key has 90% of rows.",
+     "out": "+---+-----+\n|  k|count|\n+---+-----+\n|hot|  900|\n|  a|   25|\n|  c|   25|\n|  d|   25|\n|  b|   25|\n+---+-----+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "keys",
+       "t": "list (1000)",
+       "v": "['hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot',…",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, v: int]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2,
+      3
+     ],
+     "say": "After shuffling by key, one partition is huge.",
+     "out": "[900, 75, 25, 0]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "keys",
+       "t": "list (1000)",
+       "v": "['hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot',…",
+       "ch": false
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, v: int]",
+       "ch": false
+      },
+      {
+       "n": "sizes",
+       "t": "list (4)",
+       "v": "[0, 25, 75, 900]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "ev.groupBy(\"k\").count().orderBy(F.desc(\"count\")).show()\nsizes = ev.repartition(\"k\").rdd.glom().map(len).collect()\nprint(sorted(sizes, reverse=True))\n",
+   "explain": {
+    "beginner": "When one value is very common, the computer that handles it gets almost all the work and everyone waits for it.",
+    "interview": "Symptoms: one task runs far longer than the rest of its stage, or OOMs; check task duration percentiles in the Spark UI."
+   },
+   "takeaway": "Skew = one hot key, one slow task.",
+   "interview": {
+    "q": "How do you detect data skew in Spark?",
+    "a": "In the Spark UI one or few tasks in a stage take much longer or process far more data (max vs median shuffle read); count rows per key to confirm."
+   }
+  },
+  {
+   "title": "Salting",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Same totals; the hot key became 4 groups of 225, one task each.",
+     "out": "+---+------+\n|  k| total|\n+---+------+\n|  a| 23700|\n|  b| 23725|\n|  c| 23750|\n|  d| 23775|\n|hot|404550|\n+---+------+\n\n[225, 225, 225, 225]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "keys",
+       "t": "list (1000)",
+       "v": "['hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot',…",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, v: int]",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "salted",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, v: int, salt: int]",
+       "ch": true
+      },
+      {
+       "n": "part",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, salt: int, s: bigint]",
+       "ch": true
+      },
+      {
+       "n": "final",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, total: bigint]",
+       "ch": true
+      },
+      {
+       "n": "hot",
+       "t": "DataFrame",
+       "v": "DataFrame[salt: int, count: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "n = 4\nsalted = ev.withColumn(\"salt\", (F.col(\"v\") % n).cast(\"int\"))\npart = (salted.groupBy(\"k\", \"salt\").agg(F.sum(\"v\").alias(\"s\")))\nfinal = part.groupBy(\"k\").agg(F.sum(\"s\").alias(\"total\"))\nfinal.orderBy(\"k\").show()\nhot = salted.filter(\"k = 'hot'\").groupBy(\"salt\").count()\nprint(sorted(r[\"count\"] for r in hot.collect()))\n",
+   "explain": {
+    "beginner": "Salting adds a small random-like number to the hot key so its rows spread over several tasks, then you combine the pieces.",
+    "interview": "For joins, salt the big side and explode the small side with all salt values. Two-phase aggregation is the groupBy version."
+   },
+   "takeaway": "Salt hot keys, aggregate in two steps.",
+   "interview": {
+    "q": "How does salting fix a skewed join?",
+    "a": "Append a random salt (0..n-1) to the key on the skewed side, replicate the other side n times with each salt, join on (key, salt), so the hot key is split across n tasks."
+   }
+  },
+  {
+   "title": "Let AQE help",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "AQE splits oversized shuffle partitions in sort-merge joins at runtime.",
+     "out": "true\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "keys",
+       "t": "list (1000)",
+       "v": "['hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot', 'hot',…",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[k: string, v: int]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "spark.conf.set(\"spark.sql.adaptive.enabled\", \"true\")\nspark.conf.set(\"spark.sql.adaptive.skewJoin.enabled\", \"true\")\nprint(spark.conf.get(\"spark.sql.adaptive.skewJoin.enabled\"))\n",
+   "explain": {
+    "beginner": "Spark can notice a huge piece while running and split it automatically.",
+    "interview": "Adaptive Query Execution (on by default since 3.2) coalesces small partitions, switches to broadcast joins and splits skewed join partitions using runtime stats."
+   },
+   "takeaway": "AQE handles much skew automatically.",
+   "interview": {
+    "q": "What does Adaptive Query Execution do?",
+    "a": "Re-optimises at runtime using shuffle statistics: coalesces small partitions, converts sort-merge to broadcast joins when a side is small, and splits skewed partitions."
+   }
+  }
+ ],
+ "kind": "code"
+}

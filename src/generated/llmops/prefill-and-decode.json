@@ -1,0 +1,175 @@
+{
+ "slug": "prefill-and-decode",
+ "part": 3,
+ "order": 1,
+ "title": "Prefill and decode",
+ "summary": "LLM inference has two phases: prefill processes the whole prompt in parallel (compute-bound), decode generates one token at a time (memory-bound).",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Two phases",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "label": "Prefill",
+      "x": 220,
+      "y": 200,
+      "tone": "lav",
+      "sub": "all prompt tokens at once",
+      "w": 230
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Decode",
+      "x": 500,
+      "y": 200,
+      "tone": "yellow",
+      "sub": "one token per step",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "d",
+      "id": "p>d"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Prefill reads the entire prompt in one big parallel pass.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Decode then produces tokens one by one, each needing a full forward pass.",
+     "hot": [
+      "p>d",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "First the model reads your whole question at once. Then it writes the answer one word-piece at a time.",
+    "interview": "Prefill is matrix-matrix work that saturates GPU compute; decode is matrix-vector work dominated by reading weights and KV cache from memory, so it is memory-bandwidth bound."
+   },
+   "takeaway": "Prefill is parallel and compute-bound; decode is sequential and memory-bound.",
+   "interview": {
+    "q": "Why is LLM decoding memory-bandwidth bound?",
+    "a": "Each decode step processes one new token per sequence, so the GPU must stream all model weights and the KV cache from memory for little arithmetic; bandwidth, not FLOPs, limits speed."
+   }
+  },
+  {
+   "title": "Where time goes",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "bars",
+      "x": 180,
+      "y": 110,
+      "w": 380,
+      "label": "1,000-token prompt, 300-token answer (ms)",
+      "items": [
+       [
+        "Prefill",
+        180
+       ],
+       [
+        "Decode (300 steps)",
+        4500
+       ]
+      ],
+      "fmt": "int"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "For long answers, decode dominates total time.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Reading the question is quick; writing a long answer takes most of the time.",
+    "interview": "Prefill time sets time to first token (TTFT); decode speed sets time per output token. Long prompts hurt TTFT; long outputs hurt total latency."
+   },
+   "takeaway": "Long outputs cost far more time than long prompts.",
+   "interview": {
+    "q": "Which costs more latency: 1,000 input tokens or 1,000 output tokens?",
+    "a": "Output tokens: each requires a sequential decode step, while input tokens are processed in parallel during prefill; output tokens are also usually priced higher."
+   }
+  },
+  {
+   "title": "Batching helps decode",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "plot",
+      "x": 200,
+      "y": 70,
+      "w": 320,
+      "h": 220,
+      "xr": [
+       0,
+       64
+      ],
+      "yr": [
+       0,
+       3000
+      ],
+      "xlabel": "batch size",
+      "ylabel": "tokens/s",
+      "curve": [
+       [
+        1,
+        60
+       ],
+       [
+        8,
+        450
+       ],
+       [
+        16,
+        850
+       ],
+       [
+        32,
+        1500
+       ],
+       [
+        64,
+        2400
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Serving many requests together reuses each weight read.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Since the slow part is reading the model from memory, it is efficient to serve many users in the same pass.",
+    "interview": "Larger decode batches raise throughput near-linearly until compute or KV-cache memory saturates, at some cost to per-request latency. This is why batching strategy is central to serving."
+   },
+   "takeaway": "Batching amortises memory reads across requests.",
+   "interview": {
+    "q": "Why does batching increase LLM throughput?",
+    "a": "Decode is memory-bound; with a batch, each weight read from memory serves many sequences, so throughput rises sharply until compute or KV-cache capacity becomes the limit."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

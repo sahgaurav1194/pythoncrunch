@@ -1,0 +1,72 @@
+{
+ "slug": "groupby-and-aggregations",
+ "part": 1,
+ "order": 2,
+ "title": "groupBy and aggregations",
+ "summary": "groupBy shuffles rows so each key lands on one partition, then aggregates. Spark does a partial aggregate before the shuffle to move less data.",
+ "minutes": 5,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\no = spark.createDataFrame(\n    [(\"Pune\", \"a\", 20), (\"Pune\", \"b\", 35), (\"Goa\", \"a\", 10),\n     (\"Goa\", \"c\", 50), (\"Pune\", \"a\", 15), (\"Delhi\", \"d\", 5)],\n    \"city STRING, cust STRING, amt INT\")\n",
+ "steps": [
+  {
+   "title": "Several aggregates",
+   "frames": [
+    {
+     "to": 5,
+     "say": "One row per city."
+    }
+   ],
+   "code": "(o.groupBy(\"city\")\n  .agg(F.count(\"*\").alias(\"n\"), F.sum(\"amt\").alias(\"total\"),\n       F.countDistinct(\"cust\").alias(\"custs\"),\n       F.round(F.avg(\"amt\"), 1).alias(\"avg\"))\n  .orderBy(\"city\").show())\n",
+   "explain": {
+    "beginner": "groupBy groups rows by city, then agg adds up, counts and averages each group.",
+    "interview": "countDistinct is exact but expensive; approx_count_distinct (HyperLogLog) is much cheaper at scale."
+   },
+   "takeaway": "groupBy().agg() with named functions.",
+   "interview": {
+    "q": "How do you count distinct users cheaply on billions of rows?",
+    "a": "F.approx_count_distinct (HyperLogLog++), trading a small error (rsd) for far less memory and shuffle."
+   }
+  },
+  {
+   "title": "Partial aggregation",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Partial sum per partition, shuffle (Exchange), then final sum."
+    }
+   ],
+   "code": "q = o.groupBy(\"city\").agg(F.sum(\"amt\"))\nplan = q._jdf.queryExecution().executedPlan().toString()\nprint(plan.count(\"HashAggregate\"), \"HashAggregate steps\")\nprint(\"Exchange\" in plan)\n",
+   "explain": {
+    "beginner": "Spark adds up inside each piece first, then sends only the small totals across the network.",
+    "interview": "This map-side combine is why sum/count scale well, while collect_list must ship every value."
+   },
+   "takeaway": "Spark pre-aggregates before shuffling.",
+   "interview": {
+    "q": "Why is groupBy().sum() cheaper than groupBy().agg(collect_list(...))?",
+    "a": "sum is pre-aggregated per partition so only one partial value per key is shuffled; collect_list must shuffle every row's value."
+   }
+  },
+  {
+   "title": "Pivot and rollup",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Pivot: one column per listed value."
+    },
+    {
+     "to": 3,
+     "say": "rollup adds a grand-total row (city NULL)."
+    }
+   ],
+   "code": "o.groupBy(\"city\").pivot(\"cust\", [\"a\", \"b\"]).sum(\"amt\") \\\n .orderBy(\"city\").show()\no.rollup(\"city\").agg(F.sum(\"amt\").alias(\"t\")).orderBy(\"city\").show()\n",
+   "explain": {
+    "beginner": "pivot turns values into columns; rollup adds subtotals.",
+    "interview": "Pass explicit pivot values to avoid an extra job that finds distinct values."
+   },
+   "takeaway": "Give pivot its values; rollup/cube make subtotals.",
+   "interview": {
+    "q": "Why pass the values list to pivot?",
+    "a": "Otherwise Spark first runs a job to compute distinct values; listing them saves that pass and fixes the output columns."
+   }
+  }
+ ]
+}
