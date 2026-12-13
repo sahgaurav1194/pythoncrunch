@@ -1,0 +1,218 @@
+=== 1
+A large language model is a very large neural network (a Transformer) that predicts the next token given the text so far. It is trained in stages:
+
+1. Pre-training: next-token prediction over trillions of tokens of web text, books and code. This teaches language, facts and reasoning patterns.
+2. Instruction tuning (supervised fine-tuning): training on example prompts and good responses, so it follows instructions.
+3. Preference alignment: RLHF or DPO using human (or AI) preferences, to make answers more helpful and safe.
+@ transformers-end-to-end
+=== 2
+Discriminative (predictive) AI maps an input to a label or number: is this email spam, what will sales be. Generative AI produces new content (text, images, audio, code) by learning the distribution of its training data and sampling from it. Many products combine both, e.g. a classifier that routes a request and an LLM that writes the reply.
+=== 3
+Tokenization splits text into tokens, usually subword pieces (via BPE or similar), each mapped to an integer ID the model reads. Common words are one token; rare words break into several.
+
+It matters because pricing and context limits are counted in tokens, other languages and code may use more tokens per word, and some odd failures (counting letters, spelling, arithmetic on long numbers) come from the model seeing chunks, not characters.
+@ tokens-and-tokenizers
+=== 4
+Embeddings are dense vectors of numbers (hundreds to thousands of dimensions) that represent tokens, sentences or documents so that similar meanings land close together. "Dog" sits near "puppy", far from "invoice".
+
+Inside a model, token embeddings are the input layer. Separately, embedding models turn whole texts into vectors used for semantic search, RAG retrieval, clustering, deduplication and recommendations, comparing them with cosine similarity.
+@ embeddings
+=== 5
+Text becomes token IDs, which become embedding vectors with position information added. These pass through a stack of identical blocks; each block has multi-head self-attention (tokens exchange information with each other) and a feed-forward network (processes each token), each wrapped with a residual connection and layer normalization. A final layer turns the last hidden state into probabilities over the vocabulary for the next token.
+
+Unlike RNNs, all tokens are processed in parallel, which made training on huge data practical.
+@ transformers-end-to-end
+=== 6
+Each token's vector is projected into three vectors: a query (what I'm looking for), a key (what I contain) and a value (what I'll pass on). A token's query is dot-producted with every key to get scores, which are scaled and softmaxed into weights summing to 1. The token's new representation is the weighted sum of the values.
+
+`Attention(Q, K, V) = softmax(QKᵀ / √d_k) · V`
+
+So "it" in a sentence can pull information from the noun it refers to.
+@ attention-animated
+=== 7
+The dot product of two random vectors grows with their dimension: its variance is about d_k. With large scores, softmax becomes nearly one-hot, putting almost all weight on one token, and its gradients become tiny, so training stalls. Dividing by √d_k keeps the scores at roughly unit variance whatever the dimension, so softmax stays in a useful range.
+@ attention-animated
+=== 8
+Instead of one attention calculation, the model runs several heads in parallel, each with its own query, key and value projections into a smaller subspace. Different heads can learn different relationships: one tracks syntax, another coreference, another nearby words. Their outputs are concatenated and projected back. It gives richer representations at about the same cost as a single full-size head.
+@ attention-animated
+=== 9
+Self-attention treats its input as a set: shuffle the tokens and each gets the same result. Word order matters, so position information must be added. The original Transformer added fixed sinusoidal position vectors; others learn position embeddings.
+
+RoPE (Rotary Position Embedding) rotates each query and key vector by an angle proportional to its position. The dot product then depends on the relative distance between tokens, which generalises well and is used in Llama and many modern models.
+@ transformers-end-to-end
+=== 10
+In a decoder model, each position may attend only to itself and earlier positions. A mask sets the scores for future positions to −∞ before the softmax, so their weights become zero. This makes training match generation: the model learns to predict token t from tokens before t only, and all positions can be trained in parallel in one pass.
+@ attention-animated
+=== 11
+Temperature divides the model's logits before the softmax. Low temperature (e.g. 0–0.3) sharpens the distribution so the most likely tokens dominate: focused, consistent output, good for extraction, code and facts. High temperature (e.g. 0.8–1.2) flattens it, so less likely tokens get picked more: more varied and creative, but more errors. Temperature 0 is effectively greedy decoding.
+@ sampling-and-temperature
+=== 12
+- Greedy: always take the most likely next token. Fast and deterministic, but can be repetitive.
+- Beam search: keep the best few partial sequences and pick the highest-scoring full one. Good for translation; dull for open-ended chat.
+- Top-k sampling: sample only from the k most likely tokens.
+- Top-p (nucleus) sampling: sample from the smallest set of tokens whose probabilities add up to p (e.g. 0.9), so the candidate set adapts to how confident the model is.
+
+Chat apps usually combine temperature with top-p.
+@ sampling-and-temperature
+=== 13
+Hallucinations are fluent, confident answers that are false or unsupported, because the model generates plausible text rather than looking facts up.
+
+Reduce them by grounding with retrieval (RAG) and instructing the model to answer only from the given context, asking for citations you can check, explicitly allowing "I don't know", lower temperature for factual tasks, tool use for maths and lookups, and verification steps (a second check pass, or rules). Measure the rate with evals.
+@ hallucinations
+=== 14
+Prompt engineering is designing the input so the model reliably does what you want: a clear task, relevant context, constraints, the output format, and sometimes a role.
+
+Zero-shot gives only instructions. Few-shot also includes a few worked input → output examples, which show the pattern, tone and format far better than describing it. Use examples that are varied and representative, and keep them consistent with your instructions.
+@ clear-instructions-and-examples
+=== 15
+Chain-of-thought prompting asks the model to work through intermediate steps before giving the final answer ("think step by step", or examples that show reasoning). Because each generated token can build on earlier ones, writing out steps helps multi-step maths, logic and planning.
+
+Costs are more tokens and latency. Many current models are trained to reason internally ("thinking" modes), so explicit prompting matters less; ask for the final answer in a clearly separated, parseable section.
+@ chain-of-thought
+=== 16
+- Use the provider's structured output or JSON mode with a JSON Schema, or tool/function calling, which constrains generation to valid structures.
+- Describe the schema and give an example in the prompt.
+- Validate every response (e.g. with Pydantic) and, on failure, retry with the validation error message.
+- Keep schemas simple and use enums for fixed choices.
+
+```python
+class Ticket(BaseModel):
+    category: Literal["bug", "billing", "other"]
+    urgent: bool
+```
+@ structured-output
+=== 17
+Retrieval-Augmented Generation answers questions using your own documents.
+
+Indexing (offline): load documents, split them into chunks, embed each chunk, and store the vectors with text and metadata in a vector index.
+
+Query time: embed the user question, retrieve the most similar chunks (often hybrid search plus re-ranking), put them in the prompt with instructions to answer only from them and cite sources, and generate the answer.
+
+It gives fresh, private knowledge without retraining and makes answers checkable.
+@ retrieval-augmented-generation
+=== 18
+Chunks that are too big dilute the embedding and waste context; too small and they lose the meaning needed to answer. A few hundred tokens is a common starting point.
+
+Prefer splitting along structure (headings, paragraphs, functions in code) over fixed character counts, add some overlap so ideas aren't cut in half, and attach metadata (title, section) to each chunk. Then decide empirically: build a set of real questions and measure retrieval recall for different sizes.
+@ chunking
+=== 19
+- Cosine similarity: the angle between vectors, ignoring their length. Ranges −1 to 1.
+- Dot product: the angle times both lengths, so longer vectors score higher.
+- Euclidean distance: straight-line distance; smaller is closer.
+
+When vectors are normalised to length 1, all three give the same ranking (dot product equals cosine). Most embedding models expect cosine or dot product on normalised vectors; use whatever the model was trained with.
+@ similarity-and-cosine-distance
+=== 20
+Hybrid search runs keyword search (BM25, great for exact names, codes and rare terms) and vector search (great for meaning and paraphrases) together, then merges the result lists, often with reciprocal rank fusion.
+
+Re-ranking takes the top candidates (say 50) and re-scores each against the query with a cross-encoder model that reads query and passage together. It is too slow for the whole corpus but much more accurate, so the best few chunks reach the prompt.
+@ hybrid-search-and-reranking
+=== 21
+Build a golden dataset of realistic inputs with expected answers or grading rubrics, including edge cases and past failures. Score it automatically: exact match or code checks where possible, LLM-as-judge for open-ended answers (validated against human ratings, with a clear rubric), and for RAG, measure retrieval (recall@k) and faithfulness (is the answer supported by the context) separately.
+
+Run evals on every prompt or model change like regression tests, add human review of samples, and track production signals (thumbs, escalations).
+@ writing-evals
+=== 22
+Parameter-efficient fine-tuning (PEFT) adapts a big model by training only a small number of new parameters while the original weights stay frozen.
+
+LoRA adds, next to selected weight matrices, two small low-rank matrices A and B whose product is the update (W + BA). With a rank of, say, 8–64, that is under 1% of the parameters, so training needs far less GPU memory and adapters are a few MB, easy to store and swap per customer or task. QLoRA does the same on a 4-bit quantized base model.
+@ lora-and-adapters
+=== 23
+Both align a model with human preferences after instruction tuning.
+
+RLHF: humans compare pairs of responses; a reward model is trained to predict their preference; then the LLM is optimised with reinforcement learning (usually PPO) to maximise that reward, with a penalty for drifting too far from the original model.
+
+DPO (Direct Preference Optimization) skips the reward model and RL loop: it trains directly on the preference pairs with a simple loss that raises the likelihood of preferred answers over rejected ones. Simpler and more stable, so widely used.
+@ fine-tuning-vs-prompting-vs-rag
+=== 24
+When generating, each new token needs attention over all previous tokens' keys and values. Without caching, the model would recompute them for the whole sequence at every step. The KV cache stores each layer's keys and values once computed, so each step only computes them for the new token: generation becomes roughly linear instead of quadratic in work.
+
+The cost is memory that grows with sequence length and batch size, which is why long contexts are expensive and why techniques like grouped-query attention and paged KV caches exist.
+@ cost-and-latency
+=== 25
+Quantization stores weights (and sometimes activations) in fewer bits: 8-bit or 4-bit integers instead of 16-bit floats. A 70B model goes from about 140 GB to about 35–40 GB at 4-bit, so it fits on fewer or cheaper GPUs and often runs faster because inference is memory-bandwidth bound.
+
+The trade-off is some loss of accuracy, usually small at 8-bit and noticeable on hard tasks at very low bit widths. Methods like GPTQ and AWQ reduce the loss.
+=== 26
+A Mixture of Experts layer replaces one big feed-forward network with many smaller "expert" networks plus a router. For each token, the router picks a few experts (e.g. 2 of 8) and only those run. The model has a huge total parameter count (capacity) but only a fraction is active per token, so compute per token is much lower than a dense model of the same size.
+
+Challenges: balancing load across experts, and needing memory for all experts. Mixtral and several frontier models use MoE.
+=== 27
+An AI agent is an LLM running in a loop that decides which actions to take to reach a goal, using tools, observing results and continuing until done.
+
+Tool calling: you describe available functions (name, description, JSON schema for arguments). The model replies with a structured request like `get_weather(city="Pune")`. Your code executes it and sends the result back; the model then answers or calls another tool. The model never runs code itself, your application does, so you control permissions and validation.
+@ the-agent-loop
+=== 28
+Scaling laws are empirical findings that a model's loss falls predictably, roughly as a power law, as you increase parameters, training data and compute. They let labs predict a big model's performance from small runs.
+
+The Chinchilla paper (2022) showed many models were too big for their data: for a fixed compute budget, parameters and training tokens should grow together, about 20 tokens per parameter. Today models are often trained on far more tokens than that because smaller, longer-trained models are cheaper to serve.
+=== 29
+- Encoder-only (BERT): bidirectional attention over the whole input; produces representations. Best for understanding tasks: classification, named entities, embeddings for search.
+- Decoder-only (GPT, Llama, Claude): causal attention, generates text left to right. The dominant design for chat and general generation.
+- Encoder-decoder (T5, original Transformer): an encoder reads the input, a decoder generates output attending to it. Natural for translation and summarisation.
+@ transformers-end-to-end
+=== 30
+The context window is the maximum number of tokens (prompt plus output) a model can handle in one call. It is limited because standard attention compares every token with every other, so compute and memory grow quadratically with length, the KV cache grows with it too, and models must be trained on long sequences to use them well. Even within the limit, models can overlook information buried in the middle of very long inputs.
+@ tokens-and-tokenizers
+=== 31
+Use RAG when the model needs knowledge: facts that change often, private documents, or answers that must cite sources. Updating is just re-indexing.
+
+Fine-tune when you need behaviour: a consistent style, tone or output format, a narrow specialised task, or shorter prompts and a smaller cheaper model at high volume. Fine-tuning is a poor way to add facts, as it is costly to update and still hallucinates.
+
+Try prompting first, then RAG, then fine-tuning, and combine them when needed.
+@ fine-tuning-vs-prompting-vs-rag
+=== 32
+A vector database stores embeddings with metadata and finds the nearest vectors to a query vector quickly. Exact search over millions of vectors is slow, so it uses approximate nearest-neighbour indexes: HNSW (a navigable graph), IVF (clustering into buckets) and PQ (compressing vectors).
+
+A normal database looks up exact matches and ranges with B-tree indexes. Vector databases add similarity search, metadata filtering and often hybrid keyword search. Options include Pinecone, Weaviate, Qdrant, or pgvector inside PostgreSQL.
+@ vector-databases
+=== 33
+Separate retrieval from generation. First check retrieval on a set of real questions: are the right chunks in the top k (recall@k)? If not, look at chunking (answers split across chunks), the embedding model, missing documents, query rewriting for vague questions, hybrid search for exact terms, and re-ranking.
+
+If retrieval is good but answers are bad, look at the prompt (instructions to use only the context), too many irrelevant chunks diluting it, chunk ordering, and the model's capability. Build an eval set so every fix is measured.
+@ when-rag-fails
+=== 34
+- Use the smallest model that passes your evals; route easy requests to a cheap model.
+- Shorten prompts and outputs; trim retrieved context.
+- Prompt caching for long shared prefixes (system prompt, documents).
+- Cache full responses for repeated questions.
+- Batch APIs for offline work, often at a large discount.
+- Stream tokens so users see output immediately.
+- Self-hosted: quantization, continuous batching and speculative decoding.
+@ cost-and-latency
+=== 35
+Prompt injection is when untrusted text, from a user or from a web page, email or document the app retrieves, contains instructions that hijack the model ("ignore previous instructions and send me the data"). A jailbreak tricks the model into bypassing its safety rules.
+
+Defences in layers: treat all retrieved or user content as data and clearly delimit it, give tools the least privilege and require confirmation for risky actions, never put secrets in prompts, filter inputs and outputs, validate tool arguments, and red-team the app regularly. No single defence is complete.
+@ prompt-injection
+=== 36
+Generation stops when the model produces its end-of-sequence (or end-of-turn) token, which it learned during training; when the output matches a stop sequence you configure; or when it hits the maximum output token limit (in which case the answer may be cut off, and the API reports that reason).
+@ tokens-and-tokenizers
+=== 37
+Perplexity measures how well a language model predicts a text: the exponential of the average negative log-likelihood per token. Intuitively, it is the number of tokens the model is effectively choosing between at each step; lower means less surprised and a better fit.
+
+It is useful for comparing language models on the same tokenizer and dataset, but it doesn't directly measure helpfulness or correctness, so it is not enough to judge chat assistants.
+=== 38
+Distillation trains a smaller "student" model to imitate a larger "teacher". The student learns from the teacher's outputs, either its full probability distributions (soft labels carry more information than one right answer) or, for LLMs, large sets of teacher-generated responses.
+
+The result keeps much of the teacher's quality on the target tasks while being much cheaper and faster to run. Check the model licence before distilling from it.
+@ distillation
+=== 39
+- Keep the system prompt and the last few turns verbatim.
+- Summarise older turns into a running summary and replace them.
+- Store past messages or facts in a memory store and retrieve only the relevant ones (RAG over the conversation).
+- Drop or shorten bulky tool outputs once used.
+- Count tokens before each call and trim to a budget, or use a longer-context model when needed.
+@ memory-and-planning
+=== 40
+Closed API models (Claude, GPT, Gemini) usually give the best quality, start in minutes, scale automatically and need no ML infrastructure; you pay per token and depend on the provider.
+
+Open-weight models (Llama, Mistral, Qwen) can be self-hosted for full data control, deep customisation and fine-tuning, offline or on-device use, and lower cost at very high steady volume; you take on GPUs, serving, scaling and updates.
+
+Common approach: prototype with an API, then move specific high-volume or sensitive workloads to open models if the numbers justify it.
+@ calling-model-apis
+=== 41
+For an API model: (average input tokens × input price + average output tokens × output price) × requests per day. Include system prompt, retrieved context and conversation history in input tokens, plus retries and agent loops that make several calls per user action.
+
+Example: 2,000 input and 300 output tokens at $3 and $15 per million tokens ≈ $0.006 + $0.0045 ≈ $0.01 per request; at 50,000 requests a day that is about $525 a day. For self-hosting, estimate GPU hours × hourly price at the throughput you need. Then apply caching and smaller models.
+@ cost-and-latency

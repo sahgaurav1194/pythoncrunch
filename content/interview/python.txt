@@ -1,0 +1,412 @@
+=== 1
+Python is popular because it reads almost like plain English, ships with a large standard library ("batteries included"), and has a huge ecosystem (Django, pandas, NumPy, PyTorch). It runs everywhere and lets you go from idea to working code fast.
+
+It is a poor fit for CPU-heavy hot loops where every microsecond counts (games engines, high-frequency trading), and for mobile apps, where Swift and Kotlin dominate. Teams often keep Python for the glue and push hot paths into C, Rust or NumPy.
+@ how-python-runs
+=== 2
+Both. CPython first compiles your source to bytecode (cached as `.pyc` files in `__pycache__`), then its virtual machine interprets that bytecode one instruction at a time. There is no separate compile step you run yourself, which is why people call it interpreted.
+
+```python
+import dis
+dis.dis(lambda x: x + 1)   # shows LOAD_FAST, BINARY_OP ...
+```
+@ reading-bytecode-with-dis
+=== 3
+PEP 8 is Python's official style guide: 4-space indentation, `snake_case` for functions and variables, `CapWords` for classes, sensible line length, spacing around operators. Teams care because consistent code is faster to read and review, and diffs stay about logic, not formatting. In practice a formatter (black, ruff format) and a linter (ruff, flake8) enforce it automatically.
+=== 4
+Numbers: `int` (unbounded), `float`, `complex`, plus `bool`. Text and binary: `str`, `bytes`, `bytearray`. Sequences: `list`, `tuple`, `range`. Mappings: `dict`. Sets: `set`, `frozenset`. And the singleton `None`.
+
+A good interview add-on: say which are mutable (`list`, `dict`, `set`, `bytearray`) and which are immutable (the rest), because that decides what can be a dict key.
+@ variables-and-values
+=== 5
+A mutable object can change in place after it is created; an immutable one cannot, so any "change" makes a new object.
+
+- Mutable: `list`, `dict`, `set`
+- Immutable: `int`, `float`, `str`, `tuple`, `frozenset`
+
+```python
+a = [1, 2]; b = a; b.append(3)   # a is [1, 2, 3] too
+s = "hi"; t = s; t += "!"        # s is still "hi"
+```
+It matters for aliasing (two names, one object), for function arguments, and for hashing: only immutable (hashable) values can be dict keys or set members.
+@ mutable-vs-immutable
+=== 6
+`==` asks "do these have equal values?" and calls `__eq__`. `is` asks "are these the very same object?" by comparing identity.
+
+```python
+a = [1, 2]; b = [1, 2]
+a == b   # True
+a is b   # False, two separate lists
+```
+Use `is` only for singletons such as `None` (`if x is None`). Never use it to compare numbers or strings: it may appear to work because of caching, then break.
+@ is-vs-equals
+=== 7
+In a function definition, `*args` collects extra positional arguments into a tuple and `**kwargs` collects extra keyword arguments into a dict. At a call site, `*` and `**` do the reverse and unpack.
+
+```python
+def log(msg, *args, **kwargs):
+    print(msg, args, kwargs)
+
+log("hi", 1, 2, level="warn")   # hi (1, 2) {'level': 'warn'}
+```
+They are common in wrappers and decorators that pass arguments through unchanged.
+@ args-and-kwargs
+=== 8
+A lambda is a small anonymous function limited to a single expression: `lambda x: x * 2`. Use it for short throwaway functions passed to something else, especially as a `key=`:
+
+```python
+users.sort(key=lambda u: u["age"])
+```
+Avoid lambdas for anything with logic or that you assign to a name; a regular `def` is clearer, can hold statements and shows a real name in tracebacks.
+@ lambda
+=== 9
+An iterable is anything you can loop over; `iter(obj)` gives you an iterator. An iterator is the object that produces values one by one via `__next__` and raises `StopIteration` when done. A generator is an easy way to write an iterator: a function with `yield`.
+
+```python
+nums = [1, 2]          # iterable
+it = iter(nums)        # iterator
+next(it)               # 1
+
+def count():           # generator function
+    yield 1; yield 2
+```
+Iterators are single-use: once exhausted they stay empty, while the list can be looped again.
+@ iterator-vs-iterable
+=== 10
+A decorator is a function that takes a function and returns a new function that wraps it, adding behaviour before or after the call. `@timer` is just `f = timer(f)`.
+
+```python
+import functools, time
+
+def timer(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        result = func(*args, **kwargs)
+        print(f"{func.__name__}: {time.perf_counter() - start:.4f}s")
+        return result
+    return wrapper
+```
+`functools.wraps` keeps the original name and docstring.
+@ decorators-from-scratch
+=== 11
+A closure is an inner function that keeps access to variables from the function that created it, even after that outer function has returned.
+
+```python
+def make_counter():
+    count = 0
+    def inc():
+        nonlocal count
+        count += 1
+        return count
+    return inc
+
+c = make_counter(); c(); c()   # 2
+```
+Closures power decorators and factories. Watch for late binding: closures made in a loop all see the loop variable's final value.
+@ closures
+=== 12
+When Python looks up a name it searches Local, then Enclosing function scopes, then Global (module), then Built-ins, and stops at the first match.
+
+Assigning to a name makes it local by default. `global x` lets a function rebind a module-level name, and `nonlocal x` rebinds a name in the nearest enclosing function. Reading an outer name needs neither; only rebinding does. Forgetting this gives the classic `UnboundLocalError`.
+@ legb-scope
+=== 13
+Wrap risky code in `try` and catch specific exceptions with `except`. `else` runs only if the `try` block raised nothing, and `finally` always runs, error or not, so it is the place for cleanup.
+
+```python
+try:
+    n = int(text)
+except ValueError:
+    n = 0
+else:
+    print("parsed fine")
+finally:
+    print("done")
+```
+Catch the narrowest exception you can; a bare `except:` hides bugs.
+@ try-except-else-finally
+=== 14
+Subclass `Exception` (or a more specific built-in like `ValueError`) and raise it with a clear message. A project often has one base error so callers can catch all of them.
+
+```python
+class AppError(Exception): pass
+
+class InsufficientFunds(AppError):
+    def __init__(self, needed):
+        super().__init__(f"need {needed} more")
+        self.needed = needed
+
+raise InsufficientFunds(50)
+```
+@ custom-exceptions
+=== 15
+A context manager sets something up and guarantees it is torn down. `with` calls `__enter__` at the start and `__exit__` at the end, even if an exception happens, so files close and locks release.
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def opened(path):
+    f = open(path)
+    try:
+        yield f
+    finally:
+        f.close()
+```
+`__exit__` can also swallow an exception by returning True, but that is rarely what you want.
+@ context-managers
+=== 16
+A dict is a hash table. Python hashes the key to find a slot, so lookups, inserts and deletes are O(1) on average. Since 3.7 dicts keep insertion order.
+
+A valid key must be hashable: its hash never changes and equal objects have equal hashes. So `str`, `int`, `tuple` of immutables work; `list`, `dict` and `set` do not.
+
+```python
+d = {(1, 2): "ok"}   # tuple key: fine
+d[[1, 2]] = "no"     # TypeError: unhashable type: 'list'
+```
+@ dicts-are-hash-tables
+=== 17
+`self` is the instance the method is called on; Python passes it automatically, so `obj.m()` is `Cls.m(obj)`.
+
+`__new__` is a static method that creates and returns the new object; `__init__` then receives that object and fills in its attributes. You almost always write only `__init__`. Override `__new__` for immutable types (subclassing `tuple` or `str`) or patterns like singletons, where you control what object is returned.
+@ classes-and-instances
+=== 18
+A child class inherits attributes and methods from its parent and can override them. With multiple inheritance, Python needs an order to search classes: the Method Resolution Order, computed by C3 linearization. See it with `Cls.__mro__`.
+
+`super()` calls the next class in the MRO, not simply "the parent", which is what makes cooperative multiple inheritance work.
+
+```python
+class A: pass
+class B(A): pass
+class C(A): pass
+class D(B, C): pass
+D.__mro__   # D, B, C, A, object
+```
+@ inheritance-and-mro
+=== 19
+`__repr__` is for developers: unambiguous, ideally something that looks like the code to recreate the object. `__str__` is for end users: readable. `print()` and `str()` use `__str__`, falling back to `__repr__`; the REPL and containers use `__repr__`.
+
+```python
+class Point:
+    def __init__(self, x, y): self.x, self.y = x, y
+    def __repr__(self): return f"Point({self.x}, {self.y})"
+```
+If you write only one, write `__repr__`.
+@ dunder-methods
+=== 20
+CPython counts references to every object; when the count drops to zero the object is freed immediately. Reference counting cannot free cycles (two objects pointing at each other), so a generational garbage collector periodically finds and collects unreachable cycles.
+
+Small objects come from a private allocator (pymalloc). You rarely manage memory by hand, but you can leak by keeping references alive, for example in a global cache.
+@ reference-counting
+=== 21
+The Global Interpreter Lock lets only one thread run Python bytecode at a time in a CPython process. Threads still help I/O-bound work because the lock is released while waiting on network or disk. CPU-bound Python code gets no speed-up from threads; use multiprocessing, or libraries like NumPy that release the GIL in C code.
+
+Python 3.13 added an optional free-threaded build without the GIL, still experimental for most projects.
+@ the-gil
+=== 22
+- Threads: I/O-bound work with blocking libraries (requests, DB drivers). Simple, but share memory, so you need locks.
+- asyncio: lots of concurrent I/O (thousands of sockets) in one thread with cooperative `await`. Needs async libraries.
+- Processes (multiprocessing, ProcessPoolExecutor): CPU-bound work, because each process has its own GIL and uses its own core. Cost: start-up and pickling data between processes.
+
+Rule of thumb: waiting on I/O means threads or async; crunching numbers means processes.
+@ picking-concurrency-model
+=== 23
+A module is a single `.py` file; a package is a directory of modules (usually with `__init__.py`) imported with dotted names like `app.models`.
+
+Every module has `__name__`. When run directly it is `"__main__"`; when imported it is the module name. So this guard runs code only when the file is executed as a script, not when imported:
+
+```python
+if __name__ == "__main__":
+    main()
+```
+@ import-system-and-module-cache
+=== 24
+`map(f, xs)` applies `f` to each item, `filter(pred, xs)` keeps items where `pred` is true, and `functools.reduce(f, xs)` folds items into one value. Comprehensions and built-ins are usually clearer:
+
+```python
+squares = [x * x for x in xs]          # map
+evens   = [x for x in xs if x % 2 == 0] # filter
+total   = sum(xs)                       # reduce
+```
+`map` and `filter` return lazy iterators in Python 3.
+@ comprehensions
+=== 25
+Slicing takes part of a sequence with `seq[start:stop:step]`; `start` is included, `stop` is excluded, and each part is optional. Negative indexes count from the end.
+
+```python
+s = "python"
+s[1:4]    # 'yth'
+s[-2:]    # 'on'
+s[::-1]   # 'nohtyp' (reversed)
+```
+Slicing a list returns a new shallow copy, so `lst[:]` is a quick copy.
+@ slicing
+=== 26
+Both store unique, hashable items with O(1) membership checks. A `set` is mutable (`add`, `remove`). A `frozenset` is immutable, which makes it hashable, so it can be a dict key or an element of another set.
+
+```python
+seen = {frozenset({"a", "b"}): 1}
+```
+@ sets-and-hashability
+=== 27
+"If it walks like a duck and quacks like a duck, it is a duck." Python doesn't check an object's type before using it; it just calls the methods it needs. Anything with `read()` works where a file is expected; anything with `__iter__` works in a `for` loop.
+
+This makes code flexible. The cost is that mistakes show up at run time, which type hints and Protocols help catch earlier.
+@ dynamic-and-duck-typing
+=== 28
+Type hints annotate expected types: `def total(xs: list[int]) -> int:`. Python does not enforce them at run time; they are stored as metadata. Tools like mypy or pyright check them statically, editors use them for autocomplete, and libraries like pydantic or FastAPI read them to validate data.
+@ type-hints-in-practice
+=== 29
+CPython pre-creates integers from -5 to 256 and reuses them, and it interns some strings (identifiers, compile-time constants). So two separate names can point to the same object:
+
+```python
+a = 256; b = 256; a is b   # True
+a = "hi"; b = "hi"; a is b # usually True
+```
+This is an implementation detail and can differ between versions and contexts. It is exactly why you compare values with `==`, never `is`.
+@ int-and-string-interning
+=== 30
+Measure first, don't guess. Use `cProfile` (or py-spy) to find where time goes, and `timeit` to compare alternatives. Then fix in this order: a better algorithm or data structure (a set instead of a list for lookups), built-ins and library calls that run in C, avoiding repeated work (`functools.lru_cache`), and finally vectorising with NumPy or moving the hot loop to C/Rust or another process.
+@ big-o-of-list-operations
+=== 31
+Use a list for a collection that changes size or order, usually of similar items. Use a tuple for a fixed group of values, like a record or a return of several values. Tuples are immutable, hashable when their contents are (so they can be dict keys), slightly smaller and faster, and they signal "this won't change".
+@ tuples-packing-unpacking
+=== 32
+A variable is a name that points to an object; it is not a box holding a value. Assignment binds a name to an object and never copies it.
+
+```python
+a = [1, 2]
+b = a        # b and a name the SAME list
+b.append(3)
+print(a)     # [1, 2, 3]
+```
+Rebinding (`b = [9]`) just moves the name `b`; `a` is untouched. Functions receive the same objects too, which is why mutating an argument is visible to the caller.
+@ names-are-labels
+=== 33
+Default values are evaluated once, when the `def` runs, not on every call. A mutable default is therefore shared between calls:
+
+```python
+def add(item, bucket=[]):
+    bucket.append(item); return bucket
+add(1); add(2)   # [1, 2]  surprise!
+```
+Fix: default to `None` and create the list inside.
+
+```python
+def add(item, bucket=None):
+    bucket = [] if bucket is None else bucket
+```
+@ mutable-default-argument
+=== 34
+A list comprehension builds a list in one expression: `[x * x for x in nums if x > 0]`. It is shorter and usually faster than an append loop.
+
+Avoid it when it gets hard to read (multiple nested loops and conditions), when you need side effects like printing or writing (use a plain loop), or when the result is huge and you only iterate once (use a generator expression).
+@ comprehensions
+=== 35
+A generator yields items one at a time, only when asked, so it uses constant memory no matter how many items there are. It can model infinite or very large streams (lines of a big file) and lets you start processing the first item immediately.
+
+```python
+def read_lines(path):
+    with open(path) as f:
+        for line in f:
+            yield line.strip()
+```
+The trade-off: a generator can only be consumed once and has no `len()` or indexing.
+@ generators-and-yield
+=== 36
+A shallow copy makes a new outer container but reuses the same inner objects. A deep copy recursively copies everything.
+
+```python
+import copy
+grid = [[0, 0], [0, 0]]
+s = copy.copy(grid);  s[0][0] = 9   # grid changes too
+d = copy.deepcopy(grid); d[1][1] = 9  # grid untouched
+```
+`list(x)`, `x[:]` and `dict.copy()` are all shallow.
+@ shallow-vs-deep-copy
+=== 37
+- Instance method: gets `self`, works with one object's data.
+- `@classmethod`: gets `cls`, works at class level. Classic use: alternative constructors like `Date.from_string("2024-01-01")`, which also work correctly for subclasses.
+- `@staticmethod`: gets neither; a plain function namespaced inside the class because it belongs there logically.
+@ classmethod-vs-staticmethod
+=== 38
+Dunder (double underscore) methods let your class plug into Python syntax and built-ins. Python calls them for you:
+
+- `__init__`, `__repr__`, `__str__`
+- `__len__` for `len()`, `__iter__` for loops, `__getitem__` for `obj[i]`
+- `__eq__`, `__lt__`, `__hash__` for comparisons and dict keys
+- `__add__` for `+`, `__enter__`/`__exit__` for `with`, `__call__` to call an instance like a function
+@ dunder-methods
+=== 39
+`@property` turns a method into something read like an attribute. You can start with a plain public attribute and later add validation or computation without changing any calling code.
+
+```python
+class Temp:
+    def __init__(self, c): self.celsius = c
+    @property
+    def celsius(self): return self._c
+    @celsius.setter
+    def celsius(self, v):
+        if v < -273.15: raise ValueError("too cold")
+        self._c = v
+```
+@ properties
+=== 40
+A virtual environment is a folder with its own Python interpreter link and its own installed packages. Each project gets the exact library versions it needs without clashing with other projects or the system Python.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+Tools like uv and poetry manage this for you and lock versions for reproducible installs.
+=== 41
+`split()` breaks a string into a list of parts; with no argument it splits on any whitespace. `join()` is called on the separator and glues an iterable of strings together.
+
+```python
+"a,b,c".split(",")        # ['a', 'b', 'c']
+" ".join(["hi", "there"]) # 'hi there'
+```
+`join` is also the efficient way to build a big string: repeated `+=` in a loop creates many temporary strings.
+@ string-building-with-join
+=== 42
+Normalise first (lowercase, keep only letters and digits), then compare with the reverse.
+
+```python
+def is_palindrome(s: str) -> bool:
+    clean = [c.lower() for c in s if c.isalnum()]
+    return clean == clean[::-1]
+
+is_palindrome("A man, a plan, a canal: Panama")  # True
+```
+For O(1) extra space, walk two pointers in from both ends, skipping non-alphanumerics.
+@ two-pointers-sliding-window
+=== 43
+`namedtuple` creates a tuple subclass with named fields: immutable, lightweight, and still unpackable like a tuple. A `@dataclass` generates `__init__`, `__repr__` and `__eq__` for a normal class: mutable by default (`frozen=True` to lock it), supports defaults, type hints, methods and inheritance cleanly.
+
+```python
+from dataclasses import dataclass
+@dataclass
+class User:
+    name: str
+    age: int = 0
+```
+Use dataclasses for most records; namedtuple when you want tuple behaviour.
+@ dataclasses
+=== 44
+A metaclass is the class of a class: just as a class creates instances, a metaclass creates classes. `type` is the default. A custom metaclass can change a class as it is created, for example registering subclasses or checking that required methods exist.
+
+They are rarely needed in application code; `__init_subclass__`, class decorators or descriptors usually do the job more simply. Frameworks like Django's ORM use them.
+@ metaclasses
+=== 45
+Most teams use pytest: write functions named `test_*` with plain `assert`, then run `pytest`.
+
+```python
+# test_math.py
+from mymath import add
+
+def test_add():
+    assert add(2, 3) == 5
+```
+Keep tests small and fast, test pure logic directly, use fixtures for setup, `pytest.mark.parametrize` for many cases, and mock external calls (network, time, DB) so tests are deterministic. `unittest` is the built-in alternative.
+@ pytest-basics

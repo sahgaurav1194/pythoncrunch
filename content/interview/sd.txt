@@ -1,0 +1,240 @@
+=== 1
+Don't start drawing. First clarify: the core features (and what is out of scope), who the users are, and the scale (daily users, reads vs writes, data size, latency and availability goals). Do a quick estimate of QPS and storage. Then sketch a simple high-level design (clients, API, services, data stores), agree on it with the interviewer, and only then go deep on the hardest parts and talk through trade-offs and bottlenecks.
+@ a-step-by-step-framework
+=== 2
+In a distributed system, when a network partition splits nodes apart, you must choose between consistency (every read sees the latest write, so some requests fail) and availability (every request gets an answer, possibly stale). Partitions will happen, so the real choice is C or A during one.
+
+Banking balances lean CP; a shopping cart or social feed leans AP. PACELC adds that even without partitions you trade latency against consistency.
+@ cap-and-pacelc
+=== 3
+Strong consistency: once a write succeeds, every later read sees it, as if there were one copy. Simpler to reason about, but needs coordination, so it is slower and less available.
+
+Eventual consistency: replicas may briefly disagree, but converge if writes stop. Faster and more available. Fine for likes counts or feeds; not for account balances. Middle grounds include read-your-writes and causal consistency.
+@ strong-vs-eventual-consistency
+=== 4
+Caches sit at many layers: browser/client, CDN at the edge, in front of the app (Redis, Memcached), and inside the database.
+
+Write strategies:
+- Cache-aside: app reads the cache, on a miss reads the DB and fills the cache. Most common.
+- Write-through: write to cache and DB together; reads are fresh, writes slower.
+- Write-behind: write to cache, flush to DB later; fast but can lose data.
+
+Also choose an eviction policy (LRU, LFU) and TTLs.
+@ cache-write-strategies
+=== 5
+Invalidation: delete or update the cache key when the data is written, give entries a TTL as a safety net, or use versioned keys (`user:42:v7`) so stale entries are simply never read.
+
+A stampede happens when a hot key expires and thousands of requests miss at once and hammer the database. Fixes: let only one request rebuild (a lock or request coalescing) while others wait or get the stale value, refresh hot keys before they expire, and add random jitter to TTLs so keys don't expire together.
+@ cache-invalidation
+=== 6
+Start from data shape and access patterns. Choose SQL when data is relational, you need joins, transactions and strong consistency (payments, orders), and the scale fits one primary with replicas, which covers most apps. Choose NoSQL when you have very high write volume or simple key-based access at massive scale (DynamoDB, Cassandra), a flexible document shape, or a special model (graph, time series). Default to PostgreSQL unless you can name the reason not to.
+@ sql-vs-nosql
+=== 7
+Sharding splits one dataset across many database servers, each holding a subset of rows, so storage and load scale horizontally.
+
+A good shard key has high cardinality, spreads reads and writes evenly, and keeps data you query together on the same shard (e.g. `user_id` for a per-user app). Bad keys create hot spots: a timestamp sends all new writes to one shard; a celebrity user overloads theirs. Cross-shard queries and rebalancing are the main costs; consistent hashing eases rebalancing.
+@ sharding-and-consistent-hashing
+=== 8
+Requirements: unique across machines, roughly sortable by time, high throughput, no single bottleneck.
+
+Snowflake style: a 64-bit ID = 41 bits of millisecond timestamp + 10 bits of machine ID + 12 bits of per-millisecond sequence. Each machine generates IDs independently, they sort by time, and one machine can make 4,096 per millisecond. Handle clock going backwards by waiting.
+
+Alternatives: UUIDs (simple but 128-bit, unordered, bad for B-tree inserts) or a DB "ticket server" handing out ranges.
+=== 9
+Vertical scaling (scale up) means a bigger machine: more CPU, RAM, faster disks. Simple, no code changes, but there is a ceiling and it remains a single point of failure.
+
+Horizontal scaling (scale out) means more machines behind a load balancer. Nearly unlimited and more fault tolerant, but services must be stateless (sessions in Redis, not memory), and data layers need replication or sharding.
+@ vertical-vs-horizontal-scaling
+=== 10
+A load balancer spreads incoming requests across servers, runs health checks and stops sending traffic to unhealthy ones, and can terminate TLS. L4 balancers route by IP and port; L7 balancers understand HTTP and can route by path or header.
+
+Algorithms: round robin, weighted round robin, least connections, least response time, and IP or consistent hashing when a client should keep hitting the same server.
+@ load-balancers
+=== 11
+A Content Delivery Network is a set of edge servers around the world that cache content close to users. A user in Mumbai gets the image from a nearby edge instead of a server in Virginia, cutting latency and offloading your origin.
+
+It helps most for static assets (JS, CSS, images), video, and downloads; also for cacheable API responses, DDoS absorption and TLS termination. Use cache headers and versioned file names to control freshness.
+@ dns-and-cdns
+=== 12
+With plain `hash(key) % N`, changing N remaps almost every key. Consistent hashing places both nodes and keys on a hash ring; each key belongs to the next node clockwise. Adding or removing a node only moves the keys in its neighbouring arc, about 1/N of them.
+
+Virtual nodes (each server appears many times on the ring) spread load evenly. Used in Cassandra, DynamoDB and distributed caches.
+@ sharding-and-consistent-hashing
+=== 13
+A message queue (SQS, RabbitMQ, Kafka) is a buffer where producers put messages and consumers take them later. Benefits: services are decoupled and don't need to be up at the same time, traffic spikes are absorbed, slow work (emails, video encoding) moves to the background, and failed messages can be retried or sent to a dead-letter queue.
+
+Costs: eventual processing, ordering and duplicate delivery to handle (make consumers idempotent).
+@ message-queues
+=== 14
+A monolith is one codebase and one deployable. Simple to build, test, debug and deploy, with fast in-process calls. It gets harder as the team and code grow.
+
+Microservices split the system into small services owned by teams, deployed and scaled independently, possibly in different languages. The price is distributed-system complexity: network failures, data consistency across services, observability, and ops overhead. Start with a well-structured monolith; split out services when team or scaling pain is real.
+=== 15
+Find every component whose failure takes the system down, then add redundancy: multiple app servers behind more than one load balancer, database replicas with automatic failover, multiple availability zones (or regions for critical systems), and no single shared config or DNS dependency. Back it with health checks, automatic failover that is actually tested, and graceful degradation when a dependency is down.
+@ availability-and-the-nines
+=== 16
+Allowed downtime per year: 99.9% ("three nines") ≈ 8.8 hours; 99.99% ("four nines") ≈ 53 minutes; per month that is about 43 minutes vs 4.3 minutes.
+
+Each extra nine is far more expensive: multi-zone redundancy, automated failover, careful deploys, on-call. Also, availability multiplies: two services each at 99.9% in series give about 99.8%.
+@ availability-and-the-nines
+=== 17
+API: `POST /shorten {url}` returns a short code; `GET /{code}` returns a 301/302 redirect.
+
+Codes: base62 encode a unique ID (7 chars ≈ 3.5 trillion codes), from a counter or ID generator so there are no collisions; or hash and check collisions. Store `code → long_url` in a key-value store or sharded DB.
+
+Reads dominate (100:1), so put a cache (Redis) in front and a CDN at the edge. Record clicks asynchronously through a queue for analytics. Extras: custom aliases, expiry, abuse checks.
+@ design-a-url-shortener
+=== 18
+API: `get(key)`, `put(key, value)`, maybe `delete` and TTL.
+
+- Partitioning: consistent hashing across nodes, with virtual nodes.
+- Replication: copy each key to N nodes for durability and availability.
+- Consistency: tunable quorums (W + R > N for strong reads) or eventual consistency with conflict resolution.
+- Storage: in-memory with LRU eviction for a cache; for a store, a log-structured engine (LSM tree) on disk.
+- Membership and failure detection via gossip, and hinted handoff for nodes that are briefly down.
+=== 19
+Start from seed URLs in a URL frontier (a priority queue). Distributed fetcher workers take URLs, respect robots.txt and per-domain politeness (rate limits, one queue per host), download pages, and send them to parsers that extract links and content.
+
+Deduplicate URLs with a seen-set or Bloom filter, and content with hashes. Store pages in object storage and metadata in a DB. Handle traps (infinite calendars), retries and recrawl priority by how often a page changes.
+=== 20
+Clients hold a persistent WebSocket to a chat gateway. When A sends a message, the server stores it (a write-heavy store like Cassandra, partitioned by conversation), then routes it to B's gateway connection if online, otherwise queues a push notification. Message IDs give ordering per conversation.
+
+Add delivery and read receipts as small acknowledgement events, presence via heartbeats with a TTL in Redis, and fan-out to members for groups (large groups read from the conversation instead). End-to-end encryption and media in object storage are good extras.
+@ design-a-chat-app
+=== 21
+Two ways to build timelines:
+- Fan-out on write: when someone posts, push the post ID into each follower's precomputed timeline (in Redis). Reads are instant; writes are expensive for users with millions of followers.
+- Fan-out on read: build the timeline at read time by merging posts from followed users. Cheap writes, slow reads.
+
+Use a hybrid: fan-out on write for normal users, and merge celebrity posts at read time. Add ranking, pagination with cursors, and caching.
+@ design-a-news-feed
+=== 22
+Upload: the client gets a pre-signed URL and uploads the photo straight to object storage (S3); a queue triggers workers that make thumbnails and sizes. Metadata (owner, caption, location) goes in a database; the follow graph in its own store.
+
+Serve images through a CDN. The feed works like the news feed design (fan-out on write with a celebrity exception). Store likes and comment counts with counters that can be eventually consistent.
+=== 23
+Split files into chunks (say 4 MB) identified by a content hash. Only changed chunks are uploaded, and identical chunks are stored once (dedup). Chunks live in object storage; a metadata service records each file's version as a list of chunk hashes.
+
+Clients watch the local folder, upload changes, and get notified of remote changes via long polling or WebSockets. Conflicts (two offline edits) are kept as "conflicted copy" files. Version history comes free from keeping old chunk lists.
+=== 24
+Search: crawl or ingest documents, build an inverted index (word → list of documents with positions), shard it across machines, query all shards in parallel, and rank results (BM25 relevance plus signals like popularity or freshness).
+
+Typeahead: precompute the top suggestions for each prefix from query logs, stored in a trie or a prefix → top-k map in memory or Redis. Return in under ~100 ms, debounce keystrokes on the client, and update counts offline in batches.
+=== 25
+Two stages: candidate generation narrows millions of items to a few hundred (collaborative filtering, embeddings with nearest-neighbour search, "popular in your area"). Ranking then scores those with a richer model using user, item and context features from a feature store.
+
+Train models offline on interaction logs; serve online with low latency. Handle cold start with popularity and content features, add diversity and business rules, and measure with A/B tests on engagement, not just offline accuracy.
+@ machine-learning/ml-system-design-basics
+=== 26
+Events (searches, hashtags) stream through Kafka. Stream processors count per item over sliding windows (e.g. last hour, in 1-minute buckets). Exact counts for everything are expensive, so use a count-min sketch for approximate counts plus a min-heap of size K for the current leaders.
+
+Shard by item, compute local top-K per shard, then merge. Store results in a cache that the API reads. Batch jobs can correct approximations later.
+=== 27
+The hard part is concurrent edits. Two main approaches: Operational Transformation (a server orders operations and transforms each against concurrent ones, as Google Docs does) or CRDTs (data structures that merge in any order and converge, good for peer-to-peer and offline).
+
+Clients connect over WebSockets to a document session server, send small operations, and receive others' operations and cursors (presence). Store an operation log plus periodic snapshots for fast loading and version history.
+=== 28
+In order of effort:
+1. Tune: right indexes, better queries, connection pooling, more RAM.
+2. Cache hot reads (Redis) and add read replicas.
+3. Denormalize: precompute joins or counters for read-heavy paths.
+4. Federation: split databases by function (users DB, orders DB).
+5. Sharding: split one large table across servers by a key.
+
+Each step adds complexity, so measure before moving to the next.
+@ replication
+=== 29
+Collect three signals: metrics (latency percentiles, error rate, traffic, saturation of CPU, memory, queues), logs (structured, searchable events) and distributed traces (one request across services).
+
+Alert on user-facing symptoms against SLOs, like "p99 latency over 500 ms for 5 minutes", rather than every CPU spike. Add dashboards per service, health checks, and runbooks so on-call knows what to do.
+@ monitoring-logs-and-tracing
+=== 30
+Opening a database connection is slow (TCP, TLS, auth). A connection pool keeps a set of open connections that requests borrow and return, which is faster and caps how many connections hit the database.
+
+A leak happens when code borrows a connection and never returns it, usually after an exception skips the cleanup. The pool slowly empties until requests hang waiting. Prevent it with `with`/try-finally, pool timeouts and leak detection.
+=== 31
+Latency is how long one request takes (e.g. 120 ms). Throughput is how many requests the system completes per unit of time (e.g. 5,000 per second).
+
+They're related but different: batching raises throughput but adds latency; a fast single request doesn't mean the system handles load. Talk about latency in percentiles (p50, p99), not averages.
+@ latency-vs-throughput
+=== 32
+Replication keeps copies of data on several servers for read scaling, durability and failover.
+
+- Leader-follower: all writes go to one leader, which streams changes to followers that serve reads. Simple; followers can lag, so a user might not see their own write (route their reads to the leader for a moment).
+- Multi-leader: several nodes accept writes (e.g. one per region), so you must resolve conflicting writes.
+- Leaderless (Dynamo-style): write and read from quorums of nodes.
+
+Synchronous replication is safer; asynchronous is faster.
+@ replication
+=== 33
+- REST: resources at URLs with HTTP verbs (`GET /users/42`), JSON. Simple, cacheable, universal; good for public APIs.
+- gRPC: call remote functions defined in Protobuf over HTTP/2. Compact, fast, typed, supports streaming; great between internal services, awkward in browsers.
+- GraphQL: one endpoint where clients ask for exactly the fields they need. Avoids over- and under-fetching for complex UIs, but caching and protecting against expensive queries are harder.
+@ http-rest-grpc-websockets
+=== 34
+A reverse proxy sits in front of your servers and forwards client requests to them (Nginx). It can terminate TLS, cache, compress and load balance.
+
+An API gateway is a reverse proxy specialised for APIs and microservices: one entry point that routes requests to the right service and handles cross-cutting concerns such as authentication, rate limiting, request validation, logging and API versioning.
+=== 35
+Decide the rule (e.g. 100 requests per minute per user or API key) and where it runs (API gateway or middleware). Algorithms:
+
+- Token bucket: tokens refill at a steady rate; each request spends one. Allows short bursts. Most common.
+- Leaky bucket: requests drain at a fixed rate.
+- Fixed window counter: simple but allows bursts at window edges.
+- Sliding window log or counter: smoother and more accurate.
+
+Keep counters in Redis with atomic operations so all servers share state. Return HTTP 429 with a `Retry-After` header.
+@ design-a-rate-limiter
+=== 36
+DNS turns a name like `papacode.dev` into an IP address. The browser and OS check their caches; if missing, a recursive resolver (your ISP or 1.1.1.1) asks a root server, which points to the `.dev` TLD servers, which point to the domain's authoritative name servers, which return the record. Every answer is cached for its TTL, so most lookups are fast.
+
+DNS is also used for load balancing and failover by returning different IPs.
+@ dns-and-cdns
+=== 37
+An operation is idempotent if doing it twice has the same effect as once. Networks fail, so clients retry, and a retried "charge card" request must not charge twice.
+
+`GET`, `PUT` and `DELETE` are naturally idempotent; `POST` is not. The fix is an idempotency key: the client sends a unique ID with the request, and the server stores the result per key and returns the saved result for repeats.
+@ idempotency-and-retries
+=== 38
+Write the assumptions out and round aggressively. Example: 10 M daily users × 10 requests = 100 M requests a day ÷ ~100,000 seconds ≈ 1,000 QPS on average, maybe 3,000 at peak. Storage: 1 M new posts a day × 1 KB ≈ 1 GB a day ≈ 365 GB a year.
+
+Know rough numbers: memory read ~100 ns, SSD read ~100 µs, same-region round trip ~0.5 ms, cross-continent ~150 ms. The goal is the order of magnitude, which tells you if one server is enough.
+@ back-of-the-envelope-estimates
+=== 39
+Use a hash map from key to node, plus a doubly linked list ordered by recency. `get` looks up the node, moves it to the front, returns the value. `put` updates or inserts at the front and, when over capacity, removes the node at the tail. Both are O(1).
+
+```python
+from collections import OrderedDict
+
+class LRUCache:
+    def __init__(self, cap):
+        self.cap, self.d = cap, OrderedDict()
+    def get(self, k):
+        if k not in self.d: return -1
+        self.d.move_to_end(k); return self.d[k]
+    def put(self, k, v):
+        self.d[k] = v; self.d.move_to_end(k)
+        if len(self.d) > self.cap: self.d.popitem(last=False)
+```
+@ cache-eviction-lru-lfu
+=== 40
+Clarify first: vehicle types, spot sizes, multiple levels, payment? Then model:
+
+- `ParkingLot` has `Level`s; a `Level` has `ParkingSpot`s.
+- `ParkingSpot` has a size and an optional current `Vehicle`.
+- `Vehicle` is a base class with `Motorcycle`, `Car`, `Bus` subclasses knowing which spot sizes fit.
+- `Ticket` records vehicle, spot and entry time; a `PricingStrategy` computes the fee.
+
+Show who owns what (the lot finds a free spot, the spot parks a vehicle), and that new vehicle types or pricing rules plug in without changing existing classes.
+=== 41
+Grow step by step, fixing the bottleneck each time:
+1. One server running app and DB.
+2. Move the DB to its own server.
+3. Several stateless app servers behind a load balancer (sessions in Redis).
+4. A cache for hot reads and read replicas for the DB.
+5. A CDN for static files and media.
+6. Queues and background workers for slow tasks.
+7. Multiple data centres or zones for availability.
+8. Shard the database when one primary can't keep up with writes.
+Add monitoring and automation throughout.
+@ vertical-vs-horizontal-scaling
