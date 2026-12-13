@@ -31,7 +31,7 @@ function exitPoint(b: El, tx: number, ty: number): [number, number] {
   return [cx + dx * s, cy + dy * s];
 }
 
-function Box({ e, hot }: { e: El; hot: boolean }) {
+function Box({ e, hot, measure }: { e: El; hot: boolean; measure?: boolean }) {
   const w = e.w ?? BOX_W, h = e.h ?? BOX_H;
   const cls = `d-box tone-${e.tone ?? 'plain'}${hot ? ' hot' : ''}${e.down ? ' down' : ''}${e.dim ? ' dim' : ''}`;
   let shape;
@@ -51,7 +51,7 @@ function Box({ e, hot }: { e: El; hot: boolean }) {
     </>;
   }
   return (
-    <g className={cls} style={{ transform: `translate(${e.x}px, ${e.y}px)` }}>
+    <g className={cls} {...at(e, measure)}>
       {shape}
       <text className="d-label" y={(e.sub ? -4 : 5) + (e.shape === 'db' ? 5 : 0)} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.label}</text>
       {e.sub && <text className="d-sub" y={e.shape === 'db' ? 18 : 13} textAnchor="middle">{e.sub}</text>}
@@ -145,7 +145,11 @@ function Grid({ e, hot }: { e: El; hot: boolean }) {
   );
 }
 
-function Body({ m, hot }: { m: Map<string, El>; hot: Set<string> }) {
+// The hidden measuring copy places boxes without animation (.d-measure turns transitions off) so getBBox sees final positions.
+const at = (e: El, measure?: boolean) =>
+  measure ? { transform: `translate(${e.x},${e.y})` } : { style: { transform: `translate(${e.x}px, ${e.y}px)` } };
+
+function Body({ m, hot, measure }: { m: Map<string, El>; hot: Set<string>; measure?: boolean }) {
   const els = [...m.values()].filter((e) => !e.hidden);
   return (
     <g>
@@ -153,9 +157,9 @@ function Body({ m, hot }: { m: Map<string, El>; hot: Set<string> }) {
       {els.map((e) => {
         const on = hot.has(e.id);
         switch (e.type) {
-          case 'box': return <Box key={e.id} e={e} hot={on} />;
+          case 'box': return <Box key={e.id} e={e} hot={on} measure={measure} />;
           case 'chip': return (
-            <g key={e.id} className={`d-chip${on ? ' hot' : ''}`} style={{ transform: `translate(${e.x}px, ${e.y}px)` }}>
+            <g key={e.id} className={`d-chip${on ? ' hot' : ''}`} {...at(e, measure)}>
               <rect x={-(e.w ?? 150) / 2} y={-15} width={e.w ?? 150} height={30} rx={15} />
               <text textAnchor="middle" y={5}><tspan className="d-chip-l">{e.label} </tspan><tspan className="d-chip-v">{e.value}</tspan></text>
             </g>
@@ -200,7 +204,7 @@ function Scene({ step, f }: { step: DiagramStep; f: number }) {
           <path d="M0,0 L10,5 L0,10 z" className="d-arrow-head" />
         </marker>
       </defs>
-      <g ref={ref} visibility="hidden" aria-hidden="true"><Body m={all} hot={new Set()} /></g>
+      <g ref={ref} className="d-measure" visibility="hidden" aria-hidden="true"><Body m={all} hot={new Set()} measure /></g>
       <Body m={m} hot={hot} />
     </svg>
   );

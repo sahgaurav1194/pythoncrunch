@@ -1,0 +1,252 @@
+{
+  "slug": "llm-app-system-design",
+  "part": 9,
+  "order": 4,
+  "title": "Interview: LLM app system design",
+  "summary": "Design a production LLM app end to end: the request path, model gateway, safety, caching, observability and evals.",
+  "minutes": 7,
+  "steps": [
+    {
+      "title": "The request path",
+      "scene": {
+        "els": [
+          {
+            "id": "u",
+            "type": "box",
+            "x": 80,
+            "y": 200,
+            "label": "User",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "x": 220,
+            "y": 200,
+            "label": "Backend",
+            "sub": "auth, context",
+            "tone": "lav",
+            "w": 130
+          },
+          {
+            "id": "g",
+            "type": "box",
+            "x": 400,
+            "y": 200,
+            "label": "Gateway",
+            "sub": "route, retry",
+            "tone": "sage",
+            "w": 130
+          },
+          {
+            "id": "m",
+            "type": "box",
+            "x": 590,
+            "y": 110,
+            "label": "Model A",
+            "tone": "blue",
+            "w": 110
+          },
+          {
+            "id": "m2",
+            "type": "box",
+            "x": 590,
+            "y": 290,
+            "label": "Model B",
+            "sub": "fallback",
+            "tone": "blue",
+            "w": 110
+          },
+          {
+            "type": "edge",
+            "from": "u",
+            "to": "b"
+          },
+          {
+            "type": "edge",
+            "from": "b",
+            "to": "g"
+          },
+          {
+            "type": "edge",
+            "from": "g",
+            "to": "m"
+          },
+          {
+            "type": "edge",
+            "from": "g",
+            "to": "m2",
+            "dash": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "A request arrives.",
+          "hot": [
+            "u>b"
+          ]
+        },
+        {
+          "say": "Context is added.",
+          "hot": [
+            "b>g"
+          ]
+        },
+        {
+          "say": "The gateway calls a model.",
+          "hot": [
+            "g>m"
+          ]
+        },
+        {
+          "say": "And falls back if it fails.",
+          "hot": [
+            "g>m2",
+            "m2"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "A user message hits your backend, which adds context (user data, retrieved docs), calls the model through a gateway, checks the output, and streams the answer back.",
+        "interview": "Components: API/backend with auth, orchestration (prompt templates, RAG, tools), model gateway (routing, retries, fallbacks, rate limits), guardrails, streaming to the client."
+      },
+      "takeaway": "Backend adds context, calls the model via a gateway, checks and streams the answer.",
+      "interview": {
+        "q": "Sketch the architecture of a production LLM chat app.",
+        "a": "Client → backend (auth, sessions) → orchestrator (prompt, retrieval, tools) → model gateway (routing, retries, fallbacks) → guardrails → streamed response, with logging and evals around it."
+      }
+    },
+    {
+      "title": "Cost, speed and safety",
+      "scene": {
+        "els": [
+          {
+            "id": "r",
+            "type": "box",
+            "x": 160,
+            "y": 120,
+            "label": "Router",
+            "sub": "easy → small model",
+            "tone": "sage",
+            "w": 200
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "x": 520,
+            "y": 120,
+            "label": "Caches",
+            "sub": "prompt + answer",
+            "tone": "yellow",
+            "w": 180
+          },
+          {
+            "id": "s",
+            "type": "box",
+            "x": 160,
+            "y": 290,
+            "label": "Guardrails",
+            "sub": "in + out",
+            "tone": "peach",
+            "w": 180
+          },
+          {
+            "id": "l",
+            "type": "box",
+            "x": 520,
+            "y": 290,
+            "label": "Limits",
+            "sub": "tokens, quotas",
+            "tone": "lav",
+            "w": 180
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Cost levers.",
+          "hot": [
+            "r",
+            "c"
+          ]
+        },
+        {
+          "say": "Safety and limits.",
+          "hot": [
+            "s",
+            "l"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Cover the levers: route simple requests to small models, cache prompts and answers, stream, set token limits, and place guardrails before and after the model.",
+        "interview": "Per-tenant quotas, budget alerts, semantic and prefix caching, model routing by task difficulty, moderation and PII checks, human escalation paths."
+      },
+      "takeaway": "Route by difficulty, cache, stream, and guard both sides.",
+      "interview": {
+        "q": "How do you keep LLM costs under control at scale?",
+        "a": "Route easy tasks to cheaper models, cache prompts and frequent answers, cap tokens, batch offline work, set per-user quotas and monitor spend per feature."
+      }
+    },
+    {
+      "title": "Observe and improve",
+      "scene": {
+        "els": [
+          {
+            "id": "b",
+            "type": "bars",
+            "x": 170,
+            "y": 120,
+            "items": [
+              [
+                "p95 latency (s)",
+                2.8
+              ],
+              [
+                "error rate (%)",
+                0.4
+              ],
+              [
+                "cost / 1k req (₹)",
+                1.9
+              ],
+              [
+                "thumbs up (/5)",
+                4.3
+              ]
+            ],
+            "w": 440,
+            "h": 150,
+            "max": 5,
+            "label": "DASHBOARD (ILLUSTRATIVE)"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Key numbers in one place.",
+          "hot": [
+            "b"
+          ]
+        },
+        {
+          "say": "Any change shows up here, and in evals, before users notice.",
+          "hot": [
+            "b"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Log every request with its prompt version, model, tokens, latency and outcome. Run evals on every change, watch dashboards, and feed user feedback into the test set.",
+        "interview": "Tracing across retrieval/tool/model spans, prompt and model versioning, offline evals in CI, online A/B tests, feedback capture, and incident playbooks for model outages or regressions."
+      },
+      "takeaway": "Trace everything, version prompts, and run evals before every release.",
+      "interview": {
+        "q": "What would you monitor in a production LLM app?",
+        "a": "Latency (TTFT, total), error and fallback rates, token cost per request and feature, guardrail triggers, user feedback, and eval scores per prompt or model version."
+      }
+    }
+  ]
+}

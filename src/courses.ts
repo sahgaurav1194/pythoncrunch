@@ -68,7 +68,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'generative-ai', name: 'Papa Generative AI', subject: 'Generative AI', color: 'var(--yellow-soft)', status: 'soon',
+    key: 'generative-ai', name: 'Papa Generative AI', subject: 'Generative AI', color: 'var(--yellow-soft)', status: 'live',
     tagline: 'Generative AI, one token at a time.',
     blurb: 'Watch text become tokens, tokens become vectors, and attention pick what matters, then build real apps with RAG and agents.',
     outline: [
