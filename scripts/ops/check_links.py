@@ -1,4 +1,4 @@
-"""Monthly link check for PythonCrunch. Runs in GitHub Actions after `npm run check`.
+"""Monthly link check for PapaCode (Papa Python and friends). Runs in GitHub Actions after `npm run check`.
 
 1. Internal: every href/src in dist/**/*.html that points inside the site must
    resolve to a built file.

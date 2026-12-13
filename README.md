@@ -1,6 +1,6 @@
-# PythonCrunch
+# PapaCode
 
-Python, one animated step at a time. See `CLAUDE.md` for layout and commands.
+The site behind papacode.dev: a hub of "Papa ___" courses. **Papa Python** (`/python/`) is live; Papa SQL, Papa System Design, Papa Machine Learning and Papa Generative AI (`/sql/`, `/system-design/`, `/machine-learning/`, `/generative-ai/`) show their planned outlines until built. Courses are listed in `src/courses.ts`. Old `/lessons/<slug>/` links redirect to `/python/<slug>/` via `public/_redirects`. See `CLAUDE.md` for layout and commands.
 
 ```sh
 npm install

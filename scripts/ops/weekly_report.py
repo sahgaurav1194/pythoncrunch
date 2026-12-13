@@ -1,4 +1,4 @@
-"""Weekly status report for PythonCrunch. Runs in GitHub Actions; uses no Claude usage.
+"""Weekly status report for PapaCode (Papa Python and friends). Runs in GitHub Actions; uses no Claude usage.
 
 Prints a Markdown report to stdout. Every data source is optional: a missing
 secret or a failed call becomes a short note in the report, never a crash.
