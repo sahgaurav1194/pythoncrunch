@@ -362,3 +362,64 @@ WHERE name LIKE '%son'  -- ends with son: usually a full scan
 ```
 A leading `%` prevents a normal B-tree index from narrowing the search. For heavy "contains" search use full-text indexes or trigram indexes.
 @ in-between-like
+=== 44
+Correlation means two variables move together; causation means changing one changes the other. Correlation can come from a hidden common cause (summer drives both ice cream sales and drownings), reverse causation or chance.
+
+To claim causation, run a randomised experiment (A/B test) or use careful causal methods with stated assumptions. In ML, feature importance shows association, not cause.
+@ machine-learning/feature-importance
+=== 45
+The mean adds everything up and divides; one extreme value can drag it far. The median is the middle value and ignores how extreme the tails are.
+
+Use the median for skewed data such as incomes, prices or delivery times; use the mean for roughly symmetric data or when totals matter. Report both when they differ a lot, since the gap itself signals skew. (In ML, MSE estimates the mean and MAE the median.)
+@ machine-learning/loss-functions
+=== 46
+Use a window function with a frame:
+
+```sql
+SELECT day, sales,
+       AVG(sales) OVER (ORDER BY day
+                        ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS avg_7d
+FROM daily_sales;
+```
+
+Add PARTITION BY store to do it per store. If days can be missing, fill them first (calendar table) or use a RANGE frame on dates, otherwise "6 rows back" is not "6 days back".
+@ running-totals-and-frames
+=== 47
+1. Pick one primary metric and guardrail metrics, and the minimum effect worth detecting.
+2. Compute the sample size and run time up front; randomise users (not sessions) into control and treatment.
+3. Run for full weekly cycles; do not stop early when results look good (peeking inflates false positives).
+4. Check the split is balanced, then test significance and look at the confidence interval, not just the p-value.
+5. Decide with business impact and guardrails in mind.
+@ machine-learning/shipping-and-monitoring-a-model
+=== 48
+The p-value is the probability of seeing a result at least as extreme as yours if the null hypothesis (no real effect) were true. A small p-value (below a chosen α such as 0.05) means the data would be surprising under "no effect", so you reject it.
+
+It is not the probability that the effect is real, and it says nothing about how big the effect is: report the effect size with a confidence interval too.
+@ machine-learning/probability-basics
+=== 49
+Two common rules:
+
+```sql
+WITH s AS (
+  SELECT AVG(amount) AS mu, STDDEV(amount) AS sd FROM orders)
+SELECT o.* FROM orders o, s
+WHERE ABS(o.amount - s.mu) > 3 * s.sd;
+```
+
+Or use percentiles (PERCENTILE_CONT where supported) and flag values beyond 1.5 × IQR from the quartiles, which is more robust for skewed data. Investigate before deleting: outliers are often errors, but sometimes they are the fraud you are looking for.
+@ machine-learning/anomaly-detection
+=== 50
+Give each example a cut-off time (the moment you would predict), then compute features only from events before it and labels only from the window after it:
+
+```sql
+SELECT c.customer_id, c.cutoff,
+       COUNT(o.id) AS orders_90d
+FROM cutoffs c
+LEFT JOIN orders o ON o.customer_id = c.customer_id
+ AND o.ordered_at >= c.cutoff - INTERVAL '90 days'
+ AND o.ordered_at <  c.cutoff
+GROUP BY c.customer_id, c.cutoff;
+```
+
+Never use whole-history aggregates, and split train and test by cut-off date.
+@ machine-learning/data-leakage

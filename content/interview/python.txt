@@ -410,3 +410,50 @@ def test_add():
 ```
 Keep tests small and fast, test pure logic directly, use fixtures for setup, `pytest.mark.parametrize` for many cases, and mock external calls (network, time, DB) so tests are deterministic. `unittest` is the built-in alternative.
 @ pytest-basics
+=== 46
+A list holds references to arbitrary Python objects, can mix types and grows dynamically. A NumPy array stores one fixed type in a contiguous block of memory.
+
+That makes arrays far more compact and lets NumPy run operations in optimised C over the whole array at once (vectorisation), often 10 to 100 times faster than a Python loop. Use lists for general collections and arrays for numeric data.
+@ lists-are-dynamic-arrays
+=== 47
+Vectorisation means expressing a computation on whole arrays (`prices * qty`) instead of looping over elements in Python. The loop then runs inside NumPy's compiled C code, without interpreter overhead, type checks or object creation for each element, and can use SIMD instructions.
+
+```python
+total = (prices * qty).sum()   # instead of a for loop
+```
+
+If no vectorised form exists, consider Numba or Cython.
+=== 48
+Broadcasting lets NumPy combine arrays of different shapes without copying data. Shapes are compared from the right; two dimensions are compatible if they are equal or one of them is 1, which is stretched to match.
+
+```python
+X = np.ones((1000, 3))
+X - X.mean(axis=0)   # (1000, 3) minus (3,) works
+```
+
+Watch for accidental broadcasting, e.g. (n,) with (n, 1) produces an n × n result.
+=== 49
+`df.loc` selects by labels: index labels and column names, and label slices include the end (`df.loc['a':'c', 'price']`). `df.iloc` selects by integer position like a list, with the end excluded (`df.iloc[0:3, 1]`).
+
+Use boolean masks with loc for filtering: `df.loc[df.price > 100, ['name', 'price']]`. Avoid chained indexing like `df[a][b] = x`, which may modify a copy.
+=== 50
+groupby splits rows by key, applies a function per group and combines the results:
+
+```python
+df.groupby('city')['sales'].agg(['sum', 'mean'])
+```
+
+Built-in aggregations (sum, mean, count, transform) are vectorised and fast. `apply` with a Python function runs a loop over rows or groups and can be orders of magnitude slower, so use it only when no vectorised alternative exists.
+=== 51
+- Set random seeds for Python, NumPy and the ML framework (and deterministic GPU settings if needed).
+- Pin library versions (lock file or container image).
+- Version the data and the exact train/validation/test split.
+- Keep configuration (hyperparameters) in files under version control.
+- Log metrics, code commit and artefacts for every run.
+
+Even then, some GPU operations are non-deterministic, so compare results across a few seeds.
+=== 52
+A NumPy slice (`a[2:5]`) is a view: it shares memory, so changing it changes the original. Fancy indexing (`a[[1, 3]]`) and boolean masks return copies.
+
+In pandas, chained assignment such as `df[df.x > 0]['y'] = 1` may modify a temporary copy and silently do nothing (hence SettingWithCopyWarning). Use `df.loc[mask, 'y'] = 1`, and call `.copy()` when you want an independent object.
+@ shallow-vs-deep-copy

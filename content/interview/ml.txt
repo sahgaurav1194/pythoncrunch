@@ -2,11 +2,15 @@
 - Supervised: learn from labelled examples (input → correct answer) to predict labels for new data. Regression and classification, e.g. predicting house prices or spam.
 - Unsupervised: no labels; find structure such as clusters, low-dimensional patterns or anomalies, e.g. customer segments.
 - Reinforcement: an agent acts in an environment and learns from rewards over time to maximise long-term reward, e.g. game playing, robotics.
+
+Follow-ups worth knowing: semi-supervised learning (a few labels plus many unlabelled examples) and self-supervised learning (labels made from the data itself, such as predicting masked words), which is how large language and vision models are pretrained.
 @ supervised-vs-unsupervised
 === 2
 Prediction error has two learnable parts. Bias is error from wrong simplifying assumptions: a too-simple model underfits and does badly on train and test. Variance is error from being too sensitive to the training data: a too-complex model overfits, doing great on train and badly on test.
 
 Making a model more flexible lowers bias but raises variance. You pick the complexity (and regularization) that minimises total error on validation data.
+
+For squared error the expected error splits exactly into bias² + variance + irreducible noise. Learning curves (error against training-set size) show which one dominates.
 @ bias-vs-variance
 === 3
 Overfitting is when a model memorises noise in the training data, so training error is low but validation error is high.
@@ -32,7 +36,9 @@ Use stratified folds for classification, especially imbalanced data, so each fol
 === 7
 Linear regression models the target as a weighted sum of features plus a bias, `y = w·x + b`, and fits the weights by minimising squared error.
 
-Key assumptions: the relationship is linear; errors are independent; errors have constant variance (homoscedasticity); errors are roughly normal (for confidence intervals); and features are not strongly correlated with each other (multicollinearity makes weights unstable).
+Key assumptions: the relationship is linear; errors are independent; errors have constant variance (homoscedasticity); errors are roughly normal (only needed for confidence intervals and p-values, not for predictions); and features are not strongly correlated with each other (multicollinearity makes weights unstable).
+
+It can be solved exactly with the normal equation or iteratively with gradient descent, and extended to curves by adding polynomial features.
 @ linear-regression
 === 8
 It computes a linear score `z = w·x + b` and passes it through the sigmoid `1 / (1 + e^-z)` to get a probability between 0 and 1. It is trained by minimising log loss (cross-entropy). Predict class 1 when the probability passes a threshold, often 0.5.
@@ -66,6 +72,8 @@ PR curve: precision vs recall. When positives are rare, the false positive rate 
 At each node the tree tries candidate splits (feature and threshold) and picks the one that makes the child nodes purest. For classification purity is measured by Gini impurity or entropy (information gain); for regression by reduction in variance (MSE). It repeats recursively until a stopping rule.
 
 Fully grown trees memorise data, so limit depth, set a minimum samples per leaf, or prune, or use ensembles.
+
+Gini and entropy usually choose almost the same splits; Gini is a little cheaper to compute.
 @ decision-trees
 === 14
 A random forest trains many decision trees, each on a bootstrap sample of rows (sampled with replacement) and considering only a random subset of features at each split. That makes the trees different from each other. Predictions are averaged (regression) or voted (classification).
@@ -79,7 +87,7 @@ Boosting trains models sequentially, each focusing on the errors of the ones bef
 @ gradient-boosting
 === 16
 Different models make different mistakes. When their errors are not strongly correlated, combining them (averaging, voting, stacking) cancels part of the error, so the ensemble's variance drops while the bias stays similar. The key is diversity: different data samples, features or algorithms.
-@ random-forests
+@ voting-and-stacking
 === 17
 As the number of features grows, the volume of the space explodes, so a fixed amount of data becomes very sparse. Points end up roughly equally far from each other, which breaks distance-based methods like KNN and clustering, and models need far more data to avoid overfitting.
 
@@ -88,7 +96,9 @@ Responses: feature selection, dimensionality reduction (PCA, embeddings), regula
 === 18
 PCA (Principal Component Analysis) finds new axes, the principal components, that are linear combinations of the original features, ordered by how much variance they capture, and all at right angles to each other. Keeping the first few compresses the data while keeping most of the information.
 
-Steps: standardize features, compute the covariance matrix, take its top eigenvectors (or use SVD), and project. Uses: compression, de-noising, visualisation, speeding up models. It is unsupervised and only captures linear structure.
+Steps: centre the data (and standardise it if features use different units), compute the covariance matrix, take its top eigenvectors (or use SVD), and project. Uses: compression, de-noising, visualisation, speeding up models. It is unsupervised and only captures linear structure.
+
+Very large data: incremental PCA (mini-batches) or randomized PCA (fast approximate top components).
 @ pca
 === 19
 PCA is linear, fast, deterministic, and preserves global variance; components can be reused on new data. Good for compression and preprocessing.
@@ -129,6 +139,8 @@ A loss function measures how wrong a prediction is; training minimises it.
 - Classification: cross-entropy / log loss, which rewards confident correct probabilities; hinge loss for SVMs.
 
 Pick one that matches the goal and how bad different errors are.
+
+The choice has a statistical meaning: MSE corresponds to Gaussian noise and predicts the mean, MAE to Laplace noise and predicts the median, and cross-entropy is the negative log-likelihood of the labels.
 @ loss-functions
 === 25
 Momentum keeps a running average of past gradients and moves in that direction, like a ball rolling downhill. It speeds up along consistent directions and damps zig-zagging in narrow valleys.
@@ -142,6 +154,8 @@ Adam combines momentum with a per-parameter adaptive learning rate: it divides b
 4. Update each weight a small step against its gradient with an optimizer like SGD or Adam.
 
 Repeat over many mini-batches and epochs until the loss stops improving.
+
+Frameworks do step 3 with reverse-mode automatic differentiation: one backward pass gives the gradient for every weight, however many there are.
 @ backpropagation
 === 27
 Sigmoid squashes values into 0–1 and saturates: for large positive or negative inputs its gradient is nearly zero, so gradients shrink layer after layer. ReLU, `max(0, x)`, has gradient 1 for any positive input, so gradients flow through deep networks, and it is extremely cheap to compute. It also gives sparse activations.
@@ -157,6 +171,8 @@ Fixes: ReLU-family activations, careful weight initialisation (He, Xavier), batc
 Dropout randomly switches off a fraction of units (e.g. 20–50%) on each training step, so the network can't rely on any single unit and learns redundant features. It is a regulariser, and is turned off at inference.
 
 Batch normalization normalises each layer's inputs over the mini-batch, then applies a learned scale and shift. It stabilises and speeds up training, allows higher learning rates, and adds mild regularization. Transformers use layer norm instead.
+
+At inference, batch norm uses running averages collected during training instead of the current batch's statistics.
 @ dropout-and-batch-norm
 === 30
 A dense layer on a 224×224×3 image would need about 150,000 weights per neuron and ignores that nearby pixels are related. A convolution slides a small filter (say 3×3) across the image, reusing the same weights everywhere. That means far fewer parameters, it detects local patterns like edges and textures, and a feature is recognised wherever it appears. Stacked layers build up from edges to shapes to objects.
@@ -211,6 +227,7 @@ Accuracy, precision, recall, specificity and F1 are all computed from these coun
 @ accuracy-precision-recall-f1
 === 39
 A Type I error is a false positive: rejecting a true null hypothesis, e.g. flagging a healthy patient as sick. Its rate is the significance level α. A Type II error is a false negative: missing a real effect, e.g. telling a sick patient they're healthy. Its rate is β, and power = 1 − β. Lowering one usually raises the other unless you collect more data.
+@ accuracy-precision-recall-f1
 === 40
 Gradient boosting builds trees one after another. Each new tree is fit to the negative gradient of the loss with respect to the current predictions (for squared error, simply the residuals), so it corrects what the ensemble so far gets wrong. Its predictions are added, scaled by a small learning rate.
 
@@ -220,11 +237,14 @@ XGBoost and LightGBM add regularization, second-order gradients, fast histogram-
 Pick k starting centroids (k-means++ chooses them spread out). Assign every point to its nearest centroid, move each centroid to the mean of its points, and repeat until assignments stop changing. It minimises within-cluster squared distance and assumes roughly round, similar-size clusters; scale features first.
 
 Pick k with the elbow method (where inertia stops dropping sharply), silhouette score, or what makes sense for the business.
+
+k-means only finds a local optimum, so run it several times (n_init) and keep the lowest inertia; an empty cluster should be re-seeded rather than moved to the origin.
 @ k-means
 === 42
 A generative model learns how the data is produced, the joint distribution p(x, y) (or p(x)), so it can also generate new samples. Examples: Naive Bayes, Gaussian mixtures, and modern models like GANs and LLMs.
 
 A discriminative model learns the boundary directly, p(y | x). Examples: logistic regression, SVMs, most neural classifiers. For pure classification with enough data, discriminative models usually perform better; generative ones work with less data and can handle missing features.
+@ probability-basics
 === 43
 Drift is when production data or the input-output relationship moves away from what the model was trained on. Detect it by monitoring input feature distributions against training (PSI, KS tests), prediction distributions, data quality (nulls, new categories), and, once labels arrive, live metrics against the offline baseline.
 
@@ -245,3 +265,181 @@ An autoencoder is a network trained to reproduce its input through a narrow midd
 
 Uses: dimensionality reduction and embeddings, denoising (train noisy input → clean output), anomaly detection (high reconstruction error on unusual inputs), and generation with variational autoencoders.
 @ autoencoders
+=== 47
+Parameters are learned during training: the weights of a linear model, the split thresholds of a tree, the weights of a neural network.
+
+Hyperparameters are chosen before training and control how learning happens: learning rate, tree depth, number of trees, regularisation strength, k in k-NN. You tune them by comparing validation or cross-validation scores, never test-set scores.
+@ what-learning-from-data-means
+=== 48
+Regression predicts a number (a price, a delivery time). Classification predicts a category (spam or not, which digit).
+
+The choice changes the loss (MSE or MAE vs cross-entropy) and the metrics (MAE, RMSE, R² vs precision, recall, AUC). Some problems can be framed either way, such as star ratings, depending on whether order and distance between values matter.
+@ features-and-labels
+=== 49
+Underfitting means the model is too simple to capture the pattern, so it does badly even on the training data, and validation error is similarly high.
+
+Fixes: a more flexible model (more features, polynomial terms, deeper trees, a bigger network), better features, less regularisation, or training longer. More data does not help much, because the model cannot use it.
+@ bias-vs-variance
+=== 50
+A baseline is the simplest reasonable predictor: the mean or median for regression, the majority class for classification, "same as last week" for forecasting, or a hand-written rule.
+
+It tells you whether ML adds value at all, catches bugs (a model that loses to the baseline is broken or leaking), and gives stakeholders a reference. Sometimes it is good enough to ship.
+@ end-to-end-ml-project
+=== 51
+- Batch: the group of examples used to compute one gradient update (e.g. 64).
+- Iteration (step): one forward pass, backward pass and weight update on one batch.
+- Epoch: one full pass over the training set, so it contains (dataset size ÷ batch size) iterations.
+
+With 10,000 examples and batches of 100, one epoch is 100 iterations.
+@ backpropagation
+=== 52
+First ask why they are missing: random gaps, or a signal (no income recorded for students)?
+
+Options: drop rows or columns with very little or too much missing data; impute with the median, mode or a model (fit on training data only); add a "was missing" indicator column so the model can use the pattern; or use models that handle missing values natively, such as gradient-boosted trees.
+@ feature-engineering
+=== 53
+Softmax turns a list of raw scores (logits), one per class, into probabilities: it raises e to each score and divides by the sum, so every output is positive and they add up to 1. Larger scores get disproportionately more probability.
+
+It is used at the output of multiclass classifiers with cross-entropy loss, and inside attention. For two classes it reduces to the sigmoid.
+@ softmax-and-multiclass
+=== 54
+Cross-entropy measures how much probability the model gave to the correct answer: loss = −log p(true class), averaged over examples. A confident correct prediction (p = 0.95) costs 0.05; a confident wrong one (p = 0.01) costs 4.6.
+
+It is smooth and gives useful gradients with sigmoid or softmax outputs, which is why classifiers are trained on it instead of accuracy.
+@ loss-functions
+=== 55
+Early stopping watches the validation loss during training and stops when it has not improved for a set number of evaluations (the patience), then restores the best checkpoint.
+
+It is a simple, effective regulariser: the model stops before it starts memorising noise. It needs a validation set separate from the final test set.
+@ dropout-and-batch-norm
+=== 56
+The normal equation solves linear regression exactly in one step: w = (XᵀX)⁻¹Xᵀy (in practice via a pseudo-inverse or SVD). No learning rate and no iterations, but the cost grows roughly with the cube of the number of features and it needs all data in memory.
+
+Gradient descent iterates toward the same answer. It scales to many features and huge datasets (mini-batches), and the same idea trains models that have no closed form.
+@ linear-regression
+=== 57
+A learning curve plots training and validation error against the number of training examples.
+
+- Both errors high and close together: high bias. More data will not help; use a more expressive model or better features.
+- Low training error, much higher validation error, gap still closing: high variance. More data, regularisation or a simpler model will help.
+
+They also tell you whether collecting more data is worth it.
+@ bias-vs-variance
+=== 58
+A classifier outputs a score; the threshold turns it into a yes or no. Raising it increases precision and lowers recall; lowering it does the opposite.
+
+Choose it on validation data to meet the real goal: a minimum recall (catch 90% of fraud), a maximum false-alarm rate, the best F-score, or the lowest expected cost given the cost of each error. 0.5 is rarely the right choice for imbalanced problems.
+@ logistic-regression
+=== 59
+Both measure how mixed the classes in a node are: Gini = 1 − Σp², entropy = −Σp log p. Both are 0 for a pure node and largest for an even mix.
+
+In practice they choose similar splits most of the time. Gini is slightly cheaper (no logarithm) and is the default in many libraries; entropy tends to produce slightly more balanced trees.
+@ decision-trees
+=== 60
+In bagging, each tree is trained on a bootstrap sample, which leaves out about 37% of the rows. Those out-of-bag rows can be predicted using only the trees that never saw them.
+
+Averaging those predictions over all rows gives a validation score without a separate hold-out set or extra training, close to a cross-validation estimate.
+@ random-forests
+=== 61
+Voting combines models with a fixed rule: majority vote (hard) or averaged probabilities (soft).
+
+Stacking learns the combination: base models' predictions become features for a meta-model (often logistic regression), which learns how much to trust each. The meta-model must be trained on out-of-fold predictions, otherwise it learns from over-confident in-sample outputs.
+@ voting-and-stacking
+=== 62
+k-means needs k in advance, assumes round clusters of similar size, and assigns every point to a cluster.
+
+DBSCAN groups points in dense regions, so clusters can have any shape; it does not need k, and it labels isolated points as noise. It needs eps (radius) and min_samples, struggles when clusters have very different densities, and cannot directly label new points.
+@ dbscan-and-gaussian-mixtures
+=== 63
+A Gaussian mixture assumes the data comes from a few Gaussian blobs, each with its own mean, covariance (shape and tilt) and weight. Each point gets a probability of belonging to each blob.
+
+It is trained with expectation-maximisation: the E-step computes membership probabilities with the current blobs, the M-step re-estimates the blobs from those memberships, repeated until stable. Choose the number of blobs with BIC or AIC. Low likelihood flags anomalies.
+@ dbscan-and-gaussian-mixtures
+=== 64
+Transfer learning starts from a model pretrained on a large dataset (ImageNet, web text) and adapts it to your task: replace the output head and train it, then optionally fine-tune some or all layers with a small learning rate.
+
+It helps most when you have little labelled data and your domain resembles the pretraining data. With a big domain gap, pick a closer pretrained model or continue pretraining on your own unlabelled data.
+@ transfer-learning
+=== 65
+Data augmentation creates new training examples by applying changes that keep the label valid: flips, crops, rotations and colour shifts for images; noise and time shifts for audio; synonym swaps or back-translation for text.
+
+It teaches the model what should not matter and reduces overfitting. Pick changes that preserve meaning (do not flip digits like 6 and 9) and apply them only to training data.
+@ cnns-for-images
+=== 66
+A plain RNN multiplies its hidden state by the same weights at every step, so gradients shrink or explode over long sequences and early inputs are forgotten.
+
+An LSTM adds a separate cell state that is updated mostly by addition, controlled by forget, input and output gates. Information can be kept for many steps and gradients flow back more easily. GRUs are a lighter variant with two gates.
+@ rnns-and-sequences
+=== 67
+A schedule changes the learning rate during training: large steps early for fast progress, small steps later to settle into a good minimum.
+
+Common ones: step decay, exponential decay, cosine annealing, 1cycle (up then down), and performance-based reduction when validation loss plateaus. A short linear warm-up at the start prevents early instability with Adam and large batches.
+@ training-deep-networks
+=== 68
+1. Frame the problem: decision, target, metric, baseline, constraints.
+2. Get the data and set aside a test set (by time if relevant).
+3. Explore the training data; note quality issues and feature ideas.
+4. Build one preprocessing pipeline (cleaning, encoding, scaling, features).
+5. Train a few model types, compare with cross-validation.
+6. Tune the best, then evaluate once on the test set.
+7. Deploy with monitoring and a retraining plan; document assumptions.
+@ end-to-end-ml-project
+=== 69
+The gradient of the L1 penalty is a constant ±λ, so it keeps pushing a weight toward zero with the same force even when the weight is tiny, and useless weights land exactly on 0. The L2 penalty's gradient is 2λw, which fades as the weight shrinks, so weights get small but rarely exactly zero.
+
+Geometrically, the L1 constraint region is a diamond with corners on the axes, and the loss contours usually touch it at a corner, where some weights are zero.
+@ regularization-l1-l2
+=== 70
+A hard-margin SVM requires every point outside the margin, which fails with noise or overlap. A soft margin allows violations but charges for them.
+
+Hinge loss = max(0, 1 − y·f(x)): zero for points correctly classified beyond the margin, growing linearly inside it or on the wrong side. C weights that loss against margin width: large C fits training points tightly (narrow margin, risk of overfitting), small C prefers a wider margin with more violations.
+@ k-nn-and-svms
+=== 71
+A single softmax output is often over-confident. Options:
+
+- Monte Carlo dropout: keep dropout on at inference, predict many times, use the spread.
+- Deep ensembles: train several models with different seeds and compare their predictions.
+- Calibration (temperature scaling) so probabilities match observed accuracy.
+
+Use the uncertainty to route doubtful cases to humans or to choose examples for labelling.
+@ dropout-and-batch-norm
+=== 72
+Data parallelism: every GPU holds a full copy of the model and processes a different slice of each batch; gradients are averaged (all-reduce) before each update. Simple and the default.
+
+Model parallelism: the model itself is split across devices, by layers (pipeline parallelism) or within layers (tensor parallelism), because it does not fit on one GPU. Large models combine both, plus sharded optimiser states (ZeRO, FSDP).
+@ training-deep-networks
+=== 73
+Constraints: small memory, battery, no GPU, latency limits. Steps:
+
+1. Pick a compact architecture (MobileNet-style) or distil a big model.
+2. Quantize (e.g. int8) and optionally prune.
+3. Convert to an on-device runtime format and test accuracy, size and latency on real hardware.
+4. Plan updates (model versioning, A/B on devices) and a server fallback.
+
+On-device inference also keeps data private and works offline.
+@ shipping-and-monitoring-a-model
+=== 74
+Q-learning learns Q(s, a), the expected discounted return of taking action a in state s and acting well afterwards. After each step it moves Q(s, a) toward r + γ·max Q(s′, ·).
+
+To keep learning, the agent must sometimes try actions that do not look best yet: ε-greedy explores randomly with probability ε (often decayed over time). Deep Q-networks replace the table with a neural network plus a replay buffer and a target network.
+@ reinforcement-learning-basics
+=== 75
+Early encoder-decoder RNNs compressed the whole input into one fixed vector, which lost information on long sentences.
+
+Attention lets the decoder, at each output step, compute weights over all encoder states and take a weighted mix of them, focusing on the relevant input words. It improved translation sharply and led to the transformer, which drops recurrence and uses attention throughout.
+@ rnns-and-sequences
+=== 76
+A generative adversarial network has two networks: a generator that turns random noise into fake samples, and a discriminator that tries to tell real from fake. They train against each other until the fakes are hard to distinguish.
+
+It is hard because it is a moving two-player game: training can oscillate, one side can overpower the other, and the generator can collapse to a few outputs (mode collapse). Diffusion models have largely replaced GANs for image generation.
+@ generative-ai/diffusion-models-for-images
+=== 77
+Often the GPU waits for data. Build an input pipeline that loads and preprocesses in parallel worker processes, caches what is reused, shuffles with a buffer, batches, and prefetches the next batch while the current one trains.
+
+Also: store data in fast sequential formats, move heavy preprocessing offline, use mixed precision, and watch GPU utilisation to spot when the input pipeline is the bottleneck.
+@ first-training-loop
+=== 78
+With Adam, adding an L2 penalty puts it inside the gradient, where the per-weight adaptive scaling weakens it for weights with large gradient history, so regularisation is uneven.
+
+AdamW applies weight decay directly to the weights, separately from the adaptive update. It regularises as intended, generalises better, and is the default optimiser for transformers.
+@ optimizers-sgd-adam
