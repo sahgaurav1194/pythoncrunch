@@ -1,6 +1,6 @@
 # PapaCode
 
-The site behind papacode.dev: a hub of "Papa ___" courses. **Papa Python** (`/python/`), **Papa SQL** (`/sql/`), **Papa System Design** (`/system-design/`) and **Papa Machine Learning** (`/machine-learning/`) are live; Papa Generative AI (`/generative-ai/`) shows its planned outline until built. Non-Python lessons live in `content/<course>/` and are built by `scripts/courses.py`. Courses are listed in `src/courses.ts`. Old `/lessons/<slug>/` links redirect to `/python/<slug>/` via `public/_redirects`. See `CLAUDE.md` for layout and commands.
+The site behind papacode.dev: a hub of "Papa ___" courses. **Papa Python** (`/python/`), **Papa SQL** (`/sql/`), **Papa System Design** (`/system-design/`), **Papa Machine Learning** (`/machine-learning/`) and **Papa Generative AI** (`/generative-ai/`) are live. Non-Python lessons live in `content/<course>/` and are built by `scripts/courses.py`. Courses are listed in `src/courses.ts`. Old `/lessons/<slug>/` links redirect to `/python/<slug>/` via `public/_redirects`. See `CLAUDE.md` for layout and commands.
 
 ```sh
 npm install

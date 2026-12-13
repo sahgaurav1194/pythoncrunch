@@ -1,0 +1,208 @@
+{
+  "slug": "calling-model-apis",
+  "part": 7,
+  "order": 1,
+  "title": "Calling model APIs",
+  "summary": "A model API call is a list of messages in and a message out. Learn the parts, plus retries and limits.",
+  "minutes": 4,
+  "steps": [
+    {
+      "title": "Messages in, message out",
+      "scene": {
+        "els": [
+          {
+            "id": "req",
+            "type": "box",
+            "x": 180,
+            "y": 200,
+            "label": "system + messages",
+            "sub": "model, max_tokens",
+            "tone": "lav",
+            "w": 220,
+            "h": 90
+          },
+          {
+            "id": "api",
+            "type": "box",
+            "x": 420,
+            "y": 200,
+            "label": "API",
+            "tone": "blue",
+            "w": 100
+          },
+          {
+            "id": "res",
+            "type": "box",
+            "x": 620,
+            "y": 200,
+            "label": "reply",
+            "sub": "tokens used",
+            "tone": "sage",
+            "w": 150
+          },
+          {
+            "type": "edge",
+            "from": "req",
+            "to": "api"
+          },
+          {
+            "type": "edge",
+            "from": "api",
+            "to": "res"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Build the request.",
+          "hot": [
+            "req"
+          ]
+        },
+        {
+          "say": "Get one reply and a usage count.",
+          "hot": [
+            "req>api",
+            "api>res"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "You send a system prompt and a list of messages (user and assistant turns). The API returns the next assistant message plus how many tokens were used.",
+        "interview": "Parameters: model, max output tokens, temperature, tools, stop sequences. The API is stateless: send the conversation history each time (or use provider-side caching/threads)."
+      },
+      "takeaway": "Each call sends the whole conversation; the API remembers nothing.",
+      "interview": {
+        "q": "Is a chat API stateful?",
+        "a": "Usually not: each request must include the system prompt and the relevant conversation history; the app manages the state."
+      }
+    },
+    {
+      "title": "Retries and rate limits",
+      "scene": {
+        "els": [
+          {
+            "id": "b",
+            "type": "bars",
+            "x": 170,
+            "y": 120,
+            "items": [
+              [
+                "try 1",
+                1
+              ],
+              [
+                "try 2",
+                2
+              ],
+              [
+                "try 3",
+                4
+              ],
+              [
+                "try 4",
+                8
+              ]
+            ],
+            "w": 440,
+            "h": 150,
+            "max": 10,
+            "fmt": "int",
+            "label": "WAIT BEFORE RETRY (SECONDS)"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Waits double each time.",
+          "hot": [
+            "b"
+          ]
+        },
+        {
+          "say": "Add jitter so clients do not retry in sync.",
+          "hot": [
+            "b"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "APIs sometimes return 'overloaded' or 'too many requests'. Retry those with waits that grow (1 s, 2 s, 4 s) plus a little randomness, and respect your rate limits.",
+        "interview": "Retry 429/5xx with exponential backoff and jitter; do not retry 4xx validation errors. Set timeouts. Queue and throttle to stay under tokens-per-minute limits."
+      },
+      "takeaway": "Retry overloads with growing waits; never blindly retry bad requests.",
+      "interview": {
+        "q": "Which API errors should you retry?",
+        "a": "Transient ones: rate limits (429), overloads and server errors (5xx), and timeouts, with exponential backoff and jitter; not invalid requests or auth errors."
+      }
+    },
+    {
+      "title": "Keep keys secret",
+      "scene": {
+        "els": [
+          {
+            "id": "u",
+            "type": "box",
+            "x": 100,
+            "y": 200,
+            "label": "Browser",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "s",
+            "type": "box",
+            "x": 340,
+            "y": 200,
+            "label": "Your server",
+            "sub": "holds the key",
+            "tone": "sage",
+            "w": 160
+          },
+          {
+            "id": "api",
+            "type": "box",
+            "x": 590,
+            "y": 200,
+            "label": "Model API",
+            "tone": "blue",
+            "w": 140
+          },
+          {
+            "type": "edge",
+            "from": "u",
+            "to": "s"
+          },
+          {
+            "type": "edge",
+            "from": "s",
+            "to": "api"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "The browser only talks to your server.",
+          "hot": [
+            "u>s"
+          ]
+        },
+        {
+          "say": "Your server calls the model with the key.",
+          "hot": [
+            "s>api"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Your API key is like a password and a credit card. Keep it on your server, never in the browser or app code that users can download.",
+        "interview": "Call model APIs from a backend; the frontend talks to your backend with user auth. Store keys in a secrets manager, rotate them, and set spending limits."
+      },
+      "takeaway": "Call the model from your server; never ship the key to users.",
+      "interview": {
+        "q": "Why should you never call an LLM API directly from a web frontend?",
+        "a": "The API key would be exposed to anyone who opens developer tools, letting them use your account; route calls through your backend with your own auth and limits."
+      }
+    }
+  ]
+}
