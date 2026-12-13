@@ -1,0 +1,464 @@
+{
+ "slug": "insert-update-delete",
+ "part": 6,
+ "order": 1,
+ "title": "INSERT, UPDATE, DELETE",
+ "summary": "Change data and watch the rows change. Learn the WHERE you must never forget, and how to preview a change first.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "INSERT adds rows",
+   "sql": "INSERT INTO customers (id, name)\nVALUES (5, 'Zoe'), (6, 'Ira');\nINSERT INTO customers (id, name, city)\nVALUES (7, 'Lee', 'Goa');",
+   "explain": {
+    "beginner": "One statement can insert several rows. The new rows light up in the table. Columns you leave out get their default (here `city` becomes NULL).",
+    "interview": "Multi-row VALUES and INSERT ... SELECT are far faster than one statement per row because of fewer round trips and one transaction. Most engines support RETURNING to get generated ids back."
+   },
+   "takeaway": "INSERT adds rows. Missing columns get their default or NULL.",
+   "interview": {
+    "q": "How do you load many rows efficiently?",
+    "a": "Batch them: multi-row INSERT, INSERT ... SELECT, or the bulk loader (COPY in Postgres), inside one transaction, ideally with indexes built after the load."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ],
+        [
+         5,
+         "Zoe",
+         null
+        ],
+        [
+         6,
+         "Ira",
+         null
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "customers": [
+       4,
+       5
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ],
+        [
+         5,
+         "Zoe",
+         null
+        ],
+        [
+         6,
+         "Ira",
+         null
+        ],
+        [
+         7,
+         "Lee",
+         "Goa"
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "customers": [
+       6
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "UPDATE changes matching rows",
+   "sql": "UPDATE orders\nSET amount = 60, status = 'paid'\nWHERE id = 106;",
+   "explain": {
+    "beginner": "UPDATE sets new values only on rows that match WHERE. Order 106 gets an amount and becomes paid; the changed row lights up.",
+    "interview": "UPDATE is a read (find rows by WHERE) plus a write. Expressions can reference current values (`amount = amount * 2`). In MVCC databases (Postgres) an update writes a new row version and the old one is cleaned up by VACUUM."
+   },
+   "takeaway": "UPDATE ... SET ... WHERE changes only the matching rows.",
+   "interview": {
+    "q": "What does an UPDATE do physically in Postgres?",
+    "a": "It writes a new version of each row (MVCC) and marks the old one dead; indexes may also get new entries. VACUUM later reclaims the dead versions."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         60,
+         "paid",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "orders": [
+       5
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Forget WHERE and you change everything",
+   "sql": "UPDATE orders SET status = 'refunded';\nSELECT status, COUNT(*) FROM orders\nGROUP BY status;",
+   "explain": {
+    "beginner": "This UPDATE has no WHERE, so every order is marked refunded. Every row lights up. That is the single most famous SQL accident.",
+    "interview": "Safe habits: run the WHERE as a SELECT first, wrap risky changes in a transaction and check the row count before COMMIT, and enable safe-update modes in clients (MySQL --safe-updates)."
+   },
+   "takeaway": "UPDATE or DELETE without WHERE hits every row. SELECT with the same WHERE first.",
+   "interview": {
+    "q": "How do you protect yourself before a risky UPDATE in production?",
+    "a": "Run the same WHERE as a SELECT and check the count, do it inside BEGIN so you can ROLLBACK, back up or snapshot first, and limit by primary key where possible."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "refunded",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "refunded",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "refunded",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "refunded",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "refunded",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "orders": [
+       0,
+       1,
+       3,
+       4,
+       5
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "status",
+       "COUNT(*)"
+      ],
+      "rows": [
+       [
+        "refunded",
+        6
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "refunded",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "refunded",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "refunded",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "refunded",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "refunded",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "DELETE removes rows",
+   "sql": "DELETE FROM orders\nWHERE status = 'refunded';",
+   "explain": {
+    "beginner": "DELETE removes the rows that match. Refunded order 103 disappears from the table.",
+    "interview": "DELETE logs every row and fires triggers; TRUNCATE drops all rows at once (minimal logging, resets storage, usually not row-by-row undoable in MySQL). Many systems use soft deletes (`deleted_at`) for audit and recovery."
+   },
+   "takeaway": "DELETE removes matching rows. For an audit trail, consider a soft delete column.",
+   "interview": {
+    "q": "What is the difference between DELETE and TRUNCATE?",
+    "a": "DELETE removes rows one by one (WHERE allowed, triggers fire, fully logged). TRUNCATE empties the whole table quickly by deallocating pages, with no WHERE."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

@@ -1,0 +1,58 @@
+{
+  "slug": "normalization-vs-denormalization",
+  "part": 7,
+  "order": 4,
+  "title": "Normalization vs denormalization",
+  "summary": "Store each fact once to avoid update bugs, or copy facts to make reads fast. See the update anomaly, the fix, and when to break the rules.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "One big table repeats facts",
+      "setup": "CREATE TABLE flat_orders (order_id INTEGER, customer TEXT, city TEXT, amount INTEGER);\nINSERT INTO flat_orders VALUES (101,'Ana','Pune',250),(103,'Ana','Pune',40),(105,'Ana','Pune',120),(102,'Raj','Delhi',80);",
+      "sql": "UPDATE flat_orders SET city = 'Mumbai'\nWHERE order_id = 101;\nSELECT DISTINCT customer, city FROM flat_orders;",
+      "explain": {
+        "beginner": "This flat table stores the customer's city on every order. Ana moves to Mumbai, but only one row gets updated, so her city now disagrees with itself.",
+        "interview": "Redundancy causes update anomalies (inconsistent copies), insert anomalies (cannot store a customer without an order) and delete anomalies (deleting the last order loses the customer). Normalization removes them."
+      },
+      "takeaway": "Storing a fact in many rows lets the copies drift apart.",
+      "interview": {
+        "q": "What is an update anomaly?",
+        "a": "When the same fact is stored in several rows and an update changes only some of them, leaving the data inconsistent."
+      }
+    },
+    {
+      "title": "Normalize: each fact once",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+      "show": [
+        "customers"
+      ],
+      "sql": "UPDATE customers SET city = 'Mumbai'\nWHERE id = 1;\nSELECT o.id, c.name, c.city\nFROM orders o JOIN customers c\n  ON c.id = o.customer_id\nWHERE c.id = 1;",
+      "explain": {
+        "beginner": "Split into `customers` and `orders`. The city lives in one row, so one update changes it everywhere. Orders point at the customer by id.",
+        "interview": "1NF: atomic values, no repeating groups. 2NF: no partial dependency on part of a composite key. 3NF: no non-key column depends on another non-key column. 'Every fact depends on the key, the whole key, and nothing but the key.'"
+      },
+      "takeaway": "Normalize so each fact is stored once; link tables with keys.",
+      "interview": {
+        "q": "Summarise 1NF, 2NF and 3NF.",
+        "a": "1NF: atomic columns, no repeating groups. 2NF: every non-key column depends on the whole key. 3NF: non-key columns depend only on the key, not on each other."
+      }
+    },
+    {
+      "title": "Denormalize on purpose for reads",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');\nALTER TABLE customers ADD COLUMN order_count INTEGER DEFAULT 0;\nUPDATE customers SET order_count = (SELECT COUNT(*) FROM orders o WHERE o.customer_id = customers.id);\nCREATE TRIGGER bump AFTER INSERT ON orders BEGIN UPDATE customers SET order_count = order_count + 1 WHERE id = NEW.customer_id; END;",
+      "show": [
+        "customers"
+      ],
+      "sql": "INSERT INTO orders (id, customer_id, amount, status)\nVALUES (107, 4, 99, 'paid');",
+      "explain": {
+        "beginner": "A dashboard shows each customer's order count constantly. Instead of counting every time, we store `order_count` on the customer and keep it updated with a trigger.",
+        "interview": "Denormalization trades write complexity and staleness risk for read speed: summary columns, materialized views, wide tables in analytics (star schemas). Keep the normalized source of truth and derive the copies."
+      },
+      "takeaway": "Denormalize deliberately for hot reads, and keep one source of truth.",
+      "interview": {
+        "q": "When would you denormalize a schema?",
+        "a": "When a read path is hot and joins or aggregates are too slow: counters, materialized views, read-optimized analytics tables. Accept extra write work and keep copies in sync from a source of truth."
+      }
+    }
+  ]
+}

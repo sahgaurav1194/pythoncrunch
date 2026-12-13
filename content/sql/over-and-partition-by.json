@@ -1,0 +1,59 @@
+{
+  "slug": "over-and-partition-by",
+  "part": 5,
+  "order": 1,
+  "title": "OVER and PARTITION BY",
+  "summary": "Window functions add a group number to every row without collapsing rows. Compare GROUP BY and OVER side by side.",
+  "minutes": 6,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "GROUP BY collapses, OVER keeps rows",
+      "sql": "SELECT name, dept_id, salary,\n  AVG(salary) OVER (PARTITION BY dept_id)\n    AS dept_avg\nFROM employees\nORDER BY dept_id, name;",
+      "stages": [
+        {
+          "label": "GROUP BY for comparison",
+          "sql": "SELECT dept_id, AVG(salary) AS dept_avg FROM employees GROUP BY dept_id",
+          "lines": [
+            2
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "GROUP BY gives one row per department. `AVG(salary) OVER (PARTITION BY dept_id)` gives the same averages but keeps every employee row, each with its department's number beside it.",
+        "interview": "A window function computes over a set of rows related to the current row (its window) and returns one value per row. PARTITION BY splits rows into windows like GROUP BY, without merging them."
+      },
+      "takeaway": "OVER (PARTITION BY ...) adds a per-group value to every row, without merging rows.",
+      "interview": {
+        "q": "What is the difference between GROUP BY and a window function?",
+        "a": "GROUP BY returns one row per group. A window function returns a value for every input row, computed over its partition, so detail and aggregate sit side by side."
+      }
+    },
+    {
+      "title": "Compare each row to its group",
+      "sql": "SELECT name, dept_id, salary,\n  salary - AVG(salary) OVER (PARTITION BY dept_id)\n    AS vs_avg,\n  ROUND(100.0 * salary /\n    SUM(salary) OVER (PARTITION BY dept_id), 1)\n    AS pct_of_dept\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY dept_id, salary DESC;",
+      "explain": {
+        "beginner": "With the group value on every row, maths is easy: how far is each salary from the department average, and what share of the department payroll is it?",
+        "interview": "This replaces correlated subqueries and self joins for 'compare to group' questions, in a single scan. An empty OVER () makes the whole result one window."
+      },
+      "takeaway": "Windows make \"this row vs its group\" a simple calculation.",
+      "interview": {
+        "q": "Compute each employee's share of their department payroll.",
+        "a": "salary * 1.0 / SUM(salary) OVER (PARTITION BY dept_id). Use OVER () for the share of the company total."
+      }
+    },
+    {
+      "title": "OVER () is the whole table",
+      "sql": "SELECT name, salary,\n  COUNT(*) OVER () AS total_people,\n  MAX(salary) OVER () AS top_salary\nFROM employees\nORDER BY salary DESC\nLIMIT 3;",
+      "explain": {
+        "beginner": "An empty `OVER ()` means one window containing every row. `COUNT(*) OVER ()` puts the total row count on each row, handy for percentages.",
+        "interview": "Windows are computed after WHERE, GROUP BY and HAVING, so OVER () sees the filtered rows. That makes `COUNT(*) OVER ()` a cheap way to return a total alongside a paginated page."
+      },
+      "takeaway": "OVER () = one window over all result rows.",
+      "interview": {
+        "q": "How can one query return a page of rows plus the total count?",
+        "a": "Add COUNT(*) OVER () AS total to the SELECT; it is computed before LIMIT is applied, so each row carries the full count."
+      }
+    }
+  ]
+}

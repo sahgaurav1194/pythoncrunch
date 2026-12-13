@@ -1,0 +1,66 @@
+{
+  "slug": "how-indexes-work",
+  "part": 7,
+  "order": 1,
+  "title": "How indexes work",
+  "summary": "An index is a sorted copy of a column with pointers back to the rows. See the plan switch from SCAN to SEARCH when one exists.",
+  "minutes": 6,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "Without an index: read every row",
+      "sql": "EXPLAIN QUERY PLAN\nSELECT name FROM employees\nWHERE salary = 95000;",
+      "explain": {
+        "beginner": "To find people earning 95000, the database has no shortcut. It reads every row and checks each one: a full table SCAN.",
+        "interview": "A full scan is O(n). For a handful of rows it is fine; for millions it is the main cause of slow queries. `EXPLAIN QUERY PLAN` (SQLite), `EXPLAIN` (MySQL) or `EXPLAIN ANALYZE` (Postgres) show what the engine chose."
+      },
+      "takeaway": "No index = check every row (a full scan).",
+      "interview": {
+        "q": "How do you find out whether a query uses an index?",
+        "a": "Run EXPLAIN (EXPLAIN ANALYZE in Postgres for real timings). Look for index scans/seeks versus sequential or full table scans."
+      }
+    },
+    {
+      "title": "Create an index, get a SEARCH",
+      "sql": "CREATE INDEX idx_salary ON employees(salary);\nEXPLAIN QUERY PLAN\nSELECT name FROM employees\nWHERE salary = 95000;",
+      "explain": {
+        "beginner": "`CREATE INDEX` builds a sorted list of salaries, each pointing at its row. Now the plan says SEARCH using the index: jump straight to 95000.",
+        "interview": "Most indexes are B+trees: balanced, sorted, with high fan-out, so a lookup costs O(log n) page reads (3 to 4 levels for millions of rows). Leaf entries hold the key plus a row pointer (or the primary key, in clustered engines like InnoDB)."
+      },
+      "takeaway": "An index is a sorted structure (B-tree) that finds rows in O(log n) instead of O(n).",
+      "interview": {
+        "q": "Why are B-trees used for database indexes instead of binary trees?",
+        "a": "Each B-tree node holds hundreds of keys in one disk page, so the tree is very shallow (few page reads). They stay balanced and support range scans in order."
+      }
+    },
+    {
+      "title": "Indexes help ranges and sorting",
+      "setup": "CREATE INDEX idx_salary ON employees(salary);",
+      "sql": "EXPLAIN QUERY PLAN\nSELECT name FROM employees\nWHERE salary > 80000\nORDER BY salary;",
+      "explain": {
+        "beginner": "Because the index is sorted, a range (`salary > 80000`) is one jump plus a walk along the leaves. `ORDER BY salary` can read the index in order and skip sorting.",
+        "interview": "B-trees serve =, <, >, BETWEEN, prefix LIKE and ORDER BY on the key. Hash indexes only serve equality. An index used for ORDER BY ... LIMIT lets the engine stop after a few rows."
+      },
+      "takeaway": "Sorted indexes serve equality, ranges and ORDER BY.",
+      "interview": {
+        "q": "When would you choose a hash index over a B-tree?",
+        "a": "Only for pure equality lookups on large keys. B-trees also support ranges and ordering, so they are the default."
+      }
+    },
+    {
+      "title": "Indexes cost writes and space",
+      "setup": "CREATE INDEX idx_salary ON employees(salary);\nCREATE INDEX idx_dept ON employees(dept_id);\nCREATE INDEX idx_hired ON employees(hired);",
+      "show": [],
+      "sql": "SELECT name AS index_name, tbl_name\nFROM sqlite_schema\nWHERE type = 'index';",
+      "explain": {
+        "beginner": "Every INSERT, UPDATE or DELETE must also update every index on the table. Here three indexes exist, so one insert touches four structures.",
+        "interview": "Index trade-off: faster reads, slower writes, more storage and cache pressure. Drop unused indexes (Postgres: pg_stat_user_indexes idx_scan = 0). Write-heavy tables want few, well-chosen indexes."
+      },
+      "takeaway": "Each index speeds some reads but slows every write. Keep only the ones you use.",
+      "interview": {
+        "q": "Why not index every column?",
+        "a": "Each index must be updated on every write, uses disk and memory, and many would never be used. The optimizer can also be confused by too many choices."
+      }
+    }
+  ]
+}

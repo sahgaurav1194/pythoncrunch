@@ -1,0 +1,50 @@
+{
+  "slug": "month-over-month-growth",
+  "part": 8,
+  "order": 5,
+  "title": "Month-over-month growth",
+  "summary": "Compute growth from one month to the next with LAG, turn it into a percentage safely, and add a running total and a 3-month average.",
+  "minutes": 6,
+  "setup": "CREATE TABLE revenue (month TEXT, amount INTEGER);\nINSERT INTO revenue VALUES ('2026-01',1000),('2026-02',1200),('2026-03',900),('2026-04',1350),('2026-05',1350);",
+  "steps": [
+    {
+      "title": "Bring last month onto this row",
+      "sql": "SELECT month, amount,\n  LAG(amount) OVER (ORDER BY month) AS prev\nFROM revenue;",
+      "explain": {
+        "beginner": "`LAG(amount)` puts the previous month's revenue beside each month. January has no previous month, so it is NULL.",
+        "interview": "Growth questions are LAG questions. Make sure every month exists (left join a calendar) or LAG will compare to the wrong month when one is missing."
+      },
+      "takeaway": "LAG puts the previous period next to the current one.",
+      "interview": {
+        "q": "What goes wrong with LAG if a month has no data?",
+        "a": "The month is missing from the rows, so LAG compares with the month before it. Generate a full calendar and left join first."
+      }
+    },
+    {
+      "title": "Growth as a percentage",
+      "sql": "SELECT month, amount,\n  ROUND(100.0 * (amount - LAG(amount) OVER w)\n    / NULLIF(LAG(amount) OVER w, 0), 1) AS growth_pct\nFROM revenue\nWINDOW w AS (ORDER BY month);",
+      "explain": {
+        "beginner": "Growth = (this − last) / last × 100. Multiply by `100.0` so the division is not done in whole numbers, and `NULLIF` avoids dividing by zero.",
+        "interview": "Integer division silently returns 0 for small growth. NULLIF(prev, 0) turns a zero denominator into NULL, which yields NULL growth instead of an error. Round only for display."
+      },
+      "takeaway": "Use 100.0 to avoid integer division and NULLIF(x, 0) to avoid divide-by-zero.",
+      "interview": {
+        "q": "How do you avoid divide-by-zero errors in SQL?",
+        "a": "Wrap the denominator: x / NULLIF(y, 0) returns NULL instead of failing when y is 0."
+      }
+    },
+    {
+      "title": "Running total and moving average",
+      "sql": "SELECT month, amount,\n  SUM(amount) OVER (ORDER BY month\n    ROWS UNBOUNDED PRECEDING) AS ytd,\n  ROUND(AVG(amount) OVER (ORDER BY month\n    ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 1)\n    AS avg_3m\nFROM revenue;",
+      "explain": {
+        "beginner": "Add a year-to-date running total and a 3-month moving average to smooth the dip in March. Both are window frames over the same order.",
+        "interview": "Named windows (`WINDOW w AS ...`) keep long queries tidy. Moving averages should say how many points they used; the first two months average fewer than 3."
+      },
+      "takeaway": "Running total = SUM over all previous rows; moving average = AVG over the last few.",
+      "interview": {
+        "q": "Write a 3-month moving average.",
+        "a": "AVG(amount) OVER (ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), ideally over a gap-free calendar."
+      }
+    }
+  ]
+}

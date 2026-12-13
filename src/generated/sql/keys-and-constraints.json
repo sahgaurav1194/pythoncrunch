@@ -1,0 +1,289 @@
+{
+ "slug": "keys-and-constraints",
+ "part": 6,
+ "order": 2,
+ "title": "Keys and constraints",
+ "summary": "Constraints are rules the database enforces for you: unique keys, foreign keys, NOT NULL and CHECK. Watch each one reject bad data.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "UNIQUE stops duplicates",
+   "sql": "INSERT INTO users (email) VALUES ('a@x.io');\nINSERT INTO users (email) VALUES ('a@x.io');",
+   "explain": {
+    "beginner": "Emails must be unique. The first insert works; the second with the same email is rejected and the table is unchanged.",
+    "interview": "A UNIQUE constraint is backed by a unique index, so it also speeds lookups. Enforcing uniqueness in application code alone is racy: two requests can both check, then both insert."
+   },
+   "takeaway": "UNIQUE makes the database reject duplicate values, even under concurrency.",
+   "interview": {
+    "q": "Why enforce uniqueness in the database rather than in application code?",
+    "a": "An app-level check-then-insert has a race: two requests can pass the check at once. A unique index makes the database reject the second insert atomically."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "users",
+       "cols": [
+        "id",
+        "email"
+       ],
+       "rows": [
+        [
+         1,
+         "a@x.io"
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "users": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      2
+     ],
+     "result": null,
+     "error": "UNIQUE constraint failed: users.email",
+     "tables": [
+      {
+       "name": "users",
+       "cols": [
+        "id",
+        "email"
+       ],
+       "rows": [
+        [
+         1,
+         "a@x.io"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Foreign keys keep links valid",
+   "sql": "INSERT INTO orders (id, customer_id, amount, status)\nVALUES (107, 99, 10, 'paid');",
+   "explain": {
+    "beginner": "`orders.customer_id` must point at a real customer. An order for customer 99, who does not exist, is rejected.",
+    "interview": "A foreign key guarantees referential integrity: no orphan rows. Index the referencing column; otherwise deleting a parent scans the child table. (SQLite enforces FKs only when `PRAGMA foreign_keys = ON`.)"
+   },
+   "takeaway": "A foreign key only allows values that exist in the referenced table.",
+   "interview": {
+    "q": "What problems do foreign keys prevent, and what do they cost?",
+    "a": "They prevent orphan rows and dangling references. Costs: a lookup on every insert/update and on parent deletes, so index the child column."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "error": "FOREIGN KEY constraint failed",
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "ON DELETE CASCADE",
+   "sql": "DELETE FROM customers WHERE id = 1;",
+   "explain": {
+    "beginner": "With `ON DELETE CASCADE`, deleting a customer also deletes their orders. Delete Ana and her three orders go with her.",
+    "interview": "Options: RESTRICT/NO ACTION (block the delete), CASCADE (delete children), SET NULL. CASCADE is convenient but can delete far more than expected; many teams prefer RESTRICT plus soft deletes."
+   },
+   "takeaway": "ON DELETE CASCADE removes child rows with the parent. Powerful, so use it on purpose.",
+   "interview": {
+    "q": "What are the ON DELETE options for a foreign key?",
+    "a": "NO ACTION/RESTRICT block the delete if children exist, CASCADE deletes the children, SET NULL / SET DEFAULT clear the reference."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         2,
+         "Raj"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         102,
+         2,
+         80
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "NOT NULL and CHECK",
+   "sql": "UPDATE accounts\nSET balance = balance - 500\nWHERE id = 1;",
+   "explain": {
+    "beginner": "`balance` can never be NULL or negative. Taking 500 from Ana's 100 would make it -400, so the CHECK constraint rejects the update.",
+    "interview": "CHECK constraints encode business rules that can never be bypassed by a buggy client. They are evaluated per row; cross-row rules need triggers or application logic."
+   },
+   "takeaway": "NOT NULL and CHECK reject values that break the rules, whatever client sends them.",
+   "interview": {
+    "q": "How would you guarantee an account balance never goes negative?",
+    "a": "A CHECK (balance >= 0) constraint, plus doing the debit as one atomic UPDATE so concurrent transactions cannot both pass a stale check."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "error": "CHECK constraint failed: balance >= 0",
+     "tables": [
+      {
+       "name": "accounts",
+       "cols": [
+        "id",
+        "owner",
+        "balance"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         100
+        ],
+        [
+         2,
+         "Raj",
+         50
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

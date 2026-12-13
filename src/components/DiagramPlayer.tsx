@@ -1,0 +1,195 @@
+// Player for the diagram courses (System Design, Machine Learning, Generative AI).
+// A step is a scene of elements; each frame patches it, says one line and highlights ("hot") a few ids.
+import PlayerShell from './PlayerShell';
+import Inline from './Inline';
+import type { CourseLesson, DiagramStep, El } from './course-types';
+
+const W = 720, H = 400;
+const BOX_W = 124, BOX_H = 54;
+const CLS = ['var(--blue)', 'var(--terra)', 'var(--green)', 'var(--purple)'];
+
+function sceneAt(step: DiagramStep, f: number): Map<string, El> {
+  const m = new Map<string, El>(step.scene.els.map((e) => [e.id, { ...e }]));
+  for (let i = 0; i <= f; i++) {
+    for (const [id, patch] of Object.entries(step.frames[i].set ?? {})) m.set(id, { ...m.get(id)!, ...patch } as El);
+  }
+  return m;
+}
+
+const fmtNum = (v: number, fmt?: string) =>
+  fmt === 'pct' ? `${Math.round(v * 100)}%` : fmt === 'int' ? String(Math.round(v)) : String(Math.round(v * 100) / 100);
+
+// Where the segment from a box centre towards (tx, ty) leaves the box.
+function exitPoint(b: El, tx: number, ty: number): [number, number] {
+  const cx = b.x ?? 0, cy = b.y ?? 0;
+  const hw = (b.type === 'box' ? b.w ?? BOX_W : b.w ?? 90) / 2 + 4, hh = (b.type === 'box' ? b.h ?? BOX_H : b.h ?? 30) / 2 + 4;
+  const dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return [cx, cy];
+  if (b.shape === 'circle') { const r = Math.max(hw, hh), d = Math.hypot(dx, dy); return [cx + (dx / d) * r, cy + (dy / d) * r]; }
+  const s = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9));
+  return [cx + dx * s, cy + dy * s];
+}
+
+function Box({ e, hot }: { e: El; hot: boolean }) {
+  const w = e.w ?? BOX_W, h = e.h ?? BOX_H;
+  const cls = `d-box tone-${e.tone ?? 'plain'}${hot ? ' hot' : ''}${e.down ? ' down' : ''}${e.dim ? ' dim' : ''}`;
+  let shape;
+  if (e.shape === 'db') {
+    const ry = 9;
+    shape = <>
+      <path className="d-shape" d={`M${-w / 2},${-h / 2 + ry} v${h - 2 * ry} a${w / 2},${ry} 0 0 0 ${w},0 v${-(h - 2 * ry)} a${w / 2},${ry} 0 0 0 ${-w},0 z`} />
+      <path className="d-line" d={`M${-w / 2},${-h / 2 + ry} a${w / 2},${ry} 0 0 0 ${w},0`} />
+    </>;
+  } else if (e.shape === 'circle') {
+    shape = <circle className="d-shape" r={Math.max(w, h) / 2} />;
+  } else {
+    const rx = e.shape === 'pill' || e.shape === 'user' ? h / 2 : 8;
+    shape = <>
+      <rect className="d-shape" x={-w / 2} y={-h / 2} width={w} height={h} rx={rx} />
+      {e.shape === 'queue' && [1, 2, 3].map((k) => <line key={k} className="d-line" x1={w / 2 - k * 14} x2={w / 2 - k * 14} y1={-h / 2} y2={h / 2} />)}
+    </>;
+  }
+  return (
+    <g className={cls} style={{ transform: `translate(${e.x}px, ${e.y}px)` }}>
+      {shape}
+      <text className="d-label" y={e.sub ? -4 : 5} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.label}</text>
+      {e.sub && <text className="d-sub" y={13} textAnchor="middle">{e.sub}</text>}
+      {e.down && <text className="d-x" x={w / 2 - 4} y={-h / 2 + 4} textAnchor="middle">✕</text>}
+    </g>
+  );
+}
+
+function Edge({ e, m, hot }: { e: El; m: Map<string, El>; hot: boolean }) {
+  const a = m.get(e.from!), b = m.get(e.to!);
+  if (!a || !b || a.hidden || b.hidden) return null;
+  const [x1, y1] = exitPoint(a, b.x ?? 0, b.y ?? 0);
+  const [x2, y2] = exitPoint(b, a.x ?? 0, a.y ?? 0);
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  return (
+    <g className={`d-edge${hot ? ' hot' : ''}${e.dash ? ' dash' : ''}${e.dim ? ' dim' : ''}${e.down ? ' down' : ''}`}>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} markerEnd="url(#d-arrow)" markerStart={e.both ? 'url(#d-arrow)' : undefined} />
+      {e.label && <>
+        <rect className="d-edge-bg" x={mx - e.label.length * 3.9 - 5} y={my - 10} width={e.label.length * 7.8 + 10} height={18} rx={5} />
+        <text className="d-edge-label" x={mx} y={my + 3} textAnchor="middle">{e.label}</text>
+      </>}
+    </g>
+  );
+}
+
+function Bars({ e, hot }: { e: El; hot: boolean }) {
+  const items = e.items ?? [], w = e.w ?? 260, rowH = Math.min(28, (e.h ?? items.length * 26) / Math.max(1, items.length));
+  const max = e.max ?? Math.max(1e-9, ...items.map(([, v]) => Math.abs(v)));
+  const lw = 92, bw = w - lw - 52;
+  return (
+    <g className={`d-bars${hot ? ' hot' : ''}`} transform={`translate(${e.x},${e.y})`}>
+      {e.label && <text className="d-cap" y={-8}>{e.label}</text>}
+      {items.map(([l, v], i) => (
+        <g key={i} transform={`translate(0,${i * rowH})`}>
+          <text className="d-sub" x={lw - 8} y={rowH / 2 + 4} textAnchor="end">{l}</text>
+          <rect className="d-track" x={lw} y={4} width={bw} height={rowH - 8} rx={4} />
+          <rect className="d-bar" x={lw} y={4} width={bw} height={rowH - 8} rx={4}
+            style={{ transform: `scaleX(${Math.max(0, Math.min(1, Math.abs(v) / max))})`, transformOrigin: `${lw}px 0`, transformBox: 'view-box' }} />
+          <text className="d-num" x={lw + bw + 6} y={rowH / 2 + 4}>{fmtNum(v, e.fmt)}</text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Plot({ e, hot }: { e: El; hot: boolean }) {
+  const w = e.w ?? 300, h = e.h ?? 200, [x0, x1] = e.xr ?? [0, 10], [y0, y1] = e.yr ?? [0, 10];
+  const px = (x: number) => ((x - x0) / (x1 - x0)) * w, py = (y: number) => h - ((y - y0) / (y1 - y0)) * h;
+  return (
+    <g className={`d-plot${hot ? ' hot' : ''}`} transform={`translate(${e.x},${e.y})`}>
+      {e.label && <text className="d-cap" y={-8}>{e.label}</text>}
+      <rect className="d-plot-bg" width={w} height={h} />
+      <line className="d-axis" x1={0} y1={h} x2={w} y2={h} /><line className="d-axis" x1={0} y1={0} x2={0} y2={h} />
+      {e.xlabel && <text className="d-sub" x={w / 2} y={h + 16} textAnchor="middle">{e.xlabel}</text>}
+      {e.ylabel && <text className="d-sub" transform={`translate(-8,${h / 2}) rotate(-90)`} textAnchor="middle">{e.ylabel}</text>}
+      {e.curve && <polyline className="d-curve" points={e.curve.map(([x, y]) => `${px(x)},${py(y)}`).join(' ')} />}
+      {(e.lines ?? []).map(([a, b, c, d, k], i) => (
+        <line key={i} className="d-pline" x1={px(a)} y1={py(b)} x2={px(c)} y2={py(d)} style={{ stroke: CLS[k ?? 0] }} />
+      ))}
+      {(e.points ?? []).map(([x, y, k], i) => (
+        <circle key={i} className={`d-pt k${k ?? 0}`} r={5} style={{ transform: `translate(${px(x)}px, ${py(y)}px)`, fill: CLS[k ?? 0] }} />
+      ))}
+      {(e.marks ?? []).map(([x, y, l], i) => (
+        <g key={`m${i}`} className="d-mark" style={{ transform: `translate(${px(x)}px, ${py(y)}px)` }}>
+          <circle r={7} /><text x={10} y={-8}>{l}</text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Grid({ e, hot }: { e: El; hot: boolean }) {
+  const c = e.cell ?? 40, vals = e.values ?? [], lw = e.rows?.some(Boolean) ? 70 : 0;
+  const max = e.max ?? Math.max(1e-9, ...vals.flat().map(Math.abs));
+  return (
+    <g className={`d-grid${hot ? ' hot' : ''}`} transform={`translate(${e.x},${e.y})`}>
+      {e.label && <text className="d-cap" y={(e.cols ? -22 : -8)}>{e.label}</text>}
+      {(e.cols ?? []).map((l, j) => <text key={j} className="d-sub" x={lw + j * c + c / 2} y={-6} textAnchor="middle">{l}</text>)}
+      {vals.map((row, i) => (
+        <g key={i}>
+          {e.rows?.[i] && <text className="d-sub" x={lw - 6} y={i * c + c / 2 + 4} textAnchor="end">{e.rows[i]}</text>}
+          {row.map((v, j) => (
+            <g key={j} transform={`translate(${lw + j * c},${i * c})`}>
+              <rect className="d-cell" width={c - 2} height={c - 2} rx={4} style={{ fillOpacity: 0.12 + 0.88 * Math.min(1, Math.abs(v) / max) }} />
+              <text className="d-cell-num" x={(c - 2) / 2} y={(c - 2) / 2 + 4} textAnchor="middle">{fmtNum(v, e.fmt)}</text>
+            </g>
+          ))}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Scene({ step, f }: { step: DiagramStep; f: number }) {
+  const m = sceneAt(step, f);
+  const hot = new Set(step.frames[f].hot ?? []);
+  const els = [...m.values()].filter((e) => !e.hidden);
+  const w = step.scene.w ?? W, h = step.scene.h ?? H;
+  return (
+    <svg className="scene" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={step.frames[f].say}>
+      <defs>
+        <marker id="d-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="d-arrow-head" />
+        </marker>
+      </defs>
+      {els.filter((e) => e.type === 'edge').map((e) => <Edge key={e.id} e={e} m={m} hot={hot.has(e.id)} />)}
+      {els.map((e) => {
+        const on = hot.has(e.id);
+        switch (e.type) {
+          case 'box': return <Box key={e.id} e={e} hot={on} />;
+          case 'chip': return (
+            <g key={e.id} className={`d-chip${on ? ' hot' : ''}`} style={{ transform: `translate(${e.x}px, ${e.y}px)` }}>
+              <rect x={-(e.w ?? 150) / 2} y={-15} width={e.w ?? 150} height={30} rx={15} />
+              <text textAnchor="middle" y={5}><tspan className="d-chip-l">{e.label} </tspan><tspan className="d-chip-v">{e.value}</tspan></text>
+            </g>
+          );
+          case 'text': return <text key={e.id} className={`d-text${on ? ' hot' : ''}`} x={e.x} y={e.y} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.text}</text>;
+          case 'bars': return <Bars key={e.id} e={e} hot={on} />;
+          case 'plot': return <Plot key={e.id} e={e} hot={on} />;
+          case 'grid': return <Grid key={e.id} e={e} hot={on} />;
+          default: return null;
+        }
+      })}
+    </svg>
+  );
+}
+
+function Stage({ step, f }: { step: DiagramStep; f: number }) {
+  return (
+    <div className="panes diagram">
+      <div className="pane">
+        <div className="pane-title">DIAGRAM</div>
+        <div className="scene-wrap"><Scene step={step} f={f} /></div>
+        <p className="say"><Inline text={step.frames[f].say} /></p>
+      </div>
+    </div>
+  );
+}
+
+export default function DiagramPlayer({ lesson }: { lesson: CourseLesson<DiagramStep> }) {
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Stage step={s} f={f} />} delay={1800} />;
+}

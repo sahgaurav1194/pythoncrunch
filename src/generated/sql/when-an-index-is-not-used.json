@@ -1,0 +1,921 @@
+{
+ "slug": "when-an-index-is-not-used",
+ "part": 7,
+ "order": 3,
+ "title": "When an index is not used",
+ "summary": "You made an index but the plan still scans. Functions on the column, leading wildcards, wrong column order and OR are the usual causes.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Functions on the column",
+   "sql": "EXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE substr(hired, 1, 4) = '2021';\nEXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE hired >= '2021-01-01' AND hired < '2022-01-01';",
+   "explain": {
+    "beginner": "There is an index on `hired`, but `substr(hired, 1, 4) = '2021'` hides the column inside a function, so the index cannot help. The range version uses it.",
+    "interview": "A predicate is sargable when the bare column is compared to a value. Functions, maths or implicit type casts on the column block index use. Fix by rewriting as a range, or create an expression index on the function."
+   },
+   "takeaway": "Wrapping the indexed column in a function stops the index. Rewrite as a range.",
+   "interview": {
+    "q": "What is a sargable predicate?",
+    "a": "One where the indexed column stands alone on one side of the comparison (col = ?, col > ?), so the engine can seek in the index. f(col) = ? is not sargable unless an expression index exists."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN employees"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH employees USING INDEX idx_hired (hired>? AND hired<?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Composite index: leftmost prefix",
+   "sql": "EXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE dept_id = 1 AND salary > 90000;\nEXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE salary > 90000;",
+   "explain": {
+    "beginner": "An index on (dept_id, salary) is sorted by dept first, then salary. Filtering on `dept_id` uses it. Filtering only on `salary` cannot, like a phone book sorted by surname cannot find everyone called Priya.",
+    "interview": "Composite B-tree indexes serve queries on a leftmost prefix of their columns. Put equality columns first, then the range or sort column. Some engines have skip-scan, but do not count on it."
+   },
+   "takeaway": "A multi-column index works for its leftmost columns. Order matters.",
+   "interview": {
+    "q": "You have an index on (a, b). Which queries can use it?",
+    "a": "WHERE a = ?, WHERE a = ? AND b = ?, WHERE a = ? AND b > ?, and ORDER BY a, b. Not WHERE b = ? alone (except with skip scan)."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH employees USING INDEX idx_dept_salary (dept_id=? AND salary>?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN employees"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Leading wildcards",
+   "sql": "EXPLAIN QUERY PLAN SELECT * FROM employees\nWHERE name LIKE 'Ch%';\nEXPLAIN QUERY PLAN SELECT * FROM employees\nWHERE name LIKE '%en';",
+   "explain": {
+    "beginner": "`LIKE 'Ch%'` has a known start, so a sorted index can jump there. `LIKE '%en'` could start anywhere, so every row is checked.",
+    "interview": "SQLite only uses an index for LIKE with a case-insensitive collation or GLOB; Postgres needs text_pattern_ops or the C collation for prefix LIKE. For contains-search use trigram (pg_trgm) or full-text indexes."
+   },
+   "takeaway": "A fixed prefix ('Ch%') can use an index; a leading % cannot.",
+   "interview": {
+    "q": "How would you speed up a search for names containing a substring?",
+    "a": "A trigram index (pg_trgm GIN) or a full-text search index. A normal B-tree cannot help with leading wildcards."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH employees USING INDEX idx_name (name>? AND name<?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN employees"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Low selectivity: scanning is cheaper",
+   "sql": "SELECT status, COUNT(*) AS n\nFROM orders GROUP BY status;\nEXPLAIN QUERY PLAN SELECT id FROM orders\nWHERE status = 'pending';",
+   "explain": {
+    "beginner": "Even with a good index, if a filter matches most rows, reading the table straight through beats jumping back and forth. Optimizers use statistics to decide; `ANALYZE` collects them.",
+    "interview": "Selectivity = fraction of rows matched. Index lookups cost random I/O per row; past roughly 5-20% of the table a sequential scan wins. Indexes on boolean or status columns rarely help, except partial indexes for the rare value."
+   },
+   "takeaway": "Indexes pay off for selective filters. For most-of-the-table filters, a scan is faster.",
+   "interview": {
+    "q": "Why might the optimizer ignore an index on a status column?",
+    "a": "If most rows share the value, the index is not selective and a sequential scan is cheaper. A partial index (WHERE status = 'pending') helps when you query the rare value."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": {
+      "cols": [
+       "status",
+       "n"
+      ],
+      "rows": [
+       [
+        "paid",
+        4
+       ],
+       [
+        "pending",
+        1
+       ],
+       [
+        "refunded",
+        1
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH orders USING COVERING INDEX idx_status (status=?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

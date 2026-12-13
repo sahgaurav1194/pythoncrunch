@@ -1,0 +1,50 @@
+{
+  "slug": "gaps-and-islands",
+  "part": 8,
+  "order": 4,
+  "title": "Gaps and islands",
+  "summary": "Find streaks of consecutive days. The trick: date minus row number is constant inside a streak. Watch the groups appear.",
+  "minutes": 7,
+  "setup": "CREATE TABLE logins (user_id INTEGER, day TEXT);\nINSERT INTO logins VALUES (1,'2026-03-01'),(1,'2026-03-02'),(1,'2026-03-03'),(1,'2026-03-06'),(1,'2026-03-07'),(2,'2026-03-02'),(2,'2026-03-04'),(2,'2026-03-05');",
+  "steps": [
+    {
+      "title": "The data: login days",
+      "sql": "SELECT user_id, day\nFROM logins\nORDER BY user_id, day;",
+      "explain": {
+        "beginner": "User 1 logged in on the 1st, 2nd, 3rd, then the 6th and 7th. That is two 'islands' of consecutive days with a gap between them.",
+        "interview": "Gaps-and-islands problems: streaks, sessions, consecutive seats, uptime ranges. The classic solution uses a window function to build a group key that is constant within each island."
+      },
+      "takeaway": "Islands = runs of consecutive values. Gaps = the holes between them.",
+      "interview": {
+        "q": "What kind of problems are gaps-and-islands?",
+        "a": "Finding runs of consecutive values (dates, ids, seats): login streaks, sessions, continuous subscriptions, outage ranges."
+      }
+    },
+    {
+      "title": "Day minus row number",
+      "sql": "SELECT user_id, day,\n  ROW_NUMBER() OVER (PARTITION BY user_id\n    ORDER BY day) AS rn,\n  date(day, '-' || ROW_NUMBER() OVER (\n    PARTITION BY user_id ORDER BY day) || ' days') AS grp\nFROM logins\nORDER BY user_id, day;",
+      "explain": {
+        "beginner": "Number each user's days 1, 2, 3... Then subtract that number of days from the date. Inside a streak both go up by one together, so the result (`grp`) stays the same.",
+        "interview": "If dates are consecutive, day − ROW_NUMBER is constant for the run and jumps at every gap. Use DENSE_RANK if a user can log in twice on one day."
+      },
+      "takeaway": "Inside a streak, date − row_number stays constant. That constant names the island.",
+      "interview": {
+        "q": "Explain the date minus row number trick.",
+        "a": "Consecutive dates and row numbers both increase by 1, so their difference is constant within a run and changes after a gap. Group by that difference."
+      }
+    },
+    {
+      "title": "Group the islands",
+      "sql": "WITH t AS (\n  SELECT user_id, day, date(day, '-' || ROW_NUMBER()\n    OVER (PARTITION BY user_id ORDER BY day) || ' days') AS grp\n  FROM logins\n)\nSELECT user_id, MIN(day) AS start, MAX(day) AS finish,\n  COUNT(*) AS days\nFROM t GROUP BY user_id, grp\nORDER BY user_id, start;",
+      "explain": {
+        "beginner": "Group by user and that constant. Each group is one streak, with its first day, last day and length.",
+        "interview": "From here: longest streak per user = MAX(len); current streak = the island containing today. The same structure solves 'sessions' with LAG to flag gaps larger than a timeout, then a running SUM to number sessions."
+      },
+      "takeaway": "GROUP BY (user, grp) turns each streak into one row: start, end, length.",
+      "interview": {
+        "q": "Find each user's longest login streak.",
+        "a": "Build grp = day − ROW_NUMBER per user, GROUP BY user, grp to get streak lengths, then take MAX per user."
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "slug": "top-n-per-group",
+  "part": 8,
+  "order": 1,
+  "title": "Top N per group",
+  "summary": "The most asked SQL pattern: the top 2 earners in each department. Solve it with ROW_NUMBER, see how ties change the answer, and a no-window version.",
+  "minutes": 6,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "Number rows inside each group",
+      "sql": "SELECT dept_id, name, salary,\n  ROW_NUMBER() OVER (PARTITION BY dept_id\n    ORDER BY salary DESC, name) AS rn\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY dept_id, rn;",
+      "explain": {
+        "beginner": "Step one: give each employee a position inside their department, highest salary first. Every department starts again at 1.",
+        "interview": "Top-N-per-group = rank within partition, then filter. Decide up front how ties should behave: exactly N rows (ROW_NUMBER) or everyone tied at the cut (RANK/DENSE_RANK)."
+      },
+      "takeaway": "Top N per group: number rows within each group, then keep numbers ≤ N.",
+      "interview": {
+        "q": "Get the top 2 salaries in each department.",
+        "a": "WITH r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC) rn FROM employees) SELECT * FROM r WHERE rn <= 2."
+      }
+    },
+    {
+      "title": "Keep the first N",
+      "sql": "WITH r AS (\n  SELECT dept_id, name, salary,\n    ROW_NUMBER() OVER (PARTITION BY dept_id\n      ORDER BY salary DESC, name) AS rn\n  FROM employees WHERE dept_id IS NOT NULL\n)\nSELECT dept_id, name, salary\nFROM r WHERE rn <= 2\nORDER BY dept_id, rn;",
+      "explain": {
+        "beginner": "Wrap it in a CTE and keep `rn <= 2`. Engineering's third person drops out; small departments keep everyone.",
+        "interview": "With an index on (dept_id, salary DESC) some engines can avoid sorting everything. In Postgres, a LATERAL join with ORDER BY ... LIMIT N per group can be faster when groups are few and large."
+      },
+      "takeaway": "Filter rn <= N outside the window query.",
+      "interview": {
+        "q": "What is a LATERAL join alternative for top N per group?",
+        "a": "SELECT ... FROM departments d CROSS JOIN LATERAL (SELECT ... FROM employees e WHERE e.dept_id = d.id ORDER BY salary DESC LIMIT 2). It uses an index per group."
+      }
+    },
+    {
+      "title": "Ties: DENSE_RANK keeps everyone tied",
+      "sql": "WITH r AS (\n  SELECT dept_id, name, salary,\n    DENSE_RANK() OVER (PARTITION BY dept_id\n      ORDER BY salary DESC) AS dr\n  FROM employees WHERE dept_id = 1\n)\nSELECT * FROM r WHERE dr <= 2;",
+      "explain": {
+        "beginner": "Ask 'top 2 salary values per department' instead. Ben and Eli tie at 95000, so with DENSE_RANK both count as #2 and Engineering returns three people.",
+        "interview": "Clarify ties in interviews; it shows care. ROW_NUMBER returns exactly N but picks arbitrarily among ties (make ORDER BY unique). RANK/DENSE_RANK can return more than N."
+      },
+      "takeaway": "ROW_NUMBER: exactly N rows. DENSE_RANK: everyone within the top N values, ties included.",
+      "interview": {
+        "q": "Your interviewer asks for the top 3 per group. What do you clarify first?",
+        "a": "How to treat ties: exactly 3 rows (ROW_NUMBER with a tie-breaker) or everyone tied at the boundary (RANK/DENSE_RANK). Also whether NULLs count."
+      }
+    },
+    {
+      "title": "Without window functions",
+      "sql": "SELECT e.dept_id, e.name, e.salary\nFROM employees e\nWHERE e.dept_id IS NOT NULL\n  AND (SELECT COUNT(*) FROM employees e2\n       WHERE e2.dept_id = e.dept_id\n         AND e2.salary > e.salary) < 2\nORDER BY e.dept_id, e.salary DESC;",
+      "explain": {
+        "beginner": "Older approach: keep a person if fewer than 2 colleagues in the same department earn more. A correlated subquery counts them.",
+        "interview": "This works everywhere (MySQL 5.x) but is O(n²) per group without good indexes. Mentioning it shows range; recommend the window version."
+      },
+      "takeaway": "No windows? Count how many in the group beat you, and keep rows where that count < N.",
+      "interview": {
+        "q": "Solve top N per group without window functions.",
+        "a": "WHERE (SELECT COUNT(*) FROM employees e2 WHERE e2.dept_id = e.dept_id AND e2.salary > e.salary) < N. Correct but slower on big data."
+      }
+    }
+  ]
+}

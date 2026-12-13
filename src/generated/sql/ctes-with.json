@@ -1,0 +1,823 @@
+{
+ "slug": "ctes-with",
+ "part": 4,
+ "order": 3,
+ "title": "WITH (CTEs)",
+ "summary": "Common table expressions name a query so you can build answers in readable steps. Each step is a small table.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Name a step with WITH",
+   "sql": "WITH dept_pay AS (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees\n  GROUP BY dept_id\n)\nSELECT * FROM dept_pay\nWHERE avg_pay > 60000;",
+   "explain": {
+    "beginner": "`WITH dept_pay AS (...)` names a small result: average pay per department. The main query then reads from it like a table.",
+    "interview": "CTEs improve readability and let you reference a result several times. Modern Postgres (12+) inlines simple CTEs into the query; older Postgres always materialized them (an optimization fence)."
+   },
+   "takeaway": "WITH name AS (query) creates a named, temporary result for the main query.",
+   "interview": {
+    "q": "What is the difference between a CTE and a subquery?",
+    "a": "Same power for non-recursive cases. A CTE is named, can be referenced several times and reads top-down; some engines may materialize it, which can help or hurt performance."
+   },
+   "frames": [
+    {
+     "label": "dept_pay",
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "result": {
+      "cols": [
+       "dept_id",
+       "avg_pay"
+      ],
+      "rows": [
+       [
+        null,
+        64000.0
+       ],
+       [
+        1,
+        103333.3333
+       ],
+       [
+        2,
+        76000.0
+       ],
+       [
+        3,
+        58000.0
+       ]
+      ],
+      "total": 4
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "dept_id",
+       "avg_pay"
+      ],
+      "rows": [
+       [
+        null,
+        64000.0
+       ],
+       [
+        1,
+        103333.3333
+       ],
+       [
+        2,
+        76000.0
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Chain several steps",
+   "sql": "WITH paid AS (\n  SELECT * FROM orders WHERE status = 'paid'\n), totals AS (\n  SELECT customer_id, SUM(amount) AS spent\n  FROM paid GROUP BY customer_id\n)\nSELECT c.name, t.spent\nFROM totals t\nJOIN customers c ON c.id = t.customer_id\nORDER BY t.spent DESC;",
+   "explain": {
+    "beginner": "One CTE can use an earlier one. Step 1 gets paid orders, step 2 totals them per customer, the final query adds names. Each step is easy to check on its own.",
+    "interview": "Chained CTEs are the SQL version of small functions. Debug by selecting from each step. In interviews, writing the answer as named CTEs shows clear thinking."
+   },
+   "takeaway": "Build hard queries as a chain of small named steps.",
+   "interview": {
+    "q": "How do you make a complex SQL query easier to review?",
+    "a": "Split it into CTEs with clear names, each doing one thing (filter, aggregate, rank), and test each step on its own."
+   },
+   "frames": [
+    {
+     "label": "paid",
+     "lines": [
+      1,
+      2
+     ],
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "customer_id",
+       "amount",
+       "status",
+       "ordered"
+      ],
+      "rows": [
+       [
+        101,
+        1,
+        250,
+        "paid",
+        "2026-01-05"
+       ],
+       [
+        102,
+        2,
+        80,
+        "paid",
+        "2026-01-09"
+       ],
+       [
+        104,
+        3,
+        300,
+        "paid",
+        "2026-02-14"
+       ],
+       [
+        105,
+        1,
+        120,
+        "paid",
+        "2026-03-01"
+       ]
+      ],
+      "total": 4
+     }
+    },
+    {
+     "label": "totals",
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "result": {
+      "cols": [
+       "customer_id",
+       "spent"
+      ],
+      "rows": [
+       [
+        1,
+        370
+       ],
+       [
+        2,
+        80
+       ],
+       [
+        3,
+        300
+       ]
+      ],
+      "total": 3
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "spent"
+      ],
+      "rows": [
+       [
+        "Ana",
+        370
+       ],
+       [
+        "Mei",
+        300
+       ],
+       [
+        "Raj",
+        80
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         "Pune"
+        ],
+        [
+         2,
+         "Raj",
+         "Delhi"
+        ],
+        [
+         3,
+         "Mei",
+         "Pune"
+        ],
+        [
+         4,
+         "Tom",
+         null
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount",
+        "status",
+        "ordered"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         250,
+         "paid",
+         "2026-01-05"
+        ],
+        [
+         102,
+         2,
+         80,
+         "paid",
+         "2026-01-09"
+        ],
+        [
+         103,
+         1,
+         40,
+         "refunded",
+         "2026-02-02"
+        ],
+        [
+         104,
+         3,
+         300,
+         "paid",
+         "2026-02-14"
+        ],
+        [
+         105,
+         1,
+         120,
+         "paid",
+         "2026-03-01"
+        ],
+        [
+         106,
+         2,
+         null,
+         "pending",
+         "2026-03-03"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Reuse one CTE twice",
+   "sql": "WITH stats AS (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees WHERE dept_id IS NOT NULL\n  GROUP BY dept_id\n)\nSELECT s.dept_id, s.avg_pay,\n  (SELECT MAX(avg_pay) FROM stats) AS best\nFROM stats s;",
+   "explain": {
+    "beginner": "`stats` is computed once and used twice: compare each department's average with the company-wide figure.",
+    "interview": "Referencing a CTE twice is where materialization matters: computed once vs inlined twice. Postgres lets you choose with `AS MATERIALIZED` / `NOT MATERIALIZED`."
+   },
+   "takeaway": "A CTE can be referenced more than once in the same query.",
+   "interview": {
+    "q": "What does AS MATERIALIZED do in Postgres?",
+    "a": "It forces the CTE to be computed once and stored for the query, instead of being inlined into each reference. Useful for expensive CTEs used several times."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "result": {
+      "cols": [
+       "dept_id",
+       "avg_pay",
+       "best"
+      ],
+      "rows": [
+       [
+        1,
+        103333.3333,
+        103333.3333
+       ],
+       [
+        2,
+        76000.0,
+        103333.3333
+       ],
+       [
+        3,
+        58000.0,
+        103333.3333
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "departments",
+       "cols": [
+        "id",
+        "name"
+       ],
+       "rows": [
+        [
+         1,
+         "Engineering"
+        ],
+        [
+         2,
+         "Sales"
+        ],
+        [
+         3,
+         "Support"
+        ],
+        [
+         4,
+         "Legal"
+        ]
+       ]
+      },
+      {
+       "name": "employees",
+       "cols": [
+        "id",
+        "name",
+        "dept_id",
+        "salary",
+        "manager_id",
+        "hired"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         1,
+         120000,
+         null,
+         "2019-03-01"
+        ],
+        [
+         2,
+         "Ben",
+         1,
+         95000,
+         1,
+         "2021-06-15"
+        ],
+        [
+         3,
+         "Chen",
+         2,
+         70000,
+         1,
+         "2020-01-10"
+        ],
+        [
+         4,
+         "Divya",
+         2,
+         82000,
+         3,
+         "2022-09-01"
+        ],
+        [
+         5,
+         "Eli",
+         1,
+         95000,
+         1,
+         "2023-02-20"
+        ],
+        [
+         6,
+         "Farah",
+         3,
+         58000,
+         3,
+         "2021-11-05"
+        ],
+        [
+         7,
+         "Gus",
+         null,
+         64000,
+         1,
+         "2024-04-01"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

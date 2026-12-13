@@ -19,7 +19,7 @@ export const COURSES: Course[] = [
     outline: [],
   },
   {
-    key: 'sql', name: 'Papa SQL', subject: 'SQL', color: 'var(--sage)', status: 'soon',
+    key: 'sql', name: 'Papa SQL', subject: 'SQL', color: 'var(--sage)', status: 'live',
     tagline: 'SQL, one query at a time.',
     blurb: 'See every query run against a small table: which rows survive each clause, how joins match, and how window functions slide.',
     outline: [

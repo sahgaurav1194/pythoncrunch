@@ -1,0 +1,89 @@
+{
+  "slug": "logical-query-order",
+  "part": 2,
+  "order": 4,
+  "title": "The order a query really runs in",
+  "summary": "You write SELECT first, but the database runs FROM first. Walk one query clause by clause in its real order.",
+  "minutes": 6,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "FROM and JOIN: build the rows",
+      "sql": "SELECT d.name, AVG(e.salary) AS avg_pay\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nWHERE e.hired < '2023-01-01'\nGROUP BY d.name\nHAVING COUNT(*) >= 2\nORDER BY avg_pay DESC\nLIMIT 2;",
+      "stages": [
+        {
+          "label": "1 · FROM + JOIN",
+          "sql": "SELECT e.name, d.name AS dept, e.salary, e.hired FROM employees e JOIN departments d ON d.id = e.dept_id",
+          "lines": [
+            2,
+            3
+          ]
+        },
+        {
+          "label": "2 · WHERE hired < 2023",
+          "sql": "SELECT e.name, d.name AS dept, e.salary, e.hired FROM employees e JOIN departments d ON d.id = e.dept_id WHERE e.hired < '2023-01-01'",
+          "lines": [
+            4
+          ]
+        },
+        {
+          "label": "3 · GROUP BY d.name",
+          "sql": "SELECT d.name, COUNT(*) AS n, AVG(e.salary) AS avg_pay FROM employees e JOIN departments d ON d.id = e.dept_id WHERE e.hired < '2023-01-01' GROUP BY d.name",
+          "lines": [
+            5
+          ]
+        },
+        {
+          "label": "4 · HAVING COUNT(*) >= 2",
+          "sql": "SELECT d.name, COUNT(*) AS n, AVG(e.salary) AS avg_pay FROM employees e JOIN departments d ON d.id = e.dept_id WHERE e.hired < '2023-01-01' GROUP BY d.name HAVING COUNT(*) >= 2",
+          "lines": [
+            6
+          ]
+        },
+        {
+          "label": "5 · SELECT + ORDER BY",
+          "sql": "SELECT d.name, AVG(e.salary) AS avg_pay FROM employees e JOIN departments d ON d.id = e.dept_id WHERE e.hired < '2023-01-01' GROUP BY d.name HAVING COUNT(*) >= 2 ORDER BY avg_pay DESC",
+          "lines": [
+            1,
+            7
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "The query is written top to bottom, but it runs in another order. Step one is `FROM` with its joins: every employee paired with their department.",
+        "interview": "Logical order: FROM/JOIN, WHERE, GROUP BY, HAVING, SELECT, DISTINCT, ORDER BY, LIMIT. The optimizer may physically reorder work, but results must match this logical order."
+      },
+      "takeaway": "Logical order: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT.",
+      "interview": {
+        "q": "Name the logical processing order of a SELECT statement.",
+        "a": "FROM (and JOIN), WHERE, GROUP BY, HAVING, SELECT (including window functions), DISTINCT, ORDER BY, LIMIT/OFFSET."
+      }
+    },
+    {
+      "title": "Why aliases fail in WHERE",
+      "sql": "SELECT d.name, AVG(e.salary) AS avg_pay\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nGROUP BY d.name\nHAVING AVG(e.salary) > 70000\nORDER BY avg_pay DESC;",
+      "explain": {
+        "beginner": "`avg_pay` is born in SELECT (step 5), so ORDER BY (step 6) can use it but WHERE and HAVING (earlier steps) cannot in strict SQL. Here HAVING repeats `AVG(e.salary)`.",
+        "interview": "This is the root of many errors: 'column does not exist' for aliases in WHERE, and 'must appear in GROUP BY' errors. Knowing the order lets you predict them. To reuse a computed value early, compute it in a CTE."
+      },
+      "takeaway": "A name made in SELECT exists only for ORDER BY and LIMIT.",
+      "interview": {
+        "q": "Where can you reference a SELECT alias?",
+        "a": "In ORDER BY (and in outer queries if you wrap it). Not in WHERE, GROUP BY or HAVING in standard SQL."
+      }
+    },
+    {
+      "title": "Window functions run after GROUP BY",
+      "sql": "SELECT d.name, AVG(e.salary) AS avg_pay,\n  RANK() OVER (ORDER BY AVG(e.salary) DESC) AS rnk\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nGROUP BY d.name;",
+      "explain": {
+        "beginner": "Window functions live in SELECT, so they see the grouped rows. Here `RANK()` ranks the department averages that GROUP BY produced.",
+        "interview": "Because windows run after WHERE/GROUP BY/HAVING, you cannot filter on a window result in the same query; wrap it in a subquery or CTE (or use QUALIFY in Snowflake/BigQuery/DuckDB)."
+      },
+      "takeaway": "Window functions run in SELECT, after grouping. To filter on them, wrap the query.",
+      "interview": {
+        "q": "Why can you not use ROW_NUMBER() in WHERE?",
+        "a": "WHERE runs before SELECT, where window functions are computed. Compute it in a subquery or CTE, then filter outside (or use QUALIFY where supported)."
+      }
+    }
+  ]
+}

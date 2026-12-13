@@ -1,0 +1,60 @@
+{
+  "slug": "self-joins",
+  "part": 3,
+  "order": 4,
+  "title": "Self joins",
+  "summary": "Join a table to itself to compare rows: employees with their managers, or pairs of rows from the same table.",
+  "minutes": 5,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "Each employee next to their manager",
+      "sql": "SELECT e.name AS employee,\n       m.name AS manager\nFROM employees e\nLEFT JOIN employees m\n  ON m.id = e.manager_id\nORDER BY e.id;",
+      "explain": {
+        "beginner": "`manager_id` points at another row in the same table. Join `employees` to itself with two aliases: `e` for the worker and `m` for the manager.",
+        "interview": "A self join is an ordinary join where both sides are the same table under different aliases. Use LEFT JOIN so the person at the top (NULL manager) is kept."
+      },
+      "takeaway": "A self join uses two aliases of one table to relate rows to other rows.",
+      "interview": {
+        "q": "How do you list each employee with their manager's name?",
+        "a": "SELECT e.name, m.name FROM employees e LEFT JOIN employees m ON m.id = e.manager_id. LEFT keeps the CEO, whose manager_id is NULL."
+      }
+    },
+    {
+      "title": "Who earns more than their manager?",
+      "sql": "SELECT e.name, e.salary,\n       m.name AS manager, m.salary AS mgr_salary\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.salary > m.salary;",
+      "stages": [
+        {
+          "label": "JOIN employee to manager",
+          "sql": "SELECT e.name, e.salary, m.name AS manager, m.salary AS mgr_salary FROM employees e JOIN employees m ON m.id = e.manager_id",
+          "lines": [
+            3,
+            4
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Once worker and manager sit on the same row, comparing them is a simple WHERE. Divya (82000) out-earns her manager Chen (70000).",
+        "interview": "This is a classic interview question. The trick is recognising that comparing two rows means bringing them onto one row with a join (or a window function for neighbours)."
+      },
+      "takeaway": "To compare two rows, join them onto one row first.",
+      "interview": {
+        "q": "Find employees who earn more than their managers.",
+        "a": "SELECT e.name FROM employees e JOIN employees m ON m.id = e.manager_id WHERE e.salary > m.salary."
+      }
+    },
+    {
+      "title": "Pairs within the same table",
+      "sql": "SELECT a.name, b.name, a.dept_id\nFROM employees a\nJOIN employees b\n  ON a.dept_id = b.dept_id\n AND a.id < b.id\nORDER BY a.dept_id, a.name;",
+      "explain": {
+        "beginner": "Find pairs of people in the same department. `a.id < b.id` keeps each pair once and stops a person pairing with themselves.",
+        "interview": "Without the inequality you get (A, A) self-pairs and both (A, B) and (B, A). Pair generation is O(n²) per group; at scale prefer window functions or bucketing."
+      },
+      "takeaway": "Use a.id < b.id to get each pair once, with no self-pairs.",
+      "interview": {
+        "q": "Why add a.id < b.id when self joining to find pairs?",
+        "a": "It removes a row matching itself and keeps only one ordering of each pair, halving the output."
+      }
+    }
+  ]
+}

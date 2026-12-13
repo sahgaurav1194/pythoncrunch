@@ -1,0 +1,127 @@
+---
+// Home page of every course except Papa Python (which has its own pages under /python/).
+// Live courses list their lessons; 'soon' courses show the planned outline and a signup.
+import Base from '../../layouts/Base.astro';
+import Signup from '../../components/Signup.astro';
+import { COURSES, type Course } from '../../courses';
+import { courseIndex } from '../../lib/catalog';
+import { SITE_NAME, SITE_URL, abs } from '../../site';
+
+export function getStaticPaths() {
+  return COURSES.filter((c) => c.key !== 'python').map((c) => ({ params: { course: c.key }, props: { c } }));
+}
+const { c } = Astro.props as { c: Course };
+const index = courseIndex(c.key);
+const live = c.status === 'live' && index.length > 0;
+const topics = c.outline.reduce((n, p) => n + p.topics.length, 0);
+const parts = [...new Set(index.map((l) => l.part))].map((p) => ({ p, lessons: index.filter((l) => l.part === p) }));
+const maxMin = Math.max(0, ...index.map((l) => l.minutes));
+const tips: [string, string][] = c.key === 'sql'
+  ? [
+      ['Pick a lesson', 'Each lesson is one idea, from your first SELECT to the patterns interviewers love.'],
+      ['Step through the query', 'Press Next, Back or Play, or use the ← → keys. Each clause runs on its own so you see which rows survive.'],
+      ['Watch the tables', 'The result set sits under the query, the real tables on the right. New and changed rows light up.'],
+      ['Choose your level', 'Beginner mode explains in plain words. Interview prep mode adds how databases really do it.'],
+      ['Keep the takeaway', 'Every step ends with a one-line Takeaway and an Interview angle you can say out loud.'],
+    ]
+  : [
+      ['Pick a lesson', `Each lesson is one idea, from the basics to the questions interviewers love.`],
+      ['Step through the diagram', 'Press Next, Back or Play, or use the ← → keys. Boxes, arrows and numbers change one move at a time.'],
+      ['Read the caption', 'The yellow line under the diagram says what just happened and why.'],
+      ['Choose your level', 'Beginner mode explains in plain words. Interview prep mode adds the trade-offs and numbers.'],
+      ['Keep the takeaway', 'Every step ends with a one-line Takeaway and an Interview angle you can say out loud.'],
+    ];
+const title = live ? `${c.name}: ${c.tagline.replace(/\.$/, '')}` : `${c.name}: ${c.tagline.replace(/\.$/, '')} (coming soon)`;
+const jsonLd = live
+  ? {
+      '@context': 'https://schema.org', '@type': 'Course', name: title, description: c.blurb, url: abs(`/${c.key}/`),
+      inLanguage: 'en', isAccessibleForFree: true, provider: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL + '/' },
+      offers: { '@type': 'Offer', category: 'Free', price: 0, priceCurrency: 'USD' },
+      hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'Online', courseWorkload: `PT${index.reduce((a, l) => a + l.minutes, 0)}M` },
+      hasPart: index.map((l) => ({ '@type': 'LearningResource', name: l.title, url: abs(`/${c.key}/${l.slug}/`) })),
+    }
+  : {
+      '@context': 'https://schema.org', '@type': 'Course', name: c.name, description: c.blurb, url: abs(`/${c.key}/`),
+      inLanguage: 'en', isAccessibleForFree: true, provider: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL + '/' },
+      syllabusSections: c.outline.map((p) => ({ '@type': 'Syllabus', name: p.title, description: p.topics.join(', ') })),
+    };
+---
+<Base title={title} description={c.blurb} image={`/og/${c.key}.png`} jsonLd={jsonLd} course={c.key}>
+  {live ? (
+    <div class="home">
+      <section class="home-main">
+        <h1>{c.tagline}</h1>
+        <p class="lead">{c.blurb} Built for complete beginners and for developers preparing for interviews.</p>
+        <h2 class="label">HOW IT WORKS</h2>
+        <ol class="tips">
+          {tips.map(([t, d], i) => (
+            <li><span class="badge">{i + 1}</span><div><strong>{t}</strong><p>{d}</p></div></li>
+          ))}
+        </ol>
+      </section>
+      <aside class="home-side">
+        <a class="cta" href={`/${c.key}/${index[0].slug}/`}>Start learning →</a>
+        <p class="cta-note">Free while in early access. No sign-up needed.</p>
+        <Signup />
+        <div class="box">
+          <h2 class="label">AT A GLANCE</h2>
+          <div class="stats">
+            <div><b>{index.length}</b><span>lessons</span></div>
+            <div><b>{maxMin} min</b><span>or less each</span></div>
+            <div><b>2</b><span>levels: beginner and interview</span></div>
+            <div><b>Free</b><span>every lesson</span></div>
+          </div>
+        </div>
+        <div class="box">
+          <h2 class="label">LESSONS</h2>
+          {parts.map(({ p, lessons }) => (
+            <>
+              <h3 class="part-name">Part {p} · {c.outline[p]?.title ?? ''}</h3>
+              <ol class="lesson-list">
+                {lessons.map((l) => (
+                  <li>
+                    <a href={`/${c.key}/${l.slug}/`}>
+                      <span class="n">{String(index.indexOf(l) + 1).padStart(2, '0')}</span>
+                      <span><strong>{l.title}</strong><em>{l.minutes} min</em></span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ))}
+        </div>
+      </aside>
+    </div>
+  ) : (
+    <div class="home">
+      <section class="home-main">
+        <span class="pill soon">Coming soon</span>
+        <h1 style="margin-top:14px">{c.tagline}</h1>
+        <p class="lead">{c.blurb} Every lesson will have the same animated steps, Takeaway and Interview angle as Papa Python.</p>
+        <h2 class="label">HOW WE'RE GOING TO PREPARE</h2>
+        <ol class="plan">
+          {c.outline.map((p, i) => (
+            <li>
+              <span class="badge">{i}</span>
+              <div><strong>{p.title}</strong><p>{p.topics.join(' · ')}</p></div>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <aside class="home-side">
+        <div class="box">
+          <h2 class="label">AT A GLANCE</h2>
+          <div class="stats">
+            <div><b>{c.outline.length}</b><span>parts planned</span></div>
+            <div><b>{topics}+</b><span>topics</span></div>
+            <div><b>2</b><span>levels: beginner and interview</span></div>
+            <div><b>Free</b><span>while in early access</span></div>
+          </div>
+        </div>
+        <Signup heading={`TELL ME WHEN ${c.name.toUpperCase()} LAUNCHES`} text="One short email when the first lessons land. No spam, unsubscribe any time." />
+        <a class="cta" href="/python/">Meanwhile, try Papa Python →</a>
+        <a class="cta alt" href="/">⌂ Back to all courses</a>
+      </aside>
+    </div>
+  )}
+</Base>

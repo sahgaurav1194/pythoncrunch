@@ -1,0 +1,70 @@
+{
+  "slug": "when-an-index-is-not-used",
+  "part": 7,
+  "order": 3,
+  "title": "When an index is not used",
+  "summary": "You made an index but the plan still scans. Functions on the column, leading wildcards, wrong column order and OR are the usual causes.",
+  "minutes": 6,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "Functions on the column",
+      "setup": "CREATE INDEX idx_hired ON employees(hired);",
+      "sql": "EXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE substr(hired, 1, 4) = '2021';\nEXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE hired >= '2021-01-01' AND hired < '2022-01-01';",
+      "explain": {
+        "beginner": "There is an index on `hired`, but `substr(hired, 1, 4) = '2021'` hides the column inside a function, so the index cannot help. The range version uses it.",
+        "interview": "A predicate is sargable when the bare column is compared to a value. Functions, maths or implicit type casts on the column block index use. Fix by rewriting as a range, or create an expression index on the function."
+      },
+      "takeaway": "Wrapping the indexed column in a function stops the index. Rewrite as a range.",
+      "interview": {
+        "q": "What is a sargable predicate?",
+        "a": "One where the indexed column stands alone on one side of the comparison (col = ?, col > ?), so the engine can seek in the index. f(col) = ? is not sargable unless an expression index exists."
+      }
+    },
+    {
+      "title": "Composite index: leftmost prefix",
+      "setup": "CREATE INDEX idx_dept_salary ON employees(dept_id, salary);",
+      "sql": "EXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE dept_id = 1 AND salary > 90000;\nEXPLAIN QUERY PLAN SELECT name FROM employees\nWHERE salary > 90000;",
+      "explain": {
+        "beginner": "An index on (dept_id, salary) is sorted by dept first, then salary. Filtering on `dept_id` uses it. Filtering only on `salary` cannot, like a phone book sorted by surname cannot find everyone called Priya.",
+        "interview": "Composite B-tree indexes serve queries on a leftmost prefix of their columns. Put equality columns first, then the range or sort column. Some engines have skip-scan, but do not count on it."
+      },
+      "takeaway": "A multi-column index works for its leftmost columns. Order matters.",
+      "interview": {
+        "q": "You have an index on (a, b). Which queries can use it?",
+        "a": "WHERE a = ?, WHERE a = ? AND b = ?, WHERE a = ? AND b > ?, and ORDER BY a, b. Not WHERE b = ? alone (except with skip scan)."
+      }
+    },
+    {
+      "title": "Leading wildcards",
+      "setup": "CREATE INDEX idx_name ON employees(name COLLATE NOCASE);",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM employees\nWHERE name LIKE 'Ch%';\nEXPLAIN QUERY PLAN SELECT * FROM employees\nWHERE name LIKE '%en';",
+      "explain": {
+        "beginner": "`LIKE 'Ch%'` has a known start, so a sorted index can jump there. `LIKE '%en'` could start anywhere, so every row is checked.",
+        "interview": "SQLite only uses an index for LIKE with a case-insensitive collation or GLOB; Postgres needs text_pattern_ops or the C collation for prefix LIKE. For contains-search use trigram (pg_trgm) or full-text indexes."
+      },
+      "takeaway": "A fixed prefix ('Ch%') can use an index; a leading % cannot.",
+      "interview": {
+        "q": "How would you speed up a search for names containing a substring?",
+        "a": "A trigram index (pg_trgm GIN) or a full-text search index. A normal B-tree cannot help with leading wildcards."
+      }
+    },
+    {
+      "title": "Low selectivity: scanning is cheaper",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');\nCREATE INDEX idx_status ON orders(status);\nCREATE INDEX idx_pending ON orders(id) WHERE status = 'pending';\nANALYZE;",
+      "show": [
+        "orders"
+      ],
+      "sql": "SELECT status, COUNT(*) AS n\nFROM orders GROUP BY status;\nEXPLAIN QUERY PLAN SELECT id FROM orders\nWHERE status = 'pending';",
+      "explain": {
+        "beginner": "Even with a good index, if a filter matches most rows, reading the table straight through beats jumping back and forth. Optimizers use statistics to decide; `ANALYZE` collects them.",
+        "interview": "Selectivity = fraction of rows matched. Index lookups cost random I/O per row; past roughly 5-20% of the table a sequential scan wins. Indexes on boolean or status columns rarely help, except partial indexes for the rare value."
+      },
+      "takeaway": "Indexes pay off for selective filters. For most-of-the-table filters, a scan is faster.",
+      "interview": {
+        "q": "Why might the optimizer ignore an index on a status column?",
+        "a": "If most rows share the value, the index is not selective and a sequential scan is cheaper. A partial index (WHERE status = 'pending') helps when you query the rare value."
+      }
+    }
+  ]
+}

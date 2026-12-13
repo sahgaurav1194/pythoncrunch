@@ -1,0 +1,67 @@
+{
+  "slug": "transactions-and-acid",
+  "part": 6,
+  "order": 3,
+  "title": "Transactions and ACID",
+  "summary": "Group changes so they all happen or none do. Move money between accounts, see ROLLBACK undo it, and learn what ACID promises.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "A transfer is two updates",
+      "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0));\nINSERT INTO accounts VALUES (1,'Ana',100),(2,'Raj',50);",
+      "sql": "BEGIN;\nUPDATE accounts SET balance = balance - 30\nWHERE id = 1;\nUPDATE accounts SET balance = balance + 30\nWHERE id = 2;\nCOMMIT;",
+      "explain": {
+        "beginner": "Moving 30 from Ana to Raj needs two updates. Wrapped in `BEGIN ... COMMIT`, they become one unit: either both happen or neither does.",
+        "interview": "Atomicity: all or nothing. Without a transaction, a crash between the two statements loses money. COMMIT makes the changes durable (written to the log and fsynced)."
+      },
+      "takeaway": "BEGIN ... COMMIT makes several statements one all-or-nothing unit.",
+      "interview": {
+        "q": "What does the A in ACID mean, with an example?",
+        "a": "Atomicity: a transaction fully happens or not at all. A transfer debit and credit either both commit or both roll back."
+      }
+    },
+    {
+      "title": "ROLLBACK undoes everything",
+      "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0));\nINSERT INTO accounts VALUES (1,'Ana',100),(2,'Raj',50);",
+      "sql": "BEGIN;\nUPDATE accounts SET balance = balance - 30\nWHERE id = 1;\nSELECT * FROM accounts;\nROLLBACK;\nSELECT * FROM accounts;",
+      "explain": {
+        "beginner": "Something goes wrong mid-transfer, so we `ROLLBACK`. Watch Ana's balance drop, then return to 100 as if nothing happened.",
+        "interview": "Rollback uses the undo information (undo log, or old row versions in MVCC) to restore the before-state. Applications should roll back on any error inside a transaction."
+      },
+      "takeaway": "ROLLBACK cancels every change since BEGIN.",
+      "interview": {
+        "q": "What happens to uncommitted changes if the database crashes?",
+        "a": "They are rolled back on recovery. Only committed transactions are replayed from the write-ahead log, so the database returns to a consistent state."
+      }
+    },
+    {
+      "title": "Constraints guard Consistency",
+      "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0));\nINSERT INTO accounts VALUES (1,'Ana',100),(2,'Raj',50);",
+      "expectError": true,
+      "sql": "BEGIN;\nUPDATE accounts SET balance = balance - 500\nWHERE id = 1;\nROLLBACK;\nSELECT * FROM accounts;",
+      "explain": {
+        "beginner": "Ana tries to send 500. The CHECK fails on the first update, so the app rolls back and the balances stay valid.",
+        "interview": "Consistency: a transaction moves the database from one valid state to another, as defined by constraints. Isolation: concurrent transactions do not see each other's half-done work. Durability: once committed, it survives crashes."
+      },
+      "takeaway": "ACID = Atomic, Consistent, Isolated, Durable.",
+      "interview": {
+        "q": "Explain each letter of ACID in one line.",
+        "a": "Atomic: all or nothing. Consistent: constraints always hold. Isolated: concurrent transactions do not interfere. Durable: committed data survives crashes."
+      }
+    },
+    {
+      "title": "Savepoints: partial undo",
+      "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0));\nINSERT INTO accounts VALUES (1,'Ana',100),(2,'Raj',50);",
+      "sql": "BEGIN;\nUPDATE accounts SET balance = 90 WHERE id = 1;\nSAVEPOINT before_raj;\nUPDATE accounts SET balance = 0 WHERE id = 2;\nROLLBACK TO before_raj;\nCOMMIT;",
+      "explain": {
+        "beginner": "A savepoint is a bookmark inside a transaction. We roll back to it, undoing only the second change, then commit the first.",
+        "interview": "SAVEPOINT / ROLLBACK TO allow nested error handling (ORMs use them for nested transactions). Long transactions hold locks and old row versions; keep them short."
+      },
+      "takeaway": "SAVEPOINT marks a spot; ROLLBACK TO undoes back to it without ending the transaction.",
+      "interview": {
+        "q": "Why should transactions be kept short?",
+        "a": "They hold locks and keep old row versions alive, blocking other writers, bloating storage and increasing deadlock risk."
+      }
+    }
+  ]
+}

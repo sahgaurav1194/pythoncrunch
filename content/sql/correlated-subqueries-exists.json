@@ -1,0 +1,78 @@
+{
+  "slug": "correlated-subqueries-exists",
+  "part": 4,
+  "order": 2,
+  "title": "Correlated subqueries and EXISTS",
+  "summary": "A subquery that refers to the outer row runs once per row. Use it to compare each row with its own group, and EXISTS to test for matches.",
+  "minutes": 6,
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "steps": [
+    {
+      "title": "A subquery that depends on the row",
+      "sql": "SELECT e.name, e.dept_id, e.salary\nFROM employees e\nWHERE e.salary > (\n  SELECT AVG(d.salary)\n  FROM employees d\n  WHERE d.dept_id = e.dept_id\n);",
+      "explain": {
+        "beginner": "For each employee, the inner query computes the average of their own department (`d.dept_id = e.dept_id`). It is re-run for every outer row.",
+        "interview": "Correlated subqueries reference outer columns, so logically they run per row (O(n × m)). Optimizers often decorrelate them into joins with a pre-aggregate; window functions are the modern alternative."
+      },
+      "takeaway": "A correlated subquery uses the outer row's values, so it runs once per row.",
+      "interview": {
+        "q": "Find employees who earn more than their department's average.",
+        "a": "WHERE salary > (SELECT AVG(salary) FROM employees d WHERE d.dept_id = e.dept_id), or compute AVG(salary) OVER (PARTITION BY dept_id) and filter outside."
+      }
+    },
+    {
+      "title": "EXISTS: is there at least one?",
+      "sql": "SELECT c.name\nFROM customers c\nWHERE EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n    AND o.status = 'paid'\n);",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+      "show": [
+        "customers",
+        "orders"
+      ],
+      "explain": {
+        "beginner": "`EXISTS` asks 'does the inner query return any row?'. It keeps customers who have at least one paid order. The `SELECT 1` inside is just a placeholder.",
+        "interview": "EXISTS stops at the first match (semi-join) and is unaffected by NULLs or duplicates. With an index on orders(customer_id) it is one index probe per customer."
+      },
+      "takeaway": "EXISTS is true if the subquery finds at least one row. It stops at the first.",
+      "interview": {
+        "q": "Is EXISTS faster than COUNT(*) > 0?",
+        "a": "Usually yes: EXISTS can stop at the first matching row, while COUNT must count them all."
+      }
+    },
+    {
+      "title": "NOT EXISTS: the safe anti-join",
+      "sql": "SELECT c.name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n);",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+      "show": [
+        "customers",
+        "orders"
+      ],
+      "explain": {
+        "beginner": "`NOT EXISTS` keeps customers with no orders at all. Unlike NOT IN, NULLs in orders cannot break it.",
+        "interview": "NOT EXISTS, LEFT JOIN ... IS NULL and EXCEPT are the anti-join patterns. NOT EXISTS is the most robust and usually planned as an anti-join."
+      },
+      "takeaway": "NOT EXISTS finds rows with no match, and NULLs cannot break it.",
+      "interview": {
+        "q": "What are three ways to find rows in A with no match in B?",
+        "a": "NOT EXISTS (correlated), LEFT JOIN B ... WHERE B.key IS NULL, and SELECT key FROM A EXCEPT SELECT key FROM B. Avoid NOT IN on nullable columns."
+      }
+    },
+    {
+      "title": "Correlated subquery in SELECT",
+      "sql": "SELECT c.name,\n  (SELECT COUNT(*) FROM orders o\n   WHERE o.customer_id = c.id) AS orders\nFROM customers c;",
+      "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+      "show": [
+        "customers",
+        "orders"
+      ],
+      "explain": {
+        "beginner": "A subquery in SELECT can add a per-row number: each customer's order count. Tom gets 0 because COUNT of nothing is 0.",
+        "interview": "Handy for one or two metrics, but each one is another per-row lookup. For many metrics, one pre-aggregated join is cheaper."
+      },
+      "takeaway": "A correlated subquery in SELECT adds a computed value per row.",
+      "interview": {
+        "q": "When would you avoid scalar subqueries in SELECT?",
+        "a": "When there are many of them or many rows; each is a separate lookup per row. Pre-aggregate once and join instead."
+      }
+    }
+  ]
+}
