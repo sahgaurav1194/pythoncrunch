@@ -4,7 +4,7 @@
  "order": 5,
  "title": "Training deep networks: init, clipping, schedules",
  "summary": "Deep nets train badly when signals shrink or blow up layer by layer. Smart initialisation, gradient clipping and learning-rate schedules keep training stable.",
- "minutes": 6,
+ "minutes": 7,
  "steps": [
   {
    "title": "Gradients that vanish or explode",
@@ -380,6 +380,138 @@
    "interview": {
     "q": "Why use learning-rate warm-up?",
     "a": "At the start, weights and the optimiser's running statistics are poorly estimated, so big steps can diverge. Ramping the rate up over the first steps keeps early training stable; a decay schedule then fine-tunes."
+   }
+  },
+  {
+   "title": "Training on many GPUs",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Batch of 512",
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "g1",
+      "type": "box",
+      "x": 380,
+      "y": 90,
+      "label": "GPU 1",
+      "sub": "full model, 128 rows",
+      "w": 170
+     },
+     {
+      "id": "g2",
+      "type": "box",
+      "x": 380,
+      "y": 200,
+      "label": "GPU 2",
+      "sub": "full model, 128 rows",
+      "w": 170
+     },
+     {
+      "id": "g3",
+      "type": "box",
+      "x": 380,
+      "y": 310,
+      "label": "GPU 3 and 4",
+      "sub": "same",
+      "w": 170
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 610,
+      "y": 200,
+      "label": "Average gradients",
+      "tone": "yellow",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "g1",
+      "id": "d>g1"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "g2",
+      "id": "d>g2"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "g3",
+      "id": "d>g3"
+     },
+     {
+      "type": "edge",
+      "from": "g1",
+      "to": "a",
+      "id": "g1>a"
+     },
+     {
+      "type": "edge",
+      "from": "g2",
+      "to": "a",
+      "id": "g2>a"
+     },
+     {
+      "type": "edge",
+      "from": "g3",
+      "to": "a",
+      "id": "g3>a"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Data parallelism: every GPU holds a full copy of the model and takes a slice of the batch.",
+     "hot": [
+      "g1",
+      "g2",
+      "g3"
+     ]
+    },
+    {
+     "say": "Their gradients are averaged, and every copy takes the same step. Simple, and the usual choice.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Model too big for one GPU? Model parallelism splits the layers, or the matrices inside them, across GPUs.",
+     "set": {
+      "g1": {
+       "sub": "layers 1 to 8"
+      },
+      "g2": {
+       "sub": "layers 9 to 16"
+      },
+      "g3": {
+       "sub": "layers 17 to 32"
+      }
+     },
+     "hot": [
+      "g1",
+      "g2",
+      "g3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "When one GPU is too slow, copy the model onto several GPUs, give each a slice of every batch, and average their gradients before each update: data parallelism. When the model is too big for one GPU, split the model itself across GPUs: model parallelism.",
+    "interview": "Data parallel: all-reduce of gradients each step; larger effective batch, so scale the learning rate and warm up. Model parallel: pipeline (layers on different devices, micro-batches to keep them busy) or tensor (split matrices). Large models combine both with sharded optimiser state (ZeRO, FSDP)."
+   },
+   "takeaway": "Data parallelism copies the model and splits the batch; model parallelism splits the model itself.",
+   "interview": {
+    "q": "Data parallelism vs model parallelism?",
+    "a": "Data parallelism replicates the model on each device, splits each batch and averages gradients. Model parallelism partitions the model across devices because it does not fit on one. Large-scale training mixes both."
    }
   }
  ],

@@ -7,6 +7,7 @@ A large language model is a very large neural network (a Transformer) that predi
 @ transformers-end-to-end
 === 2
 Discriminative (predictive) AI maps an input to a label or number: is this email spam, what will sales be. Generative AI produces new content (text, images, audio, code) by learning the distribution of its training data and sampling from it. Many products combine both, e.g. a classifier that routes a request and an LLM that writes the reply.
+@ diffusion-models-for-images
 === 3
 Tokenization splits text into tokens, usually subword pieces (via BPE or similar), each mapped to an integer ID the model reads. Common words are one token; rare words break into several.
 
@@ -21,6 +22,8 @@ Inside a model, token embeddings are the input layer. Separately, embedding mode
 Text becomes token IDs, which become embedding vectors with position information added. These pass through a stack of identical blocks; each block has multi-head self-attention (tokens exchange information with each other) and a feed-forward network (processes each token), each wrapped with a residual connection and layer normalization. A final layer turns the last hidden state into probabilities over the vocabulary for the next token.
 
 Unlike RNNs, all tokens are processed in parallel, which made training on huge data practical.
+
+Three families: encoder-only (BERT) for understanding, decoder-only (GPT-style chat models) for generation, and encoder-decoder (T5) for input-to-output tasks like translation.
 @ transformers-end-to-end
 === 6
 Each token's vector is projected into three vectors: a query (what I'm looking for), a key (what I contain) and a value (what I'll pass on). A token's query is dot-producted with every key to get scores, which are scaled and softmaxed into weights summing to 1. The token's new representation is the weighted sum of the values.
@@ -53,6 +56,8 @@ Temperature divides the model's logits before the softmax. Low temperature (e.g.
 - Top-p (nucleus) sampling: sample from the smallest set of tokens whose probabilities add up to p (e.g. 0.9), so the candidate set adapts to how confident the model is.
 
 Chat apps usually combine temperature with top-p.
+
+Beam search scores whole sequences by summed log-probability, usually length-normalised so it does not favour short outputs.
 @ sampling-and-temperature
 === 13
 Hallucinations are fluent, confident answers that are false or unsupported, because the model generates plausible text rather than looking facts up.
@@ -125,7 +130,7 @@ RLHF: humans compare pairs of responses; a reward model is trained to predict th
 DPO (Direct Preference Optimization) skips the reward model and RL loop: it trains directly on the preference pairs with a simple loss that raises the likelihood of preferred answers over rejected ones. Simpler and more stable, so widely used.
 @ preparing-training-data
 === 24
-When generating, each new token needs attention over all previous tokens' keys and values. Without caching, the model would recompute them for the whole sequence at every step. The KV cache stores each layer's keys and values once computed, so each step only computes them for the new token: generation becomes roughly linear instead of quadratic in work.
+When generating, each new token needs attention over all previous tokens' keys and values. Without caching, the model would recompute them for the whole sequence at every step. The KV cache stores each layer's keys and values once computed, so each step only computes them for the new token: each step costs work proportional to the current length instead of recomputing the whole sequence.
 
 The cost is memory that grows with sequence length and batch size, which is why long contexts are expensive and why techniques like grouped-query attention and paged KV caches exist.
 @ cost-and-latency
@@ -148,6 +153,7 @@ Tool calling: you describe available functions (name, description, JSON schema f
 Scaling laws are empirical findings that a model's loss falls predictably, roughly as a power law, as you increase parameters, training data and compute. They let labs predict a big model's performance from small runs.
 
 The Chinchilla paper (2022) showed many models were too big for their data: for a fixed compute budget, parameters and training tokens should grow together, about 20 tokens per parameter. Today models are often trained on far more tokens than that because smaller, longer-trained models are cheaper to serve.
+@ transformers-end-to-end
 === 29
 - Encoder-only (BERT): bidirectional attention over the whole input; produces representations. Best for understanding tasks: classification, named entities, embeddings for search.
 - Decoder-only (GPT, Llama, Claude): causal attention, generates text left to right. The dominant design for chat and general generation.
@@ -155,7 +161,9 @@ The Chinchilla paper (2022) showed many models were too big for their data: for 
 @ transformers-end-to-end
 === 30
 The context window is the maximum number of tokens (prompt plus output) a model can handle in one call. It is limited because standard attention compares every token with every other, so compute and memory grow quadratically with length, the KV cache grows with it too, and models must be trained on long sequences to use them well. Even within the limit, models can overlook information buried in the middle of very long inputs.
-@ tokens-and-tokenizers
+
+Long-context models rely on FlashAttention, grouped-query attention, sliding-window attention and position scaling to make this affordable.
+@ transformers-end-to-end
 === 31
 Use RAG when the model needs knowledge: facts that change often, private documents, or answers that must cite sources. Updating is just re-indexing.
 
@@ -194,6 +202,7 @@ Generation stops when the model produces its end-of-sequence (or end-of-turn) to
 Perplexity measures how well a language model predicts a text: the exponential of the average negative log-likelihood per token. Intuitively, it is the number of tokens the model is effectively choosing between at each step; lower means less surprised and a better fit.
 
 It is useful for comparing language models on the same tokenizer and dataset, but it doesn't directly measure helpfulness or correctness, so it is not enough to judge chat assistants.
+@ sampling-and-temperature
 === 38
 Distillation trains a smaller "student" model to imitate a larger "teacher". The student learns from the teacher's outputs, either its full probability distributions (soft labels carry more information than one right answer) or, for LLMs, large sets of teacher-generated responses.
 
@@ -223,3 +232,76 @@ MCP (Model Context Protocol) is an open standard for connecting AI applications 
 
 It replaces one-off integrations per app and per tool. Security still matters: give servers least privilege, confirm risky actions, and treat tool outputs as untrusted input (prompt injection).
 @ function-calling
+=== 43
+The system prompt sets the ground rules for the whole conversation: role, tone, constraints, output format, what to refuse. The user prompt is the individual request or message.
+
+Put stable instructions in the system prompt (also good for prompt caching) and task-specific details in the user turn. Never rely on the system prompt alone for security, since user content can try to override it.
+@ clear-instructions-and-examples
+=== 44
+A base model is only pretrained to predict the next token, so it continues text: ask it a question and it may write more questions. An instruction-tuned model has been further trained on prompt and answer examples (and usually preference data) to follow requests, hold a conversation and refuse unsafe ones.
+
+Use chat models for apps; base models are mainly a starting point for your own fine-tuning.
+@ preparing-training-data
+=== 45
+A chat template turns a list of messages (system, user, assistant, tool) into the single token sequence the model was trained on, with special tokens marking each turn. The model then continues after the assistant marker.
+
+API providers apply it for you. With open-weight models you must use the model's own template, or quality drops sharply.
+@ clear-instructions-and-examples
+=== 46
+BPE starts with single characters (or bytes) and counts how often each adjacent pair occurs in a training corpus. The most frequent pair is merged into a new token, and the process repeats until the vocabulary reaches its target size (tens of thousands of tokens).
+
+Common words and chunks become single tokens; rare words are split into pieces. Byte-level BPE can encode any string, so there are no unknown tokens.
+@ tokens-and-tokenizers
+=== 47
+Contrastive learning trains a model so that matching pairs end up close in vector space and non-matching pairs far apart. CLIP applies it to images and captions: an image encoder and a text encoder are trained on hundreds of millions of image-caption pairs.
+
+The result supports zero-shot classification (compare an image with captions like "a photo of a dog"), text-to-image search, and guidance for image generators.
+@ multimodal-models
+=== 48
+- VAE: an encoder maps data to a smooth latent space and a decoder generates from it. Stable training, but samples tend to be blurry.
+- GAN: a generator and a discriminator compete. Sharp samples and fast generation, but unstable training and mode collapse.
+- Diffusion: learn to remove noise step by step, then generate by denoising from pure noise. Stable training, high quality and diversity, but many steps (latent diffusion and distillation speed it up).
+@ diffusion-models-for-images
+=== 49
+A vision transformer splits the image into fixed patches (e.g. 16 × 16 pixels), flattens and linearly projects each into an embedding, adds position embeddings, and feeds the sequence of patch tokens through a standard transformer encoder. A class token or pooling gives the image representation.
+
+ViTs need large datasets or pretraining but scale very well; in multimodal LLMs, a ViT encoder's patch embeddings are projected into the language model's token space.
+@ multimodal-models
+=== 50
+Masked language modelling hides a fraction of input tokens (about 15% in BERT) and trains the model to predict them using context on both the left and the right. That gives bidirectional representations, great for classification, extraction and embeddings.
+
+Decoder models instead predict the next token from the left only (causal language modelling), which is what makes them natural text generators.
+@ transformers-end-to-end
+=== 51
+QLoRA fine-tunes a large model cheaply by freezing the base weights in 4-bit quantized form and training only small LoRA adapter matrices in higher precision. Gradients flow through the quantized base into the adapters.
+
+It cuts memory enough to fine-tune large open models on a single GPU, with quality close to full 16-bit LoRA.
+@ quantization-and-mixed-precision
+=== 52
+When you fine-tune on a narrow task, the model can lose general abilities it had before, because the same weights are being overwritten.
+
+Mitigations: parameter-efficient methods like LoRA (base weights stay frozen), low learning rates and few epochs, mixing some general data into the fine-tuning set, and evaluating on general benchmarks as well as the target task.
+@ machine-learning/transfer-learning
+=== 53
+Generation is slow because the big model produces one token per forward pass. In speculative decoding, a small, fast draft model proposes several tokens, then the big model checks them all in a single pass and keeps the longest prefix it agrees with (plus one corrected token).
+
+The output distribution matches the big model's, and latency often drops 2 to 3 times when the draft is usually right.
+@ cost-and-latency
+=== 54
+Standard attention costs grow with the square of the sequence length, and the KV cache grows with every token. Techniques:
+
+- FlashAttention: exact attention computed in tiles that stay in fast GPU memory.
+- Grouped-query or multi-query attention: share keys and values across heads to shrink the KV cache.
+- Sliding-window or sparse attention in some layers.
+- Paged KV caches, cache quantization, and RoPE scaling to extend trained lengths.
+@ transformers-end-to-end
+=== 55
+In standard multi-head attention every head has its own keys and values, so the KV cache is large. Multi-query attention shares one key and value set across all heads; grouped-query attention is the middle ground, with groups of query heads sharing keys and values.
+
+It cuts KV-cache memory and bandwidth several times over, speeding up generation with long contexts, at a small quality cost. Most recent open models use it.
+@ transformers-end-to-end
+=== 56
+Public leaderboards are a starting point, but test on your own data: build a set of real questions with the passages that answer them, and measure recall@k and MRR for a few candidates.
+
+Also weigh: languages and domain, maximum input length, vector size (storage and speed), cost and latency, whether it can be self-hosted, and support for query vs document prompts. Re-embed everything if you switch models.
+@ embeddings
