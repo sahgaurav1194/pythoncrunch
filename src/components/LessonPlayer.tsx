@@ -53,6 +53,7 @@ export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
   return (
     <div className="player">
       <nav className="steps" aria-label="Steps">
+        <div className="steps-title">IN THIS LESSON</div>
         <ol>
           {lesson.steps.map((s, i) => (
             <li key={i}>
@@ -66,7 +67,10 @@ export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
 
       <section className="stage">
         <header className="stage-head">
-          <h2>{stepIdx + 1}. {step.title}</h2>
+          <div>
+            <div className="kicker">STEP {stepIdx + 1} / {lesson.steps.length}</div>
+            <h2>{step.title}</h2>
+          </div>
           <div className="mode" role="group" aria-label="Explanation level">
             {(['beginner', 'interview'] as Mode[]).map((m) => (
               <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -79,7 +83,7 @@ export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
 
         <div className="panes">
           <div className="pane">
-            <div className="pane-title">Code</div>
+            <div className="pane-title">CODE</div>
             <pre className="code">
               {lines.map((l, i) => {
                 const n = i + 1;
@@ -93,11 +97,11 @@ export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
               })}
             </pre>
             <div className="status">{status}</div>
-            <div className="pane-title">Output</div>
+            <div className="pane-title">OUTPUT</div>
             <pre className="output">{frame.stdout || ' '}</pre>
           </div>
           <div className="pane">
-            <div className="pane-title">Memory: names → objects</div>
+            <div className="pane-title">MEMORY: NAMES → OBJECTS</div>
             <MemoryView frame={frame} slots={slots} />
           </div>
         </div>
@@ -107,16 +111,16 @@ export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
           <button className="play" onClick={() => (frameIdx >= last ? (setFrameIdx(0), setPlaying(true)) : setPlaying(!playing))}>
             {playing ? '❚❚ Pause' : frameIdx >= last ? '↻ Replay' : '▶ Play'}
           </button>
-          <button onClick={next} disabled={stepIdx === lesson.steps.length - 1 && frameIdx === last}>Next ▶</button>
+          <button className="next" onClick={next} disabled={stepIdx === lesson.steps.length - 1 && frameIdx === last}>Next ▶</button>
           <input type="range" min={0} max={last} value={frameIdx} aria-label="Frame"
             onChange={(e) => { setPlaying(false); setFrameIdx(+e.target.value); }} />
           <span className="count">{frameIdx + 1}/{last + 1}</span>
         </div>
 
         <div className="cards">
-          <div className="card takeaway"><h3>Takeaway</h3><p><Inline text={step.takeaway} /></p></div>
+          <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={step.takeaway} /></p></div>
           <div className="card interview">
-            <h3>Interview angle</h3>
+            <h3>INTERVIEW ANGLE</h3>
             <p className="q"><Inline text={step.interview.q} /></p>
             <p><Inline text={step.interview.a} /></p>
           </div>
