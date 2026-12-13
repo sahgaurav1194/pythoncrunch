@@ -1,0 +1,61 @@
+# Monthly build health, 1st of the month 9:00 AM IST (03:30 UTC): clean install,
+# lesson check + build, broken links, outdated and vulnerable dependencies.
+# Opens a GitHub issue with the results. No Claude usage.
+name: Monthly health
+on:
+  schedule:
+    - cron: "30 3 1 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"   # lesson outputs are CPython 3.13-specific
+      - run: npm ci
+      - name: Lesson check and build
+        id: build
+        continue-on-error: true
+        run: npm run check > build.log 2>&1
+      - name: Link check
+        id: links
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: python3 -I scripts/ops/check_links.py --site=https://${{ vars.SITE_HOST || 'pythoncrunch.sahgaurav1194.workers.dev' }} > links.md
+      - name: Dependencies
+        run: |
+          npm outdated > outdated.txt || true
+          npm audit --omit=dev > audit.txt || true
+      - name: Open health issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ok() { [ "$1" = success ] && echo "OK" || echo "**FAILED**"; }
+          {
+            echo "Monthly health check. Made by a GitHub Action, no Claude usage."
+            echo
+            echo "- Lesson check and build: $(ok '${{ steps.build.outcome }}')"
+            echo "- Links: $(ok '${{ steps.links.outcome }}')"
+            echo
+            if [ '${{ steps.build.outcome }}' != success ]; then echo '```'; tail -40 build.log; echo '```'; fi
+            [ -f links.md ] && cat links.md && echo
+            echo "**npm audit (runtime deps):** $(tail -1 audit.txt)"
+            echo
+            if [ -s outdated.txt ]; then echo "**Outdated packages:**"; echo '```'; cat outdated.txt; echo '```'; else echo "**Outdated packages:** none"; fi
+          } > health.md
+          cat health.md >> "$GITHUB_STEP_SUMMARY"
+          gh label create maintenance --color c9a227 --description "Automated monthly health check" 2>/dev/null || true
+          for n in $(gh issue list --label maintenance --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --reason completed
+          done
+          gh issue create --title "Monthly health $(date -u +%Y-%m)" --label maintenance --body-file health.md
