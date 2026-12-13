@@ -9,8 +9,10 @@ Output: src/generated/<slug>.json (lesson + frames per step) and src/generated/i
 """
 import io
 import json
+import re
 import sys
 import types
+import weakref
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -27,18 +29,31 @@ class TooManyFrames(Exception):
 
 
 class Heap:
-    """Gives every object a stable id (o1, o2, ...) for the whole step run."""
+    """Gives every object a stable id (o1, o2, ...) for the whole step run.
+
+    Objects that support weak references are held weakly, so lessons about
+    `del`, reference counts and garbage collection behave as in plain Python.
+    Others are kept alive so their id() is never reused while tracing.
+    """
 
     def __init__(self):
-        self.ids = {}
-        self.keepalive = []  # keep objects alive so id() is never reused
+        self.ids = {}  # id(obj) -> (ref id, is_weak, holder)
+        self.count = 0
 
     def ref(self, obj):
         key = id(obj)
-        if key not in self.ids:
-            self.ids[key] = f"o{len(self.ids) + 1}"
-            self.keepalive.append(obj)
-        return self.ids[key]
+        hit = self.ids.get(key)
+        if hit is not None:
+            rid, weak, holder = hit
+            if (holder() if weak else holder) is obj:
+                return rid
+        self.count += 1
+        rid = f"o{self.count}"
+        try:
+            self.ids[key] = (rid, True, weakref.ref(obj))
+        except TypeError:
+            self.ids[key] = (rid, False, obj)
+        return rid
 
     def snapshot(self, roots):
         """Encode every object reachable from roots."""
@@ -60,14 +75,39 @@ class Heap:
                     todo.extend((k, v))
             elif t is types.FunctionType:
                 enc["value"] = f"{obj.__name__}()"
+            elif isinstance(obj, type) and obj.__module__ == "__main__":
+                enc["value"] = f"class {obj.__name__}"
+            elif plain_instance(obj):
+                attrs = vars(obj)
+                enc["entries"] = [[self.ref(k), self.ref(v)] for k, v in attrs.items()]
+                for k, v in attrs.items():
+                    todo.extend((k, v))
             else:
-                enc["value"] = repr(obj)
+                enc["value"] = safe_repr(obj)
             out[rid] = enc
         return out
 
 
+def plain_instance(obj):
+    """An instance of a class defined in the lesson, with no custom __repr__."""
+    t = type(obj)
+    return (t.__module__ == "__main__" and t.__repr__ is object.__repr__
+            and not isinstance(obj, BaseException) and isinstance(getattr(obj, "__dict__", None), dict))
+
+
+def safe_repr(obj):
+    """repr() without memory addresses or thread ids, so output is deterministic."""
+    try:
+        s = repr(obj)
+    except Exception:  # noqa: BLE001 - e.g. a dataclass repr while __init__ is running
+        return f"{type(obj).__name__} object"
+    s = re.sub(r" at 0x[0-9a-fA-F]+", "", s)
+    s = re.sub(r"\b(started|stopped|initial)( daemon)? \d+", r"\1", s)
+    return s.replace("__main__.", "")
+
+
 def visible(name, value):
-    return not (name.startswith("__") or isinstance(value, types.ModuleType))
+    return not (name.startswith(("__", ".")) or isinstance(value, types.ModuleType))
 
 
 def run_step(code):
