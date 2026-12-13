@@ -1,0 +1,62 @@
+{
+  "slug": "lists-are-dynamic-arrays",
+  "part": 2,
+  "order": 6,
+  "title": "Lists are dynamic arrays",
+  "summary": "A list is an array of references that over-allocates as it grows. See why append is fast, insert(0) is slow, and how [[0]*3]*3 bites.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "A list holds references",
+      "code": "a = 'x'\nnums = [a, a, 42]\nprint(nums)\nprint(nums[0] is nums[1])",
+      "explain": {
+        "beginner": "A list doesn't hold copies of things. It holds arrows to objects. Here two slots point to the very same string, which is why the memory view shows both arrows landing on one object.",
+        "interview": "A CPython list is a contiguous C array of `PyObject*` pointers plus a length and capacity. Indexing is O(1) because it's pointer arithmetic. Elements can be any types since only references are stored."
+      },
+      "takeaway": "A list is a row of references to objects, not the objects themselves.",
+      "interview": {
+        "q": "Why can a Python list hold mixed types?",
+        "a": "It stores pointers to objects, all the same size, so each slot can reference any type. The type information lives with each object, not with the list."
+      }
+    },
+    {
+      "title": "append over-allocates",
+      "code": "import sys\nnums = []\nlast = sys.getsizeof(nums)\nfor i in range(10):\n    nums.append(i)\n    size = sys.getsizeof(nums)\n    if size != last:\n        print(len(nums), size)\n        last = size",
+      "explain": {
+        "beginner": "When a list runs out of room, Python grabs extra space in advance. So most appends just drop an item into a spare slot. The size only jumps now and then, as you can see in the output.",
+        "interview": "CPython over-allocates by about 12.5% plus a small constant, so resizes are rare and append is amortized O(1). Each resize may move the pointer array (realloc), but elements themselves never move."
+      },
+      "takeaway": "append is fast because lists reserve spare room. The memory only grows now and then.",
+      "interview": {
+        "q": "What is the time complexity of list.append, and why?",
+        "a": "Amortized O(1). The list over-allocates capacity, so most appends write into spare slots; occasional resizes copy the pointer array, but their cost averages out."
+      }
+    },
+    {
+      "title": "Inserting at the front is slow",
+      "code": "nums = [1, 2, 3]\nnums.insert(0, 0)\nprint(nums)\nnums.pop(0)\nprint(nums)\nnums.pop()\nprint(nums)",
+      "explain": {
+        "beginner": "Putting something at the front means shifting every other item one slot to the right. On big lists that adds up. Removing from the end with `pop()` is quick; removing from the front isn't.",
+        "interview": "insert(0, x) and pop(0) are O(n) because they shift every pointer. append and pop() are O(1). For a queue, use `collections.deque`, which is O(1) at both ends."
+      },
+      "takeaway": "Changes at the end of a list are fast. Changes at the front shift everything, so use deque for queues.",
+      "interview": {
+        "q": "Why shouldn't you use a list as a FIFO queue?",
+        "a": "pop(0) is O(n) because every remaining element shifts left. collections.deque gives O(1) appendleft/popleft."
+      }
+    },
+    {
+      "title": "The [[0]*3]*3 trap",
+      "code": "grid = [[0] * 3] * 3\ngrid[0][0] = 9\nprint(grid)\ngood = [[0] * 3 for _ in range(3)]\ngood[0][0] = 9\nprint(good)",
+      "explain": {
+        "beginner": "`[[0] * 3] * 3` looks like a 3 by 3 grid, but `* 3` copies the arrow, not the inner list. All three rows are the same list, so setting one cell changes every row. The fix builds a fresh row each time.",
+        "interview": "Sequence repetition copies references. `[row] * 3` creates three references to the same row object. The comprehension evaluates `[0] * 3` once per iteration, creating independent rows."
+      },
+      "takeaway": "`[[0]*3]*3` makes three references to one row. Build rows in a loop or comprehension instead.",
+      "interview": {
+        "q": "Why does `grid = [[0]*3]*3; grid[0][0] = 1` change all rows?",
+        "a": "List multiplication repeats references, so all three rows are the same list object. Use [[0]*3 for _ in range(3)] to create separate rows."
+      }
+    }
+  ]
+}
