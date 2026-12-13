@@ -1,0 +1,49 @@
+{
+  "slug": "asyncio-event-loop",
+  "part": 8,
+  "order": 5,
+  "title": "The asyncio event loop",
+  "summary": "asyncio runs many tasks on one thread by switching at each await. Watch coroutines take turns on the event loop.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "A coroutine needs the loop",
+      "code": "import asyncio\n\nasync def greet():\n    return 'hello'\n\ncoro = greet()\nprint(type(coro).__name__)\nprint(asyncio.run(coro))",
+      "explain": {
+        "beginner": "Calling an `async def` function doesn't run it. It gives you a coroutine object, a paused job. `asyncio.run` starts an event loop that actually runs it.",
+        "interview": "Coroutines are driven by the event loop via send(). asyncio.run creates a loop, runs the coroutine to completion, then closes the loop. Un-awaited coroutines trigger a 'never awaited' warning."
+      },
+      "takeaway": "`async def` functions return coroutines; `asyncio.run` executes them.",
+      "interview": {
+        "q": "What happens if you call an async function without awaiting it?",
+        "a": "You get a coroutine object that never runs, and Python warns 'coroutine was never awaited' when it's garbage-collected."
+      }
+    },
+    {
+      "title": "await is where tasks take turns",
+      "code": "import asyncio\n\nasync def worker(name):\n    for i in range(2):\n        print(name, i)\n        await asyncio.sleep(0)\n\nasync def main():\n    await asyncio.gather(worker('A'), worker('B'))\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "One thread, two workers. Each time a worker hits `await`, it pauses and lets the event loop run the other one. That's why the output alternates A, B, A, B.",
+        "interview": "Cooperative multitasking: tasks yield control only at await points. `sleep(0)` yields without waiting. No preemption means no switch can happen between two non-await lines."
+      },
+      "takeaway": "Tasks only switch at `await`. Between awaits, a task runs uninterrupted.",
+      "interview": {
+        "q": "How is asyncio concurrency different from threading?",
+        "a": "asyncio is cooperative and single-threaded: tasks switch only at await. Threads are preemptive: the OS or GIL can switch at almost any point."
+      }
+    },
+    {
+      "title": "Blocking code stalls everything",
+      "code": "import asyncio\nasync def busy():\n    total = sum(range(100))\n    print('busy done', total)\n\nasync def quick():\n    print('quick done')\n\nasync def main():\n    await asyncio.gather(busy(), quick())\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "`busy` never awaits, so nothing else can run until it finishes. A long calculation or a normal (non-async) network call inside a coroutine freezes every other task.",
+        "interview": "Blocking calls (time.sleep, requests.get, heavy CPU) block the loop. Offload them with `await asyncio.to_thread(func)` or run CPU work in a process pool."
+      },
+      "takeaway": "Never block inside a coroutine; use async libraries or `asyncio.to_thread`.",
+      "interview": {
+        "q": "What happens if you call time.sleep(5) inside a coroutine?",
+        "a": "It blocks the whole event loop for 5 seconds; no other task runs. Use await asyncio.sleep(5) instead."
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "slug": "gather-and-timeouts",
+  "part": 8,
+  "order": 7,
+  "title": "gather and timeouts",
+  "summary": "gather collects results from many coroutines in order. Timeouts stop slow work. Handle errors without losing results.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "gather returns results in order",
+      "code": "import asyncio\n\nasync def square(n):\n    await asyncio.sleep(0)\n    return n * n\n\nasync def main():\n    results = await asyncio.gather(square(3), square(1), square(2))\n    print(results)\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "`gather` runs all the coroutines together and returns their results as a list, in the same order you passed them in.",
+        "interview": "gather wraps coroutines in tasks and returns results in argument order, not completion order."
+      },
+      "takeaway": "`asyncio.gather` runs coroutines concurrently and returns results in argument order.",
+      "interview": {
+        "q": "Does gather return results in completion order?",
+        "a": "No, in the order the awaitables were passed. Use asyncio.as_completed for completion order."
+      }
+    },
+    {
+      "title": "Errors with return_exceptions",
+      "code": "import asyncio\n\nasync def parse(text):\n    await asyncio.sleep(0)\n    return int(text)\n\nasync def main():\n    results = await asyncio.gather(parse('1'), parse('x'), return_exceptions=True)\n    print(results)\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "Normally one failure makes `gather` raise. With `return_exceptions=True`, the error is put in the results list instead, so you keep the good answers.",
+        "interview": "Without return_exceptions, the first exception propagates while other tasks keep running (not cancelled). TaskGroup cancels siblings instead."
+      },
+      "takeaway": "`return_exceptions=True` puts errors in the results list instead of raising.",
+      "interview": {
+        "q": "What happens to other coroutines when one fails in gather?",
+        "a": "By default the first exception propagates to the awaiter, but the remaining tasks are not cancelled and keep running."
+      }
+    },
+    {
+      "title": "Timing out slow work",
+      "code": "import asyncio\nasync def slow():\n    await asyncio.sleep(10)\n    return 'finished'\nasync def main():\n    try:\n        async with asyncio.timeout(0.01):\n            await slow()\n    except TimeoutError:\n        print('gave up after the timeout')\n\nasyncio.run(main())",
+      "explain": {
+        "beginner": "`asyncio.timeout` sets a deadline. The slow job would take 10 seconds, but after 0.01 seconds it's cancelled and `TimeoutError` is raised.",
+        "interview": "asyncio.timeout (3.11+) cancels the inner task at the deadline and converts the CancelledError to TimeoutError. `asyncio.wait_for(coro, t)` is the older equivalent."
+      },
+      "takeaway": "Use `asyncio.timeout(seconds)` to cancel work that takes too long.",
+      "interview": {
+        "q": "How do you put a timeout on an awaitable?",
+        "a": "async with asyncio.timeout(seconds): await coro, or await asyncio.wait_for(coro, seconds). Both raise TimeoutError and cancel the work."
+      }
+    }
+  ]
+}

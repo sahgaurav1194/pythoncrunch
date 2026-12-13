@@ -110,7 +110,8 @@ def safe_repr(obj):
         return f"{type(obj).__name__} object"
     s = re.sub(r" at 0x[0-9a-fA-F]+", "", s)
     s = re.sub(r"\b(started|stopped|initial)( daemon)? \d+", r"\1", s)
-    s = re.sub(r"\b(Thread|Task)-\d+", r"\1", s)
+    s = re.sub(r"\b(Thread|Task|ForkProcess|Process)-\d+", r"\1", s)
+    s = re.sub(r"\b(pid|parent)=\d+ ?", "", s)
     return s.replace("__main__.", "")
 
 
