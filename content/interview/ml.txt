@@ -160,7 +160,7 @@ Frameworks do step 3 with reverse-mode automatic differentiation: one backward p
 === 27
 Sigmoid squashes values into 0–1 and saturates: for large positive or negative inputs its gradient is nearly zero, so gradients shrink layer after layer. ReLU, `max(0, x)`, has gradient 1 for any positive input, so gradients flow through deep networks, and it is extremely cheap to compute. It also gives sparse activations.
 
-Downside: "dead" neurons stuck at zero; Leaky ReLU, GELU and similar variants address that.
+Tanh is a rescaled sigmoid centred on zero, which helps optimisation a little, but it saturates too. Downside of ReLU: "dead" neurons stuck at zero; Leaky ReLU gives negatives a small slope, and GELU or SiLU (smooth ReLU-like curves) are the defaults in transformers.
 @ neurons-and-activations
 === 28
 During backpropagation, gradients are multiplied through every layer. If those factors are below 1 (as with saturated sigmoid or tanh), gradients shrink exponentially, so early layers barely learn. (The opposite, exploding gradients, happens with factors above 1.)
@@ -254,6 +254,8 @@ Respond by finding the cause (a broken pipeline vs a real-world change), retrain
 Grid search tries every combination of a fixed set of values for each hyperparameter. Random search samples combinations from ranges or distributions.
 
 With the same number of trials, random search tries many more distinct values of each hyperparameter. Since usually only a few hyperparameters matter much, it tends to find better settings faster. Score every trial with cross-validation, sample rates on a log scale, and consider Bayesian optimisation or successive halving for big searches.
+
+A sensible procedure: start from known-good defaults, tune the few hyperparameters that matter most (learning rate first), search coarse then fine around the best region, and keep the test set untouched until the very end.
 @ hyperparameter-tuning
 === 45
 Initialisation sets the starting weights. If they are all equal (for example zero), every neuron in a layer gets the same gradient and they never become different. If they are too small or too large, activations and gradients shrink or blow up as they pass through many layers.
@@ -296,6 +298,8 @@ With 10,000 examples and batches of 100, one epoch is 100 iterations.
 First ask why they are missing: random gaps, or a signal (no income recorded for students)?
 
 Options: drop rows or columns with very little or too much missing data; impute with the median, mode or a model (fit on training data only); add a "was missing" indicator column so the model can use the pattern; or use models that handle missing values natively, such as gradient-boosted trees.
+
+Smarter imputation: k-nearest-neighbour imputation (copy values from similar rows), iterative imputation (predict each column from the others), and interpolation for time series. Multiple imputation repeats this several times to reflect the uncertainty.
 @ feature-engineering
 === 53
 Softmax turns a list of raw scores (logits), one per class, into probabilities: it raises e to each score and divides by the sum, so every output is positive and they add up to 1. Larger scores get disproportionately more probability.
@@ -443,3 +447,299 @@ With Adam, adding an L2 penalty puts it inside the gradient, where the per-weigh
 
 AdamW applies weight decay directly to the weights, separately from the adaptive update. It regularises as intended, generalises better, and is the default optimiser for transformers.
 @ optimizers-sgd-adam
+=== 79
+Before modelling, check a few things:
+
+- Volume and coverage: enough examples overall and per class or segment, and every important case (regions, devices, rare classes) represented.
+- Label quality: spot-check a sample by hand, measure agreement between labellers, and look for contradictory duplicates.
+- Match with production: compare feature distributions and time ranges with live traffic. Data from a different period or population trains a model for the wrong world.
+- Leakage: make sure no feature is computed after the moment of prediction or encodes the label.
+- Basic health: missing values, duplicates, impossible values and outliers.
+
+A quick baseline model is also a test: if nothing beats a trivial predictor, the signal may not be in the data.
+@ end-to-end-ml-project
+=== 80
+- Selection or sampling bias: the data covers only some users or situations, e.g. logs only from people who already saw the old model's choices.
+- Label noise: human labellers disagree or make mistakes; implicit labels such as clicks are noisy stand-ins for what you want.
+- Feedback loops: the current system decides what gets shown, so it decides what gets labelled.
+- Train-serving skew: features computed one way in offline pipelines and another way online.
+- Time leakage: random splits across time let the model peek at the future.
+- Privacy and consent: some data cannot be used, or must be anonymised.
+
+Name the bias, then say how you would measure it (compare to a random slice, audit labels) and how you would fix it.
+@ data-leakage
+=== 81
+- Label more, wisely: active learning picks the examples the model is least sure about, so each human label teaches it the most.
+- Weak supervision: write rules or heuristics that label data roughly, then combine them.
+- Self-training (pseudo-labelling): train on the labelled set, predict on unlabelled data, add the confident predictions as labels and retrain. Watch for the model reinforcing its own mistakes.
+- Self-supervised pretraining: learn representations from the unlabelled data itself (predict masked parts), then fine-tune on the few labels.
+- Clustering: label one example per cluster and spread it, if clusters are clean.
+
+Dropping unlabelled rows is fine only if they are missing at random.
+@ supervised-vs-unsupervised
+=== 82
+- Impurity (split-based) importance in trees: fast, but biased towards high-cardinality features and computed on training data.
+- Permutation importance: shuffle one feature on validation data and measure how much the score drops. Model-agnostic and honest about generalisation.
+- SHAP values: split each prediction among features fairly; gives global and per-example explanations.
+- Coefficients of a linear model, only if features are standardised.
+
+Pitfalls: two correlated features share or split the credit, so each looks unimportant; importance shows what the model uses, not what causes the outcome; a leaky feature will look like the most important one.
+@ feature-importance
+=== 83
+Newton's method uses second derivatives (the Hessian) to take curvature-aware steps, so it can converge in far fewer iterations than gradient descent.
+
+But for a model with n parameters the Hessian has n² entries: with millions of weights it cannot be stored, and inverting it costs about n³. It also needs the full, exact gradient, which fights with noisy mini-batches, and in non-convex losses it can be drawn to saddle points.
+
+Middle grounds: quasi-Newton methods like L-BFGS approximate the curvature cheaply and work well for smaller, full-batch problems (classic logistic regression). Adam and momentum give deep networks a little of the same benefit at first-order cost.
+@ optimizers-sgd-adam
+=== 84
+A function is convex if the straight line between any two points on its graph never goes below the graph. For a smooth function, check that the second derivative is never negative; with many parameters, that the Hessian is positive semidefinite everywhere.
+
+Useful facts: sums of convex functions and convex functions of a linear model stay convex. So mean squared error for linear regression and log loss for logistic regression are convex in the weights.
+
+Why it matters: on a convex loss, gradient descent with a sensible learning rate reaches the global minimum, whatever the start. Neural network losses are not convex, so results depend on initialisation and optimiser, and we settle for good local minima.
+@ loss-functions
+=== 85
+Metrics such as accuracy, F1, AUC or nDCG depend on counts or sorted order. Nudging a weight slightly usually changes nothing, then suddenly flips a prediction: the metric is piecewise constant, so its gradient is zero almost everywhere and gradient descent cannot use it.
+
+So we minimise a smooth surrogate that moves in the same direction: cross-entropy for classification, pairwise or listwise losses for ranking. Then we use the real metric to pick models, tune the threshold and stop training.
+
+Some metrics also need the whole dataset (AUC compares all pairs), which does not fit mini-batches.
+@ loss-functions
+=== 86
+1. Define the problem: which metric, on which data, compared with which baseline.
+2. Look at the data: label errors, leakage, distribution differences between train and validation.
+3. Sanity-check the pipeline: can the model overfit a tiny batch? If not, the bug is in code, loss or learning rate.
+4. Read the curves: high train and validation error means underfitting (bigger model, better features); a big gap means overfitting (more data, regularisation).
+5. Error analysis: group the mistakes by slice and fix the biggest group first.
+6. Only then tune hyperparameters or try another model family.
+
+Change one thing at a time and keep a log.
+@ debug-a-model-that-wont-learn
+=== 87
+| Model | Strengths | Weaknesses | Good for |
+|---|---|---|---|
+| Logistic regression | Fast, interpretable, calibrated | Needs feature work for interactions | Baselines, regulated settings |
+| Gradient-boosted trees | Strong on tabular data, handles mixed and missing features | Slower to serve at scale, less smooth | Most tabular problems |
+| Neural networks | Learn features from raw data, scale with data | Need lots of data and tuning, harder to explain | Images, text, audio, embeddings |
+
+In an interview, compare along data size, feature types, latency, interpretability and how often you retrain, then pick one and dive deep on how it trains.
+@ gradient-boosting
+=== 88
+A model is calibrated when its scores mean what they say: among examples it scores 0.8, about 80% are positive. Check with a reliability plot (predicted vs observed rate in bins) or expected calibration error.
+
+It matters when the number is used directly: ad auctions multiply predicted click rate by bid, risk scores feed decisions, and several models' scores are combined.
+
+Fixes, fit on held-out data:
+- Platt scaling: fit a logistic curve on the scores.
+- Isotonic regression: a flexible monotonic mapping; needs more data.
+- Temperature scaling for neural networks.
+
+Undersampling or class weights shift probabilities, so recalibrate after them. Calibration does not change ranking, so AUC stays the same.
+@ logistic-regression
+=== 89
+```python
+import numpy as np
+
+def kmeans(X, k, iters=100, seed=0):
+    rng = np.random.default_rng(seed)
+    C = X[rng.choice(len(X), k, replace=False)]      # k random points
+    for _ in range(iters):
+        d = ((X[:, None, :] - C[None, :, :]) ** 2).sum(axis=2)
+        labels = d.argmin(axis=1)                      # assign
+        new = np.array([X[labels == j].mean(axis=0) if (labels == j).any()
+                        else C[j] for j in range(k)])  # update
+        if np.allclose(new, C):                        # stopped moving
+            break
+        C = new
+    return C, labels
+```
+Talk through: k-means++ init spreads starting centroids out, the stopping rule (no change or max iterations), the cost O(n·k·d) per pass, keeping a centroid when its cluster empties, and running several seeds.
+@ k-means
+=== 90
+```python
+import numpy as np
+from collections import Counter
+
+def knn_predict(X_train, y_train, x, k=5):
+    d = np.sqrt(((X_train - x) ** 2).sum(axis=1))   # Euclidean
+    nearest = np.argsort(d)[:k]
+    return Counter(y_train[nearest]).most_common(1)[0][0]
+```
+Distance choice: Euclidean for dense numeric features (after standardising, or one feature dominates), Manhattan when you want less weight on big single-feature gaps, cosine for text or embeddings where direction matters more than length, Hamming or Jaccard for binary and set data.
+
+Follow-ups: prediction is O(n·d) per query, so large systems use KD-trees or approximate nearest-neighbour indexes; pick k by cross-validation, odd k avoids ties in binary voting.
+@ k-nn-and-svms
+=== 91
+```python
+from collections import Counter
+from math import log2
+
+def entropy(labels):
+    n = len(labels)
+    return -sum(c / n * log2(c / n) for c in Counter(labels).values())
+
+def info_gain(parent, left, right):
+    n = len(parent)
+    child = len(left) / n * entropy(left) + len(right) / n * entropy(right)
+    return entropy(parent) - child
+
+info_gain([1, 1, 0, 0], [1, 1], [0, 0])   # 1.0, a perfect split
+```
+The tree tries candidate thresholds for every feature and keeps the split with the highest gain. Stop splitting at a max depth, a minimum number of samples per leaf, or when the gain is too small; Gini impurity works the same way and is a little cheaper.
+@ decision-trees
+=== 92
+```python
+import numpy as np
+
+def fit_linear(X, y, lr=0.1, epochs=1000):
+    n, d = X.shape
+    w, b = np.zeros(d), 0.0
+    for _ in range(epochs):
+        err = X @ w + b - y              # residuals
+        w -= lr * (2 / n) * X.T @ err    # dMSE/dw
+        b -= lr * (2 / n) * err.sum()    # dMSE/db
+    return w, b
+```
+Mention: standardise features so one learning rate suits all of them; the closed form `w = (XᵀX)⁻¹Xᵀy` exists but costs O(d³) and breaks with collinear features; add `lam * w` to the gradient for L2 (ridge); check the loss goes down every epoch.
+@ linear-regression
+=== 93
+AUC equals the chance that a random positive gets a higher score than a random negative (ties count half). Sorting gives an O(n log n) version:
+
+```python
+def roc_auc(y, scores):
+    pairs = sorted(zip(scores, y))
+    pos = sum(y); neg = len(y) - pos
+    rank_sum, i = 0.0, 0
+    while i < len(pairs):              # average ranks over ties
+        j = i
+        while j < len(pairs) and pairs[j][0] == pairs[i][0]:
+            j += 1
+        avg_rank = (i + 1 + j) / 2
+        rank_sum += avg_rank * sum(lbl for _, lbl in pairs[i:j])
+        i = j
+    return (rank_sum - pos * (pos + 1) / 2) / (pos * neg)
+```
+This is the Mann-Whitney U statistic divided by pos·neg. Say what happens when all labels are one class (undefined), and that a simple O(n²) double loop over pairs is a fine first answer.
+@ roc-and-auc
+=== 94
+```python
+from collections import Counter
+from math import log
+
+def tfidf(docs):
+    toks = [d.lower().split() for d in docs]
+    N = len(toks)
+    df = Counter(w for t in toks for w in set(t))
+    out = []
+    for t in toks:
+        tf = Counter(t)
+        out.append({w: c / len(t) * log(N / df[w]) for w, c in tf.items()})
+    return out
+```
+Words in every document get idf 0, so stopwords fade out on their own; rare, specific words get high weight. Mention smoothing (`log((1+N)/(1+df)) + 1`, as scikit-learn does), normalising each vector to length 1 before cosine similarity, and that dense embeddings now beat TF-IDF on meaning while TF-IDF and BM25 still shine for keyword search.
+@ feature-engineering
+=== 95
+New users have no history, so lean on what you do know:
+- Popular or trending items, ideally per country, language or device.
+- Signup context and a short onboarding step ("pick a few topics").
+- Learn fast from the first few clicks within the session.
+
+New items have no interactions, so:
+- Use content features (text, image, category, creator) so they land in the same embedding space as old items.
+- Give them a small, controlled boost or exploration slot (bandits) so they collect feedback.
+- Borrow signal from the creator's past items.
+
+A hybrid model that uses content features plus IDs handles both, with the ID part taking over as data arrives.
+@ ml-system-design-basics
+=== 96
+With millions of items and a budget of around 100 ms, you cannot run a large model on every item. So the funnel narrows step by step:
+
+1. Candidate generation: several cheap sources (embedding nearest neighbours, follows, trending) pull a few thousand items.
+2. Filters: drop already-seen, blocked or unsafe items.
+3. Light ranking: a small model cuts thousands to hundreds.
+4. Heavy ranking: a rich model with many features scores the hundreds precisely.
+5. Re-ranking: business rules, diversity and freshness shape the final list.
+
+Each stage trades accuracy for speed. The candidate generator is tuned for recall (don't lose good items); the ranker for precision at the top.
+@ ml-system-design-basics
+=== 97
+A two-tower model has one network that turns a user (and context) into a vector, and another that turns an item into a vector. It is trained so that the dot product is high for pairs that interacted.
+
+At serving time the item vectors are computed ahead of time and loaded into an approximate nearest-neighbour index (HNSW, IVF, ScaNN or FAISS). For each request you run only the user tower once and fetch the top few hundred items by dot product in milliseconds.
+
+New items just need their item vector added to the index. The trade-off: user and item only meet in a final dot product, so it cannot model rich interactions; that is the ranker's job.
+@ embeddings
+=== 98
+Logged data has positives (clicks, watches) but rarely clear negatives, so you sample them:
+
+- Random (uniform) negatives: easy, but mostly too easy to teach fine distinctions.
+- In-batch negatives: other users' positives in the same mini-batch. Cheap, but biased toward popular items, so apply a popularity correction (subtract log of sampling probability).
+- Hard negatives: items that look relevant but were not chosen, such as shown-but-skipped items or close nearest neighbours. They sharpen the model but too many confuse it, and some may be real positives.
+
+A common mix is mostly easy negatives plus a share of hard ones.
+@ embeddings
+=== 99
+- Position bias: items at the top get more clicks simply because they are seen first. Training on raw clicks teaches the model that whatever was on top is good.
+- Feedback loop (serving bias): the model only gets feedback on what it already showed, so it keeps reinforcing its past choices and new or niche items never get a chance.
+
+Fixes:
+- Add position as a training feature and set it to a fixed value at serving time, or model position separately (a shallow "position tower").
+- Weight examples by inverse propensity of being seen.
+- Exploration: a small share of random or bandit-chosen slots (ε-greedy, Thompson sampling) to gather unbiased feedback.
+- Briefly boost new items.
+@ ml-system-design-basics
+=== 100
+- Recall@k: share of relevant items that appear in the top k. Best for candidate generation.
+- Precision@k: share of the top k that are relevant.
+- MAP: average precision over the positions of relevant items, averaged over users or queries.
+- nDCG@k: each result's relevance is discounted by its position, `gain / log2(position + 1)`, summed (DCG), then divided by the best possible DCG for that list so the score sits between 0 and 1. It rewards putting the most relevant items first and supports graded relevance (like > click > skip).
+- AUC or log loss for the pointwise click model behind the ranker.
+
+Always check offline metrics against online results, since they can disagree.
+@ pick-a-metric-for-the-problem
+=== 101
+Predict each objective separately, then blend them: `score = w1·p(click) + w2·p(like) + w3·p(subscribe)`. The weights encode product priorities and are tuned with online experiments.
+
+One multi-task model (shared lower layers, one head per goal) is the usual choice: rare goals like subscribes borrow signal from common ones like clicks, and you train and serve one model. Separate models are simpler to own and update independently, but cost more to serve and learn less from each other.
+
+Watch for one task hurting another ("negative transfer"); architectures such as MMoE give each task its own mix of shared experts.
+@ ml-system-design-basics
+=== 102
+Randomly assign users (not requests, so each person has one experience) to control (old model) and treatment (new model). Choose the main metric and the guardrails (latency, complaints) up front, compute the sample size needed to detect the effect you care about, run for full weeks, then test for significance.
+
+Offline wins can vanish because:
+- Offline logs were produced by the old model, so they only judge items it chose to show.
+- The offline metric is a proxy (click AUC) for the real goal (long-term engagement).
+- Train-serving skew: features differ online.
+- Users react to changes in ways logs cannot show.
+
+Track which offline metrics have predicted online wins in the past and lean on those.
+@ shipping-and-monitoring-a-model
+=== 103
+- Novelty effect: users click new-looking results out of curiosity, then settle back. Check by looking at the effect over time or on new vs returning users.
+- Data drift: user behaviour or content changed, and the model has not been retrained.
+- Feedback loop: the model now trains on data it produced, narrowing what it shows.
+- Pipeline problems: a feature stopped updating or a logging change broke something.
+- The test was underpowered or stopped early, so the original win was partly luck.
+
+Debug by comparing feature distributions to the test period, checking each pipeline's freshness, and keeping a small long-running holdout group on the old model.
+@ shipping-and-monitoring-a-model
+=== 104
+One-hot encoding millions of IDs gives huge, sparse inputs and learns nothing for unseen IDs. Instead:
+
+- Embeddings: map each ID to a small dense vector learned during training, so similar users or items end up close together.
+- The hashing trick: hash IDs into a fixed number of buckets, which caps memory and handles new IDs, at the cost of some collisions.
+- Back off to coarser features for rare or new IDs (category, creator, country) or count-based features.
+
+For text, use token or sentence embeddings rather than raw words.
+@ embeddings
+=== 105
+Count features (clicks in the last 7 days, an item's click-through rate) are powerful but tricky:
+
+- Leakage: computing them over the whole dataset lets future clicks, including the label, leak in. Use only data before each example's timestamp.
+- Small counts are noisy: 1 click out of 1 view is not a 100% CTR. Smooth towards a prior, e.g. `(clicks + a) / (views + a + b)`.
+- Different time windows (1 hour, 1 day, 30 days) capture short trends and stable taste; keep several.
+- Popular items dominate; log-transform counts.
+- Online and offline must compute them the same way, or you get train-serving skew.
+@ feature-engineering
