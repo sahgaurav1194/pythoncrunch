@@ -1,0 +1,214 @@
+{
+  "slug": "data-leakage",
+  "part": 8,
+  "order": 2,
+  "title": "Data leakage",
+  "summary": "When information from the answer sneaks into the features, validation scores look amazing and production fails. Spot target leakage, time leakage and preprocessing leakage.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Target leakage",
+      "scene": {
+        "els": [
+          {
+            "id": "f",
+            "type": "box",
+            "x": 160,
+            "y": 200,
+            "label": "took antibiotics",
+            "sub": "recorded after diagnosis",
+            "tone": "red",
+            "w": 220
+          },
+          {
+            "id": "y",
+            "type": "box",
+            "x": 520,
+            "y": 200,
+            "label": "pneumonia?",
+            "tone": "yellow",
+            "w": 150
+          },
+          {
+            "type": "edge",
+            "from": "f",
+            "to": "y",
+            "label": "too good"
+          },
+          {
+            "id": "s",
+            "type": "chip",
+            "x": 360,
+            "y": 330,
+            "label": "validation AUC",
+            "value": "0.99",
+            "w": 210
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "A feature looks magical.",
+          "hot": [
+            "f>y",
+            "s"
+          ]
+        },
+        {
+          "say": "But it only exists after the answer is known.",
+          "hot": [
+            "f"
+          ]
+        },
+        {
+          "say": "Remove it: honest AUC 0.81.",
+          "set": {
+            "s": {
+              "value": "0.81"
+            },
+            "f": {
+              "dim": true
+            }
+          },
+          "hot": [
+            "s"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Predicting whether a patient has pneumonia, a feature 'took antibiotics' looks super predictive. But antibiotics are given after the diagnosis. In real use you would not have it yet.",
+        "interview": "Target leakage: features that are consequences of the label or recorded after the prediction time. Red flags: suspiciously high scores, a single dominant feature. Audit each feature's timestamp."
+      },
+      "takeaway": "If a feature is only known after the answer, it is leakage.",
+      "interview": {
+        "q": "Your model gets 99% AUC on the first try. What do you suspect?",
+        "a": "Leakage: a feature that encodes the label (post-outcome data, IDs correlated with the target, duplicates across splits). Check feature importances and timestamps."
+      }
+    },
+    {
+      "title": "Time leakage",
+      "scene": {
+        "els": [
+          {
+            "id": "t",
+            "type": "bars",
+            "x": 170,
+            "y": 120,
+            "items": [
+              [
+                "random split",
+                0.93
+              ],
+              [
+                "time split",
+                0.78
+              ],
+              [
+                "production",
+                0.77
+              ]
+            ],
+            "w": 440,
+            "h": 110,
+            "max": 1,
+            "fmt": "pct",
+            "label": "MEASURED ACCURACY"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Random split: 93%.",
+          "hot": [
+            "t"
+          ]
+        },
+        {
+          "say": "Honest time split: 78%, and production agrees.",
+          "hot": [
+            "t"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "If you shuffle rows from different dates, the model can learn from the future to predict the past. Scores look great, then drop in production.",
+        "interview": "Use time-based splits and point-in-time feature joins. Watch for aggregates over the whole dataset (e.g. a customer's lifetime total) used as a feature at an earlier date."
+      },
+      "takeaway": "Never let the model see data from after the moment it predicts.",
+      "interview": {
+        "q": "How do you prevent leakage in a churn model built from event logs?",
+        "a": "Pick a prediction date per example, compute features only from events before it, take labels from a window after it, and split train/validation by time."
+      }
+    },
+    {
+      "title": "Preprocessing leakage",
+      "scene": {
+        "els": [
+          {
+            "id": "all",
+            "type": "box",
+            "x": 160,
+            "y": 120,
+            "label": "fit scaler on ALL data",
+            "tone": "red",
+            "w": 230
+          },
+          {
+            "id": "ok",
+            "type": "box",
+            "x": 160,
+            "y": 290,
+            "label": "fit scaler on TRAIN only",
+            "tone": "sage",
+            "w": 240
+          },
+          {
+            "id": "v",
+            "type": "box",
+            "x": 520,
+            "y": 200,
+            "label": "validation score",
+            "w": 180
+          },
+          {
+            "type": "edge",
+            "from": "all",
+            "to": "v",
+            "label": "optimistic"
+          },
+          {
+            "type": "edge",
+            "from": "ok",
+            "to": "v",
+            "label": "honest"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Wrong: statistics from validation leak into training.",
+          "hot": [
+            "all>v",
+            "all"
+          ]
+        },
+        {
+          "say": "Right: fit on training, apply to validation.",
+          "hot": [
+            "ok>v",
+            "ok"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "If you scale or fill missing values using statistics from all the data before splitting, the validation set has quietly influenced training.",
+        "interview": "Fit scalers, imputers, encoders and feature selection on the training fold only; apply to validation/test. Pipelines (scikit-learn Pipeline inside cross-validation) do this automatically."
+      },
+      "takeaway": "Fit every preprocessing step on training data only, inside the CV loop.",
+      "interview": {
+        "q": "Why should feature selection happen inside cross-validation?",
+        "a": "Selecting features on the full dataset uses validation labels, biasing scores upward. Doing it within each training fold keeps the validation fold unseen."
+      }
+    }
+  ]
+}

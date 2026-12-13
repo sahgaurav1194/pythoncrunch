@@ -1,0 +1,243 @@
+{
+  "slug": "feature-engineering",
+  "part": 8,
+  "order": 1,
+  "title": "Feature engineering",
+  "summary": "Turn raw data into signals a model can use: ratios, dates, aggregates over history, and log transforms for skewed values.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Make the signal obvious",
+      "scene": {
+        "els": [
+          {
+            "id": "raw",
+            "type": "box",
+            "x": 150,
+            "y": 200,
+            "label": "2026-03-07 23:41",
+            "sub": "raw timestamp",
+            "tone": "lav",
+            "w": 200
+          },
+          {
+            "id": "f1",
+            "type": "box",
+            "x": 480,
+            "y": 90,
+            "label": "hour = 23",
+            "tone": "sage",
+            "w": 170
+          },
+          {
+            "id": "f2",
+            "type": "box",
+            "x": 480,
+            "y": 200,
+            "label": "weekend = yes",
+            "tone": "sage",
+            "w": 170
+          },
+          {
+            "id": "f3",
+            "type": "box",
+            "x": 480,
+            "y": 310,
+            "label": "days since last = 41",
+            "tone": "sage",
+            "w": 220
+          },
+          {
+            "type": "edge",
+            "from": "raw",
+            "to": "f1"
+          },
+          {
+            "type": "edge",
+            "from": "raw",
+            "to": "f2"
+          },
+          {
+            "type": "edge",
+            "from": "raw",
+            "to": "f3"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "One raw value.",
+          "hot": [
+            "raw"
+          ]
+        },
+        {
+          "say": "Becomes several meaningful features.",
+          "hot": [
+            "raw>f1",
+            "raw>f2",
+            "raw>f3"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "A raw timestamp means little to a model. 'Hour of day', 'is weekend' and 'days since last order' say a lot. Good features put the useful pattern right in front of the model.",
+        "interview": "Domain features often beat model tuning: ratios (spend/visit), time parts and cyclical encodings (sin/cos of hour), recency/frequency/monetary aggregates, text counts. Trees handle interactions but still benefit from explicit ones."
+      },
+      "takeaway": "Good features expose the pattern directly; they often matter more than the model.",
+      "interview": {
+        "q": "Give three useful features for predicting customer churn.",
+        "a": "Days since last activity (recency), change in usage over the last month vs the previous one (trend), and support tickets in the last 30 days, all computed only from data before the prediction date."
+      }
+    },
+    {
+      "title": "Tame skewed numbers",
+      "scene": {
+        "els": [
+          {
+            "id": "s",
+            "type": "bars",
+            "x": 170,
+            "y": 110,
+            "items": [
+              [
+                "₹10k",
+                10
+              ],
+              [
+                "₹50k",
+                50
+              ],
+              [
+                "₹200k",
+                200
+              ],
+              [
+                "₹5M",
+                5000
+              ]
+            ],
+            "w": 440,
+            "h": 150,
+            "max": 5000,
+            "fmt": "int",
+            "label": "INCOME (thousands)"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Raw: one value dwarfs the rest.",
+          "hot": [
+            "s"
+          ]
+        },
+        {
+          "say": "After log₁₀: an even spread.",
+          "set": {
+            "s": {
+              "label": "log₁₀(INCOME)",
+              "items": [
+                [
+                  "₹10k",
+                  4
+                ],
+                [
+                  "₹50k",
+                  4.7
+                ],
+                [
+                  "₹200k",
+                  5.3
+                ],
+                [
+                  "₹5M",
+                  6.7
+                ]
+              ],
+              "max": 7,
+              "fmt": null
+            }
+          },
+          "hot": [
+            "s"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Incomes and prices are skewed: most are small, a few are huge. Taking the log spreads the small ones out and pulls the giants in, which helps linear models and neural nets.",
+        "interview": "log1p for non-negative skewed features, clipping/winsorising outliers, binning for non-linear effects in linear models, standardisation for gradient-based models. Fit transforms on training data only."
+      },
+      "takeaway": "Log-transform heavily skewed values so a few giants do not dominate.",
+      "interview": {
+        "q": "Why log-transform a skewed feature?",
+        "a": "It compresses large values and expands small ones, making relationships closer to linear and reducing outlier influence for linear and distance-based models."
+      }
+    },
+    {
+      "title": "Aggregates over history",
+      "scene": {
+        "els": [
+          {
+            "id": "g",
+            "type": "grid",
+            "x": 200,
+            "y": 130,
+            "values": [
+              [
+                3,
+                820,
+                0.8
+              ],
+              [
+                0,
+                0,
+                0.1
+              ],
+              [
+                7,
+                450,
+                1.6
+              ]
+            ],
+            "rows": [
+              "Ana",
+              "Raj",
+              "Mei"
+            ],
+            "cols": [
+              "orders 30d",
+              "avg ₹",
+              "trend"
+            ],
+            "cell": 90,
+            "label": "FEATURES AS OF 1 MARCH"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "One row per customer, computed from past data only.",
+          "hot": [
+            "g"
+          ]
+        },
+        {
+          "say": "Raj has gone quiet: a churn signal.",
+          "hot": [
+            "g"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "For each customer, summarise their past: orders in the last 30 days, average basket, trend versus the month before. Always compute them from data before the prediction moment.",
+        "interview": "Point-in-time correctness is crucial: aggregates must use only data available at prediction time, or you leak the future. Feature stores manage this and keep training and serving features identical."
+      },
+      "takeaway": "Summarise each entity's past, using only data from before the prediction time.",
+      "interview": {
+        "q": "What is training-serving skew?",
+        "a": "When features are computed differently in training than in production (different code, timing or data), so the model sees different inputs live and performs worse. Feature stores help prevent it."
+      }
+    }
+  ]
+}

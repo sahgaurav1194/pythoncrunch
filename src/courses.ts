@@ -51,7 +51,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'machine-learning', name: 'Papa Machine Learning', subject: 'Machine Learning', color: 'var(--peach)', status: 'soon',
+    key: 'machine-learning', name: 'Papa Machine Learning', subject: 'Machine Learning', color: 'var(--peach)', status: 'live',
     tagline: 'Machine learning, one update at a time.',
     blurb: 'See models learn step by step: weights moving, loss falling, trees splitting, and why a model overfits.',
     outline: [
