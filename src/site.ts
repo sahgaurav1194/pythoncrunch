@@ -1,13 +1,18 @@
 // One place for site-wide settings. Each value can be overridden at build time
-// with an environment variable (Cloudflare: Workers & Pages → pythoncrunch →
+// with an environment variable (Cloudflare: Workers & Pages → pythoncrunch (the Worker's name) →
 // Settings → Build → Variables and secrets), so switching domain needs no code change.
 const env = import.meta.env;
 
 /** Public base URL, no trailing slash. Set SITE_URL when the custom domain is live. */
 export const SITE_URL = (env.SITE_URL || 'https://pythoncrunch.sahgaurav1194.workers.dev').replace(/\/+$/, '');
 
-export const SITE_NAME = 'PythonCrunch';
+/** The umbrella brand (papacode.dev). Each course is "Papa ___"; see src/courses.ts. */
+export const SITE_NAME = 'PapaCode';
 export const SITE_DESCRIPTION =
+  'Free, short, animated lessons for Python, SQL, system design, machine learning and generative AI. For complete beginners and interview prep.';
+
+export const PYTHON_NAME = 'Papa Python';
+export const PYTHON_DESCRIPTION =
   'Free, short, animated Python lessons that show what your code does in memory, line by line. For complete beginners and interview prep.';
 
 /** Cloudflare Web Analytics token (empty = no analytics script). */
