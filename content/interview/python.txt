@@ -457,3 +457,142 @@ A NumPy slice (`a[2:5]`) is a view: it shares memory, so changing it changes the
 
 In pandas, chained assignment such as `df[df.x > 0]['y'] = 1` may modify a temporary copy and silently do nothing (hence SettingWithCopyWarning). Use `df.loc[mask, 'y'] = 1`, and call `.copy()` when you want an independent object.
 @ shallow-vs-deep-copy
+=== 53
+```python
+import random
+
+def reservoir(stream, k, seed=0):
+    rng, sample = random.Random(seed), []
+    for i, item in enumerate(stream):
+        if i < k:
+            sample.append(item)
+        else:
+            j = rng.randint(0, i)        # 0..i inclusive
+            if j < k:
+                sample[j] = item
+    return sample
+```
+Every item ends up in the sample with probability k/n, using O(k) memory and one pass, so it works on generators and logs too big for RAM.
+
+Follow-ups: the faster "Algorithm L" skips ahead by a random gap instead of drawing a number per item; for weighted sampling, give each item the key `u ** (1 / weight)` and keep the k largest with a heap.
+@ generators-and-yield
+=== 54
+```python
+from collections import deque
+
+def count_islands(grid):
+    rows, cols = len(grid), len(grid[0])
+    seen, count = set(), 0
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] == 1 and (r, c) not in seen:
+                count += 1
+                q = deque([(r, c)]); seen.add((r, c))
+                while q:
+                    i, j = q.popleft()
+                    for a, b in ((i+1, j), (i-1, j), (i, j+1), (i, j-1)):
+                        if 0 <= a < rows and 0 <= b < cols and grid[a][b] == 1 and (a, b) not in seen:
+                            seen.add((a, b)); q.append((a, b))
+    return count
+```
+O(rows × cols) time. Using an explicit queue instead of recursion avoids Python's recursion limit on big grids.
+@ deque
+=== 55
+```python
+def longest_unique(s):
+    last, left, best = {}, 0, 0
+    for right, ch in enumerate(s):
+        if ch in last and last[ch] >= left:
+            left = last[ch] + 1          # skip past the repeat
+        last[ch] = right
+        best = max(best, right - left + 1)
+    return best
+
+longest_unique("abcabcbb")   # 3 ("abc")
+```
+Each index enters and leaves the window once, so it is O(n) time and O(alphabet) memory. The same window works on words instead of characters if you split the text first.
+@ two-pointers-sliding-window
+=== 56
+```python
+def is_subsequence(s, t):
+    i = 0
+    for ch in t:
+        if i < len(s) and s[i] == ch:
+            i += 1
+    return i == len(s)
+
+is_subsequence("ace", "abcde")   # True
+is_subsequence("aec", "abcde")   # False
+```
+O(len(t)) time, O(1) memory. A neat Pythonic version is `it = iter(t); all(c in it for c in s)`, because `in` consumes the iterator. If you must check many s against one t, precompute each character's positions and binary search with `bisect`.
+@ two-pointers-sliding-window
+=== 57
+```python
+def majority(nums):
+    cand, votes = None, 0
+    for x in nums:                 # Boyer-Moore voting
+        if votes == 0:
+            cand = x
+        votes += 1 if x == cand else -1
+    return cand if nums.count(cand) > len(nums) // 2 else None
+```
+The majority element survives because every other value can cancel at most one of its votes. The final count check matters when a majority might not exist. Simpler: `Counter(nums).most_common(1)`, O(n) memory.
+
+If the list is sorted, the majority (if any) must sit at index n // 2, so just check that one value.
+@ counter-and-defaultdict
+=== 58
+```python
+def has_cycle(graph):            # graph: {node: [neighbours]}
+    WHITE, GREY, BLACK = 0, 1, 2
+    state = {n: WHITE for n in graph}
+
+    def visit(n):
+        state[n] = GREY                      # on the current path
+        for m in graph.get(n, []):
+            if state.get(m, WHITE) == GREY:
+                return True                  # back edge
+            if state.get(m, WHITE) == WHITE and visit(m):
+                return True
+        state[n] = BLACK
+        return False
+
+    return any(state[n] == WHITE and visit(n) for n in graph)
+```
+O(V + E). A plain visited set is not enough in a directed graph: reaching a finished node is fine, only a node still on the path is a cycle. Kahn's algorithm (topological sort by in-degree) is an iterative alternative: a cycle exists if not every node gets output.
+@ recursion-and-call-stack
+=== 59
+```python
+from functools import lru_cache
+
+MOVES = [(1,2),(2,1),(2,-1),(1,-2),(-1,-2),(-2,-1),(-2,1),(-1,2)]
+
+def knight_prob(n, k, r, c):
+    @lru_cache(maxsize=None)
+    def p(steps, i, j):
+        if not (0 <= i < n and 0 <= j < n):
+            return 0.0
+        if steps == 0:
+            return 1.0
+        return sum(p(steps - 1, i + a, j + b) for a, b in MOVES) / 8
+    return p(k, r, c)
+```
+Memoising on (steps, row, col) cuts it from 8ᵏ paths to O(k·n²·8) work. Explain the states, the transition (each move with probability 1/8) and the base cases; an iterative table that keeps only the last layer saves memory.
+@ lru-cache-memoization
+=== 60
+```python
+def has_zero_triple(nums):
+    a = sorted(nums)
+    for i in range(len(a) - 2):
+        lo, hi = i + 1, len(a) - 1
+        while lo < hi:
+            s = a[i] + a[lo] + a[hi]
+            if s == 0:
+                return True
+            if s < 0:
+                lo += 1
+            else:
+                hi -= 1
+    return False
+```
+Sorting costs O(n log n) and the pointer scan O(n) per element, so O(n²) overall versus O(n³) for three nested loops. A set-based version also runs in O(n²). To return all unique triples, skip duplicate values for `i`, `lo` and `hi`.
+@ two-pointers-sliding-window
