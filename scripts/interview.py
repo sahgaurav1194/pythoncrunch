@@ -6,10 +6,12 @@
 Input: content/interview/questions.json (questions, level, round, hint and the source
 codes each topic was seen in, from the role-wise PDF) and content/interview/<role>.txt
 (our own model answers: "=== n" blocks in questions.json order, "@ slug" or
-"@ course/slug" links a Papa lesson). Answers use a tiny Markdown subset: paragraphs,
+"@ course/slug" links a Papa lesson) and content/interview/<role>.quiz.txt (a multiple-choice
+check per question: "=== n", "? quiz question", "* correct option" then three "- distractor"
+lines; the correct option's A-D position is spread evenly and deterministically at build time). Answers use a tiny Markdown subset: paragraphs,
 - and 1. lists, `code`, ``` fences and | tables.
 """
-import html, json, re, sys
+import html, json, random, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -114,13 +116,34 @@ def parse_answers(path):
     return blocks
 
 
+def parse_quiz(path):
+    blocks = {}
+    for chunk in re.split(r"^=== ", path.read_text(), flags=re.M)[1:]:
+        head, _, body = chunk.partition("\n")
+        stem, right, wrong = None, [], []
+        for ln in body.strip().split("\n"):
+            tag, text = ln[:2], ln[2:].strip()
+            if tag == "? ": stem = text
+            elif tag == "* ": right.append(text)
+            elif tag == "- ": wrong.append(text)
+            elif ln.strip(): raise SystemExit(f"{path.name} #{head}: bad line {ln!r}")
+        blocks[int(head)] = (stem, right, wrong)
+    return blocks
+
+
 def build():
     data = json.loads((SRC / "questions.json").read_text())
     errors, roles = [], []
     cache = {}
     for key, slug, name, course, blurb, sources in ROLES:
         ans = parse_answers(SRC / f"{key}.txt")
+        quiz = parse_quiz(SRC / f"{key}.quiz.txt")
         qs = data[key]
+        if sorted(quiz) != list(range(1, len(qs) + 1)):
+            errors.append(f"{key}: quiz {sorted(set(range(1, len(qs) + 1)) ^ set(quiz))} missing or extra")
+        # Correct-answer positions: each of A-D used equally often, in a fixed shuffled order.
+        slots = [i % 4 for i in range(len(qs))]
+        random.Random("iq-" + key).shuffle(slots)
         if sorted(ans) != list(range(1, len(qs) + 1)):
             errors.append(f"{key}: answers {sorted(set(range(1, len(qs) + 1)) ^ set(ans))} missing or extra")
         items = []
@@ -134,8 +157,18 @@ def build():
                     errors.append(f"{key} #{n}: no lesson {c}/{s}")
                 else:
                     lesson = {"href": f"/{c}/{s}/", "title": titles[s]}
+            stem, right, wrong = quiz.get(n, (None, [], []))
+            mc = None
+            if len(right) != 1 or len(wrong) != 3:
+                errors.append(f"{key} #{n}: quiz needs 1 correct and 3 wrong options")
+            elif max(map(len, right + wrong)) > 110 or len(set(right + wrong)) < 4:
+                errors.append(f"{key} #{n}: quiz options must be distinct and at most 110 chars")
+            else:
+                opts = wrong[:]
+                opts.insert(slots[n - 1], right[0])
+                mc = {"q": inline(stem or q["q"]), "options": [inline(o) for o in opts], "correct": slots[n - 1]}
             items.append({"id": f"{slug}-{n}", "q": q["q"], "level": LEVEL[q["d"]], "round": ROUND[q["r"]],
-                          "hint": q["hint"], "seen": q["src"], "answer": render(body), "lesson": lesson})
+                          "hint": q["hint"], "seen": q["src"], "answer": render(body), "lesson": lesson, "quiz": mc})
         roles.append({"key": key, "slug": slug, "name": name, "course": course, "blurb": blurb,
                       "sources": [{"code": c, "name": n_, "url": u} for c, n_, u in sources], "questions": items})
     return roles, errors
