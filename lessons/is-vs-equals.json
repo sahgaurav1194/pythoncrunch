@@ -1,0 +1,75 @@
+{
+  "slug": "is-vs-equals",
+  "part": 1,
+  "order": 5,
+  "title": "is vs == (the identity gotcha)",
+  "summary": "== asks whether two objects have the same value; is asks whether they are the same object. See where they disagree, including None, 1 vs 1.0 and NaN.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Equal values, different objects",
+      "code": "a = [1, 2, 3]\nb = [1, 2, 3]\nc = a\nprint(a == b)\nprint(a is b)\nprint(a is c)",
+      "explain": {
+        "beginner": "`a` and `b` were built separately, so they are two lists that happen to hold the same numbers. `==` says they're equal; `is` says they aren't the same object. `c` is just another label on `a`'s list.",
+        "interview": "`a == b` calls `a.__eq__(b)`, which for lists compares element by element. `a is b` compares identity, which is a pointer comparison in CPython and cannot be overridden."
+      },
+      "takeaway": "`==` compares values. `is` asks if both names point at the very same object.",
+      "interview": {
+        "q": "Can a class change what `is` does?",
+        "a": "No. `is` is a pure identity check that no method can override. `==` can be customized with `__eq__`."
+      }
+    },
+    {
+      "title": "Equal but not even the same type",
+      "code": "x = 1\ny = 1.0\nz = True\nprint(x == y, x == z)\nprint(type(x), type(y), type(z))\nprint(x is y)",
+      "explain": {
+        "beginner": "`1`, `1.0` and `True` all count as equal with `==`, because they represent the same number. But they're three different objects of three different types, so `is` says no.",
+        "interview": "Numeric types compare by mathematical value across types, and bool is a subclass of int (`True == 1`). Consequence: `{1: 'a', True: 'b'}` has one key, since equal objects must have equal hashes."
+      },
+      "takeaway": "`==` can be True across different types. `is` never is.",
+      "interview": {
+        "q": "What does `{1: 'a', 1.0: 'b', True: 'c'}` evaluate to?",
+        "a": "`{1: 'c'}`. The three keys are equal and hash the same, so they're one key. The first key object (1) is kept and the value is overwritten each time."
+      }
+    },
+    {
+      "title": "Use `is` for None",
+      "code": "result = None\nif result is None:\n    print('no result yet')\nempty = []\nprint(empty == None)\nprint(empty is None)",
+      "explain": {
+        "beginner": "There's only ever one `None` object in Python. So the clear, safe way to ask \"is this nothing?\" is `is None`. An empty list is not None, even though both feel \"empty\".",
+        "interview": "None is a singleton, so identity is the correct test and is faster. `== None` can be fooled by a custom `__eq__`, and linters (PEP 8, E711) flag it. Same for `True`, `False` and sentinel objects."
+      },
+      "takeaway": "Check for None with `is None`, never `== None`.",
+      "interview": {
+        "q": "Why does PEP 8 say to write `x is None` instead of `x == None`?",
+        "a": "None is a singleton, so identity is exact. `==` calls `__eq__`, which an object could override to return True or something non-boolean, as numpy arrays do."
+      }
+    },
+    {
+      "title": "NaN isn't equal to itself",
+      "code": "nan = float('nan')\nprint(nan == nan)\nprint(nan is nan)\nitems = [nan]\nprint(items == items.copy())\nprint(nan in items)",
+      "explain": {
+        "beginner": "NaN means \"not a number\", and by the rules of floating point it's never equal to anything, even itself. Yet a list holding it is equal to its copy, and `nan in items` is True. Python checks `is` first before trying `==`.",
+        "interview": "IEEE 754 defines NaN != NaN. Container comparisons and `in` use `PyObject_RichCompare` with an identity shortcut (`x is y or x == y`), so the same NaN object matches itself inside containers."
+      },
+      "takeaway": "Containers check `is` before `==`, so the same object always matches itself, even NaN.",
+      "interview": {
+        "q": "Why is `nan == nan` False but `[nan] == [nan]` True?",
+        "a": "NaN is never equal to anything per IEEE 754. But list equality and `in` first test identity, and both lists hold the same NaN object, so the elements match."
+      }
+    },
+    {
+      "title": "Don't use `is` for numbers or strings",
+      "code": "a = 1000\nb = a + 1 - 1\nprint(a == b)\nprint(a is b)\nn = 'py' * 3\nprint(n == 'pypypy')",
+      "explain": {
+        "beginner": "`b` works out to 1000, the same value as `a`, but it was computed, so it's a new object and `a is b` is False. Whether `is` happens to be True for numbers or text depends on hidden details. Always use `==` for values.",
+        "interview": "CPython caches ints -5..256 and interns some strings, so `is` on them sometimes returns True. That's an implementation detail, and since 3.8 `x is 5` with a literal emits a SyntaxWarning. Use `==` for value comparison."
+      },
+      "takeaway": "Use `==` for numbers and strings. `is` on them gives answers that depend on hidden caching.",
+      "interview": {
+        "q": "`a is b` is True for 256 but False for 1000. Why?",
+        "a": "CPython preallocates ints from -5 to 256 and reuses them, while larger results get fresh objects. It's an implementation detail; compare values with ==."
+      }
+    }
+  ]
+}
