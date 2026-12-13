@@ -77,8 +77,7 @@ class Heap:
                 enc["value"] = f"{obj.__name__}()"
             elif isinstance(obj, type) and obj.__module__ == "__main__":
                 enc["value"] = f"class {obj.__name__}"
-            elif plain_instance(obj):
-                attrs = vars(obj)
+            elif (attrs := instance_attrs(obj)) is not None:
                 enc["entries"] = [[self.ref(k), self.ref(v)] for k, v in attrs.items()]
                 for k, v in attrs.items():
                     todo.extend((k, v))
@@ -88,11 +87,19 @@ class Heap:
         return out
 
 
-def plain_instance(obj):
-    """An instance of a class defined in the lesson, with no custom __repr__."""
+def instance_attrs(obj):
+    """Attributes of an instance of a lesson-defined class with no custom __repr__, else None."""
     t = type(obj)
-    return (t.__module__ == "__main__" and t.__repr__ is object.__repr__
-            and not isinstance(obj, BaseException) and isinstance(getattr(obj, "__dict__", None), dict))
+    if t.__module__ != "__main__" or t.__repr__ is not object.__repr__ or isinstance(obj, (BaseException, type)):
+        return None
+    d = getattr(obj, "__dict__", None)
+    if isinstance(d, dict):
+        return d
+    names = []
+    for k in t.__mro__:
+        slots = k.__dict__.get("__slots__", ())
+        names += [slots] if isinstance(slots, str) else list(slots)
+    return {n: getattr(obj, n) for n in names if hasattr(obj, n)} if names else None
 
 
 def safe_repr(obj):
