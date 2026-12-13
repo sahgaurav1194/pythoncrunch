@@ -1,5 +1,6 @@
 ---
-// One role's questions: write an answer (saved in localStorage), then reveal our model answer.
+// One role's questions: pick A-D and submit (score saved in localStorage), see Correct/Wrong and our model answer.
+// An optional written answer box is kept under "Write your own answer".
 import Base from '../../layouts/Base.astro';
 import { ROLES, roleColor, roleCourse, type Role } from '../../lib/interview';
 import { SITE_NAME, abs } from '../../site';
@@ -11,7 +12,7 @@ const { r } = Astro.props as { r: Role };
 const c = roleCourse(r);
 const n = r.questions.length;
 const title = `${r.name} interview questions and answers (${n}) | ${SITE_NAME}`;
-const description = `${n} common ${r.name} interview questions with level, round and concise model answers. Practise by writing your answer first.`;
+const description = `${n} common ${r.name} interview questions with level, round, a multiple-choice check and concise model answers.`;
 const strip = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const jsonLd = [
   {
@@ -33,9 +34,10 @@ const others = ROLES.filter((x) => x.slug !== r.slug);
     <nav class="iq-crumbs"><a href="/interview-questions/">← All roles</a></nav>
     <header class="iq-head">
       <h1>{r.name} interview questions</h1>
-      <p>{n} questions, most commonly asked first. Write your answer in the box, then press <b>Show answer</b>. Answers are saved only in this browser.</p>
+      <p>{n} questions, most commonly asked first. Pick A, B, C or D and press <b>Submit</b>: you'll see if you were right, then the full model answer. Your score is saved only in this browser.</p>
       <div class="iq-bar">
-        <span class="pill" id="iq-progress">0 of {n} answered</span>
+        <span class="pill iq-score" id="iq-progress" role="status" aria-live="polite">0 / 0 correct · {n} to go</span>
+        <button type="button" class="pill iq-btn iq-reset" id="iq-reset">Reset score</button>
         {c && <a class="pill" href={`/${c.key}/`}>Learn it in {c.name} →</a>}
         <button type="button" class="pill iq-btn" id="iq-expand">Show all answers</button>
       </div>
@@ -54,8 +56,26 @@ const others = ROLES.filter((x) => x.slug !== r.slug);
               ? <span class="pill seen" title={`Seen in ${q.seen.length} of ${r.sources.length} scanned sources: ${q.seen.join(' ')}`}>Seen in {q.seen.length} of {r.sources.length}</span>
               : <span class="pill seen" title="Not in the scanned banks; added because the concept is core to the field">Core concept</span>}
           </div>
-          <label class="sr" for={`a-${q.id}`}>Your answer</label>
-          <textarea id={`a-${q.id}`} class="iq-input" rows="3" placeholder="Write your answer here..."></textarea>
+          <form class="iq-quiz" data-correct={q.quiz.correct}>
+            <fieldset>
+              <legend><Fragment set:html={q.quiz.q} /></legend>
+              {q.quiz.options.map((o, k) => (
+                <label class="iq-opt">
+                  <input type="radio" name={`mc-${q.id}`} value={k} />
+                  <span class="iq-letter" aria-hidden="true">{'ABCD'[k]}</span>
+                  <span class="sr">Option {'ABCD'[k]}:</span>
+                  <span class="iq-otext"><Fragment set:html={o} /></span>
+                </label>
+              ))}
+            </fieldset>
+            <button type="submit" class="iq-btn iq-submit">Submit</button>
+            <p class="iq-result" role="status" aria-live="polite"></p>
+          </form>
+          <details class="iq-write">
+            <summary>Write your own answer</summary>
+            <label class="sr" for={`a-${q.id}`}>Your answer</label>
+            <textarea id={`a-${q.id}`} class="iq-input" rows="3" placeholder="Write your answer here..."></textarea>
+          </details>
           <button type="button" class="iq-btn iq-show" aria-expanded="false" aria-controls={`ans-${q.id}`}>Show answer</button>
           <div class="iq-answer" id={`ans-${q.id}`} hidden>
             <Fragment set:html={q.answer} />
@@ -78,28 +98,56 @@ const others = ROLES.filter((x) => x.slug !== r.slug);
   </section>
   <script is:inline>
     (() => {
-      const KEY = 'pc-iq:';
+      const KEY = 'pc-iq:', MC = 'pc-iq-mc:', L = 'ABCD';
+      const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+      const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
       const items = [...document.querySelectorAll('.iq-item')];
       const prog = document.getElementById('iq-progress');
-      const count = () => { prog.textContent = items.filter((li) => li.querySelector('textarea').value.trim()).length + ' of ' + items.length + ' answered'; };
+      const score = () => {
+        let done = 0, right = 0;
+        items.forEach((li) => { const v = get(MC + li.dataset.id); if (v != null) { done++; if (v === li.querySelector('.iq-quiz').dataset.correct) right++; } });
+        prog.textContent = right + ' / ' + done + ' correct · ' + (items.length - done) + ' to go';
+      };
       const show = (li, on) => {
         const b = li.querySelector('.iq-show'); li.querySelector('.iq-answer').hidden = !on;
         b.textContent = on ? 'Hide answer' : 'Show answer'; b.setAttribute('aria-expanded', String(on));
       };
-      items.forEach((li) => {
-        const ta = li.querySelector('textarea');
-        try { ta.value = localStorage.getItem(KEY + li.dataset.id) || ''; } catch {}
-        let t; ta.addEventListener('input', () => {
-          clearTimeout(t); t = setTimeout(() => { try { ta.value ? localStorage.setItem(KEY + li.dataset.id, ta.value) : localStorage.removeItem(KEY + li.dataset.id); } catch {} count(); }, 250);
+      const mark = (li, pick) => {
+        const f = li.querySelector('.iq-quiz'), c = Number(f.dataset.correct), opts = [...f.querySelectorAll('.iq-opt')];
+        opts.forEach((o, k) => {
+          const r = o.querySelector('input'); r.disabled = pick != null; r.checked = pick === k;
+          o.classList.toggle('right', pick != null && k === c); o.classList.toggle('wrong', pick != null && k === pick && k !== c);
         });
+        f.querySelector('.iq-submit').hidden = pick != null;
+        const res = f.querySelector('.iq-result');
+        res.className = 'iq-result' + (pick == null ? '' : pick === c ? ' ok' : ' no');
+        res.textContent = pick == null ? '' : pick === c ? '✓ Correct! It is ' + L[c] + '.' : '✗ Wrong. The correct answer is ' + L[c] + '.';
+      };
+      items.forEach((li) => {
+        const f = li.querySelector('.iq-quiz'), id = li.dataset.id;
+        const saved = get(MC + id);
+        if (saved != null) { mark(li, Number(saved)); show(li, true); }
+        f.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const r = f.querySelector('input:checked'), res = f.querySelector('.iq-result');
+          if (!r) { res.className = 'iq-result'; res.textContent = 'Pick an option first.'; return; }
+          put(MC + id, r.value); mark(li, Number(r.value)); show(li, true); score();
+        });
+        const ta = li.querySelector('textarea');
+        ta.value = get(KEY + id) || '';
+        if (ta.value) li.querySelector('.iq-write').open = true;
+        let t; ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => put(KEY + id, ta.value || null), 250); });
         li.querySelector('.iq-show').addEventListener('click', () => show(li, li.querySelector('.iq-answer').hidden));
+      });
+      document.getElementById('iq-reset').addEventListener('click', () => {
+        items.forEach((li) => { put(MC + li.dataset.id, null); mark(li, null); show(li, false); }); score();
       });
       const all = document.getElementById('iq-expand');
       all.addEventListener('click', () => {
         const on = all.textContent.startsWith('Show');
         items.forEach((li) => show(li, on)); all.textContent = on ? 'Hide all answers' : 'Show all answers';
       });
-      count();
+      score();
     })();
   </script>
 </Base>

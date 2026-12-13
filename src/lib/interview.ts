@@ -2,7 +2,7 @@
 import all from '../generated/interview/all.json';
 import { course } from '../courses';
 
-export interface IQ { id: string; q: string; level: string; round: string; hint: string; seen: string[]; answer: string; lesson: { href: string; title: string } | null }
+export interface IQ { id: string; q: string; level: string; round: string; hint: string; seen: string[]; answer: string; lesson: { href: string; title: string } | null; quiz: { q: string; options: string[]; correct: number } }
 export interface Role { key: string; slug: string; name: string; course: string; blurb: string; sources: { code: string; name: string; url: string }[]; questions: IQ[] }
 
 export const ROLES = all as Role[];
