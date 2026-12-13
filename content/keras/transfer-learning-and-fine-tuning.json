@@ -1,0 +1,88 @@
+{
+ "slug": "transfer-learning-and-fine-tuning",
+ "part": 4,
+ "order": 4,
+ "title": "Transfer learning and fine-tuning",
+ "summary": "Freeze a base model, train a new head, then unfreeze the top with a low learning rate. The Keras recipe, step by step.",
+ "minutes": 7,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Freeze the base",
+   "code": "base = keras.Sequential([keras.Input(shape=(16,)),\n                         layers.Dense(32, activation=\"relu\"),\n                         layers.Dense(32, activation=\"relu\")],\n                        name=\"base\")\nbase.trainable = False\ninputs = keras.Input(shape=(16,))\nx = base(inputs, training=False)\noutputs = layers.Dense(3)(x)\nmodel = keras.Model(inputs, outputs)\nprint(len(model.trainable_weights), len(model.non_trainable_weights))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Pretend base was pretrained. trainable = False freezes it."
+    },
+    {
+     "to": 9,
+     "say": "Call it with training=False so BatchNorm layers keep inference mode, then add a new head."
+    },
+    {
+     "to": 10,
+     "say": "Only the head's 2 tensors train; the base's 4 are frozen."
+    }
+   ],
+   "explain": {
+    "beginner": "Reuse a model trained on a big dataset. Freeze it, add a fresh output layer for your task, and train only that layer.",
+    "interview": "With real backbones: `keras.applications.EfficientNetB0(include_top=False, weights=\"imagenet\")`. Passing `training=False` keeps BatchNorm in inference mode even after unfreezing, which is critical for stable fine-tuning."
+   },
+   "takeaway": "base.trainable = False, call base(x, training=False), add a new head.",
+   "interview": {
+    "q": "Why call the base model with training=False during fine-tuning?",
+    "a": "So its BatchNorm layers use their pretrained moving statistics instead of updating them from small new batches, which would wreck the features."
+   }
+  },
+  {
+   "title": "Unfreeze the top, low learning rate",
+   "code": "base = keras.Sequential([keras.Input(shape=(16,)),\n                         layers.Dense(32, name=\"d1\"),\n                         layers.Dense(32, name=\"d2\")])\nbase.trainable = True\nfor layer in base.layers[:-1]:\n    layer.trainable = False\nmodel = keras.Sequential([base, layers.Dense(3)])\nmodel.compile(keras.optimizers.Adam(1e-5), \"mse\")\nprint([w.path for w in model.trainable_weights])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Unfreeze the base, then re-freeze all but its last layer."
+    },
+    {
+     "to": 8,
+     "say": "Recompile with a tiny learning rate after changing trainable."
+    },
+    {
+     "to": 9,
+     "say": "Only d2 and the head train now."
+    }
+   ],
+   "explain": {
+    "beginner": "Phase two: unfreeze the top layers of the base and train everything gently with a very small learning rate, so the pretrained knowledge is adjusted, not erased.",
+    "interview": "You must recompile after changing `trainable`. Typical LR is 10–100× smaller than for the head. Unfreeze from the top because early layers hold generic features."
+   },
+   "takeaway": "Unfreeze top layers, recompile, train with a tiny learning rate.",
+   "interview": {
+    "q": "Why must you recompile after changing layer.trainable in Keras?",
+    "a": "compile captures which weights are trainable when building the train function; recompiling makes the change take effect."
+   }
+  },
+  {
+   "title": "Feature extraction alternative",
+   "code": "base = keras.Sequential([keras.Input(shape=(16,)),\n                         layers.Dense(8, activation=\"relu\")])\nX = np.random.default_rng(0).normal(size=(100, 16)).astype(\"float32\")\nfeats = base.predict(X, verbose=0)\nprint(feats.shape)\nfrom sklearn.linear_model import LogisticRegression\ny = (X[:, 0] > 0).astype(int)\nclf = LogisticRegression().fit(feats, y)\nprint(round(clf.score(feats, y), 2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Run the frozen base once to turn every input into features."
+    },
+    {
+     "to": 9,
+     "say": "Train any simple model on those features."
+    }
+   ],
+   "explain": {
+    "beginner": "Even simpler: run your data through the frozen model once, save the features, and train a small classifier on them. Fast, but no data augmentation.",
+    "interview": "Precomputing embeddings is cheap and common for search and small tasks (e.g. sentence embeddings + logistic regression), but you cannot augment or fine-tune."
+   },
+   "takeaway": "Feature extraction: embed once with the frozen model, train a light classifier on top.",
+   "interview": {
+    "q": "Feature extraction vs fine-tuning?",
+    "a": "Feature extraction is fast and data-efficient but fixed; fine-tuning adapts the features to your task and usually wins with enough data, at higher cost and overfitting risk."
+   }
+  }
+ ]
+}

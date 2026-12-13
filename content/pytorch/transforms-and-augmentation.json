@@ -1,0 +1,82 @@
+{
+ "slug": "transforms-and-augmentation",
+ "part": 4,
+ "order": 3,
+ "title": "Transforms and augmentation",
+ "summary": "Normalise inputs and add random flips and noise inside the Dataset, so every epoch sees slightly different data.",
+ "minutes": 5,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Normalise inside the Dataset",
+   "code": "from torch.utils.data import Dataset\nclass Norm(Dataset):\n    def __init__(self, x):\n        self.x = x\n        self.mean, self.std = x.mean(0), x.std(0)\n    def __len__(self):\n        return len(self.x)\n    def __getitem__(self, i):\n        return (self.x[i] - self.mean) / self.std\nraw = torch.tensor([[100., 1.], [200., 2.], [300., 3.]])\nds = Norm(raw)\nprint(ds[0], ds[2])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "The dataset stores the mean and spread of each column."
+    },
+    {
+     "to": 12,
+     "say": "Each item comes out centred and scaled, whatever the raw units."
+    }
+   ],
+   "explain": {
+    "beginner": "Networks learn faster when every input feature has a similar scale. Subtract the mean and divide by the spread, computed from the training data.",
+    "interview": "Compute normalisation statistics on the training split only and reuse them for validation/test (otherwise leakage). For images, per-channel mean/std is standard."
+   },
+   "takeaway": "Normalise with statistics from the training set, applied everywhere.",
+   "interview": {
+    "q": "Where should normalisation statistics come from?",
+    "a": "From the training set only; then apply the same numbers to validation, test and production data."
+   }
+  },
+  {
+   "title": "Random augmentation",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "torch.manual_seed(0)\ndef augment(img):\n    if torch.rand(1) < 0.5:\n        img = img.flip(-1)\n    return img + 0.1 * torch.randn_like(img)\nimg = torch.tensor([[1., 2., 3.]])\nprint(augment(img))\nprint(augment(img))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Randomly flip left-right, then add a little noise."
+    },
+    {
+     "to": 8,
+     "say": "The same image comes out different each time."
+    }
+   ],
+   "explain": {
+    "beginner": "Augmentation makes new training examples by changing old ones a little: flips, crops, noise. The label stays the same, so the model learns to ignore those changes.",
+    "interview": "Augment only the training set. Choose transforms that preserve the label (flipping digits like 6/9 does not). torchvision.transforms.v2 provides crops, colour jitter, RandAugment, MixUp/CutMix."
+   },
+   "takeaway": "Augment training data with label-preserving random changes; never augment test data.",
+   "interview": {
+    "q": "How does data augmentation reduce overfitting?",
+    "a": "It enlarges the effective training set with label-preserving variations, teaching invariances so the model cannot memorise exact pixels."
+   }
+  },
+  {
+   "title": "Compose transforms",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "def compose(*fns):\n    def run(x):\n        for f in fns:\n            x = f(x)\n        return x\n    return run\nto_float = lambda x: x.float() / 255\ncenter = lambda x: x - 0.5\npipeline = compose(to_float, center)\nprint(pipeline(torch.tensor([0, 128, 255])))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "compose chains functions, like torchvision's Compose."
+    },
+    {
+     "to": 10,
+     "say": "Pixels 0..255 → 0..1 → centred around 0."
+    }
+   ],
+   "explain": {
+    "beginner": "Transforms are small functions applied in order. Chaining them keeps your preprocessing tidy and identical everywhere.",
+    "interview": "torchvision's `transforms.Compose` is exactly this pattern. Keep train and eval pipelines separate: eval gets only deterministic steps (resize, normalise)."
+   },
+   "takeaway": "A transform pipeline is just functions applied in order.",
+   "interview": {
+    "q": "What should differ between your train and eval transforms?",
+    "a": "Train adds random augmentation; eval uses only deterministic preprocessing (resize, center crop, normalise) so results are repeatable."
+   }
+  }
+ ]
+}

@@ -1,0 +1,92 @@
+{
+ "slug": "numpy-moves-you-need",
+ "part": 0,
+ "order": 2,
+ "title": "NumPy moves you need",
+ "summary": "Broadcasting, axis arguments, boolean masks, argsort and a stable log-sum-exp: the handful of NumPy tricks every from-scratch answer uses.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "axis and keepdims",
+   "code": "X = np.array([[1., 2., 3.], [4., 5., 6.]])\nprint(X.sum(axis=0))\nprint(X.sum(axis=1))\nrow_means = X.mean(axis=1, keepdims=True)\nprint(row_means.shape)\nprint(X - row_means)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "axis=0 collapses rows: one number per column."
+    },
+    {
+     "to": 3,
+     "say": "axis=1 collapses columns: one number per row."
+    },
+    {
+     "to": 6,
+     "say": "keepdims keeps a (2, 1) shape so it broadcasts back against X."
+    }
+   ],
+   "explain": {
+    "beginner": "`axis` says which direction to collapse. `keepdims=True` keeps the result shaped so you can subtract it from the original.",
+    "interview": "Rows are samples (axis 0), columns are features (axis 1) by convention. keepdims avoids reshape bugs in softmax, normalisation and centering."
+   },
+   "takeaway": "axis=0 per column, axis=1 per row; keepdims for broadcasting back.",
+   "interview": {
+    "q": "Normalise each row of X to sum to 1 in one line.",
+    "a": "`X / X.sum(axis=1, keepdims=True)`."
+   }
+  },
+  {
+   "title": "Pairwise distances without loops",
+   "code": "A = np.array([[0., 0.], [1., 1.], [3., 4.]])\nB = np.array([[0., 0.], [3., 4.]])\ndiff = A[:, None, :] - B[None, :, :]\nprint(diff.shape)\nD = np.sqrt((diff ** 2).sum(-1))\nprint(D)\nD2 = (A**2).sum(1)[:, None] + (B**2).sum(1)[None] - 2 * A @ B.T\nprint(np.allclose(D, np.sqrt(np.maximum(D2, 0))))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Broadcast (3,1,2) against (1,2,2) to get every pair: (3, 2, 2)."
+    },
+    {
+     "to": 6,
+     "say": "Distance from each A row to each B row."
+    },
+    {
+     "to": 8,
+     "say": "The memory-light version: |a|² + |b|² − 2a·b."
+    }
+   ],
+   "explain": {
+    "beginner": "Compute the distance from every point to every other point with broadcasting, no loops. This powers k-NN and k-means.",
+    "interview": "The 3-D diff uses O(n·m·d) memory; the |a|²+|b|²−2ab trick uses a matrix multiply and O(n·m) memory. Clip tiny negatives from rounding before sqrt."
+   },
+   "takeaway": "Pairwise distances: |a|² + |b|² − 2·A·Bᵀ, clipped at 0.",
+   "interview": {
+    "q": "Compute all pairwise Euclidean distances between two matrices efficiently.",
+    "a": "Use ||a||² + ||b||² − 2·A·Bᵀ with broadcasting, clip negatives to zero, then sqrt; it is one matrix multiply and avoids an n×m×d temporary."
+   }
+  },
+  {
+   "title": "Masks, argsort and log-sum-exp",
+   "code": "scores = np.array([0.2, 0.9, 0.4, 0.7])\nprint(scores[scores > 0.5])\nprint(np.argsort(-scores)[:2])\nz = np.array([1000., 1001., 1002.])\nnaive = np.log(np.sum(np.exp(z)))\nm = z.max()\nstable = m + np.log(np.sum(np.exp(z - m)))\nprint(naive, round(stable, 4))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Boolean mask: keep scores above 0.5."
+    },
+    {
+     "to": 3,
+     "say": "argsort of the negatives = indices of the top 2."
+    },
+    {
+     "to": 8,
+     "say": "exp(1000) overflows to inf; subtracting the max first gives the right answer."
+    }
+   ],
+   "explain": {
+    "beginner": "Masks pick elements by a condition, argsort gives positions in sorted order, and subtracting the max before exp keeps big numbers from overflowing.",
+    "interview": "Log-sum-exp with max subtraction is the basis of stable softmax and cross-entropy. Use np.argpartition for top-k in O(n) when n is large."
+   },
+   "takeaway": "Subtract the max before exp: log-sum-exp never overflows.",
+   "interview": {
+    "q": "Why subtract the max in softmax?",
+    "a": "exp of large logits overflows; softmax is invariant to adding a constant, so subtracting the max keeps values ≤ 0 and the result is unchanged and stable."
+   }
+  }
+ ]
+}

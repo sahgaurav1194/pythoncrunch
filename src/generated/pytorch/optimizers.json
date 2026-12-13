@@ -1,0 +1,232 @@
+{
+ "slug": "optimizers",
+ "part": 2,
+ "order": 4,
+ "title": "Optimizers",
+ "summary": "SGD takes a step down the gradient; momentum and Adam make those steps smarter. Watch one weight move under each.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One SGD step by hand",
+   "code": "w = torch.tensor(5.0, requires_grad=True)\nopt = torch.optim.SGD([w], lr=0.1)\nloss = w ** 2\nloss.backward()\nprint(\"grad\", w.grad.item())\nopt.step()\nprint(\"new w\", w.item())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Minimise w² starting from w = 5.",
+     "out": "",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "5.",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "SGD",
+       "v": "lr=0.1",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "say": "The gradient is 2w = 10.",
+     "out": "grad 10.0\n",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "5.",
+       "ch": false
+      },
+      {
+       "n": "opt",
+       "t": "SGD",
+       "v": "lr=0.1",
+       "ch": false
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "25.",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "SGD: w = w − lr·grad = 5 − 0.1·10 = 4.",
+     "out": "new w 4.0\n",
+     "vars": [
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "4.",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "SGD",
+       "v": "lr=0.1",
+       "ch": false
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "25.",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An optimizer moves each weight a little bit against its gradient. The learning rate (`lr`) says how big a step to take.",
+    "interview": "Plain SGD: θ ← θ − η∇L. The optimizer only sees `.grad`; it does not care how it was computed. The learning rate is the most important hyperparameter to tune."
+   },
+   "takeaway": "step() does w = w − lr × grad (for plain SGD).",
+   "interview": {
+    "q": "What happens if the learning rate is too high or too low?",
+    "a": "Too high: loss oscillates or diverges. Too low: training is very slow or gets stuck. Use an LR finder or schedule."
+   }
+  },
+  {
+   "title": "SGD vs momentum vs Adam",
+   "code": "for name in [\"SGD\", \"momentum\", \"Adam\"]:\n    w = torch.tensor(5.0, requires_grad=True)\n    if name == \"Adam\":\n        opt = torch.optim.Adam([w], lr=0.3)\n    else:\n        m = 0.9 if name == \"momentum\" else 0.0\n        opt = torch.optim.SGD([w], lr=0.01, momentum=m)\n    for _ in range(20):\n        opt.zero_grad()\n        (w ** 2).backward()\n        opt.step()\n    print(name, round(w.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Same problem, 20 steps, goal w = 0. SGD crawls to 3.34, momentum overshoots past 0 to -1.35, Adam lands near 0.",
+     "out": "SGD 3.338\nmomentum -1.353\nAdam -0.092\n",
+     "vars": [
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'Adam'",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "Tensor float32 [] grad",
+       "v": "-0.09247",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "float",
+       "v": "0.9",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.3",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Different optimizers walk downhill differently. Momentum keeps some speed from previous steps. Adam adapts the step size for each weight. After 20 steps plain SGD has barely moved, momentum has rushed past the target, and Adam is closest.",
+    "interview": "Momentum accumulates a velocity, damping oscillation and speeding up along consistent directions (can overshoot). Adam keeps per-parameter running means of g and g² and divides by √v, so step size is roughly lr regardless of gradient scale. AdamW decouples weight decay and is the default for Transformers."
+   },
+   "takeaway": "SGD steps by the gradient; momentum adds speed; Adam scales each weight's step.",
+   "interview": {
+    "q": "Why is AdamW preferred over Adam with weight_decay?",
+    "a": "In Adam, L2 weight decay is folded into the gradient and then rescaled by the adaptive denominator; AdamW applies decay directly to the weights, which regularises as intended."
+   }
+  },
+  {
+   "title": "Parameter groups",
+   "code": "model = nn.Sequential(nn.Linear(4, 4), nn.Linear(4, 2))\nopt = torch.optim.AdamW([\n    {\"params\": model[0].parameters(), \"lr\": 1e-4},\n    {\"params\": model[1].parameters()},\n], lr=1e-3, weight_decay=0.01)\nfor g in opt.param_groups:\n    print(g[\"lr\"], g[\"weight_decay\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Two groups: the first layer gets a smaller learning rate.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 30 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=4, bias=True) (1): Linear(in_features=4, out_features=2, bias=True)…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.0001",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "Each group keeps its own settings.",
+     "out": "0.0001 0.01\n0.001 0.01\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 30 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=4, bias=True) (1): Linear(in_features=4, out_features=2, bias=True)…",
+       "ch": false
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.0001",
+       "ch": false
+      },
+      {
+       "n": "g",
+       "t": "dict (12)",
+       "v": "{'params': [Parameter containing:\ntensor([[ 0.1816,  0.4152, -0.1029,  0.3742],\n        [-0.0806,  0.0529,  0.4527, -0.…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You can give different parts of the model different learning rates. A common case: a small rate for pretrained layers, a bigger one for the new head.",
+    "interview": "Param groups enable discriminative learning rates for fine-tuning and excluding biases/LayerNorm from weight decay, a standard Transformer recipe. Schedulers scale each group's lr."
+   },
+   "takeaway": "Param groups give layers their own learning rates or weight decay.",
+   "interview": {
+    "q": "How would you fine-tune a pretrained backbone with a fresh classification head?",
+    "a": "Use parameter groups: a small LR (or frozen) for the backbone, a larger LR for the head; optionally unfreeze gradually."
+   }
+  }
+ ],
+ "kind": "code"
+}

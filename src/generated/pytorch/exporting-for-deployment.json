@@ -1,0 +1,285 @@
+{
+ "slug": "exporting-for-deployment",
+ "part": 6,
+ "order": 2,
+ "title": "Exporting for deployment",
+ "summary": "Capture the model as a graph with torch.export, check it matches eager mode, and export to ONNX for other runtimes.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "torch.export captures a graph",
+   "code": "model = nn.Sequential(nn.Linear(4, 8), nn.ReLU(),\n                      nn.Linear(8, 2)).eval()\nx = torch.randn(1, 4)\nep = torch.export.export(model, (x,))\nprint(type(ep).__name__)\nprint([n.target.__name__ for n in ep.graph.nodes\n       if n.op == \"call_function\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Trace the model with an example input into an ExportedProgram.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 58 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=8, bias=True) (1): ReLU() (2): Linear(in_features=8, out_features=2…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 4]",
+       "v": "[[0.255, 1.804, -0.4502, -0.483]]",
+       "ch": true
+      },
+      {
+       "n": "ep",
+       "t": "ExportedProgram",
+       "v": "torch.ExportedProgram",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7
+     ],
+     "say": "The graph is a flat list of ops: linear, relu, linear.",
+     "out": "ExportedProgram\n['linear.default', 'relu.default', 'linear.default']\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 58 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=8, bias=True) (1): ReLU() (2): Linear(in_features=8, out_features=2…",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 4]",
+       "v": "[[0.255, 1.804, -0.4502, -0.483]]",
+       "ch": false
+      },
+      {
+       "n": "ep",
+       "t": "ExportedProgram",
+       "v": "torch.ExportedProgram",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To run a model outside Python training code, freeze it into a graph of operations. `torch.export` does that from an example input.",
+    "interview": "torch.export produces a sound, full graph (no Python fallbacks); data-dependent control flow must use `torch.cond` or be removed. It is the entry point for AOTInductor, ExecuTorch (mobile) and the new ONNX exporter. TorchScript is in maintenance mode."
+   },
+   "takeaway": "torch.export turns a model into a standalone graph of ops.",
+   "interview": {
+    "q": "What replaced TorchScript for deploying PyTorch models?",
+    "a": "torch.export (ExportedProgram), consumed by AOTInductor, ExecuTorch and the ONNX exporter; TorchScript is legacy."
+   }
+  },
+  {
+   "title": "Dynamic batch size",
+   "code": "model = nn.Linear(4, 2).eval()\nx = torch.randn(2, 4)\nbatch = torch.export.Dim(\"batch\")\nep = torch.export.export(model, (x,),\n                         dynamic_shapes={\"input\": {0: batch}})\nout = ep.module()(torch.randn(7, 4))\nprint(out.shape)\nprint(torch.allclose(ep.module()(x), model(x)))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Mark dimension 0 as dynamic so any batch size works.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Linear · 10 params",
+       "v": "Linear(in_features=4, out_features=2, bias=True)",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [2, 4]",
+       "v": "[[0.1604, -0.6065, -0.7831, 1.062], [-0.2613, 1.067, 0.4159, 0.8396]]",
+       "ch": true
+      },
+      {
+       "n": "batch",
+       "t": "Dim",
+       "v": "Dim('batch', min=0)",
+       "ch": true
+      },
+      {
+       "n": "ep",
+       "t": "ExportedProgram",
+       "v": "torch.ExportedProgram",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "The exported program accepts a batch of 7.",
+     "out": "torch.Size([7, 2])\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Linear · 10 params",
+       "v": "Linear(in_features=4, out_features=2, bias=True)",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [2, 4]",
+       "v": "[[0.1604, -0.6065, -0.7831, 1.062], [-0.2613, 1.067, 0.4159, 0.8396]]",
+       "ch": false
+      },
+      {
+       "n": "batch",
+       "t": "Dim",
+       "v": "Dim('batch', min=0)",
+       "ch": false
+      },
+      {
+       "n": "ep",
+       "t": "ExportedProgram",
+       "v": "torch.ExportedProgram",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [7, 2] grad",
+       "v": "[[-0.3687, 0.235], [0.1671, 0.1636], [-0.1399, -0.4164], [-0.07127, -0.2059], [-1.003, 0.7736], [0.2769, -0.2042], [0.5101, 0.01722]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "And matches the eager model on the same input.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Linear · 10 params",
+       "v": "Linear(in_features=4, out_features=2, bias=True)",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [2, 4]",
+       "v": "[[0.1604, -0.6065, -0.7831, 1.062], [-0.2613, 1.067, 0.4159, 0.8396]]",
+       "ch": false
+      },
+      {
+       "n": "batch",
+       "t": "Dim",
+       "v": "Dim('batch', min=0)",
+       "ch": false
+      },
+      {
+       "n": "ep",
+       "t": "ExportedProgram",
+       "v": "torch.ExportedProgram",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [7, 2] grad",
+       "v": "[[-0.3687, 0.235], [0.1671, 0.1636], [-0.1399, -0.4164], [-0.07127, -0.2059], [-1.003, 0.7736], [0.2769, -0.2042], [0.5101, 0.01722]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "By default an export is fixed to the example's shape. Mark the batch size as dynamic so the server can send any number of rows.",
+    "interview": "Always compare exported vs eager outputs on real inputs (allclose). `dynamic_shapes` keys are the forward argument names (`input` for nn.Linear)."
+   },
+   "takeaway": "Mark batch as dynamic and check exported outputs match eager.",
+   "interview": {
+    "q": "How do you validate an exported model before shipping?",
+    "a": "Run the same inputs through eager and exported versions and compare with a tolerance, including different batch sizes and edge cases."
+   }
+  },
+  {
+   "title": "ONNX for other runtimes",
+   "code": "model = nn.Sequential(nn.Linear(4, 3), nn.Softmax(-1)).eval()\nonnx_prog = torch.onnx.export(model, (torch.randn(1, 4),),\n                              dynamo=True, verbose=False)\nonnx_prog.save(\"model.onnx\")\nimport onnx\nm = onnx.load(\"model.onnx\")\nprint([n.op_type for n in m.graph.node])\nprint(m.graph.input[0].name)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Export to ONNX through torch.export (dynamo=True) and save.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 15 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=3, bias=True) (1): Softmax(dim=-1) )",
+       "ch": true
+      },
+      {
+       "n": "onnx_prog",
+       "t": "ONNXProgram",
+       "v": "ONNXProgram(\n    model=\n        <\n            ir_version=10,\n            opset_imports={'': 20},\n  …",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "The file holds standard ONNX ops any ONNX runtime can execute.",
+     "out": "['Gemm', 'Softmax']\ninput\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 15 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=3, bias=True) (1): Softmax(dim=-1) )",
+       "ch": false
+      },
+      {
+       "n": "onnx_prog",
+       "t": "ONNXProgram",
+       "v": "ONNXProgram(\n    model=\n        <\n            ir_version=10,\n            opset_imports={'': 20},\n  …",
+       "ch": false
+      },
+      {
+       "n": "m",
+       "t": "ModelProto",
+       "v": "ModelProto(ir_version=10, opset_import={'': 20}, producer_name='pytorch', producer_version='2.15.0+…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "ONNX is a common file format for models. Export once, then run it with ONNX Runtime, TensorRT or in a browser, without PyTorch installed.",
+    "interview": "ONNX decouples training from serving stacks (C++, C#, JS, edge). Check op coverage and opset version, validate numerics with ONNX Runtime, and quantize there if needed."
+   },
+   "takeaway": "Export to ONNX to serve with ONNX Runtime or TensorRT, no PyTorch needed.",
+   "interview": {
+    "q": "Why export a PyTorch model to ONNX?",
+    "a": "To run it in optimised, framework-independent runtimes (ONNX Runtime, TensorRT, OpenVINO) on servers, mobile or browsers without a Python/PyTorch dependency."
+   }
+  }
+ ],
+ "kind": "code"
+}

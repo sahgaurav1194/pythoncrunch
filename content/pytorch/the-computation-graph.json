@@ -1,0 +1,92 @@
+{
+ "slug": "the-computation-graph",
+ "part": 1,
+ "order": 2,
+ "title": "The computation graph",
+ "summary": "Every operation on a tracked tensor leaves a grad_fn. Follow the chain rule backwards through a tiny two-layer graph.",
+ "minutes": 5,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "grad_fn records history",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "x = torch.tensor(2.0, requires_grad=True)\na = x * 3\nb = a + 1\nprint(a.grad_fn.name())\nprint(b.grad_fn.name())\nprint(x.is_leaf, b.is_leaf)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "a = 3x, b = a + 1."
+    },
+    {
+     "to": 5,
+     "say": "Each result remembers the operation that made it."
+    },
+    {
+     "to": 6,
+     "say": "x is a leaf (we made it); b is not (it was computed)."
+    }
+   ],
+   "explain": {
+    "beginner": "Every time you compute with a tracked tensor, PyTorch writes down how. That record (`grad_fn`) is the graph that `backward()` walks.",
+    "interview": "The graph is built dynamically each forward pass (define-by-run), so Python control flow just works. Only leaf tensors keep `.grad` by default; call `retain_grad()` on intermediates if you need theirs."
+   },
+   "takeaway": "Each computed tensor knows its grad_fn. The graph is rebuilt on every forward pass.",
+   "interview": {
+    "q": "What is a leaf tensor?",
+    "a": "A tensor created by the user (not by an op on tracked tensors). Parameters are leaves; only leaves get `.grad` populated by default."
+   }
+  },
+  {
+   "title": "The chain rule, automatically",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "x = torch.tensor(2.0, requires_grad=True)\nh = torch.tanh(x * 0.5)\ny = h ** 2\ny.backward()\nmanual = 2 * h * (1 - h ** 2) * 0.5\nprint(x.grad, manual.item())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Two steps: h = tanh(x/2), then y = h²."
+    },
+    {
+     "to": 4,
+     "say": "backward multiplies local slopes along the chain."
+    },
+    {
+     "to": 6,
+     "say": "The hand-written chain rule gives the same number."
+    }
+   ],
+   "explain": {
+    "beginner": "For y = f(g(x)), the slope is the slope of f times the slope of g. Autograd does this multiplication for you through any number of steps.",
+    "interview": "Each op implements its local derivative; backward multiplies upstream gradient by local Jacobian (VJP) node by node. That is backpropagation; nothing more magic."
+   },
+   "takeaway": "Backprop = chain rule applied op by op, backwards.",
+   "interview": {
+    "q": "How is backpropagation related to the chain rule?",
+    "a": "Backprop is the chain rule applied in reverse order over the computation graph, reusing upstream gradients so each op's local derivative is applied once."
+   }
+  },
+  {
+   "title": "Graphs are freed after backward",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "x = torch.tensor(1.0, requires_grad=True)\ny = x.exp()\ny.backward()\ny.backward()\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The first backward works and frees the saved values."
+    },
+    {
+     "to": 4,
+     "say": "A second backward through the same graph fails.",
+     "error": true
+    }
+   ],
+   "explain": {
+    "beginner": "To save memory, PyTorch throws away the graph after `backward()`. If you really need to go backward twice, pass `retain_graph=True` the first time.",
+    "interview": "Saved activations are the main memory cost of training. Freeing them after backward is why each iteration rebuilds the graph. `retain_graph=True` is rarely needed (e.g. multiple losses sharing a trunk, though summing them is usually better)."
+   },
+   "takeaway": "backward() frees the graph. Rebuild it with a new forward pass each step.",
+   "interview": {
+    "q": "What dominates GPU memory during training, apart from the weights?",
+    "a": "Activations saved for the backward pass (plus gradients and optimizer state). Activation checkpointing trades compute to recompute them."
+   }
+  }
+ ]
+}

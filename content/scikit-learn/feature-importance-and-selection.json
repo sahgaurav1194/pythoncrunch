@@ -1,0 +1,90 @@
+{
+ "slug": "feature-importance-and-selection",
+ "part": 4,
+ "order": 5,
+ "title": "Feature importance and selection",
+ "summary": "Compare impurity importance with permutation importance, and select features inside a pipeline.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "Permutation importance",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.ensemble import RandomForestClassifier\nfrom sklearn.inspection import permutation_importance\nrf = RandomForestClassifier(n_estimators=100, random_state=0)\nrf.fit(X_tr, y_tr)\nr = permutation_importance(rf, X_te, y_te, n_repeats=5,\n                           random_state=0)\ntop = pd.Series(r.importances_mean, index=X.columns)\nprint(top.sort_values(ascending=False).head(4).round(3))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Train a forest."
+    },
+    {
+     "to": 6,
+     "say": "Shuffle one column at a time on the test set and measure how much accuracy drops."
+    },
+    {
+     "to": 8,
+     "say": "The columns whose shuffling hurts most."
+    }
+   ],
+   "explain": {
+    "beginner": "To see which features a model relies on, scramble one column and see how much worse it gets. A big drop means an important feature.",
+    "interview": "Permutation importance is model-agnostic and computed on held-out data. Impurity-based `feature_importances_` is biased toward high-cardinality features and computed on training data. Correlated features share importance, so each can look unimportant."
+   },
+   "takeaway": "Permutation importance on held-out data beats impurity importance.",
+   "interview": {
+    "q": "Why can impurity-based feature importance mislead?",
+    "a": "It is computed on training data, favours high-cardinality and continuous features, and splits credit among correlated features."
+   }
+  },
+  {
+   "title": "Correlated features share credit",
+   "code": "from sklearn.ensemble import RandomForestRegressor\nfrom sklearn.inspection import permutation_importance\nrng = np.random.default_rng(0)\na = rng.normal(size=500)\ntwin = a + rng.normal(scale=0.01, size=500)\nXc = pd.DataFrame({\"a\": a, \"a_copy\": twin,\n                   \"noise\": rng.normal(size=500)})\nyc = 3 * a + rng.normal(scale=0.1, size=500)\nrf = RandomForestRegressor(n_estimators=50, random_state=0).fit(Xc, yc)\nr = permutation_importance(rf, Xc, yc, n_repeats=5, random_state=0)\nprint(dict(zip(Xc.columns, r.importances_mean.round(2).tolist())))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "a_copy is almost identical to a."
+    },
+    {
+     "to": 11,
+     "say": "The model can use either, so importance is split between the twins."
+    }
+   ],
+   "explain": {
+    "beginner": "If two columns carry the same information, the model can use either one, so each looks less important than the information really is.",
+    "interview": "Group correlated features (clustering on correlation) and permute groups together, or drop duplicates before interpreting. SHAP values have the same issue."
+   },
+   "takeaway": "Correlated twins split importance; group them before reading importances.",
+   "interview": {
+    "q": "Two highly correlated features both show low importance. Should you drop both?",
+    "a": "No: together they may be important; permuting one leaves the other. Evaluate them as a group or drop one and recheck."
+   }
+  },
+  {
+   "title": "Select inside the pipeline",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.feature_selection import SelectFromModel\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nl1 = LogisticRegression(l1_ratio=1.0, alpha=10, solver=\"liblinear\")\npipe = make_pipeline(StandardScaler(), SelectFromModel(l1),\n                     LogisticRegression())\npipe.fit(X_tr, y_tr)\nkept = pipe[1].get_support().sum()\nprint(kept, \"of\", X.shape[1], \"kept\")\nprint(round(pipe.score(X_te, y_te), 3))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "An L1 model picks features; a second model trains on just those."
+    },
+    {
+     "to": 10,
+     "say": "Only a handful of the 30 features survive."
+    },
+    {
+     "to": 11,
+     "say": "Accuracy holds up with far fewer features."
+    }
+   ],
+   "explain": {
+    "beginner": "Fewer features means a simpler, faster model. An L1 model can pick the useful ones, and the selection sits inside the pipeline so it is redone in every fold.",
+    "interview": "SelectFromModel (L1 or tree importances), RFE/RFECV, SequentialFeatureSelector. Always select inside the pipeline to avoid the leakage shown earlier."
+   },
+   "takeaway": "Select features with SelectFromModel inside the pipeline.",
+   "interview": {
+    "q": "Name three feature-selection approaches.",
+    "a": "Filter (univariate tests like mutual information), wrapper (RFE, sequential selection with CV), and embedded (L1 regularisation, tree importances)."
+   }
+  }
+ ]
+}

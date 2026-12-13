@@ -1,0 +1,92 @@
+{
+ "slug": "softmax-and-cross-entropy",
+ "part": 2,
+ "order": 1,
+ "title": "Softmax and cross-entropy",
+ "summary": "Stable softmax, cross-entropy from logits, and the famous gradient: probabilities minus the one-hot label.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Stable softmax",
+   "code": "def softmax(z):\n    z = z - z.max(axis=-1, keepdims=True)\n    e = np.exp(z)\n    return e / e.sum(axis=-1, keepdims=True)\nlogits = np.array([[2.0, 1.0, 0.1], [1000., 1001., 1002.]])\np = softmax(logits)\nprint(p.round(3))\nprint(p.sum(axis=1))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Subtract each row's max, exponentiate, divide by the row sum."
+    },
+    {
+     "to": 7,
+     "say": "Works even for logits of 1000."
+    },
+    {
+     "to": 8,
+     "say": "Each row sums to 1."
+    }
+   ],
+   "explain": {
+    "beginner": "Softmax turns a row of scores into probabilities that add up to 1. Subtracting the biggest score first stops the numbers from blowing up.",
+    "interview": "Softmax is shift-invariant, so max subtraction is free. Use axis=-1 and keepdims so it works on batches of any rank."
+   },
+   "takeaway": "softmax(z) = exp(z − max) / Σ exp(z − max), row-wise.",
+   "interview": {
+    "q": "Implement softmax for a batch of logits.",
+    "a": "Subtract the row max, exponentiate, and divide by the row sum with keepdims=True along the last axis."
+   }
+  },
+  {
+   "title": "Cross-entropy from logits",
+   "code": "def log_softmax(z):\n    z = z - z.max(axis=-1, keepdims=True)\n    return z - np.log(np.exp(z).sum(axis=-1, keepdims=True))\ndef cross_entropy(logits, y):\n    lp = log_softmax(logits)\n    return -lp[np.arange(len(y)), y].mean()\nlogits = np.array([[2.0, 1.0, 0.1], [0.5, 2.5, 0.3]])\ny = np.array([0, 1])\nprint(round(cross_entropy(logits, y), 4))\nprint(round(cross_entropy(logits, np.array([2, 2])), 4))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Log-softmax stays stable; pick each row's log-probability of the true class."
+    },
+    {
+     "to": 9,
+     "say": "Right classes have high scores: low loss."
+    },
+    {
+     "to": 10,
+     "say": "Wrong labels: much higher loss."
+    }
+   ],
+   "explain": {
+    "beginner": "Cross-entropy is the average of −log(probability given to the correct class). Confident and right is near 0; confident and wrong is large.",
+    "interview": "Compute it from logits via log-softmax, never log(softmax(...)), to avoid log(0). Fancy indexing `lp[np.arange(n), y]` picks the true-class entries."
+   },
+   "takeaway": "CE = −mean(log_softmax(logits)[i, yᵢ]).",
+   "interview": {
+    "q": "Why compute cross-entropy from logits rather than probabilities?",
+    "a": "log(softmax) can hit log(0) = −inf for very negative logits; log-softmax via log-sum-exp is exact and stable, which is why frameworks fuse them."
+   }
+  },
+  {
+   "title": "Gradient = p − one_hot",
+   "code": "def softmax(z):\n    e = np.exp(z - z.max(-1, keepdims=True))\n    return e / e.sum(-1, keepdims=True)\ndef ce(z, y):\n    return -np.log(softmax(z)[np.arange(len(y)), y]).mean()\nz = np.array([[2.0, 1.0, 0.1]]); y = np.array([0])\ngrad = softmax(z) - np.eye(3)[y]\nnum = np.zeros_like(z)\nfor j in range(3):\n    dz = np.zeros_like(z); dz[0, j] = 1e-5\n    num[0, j] = (ce(z + dz, y) - ce(z - dz, y)) / 2e-5\nprint(grad.round(5))\nprint(num.round(5))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Analytic gradient: softmax probabilities minus the one-hot label."
+    },
+    {
+     "to": 11,
+     "say": "Numerical check: nudge each logit a little and see how the loss moves."
+    },
+    {
+     "to": 13,
+     "say": "They match: the formula is right."
+    }
+   ],
+   "explain": {
+    "beginner": "The slope of the loss for each score is simply the predicted probability minus 1 for the right class (minus 0 for others). We check it by nudging each score.",
+    "interview": "Gradient checking with central differences is the standard way to validate backprop in interviews. Divide by batch size for a mean loss."
+   },
+   "takeaway": "d(CE)/d(logits) = softmax − one_hot (÷ batch size).",
+   "interview": {
+    "q": "What is the gradient of softmax cross-entropy w.r.t. the logits?",
+    "a": "softmax(z) − one_hot(y), averaged over the batch; this simple form is why the two are fused."
+   }
+  }
+ ]
+}

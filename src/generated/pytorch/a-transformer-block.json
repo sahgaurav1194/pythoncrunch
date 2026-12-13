@@ -1,0 +1,310 @@
+{
+ "slug": "a-transformer-block",
+ "part": 5,
+ "order": 3,
+ "title": "A Transformer block",
+ "summary": "Write scaled dot-product attention in four lines, then wrap it with multi-head attention, residuals, LayerNorm and an MLP.",
+ "minutes": 8,
+ "steps": [
+  {
+   "title": "Attention in four lines",
+   "code": "torch.manual_seed(0)\nq = torch.randn(1, 3, 4)\nk = torch.randn(1, 3, 4)\nv = torch.randn(1, 3, 4)\nscores = q @ k.transpose(-2, -1) / 4 ** 0.5\nweights = scores.softmax(dim=-1)\nout = weights @ v\nprint(weights.round(decimals=2))\nref = F.scaled_dot_product_attention(q, k, v)\nprint(torch.allclose(out, ref, atol=1e-6))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "3 tokens, each with a query, key and value of size 4.",
+     "out": "",
+     "vars": [
+      {
+       "n": "q",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[1.541, -0.2934, -2.179, 0.5684], [-1.085, -1.399, 0.4033, 0.838], [-0.7193, -0.4033, -0.5966, 0.182]]]",
+       "ch": true
+      },
+      {
+       "n": "k",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[-0.8567, 1.101, -1.071, 0.1227], [-0.5663, 0.3731, -0.892, -1.509], [0.3704, 1.457, 0.9398, 0.7748]]]",
+       "ch": true
+      },
+      {
+       "n": "v",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1919, 1.264, -1.29, -0.7911], [-0.02088, -0.7185, 0.5186, -1.313], [0.192, 0.5428, -2.219, 0.259]]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Compare every query with every key, scale by √d, softmax each row.",
+     "out": "",
+     "vars": [
+      {
+       "n": "q",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[1.541, -0.2934, -2.179, 0.5684], [-1.085, -1.399, 0.4033, 0.838], [-0.7193, -0.4033, -0.5966, 0.182]]]",
+       "ch": false
+      },
+      {
+       "n": "k",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[-0.8567, 1.101, -1.071, 0.1227], [-0.5663, 0.3731, -0.892, -1.509], [0.3704, 1.457, 0.9398, 0.7748]]]",
+       "ch": false
+      },
+      {
+       "n": "v",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1919, 1.264, -1.29, -0.7911], [-0.02088, -0.7185, 0.5186, -1.313], [0.192, 0.5428, -2.219, 0.259]]]",
+       "ch": false
+      },
+      {
+       "n": "scores",
+       "t": "Tensor float32 [1, 3, 3]",
+       "v": "[[[0.3803, 0.05174, -0.7319], [-0.4697, -0.7661, -0.7052], [0.4168, 0.2572, -0.6368]]]",
+       "ch": true
+      },
+      {
+       "n": "weights",
+       "t": "Tensor float32 [1, 3, 3]",
+       "v": "[[[0.4881, 0.3514, 0.1605], [0.3947, 0.2935, 0.3119], [0.4543, 0.3873, 0.1584]]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "Each row of weights sums to 1: how much token i looks at token j.",
+     "out": "tensor([[[0.4900, 0.3500, 0.1600],\n         [0.3900, 0.2900, 0.3100],\n         [0.4500, 0.3900, 0.1600]]])\n",
+     "vars": [
+      {
+       "n": "q",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[1.541, -0.2934, -2.179, 0.5684], [-1.085, -1.399, 0.4033, 0.838], [-0.7193, -0.4033, -0.5966, 0.182]]]",
+       "ch": false
+      },
+      {
+       "n": "k",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[-0.8567, 1.101, -1.071, 0.1227], [-0.5663, 0.3731, -0.892, -1.509], [0.3704, 1.457, 0.9398, 0.7748]]]",
+       "ch": false
+      },
+      {
+       "n": "v",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1919, 1.264, -1.29, -0.7911], [-0.02088, -0.7185, 0.5186, -1.313], [0.192, 0.5428, -2.219, 0.259]]]",
+       "ch": false
+      },
+      {
+       "n": "scores",
+       "t": "Tensor float32 [1, 3, 3]",
+       "v": "[[[0.3803, 0.05174, -0.7319], [-0.4697, -0.7661, -0.7052], [0.4168, 0.2572, -0.6368]]]",
+       "ch": false
+      },
+      {
+       "n": "weights",
+       "t": "Tensor float32 [1, 3, 3]",
+       "v": "[[[0.4881, 0.3514, 0.1605], [0.3947, 0.2935, 0.3119], [0.4543, 0.3873, 0.1584]]]",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1171, 0.4515, -0.8037, -0.8058], [0.1295, 0.4572, -1.049, -0.6166], [0.1095, 0.3819, -0.7369, -0.8267]]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9,
+      10
+     ],
+     "say": "PyTorch's fused version gives the same result.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "q",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[1.541, -0.2934, -2.179, 0.5684], [-1.085, -1.399, 0.4033, 0.838], [-0.7193, -0.4033, -0.5966, 0.182]]]",
+       "ch": false
+      },
+      {
+       "n": "k",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[-0.8567, 1.101, -1.071, 0.1227], [-0.5663, 0.3731, -0.892, -1.509], [0.3704, 1.457, 0.9398, 0.7748]]]",
+       "ch": false
+      },
+      {
+       "n": "v",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1919, 1.264, -1.29, -0.7911], [-0.02088, -0.7185, 0.5186, -1.313], [0.192, 0.5428, -2.219, 0.259]]]",
+       "ch": false
+      },
+      {
+       "n": "scores",
+       "t": "Tensor float32 [1, 3, 3]",
+       "v": "[[[0.3803, 0.05174, -0.7319], [-0.4697, -0.7661, -0.7052], [0.4168, 0.2572, -0.6368]]]",
+       "ch": false
+      },
+      {
+       "n": "weights",
+       "t": "Tensor float32 [1, 3, 3]",
+       "v": "[[[0.4881, 0.3514, 0.1605], [0.3947, 0.2935, 0.3119], [0.4543, 0.3873, 0.1584]]]",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1171, 0.4515, -0.8037, -0.8058], [0.1295, 0.4572, -1.049, -0.6166], [0.1095, 0.3819, -0.7369, -0.8267]]]",
+       "ch": false
+      },
+      {
+       "n": "ref",
+       "t": "Tensor float32 [1, 3, 4]",
+       "v": "[[[0.1171, 0.4515, -0.8037, -0.8058], [0.1295, 0.4572, -1.049, -0.6166], [0.1095, 0.3819, -0.7369, -0.8267]]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Attention lets every token look at every other token. It scores how well each query matches each key, turns scores into weights that sum to 1, and mixes the values with those weights.",
+    "interview": "softmax(QKᵀ/√d)V. The √d scaling keeps dot products from growing with dimension and saturating softmax. Cost is O(T²·d); `F.scaled_dot_product_attention` dispatches to FlashAttention-style kernels when available."
+   },
+   "takeaway": "Attention = softmax(Q·Kᵀ/√d) · V: each token takes a weighted mix of all values.",
+   "interview": {
+    "q": "Why divide by √d in attention?",
+    "a": "Dot products of random d-dimensional vectors have variance ~d; scaling keeps logits O(1) so softmax does not saturate and gradients stay healthy."
+   }
+  },
+  {
+   "title": "Causal mask",
+   "code": "T = 4\nmask = torch.ones(T, T).tril().bool()\nprint(mask.int())\nscores = torch.zeros(T, T).masked_fill(~mask, float(\"-inf\"))\nprint(scores.softmax(-1).round(decimals=2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Lower-triangular: token i may only see tokens 0..i.",
+     "out": "tensor([[1, 0, 0, 0],\n        [1, 1, 0, 0],\n        [1, 1, 1, 0],\n        [1, 1, 1, 1]], dtype=torch.int32)\n",
+     "vars": [
+      {
+       "n": "T",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "mask",
+       "t": "Tensor bool [4, 4]",
+       "v": "[[True, False, False, False], [True, True, False, False], [True, True, True, False], [True, True, True, True]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "Future positions get -inf, so their weight is exactly 0.",
+     "out": "tensor([[1.0000, 0.0000, 0.0000, 0.0000],\n        [0.5000, 0.5000, 0.0000, 0.0000],\n        [0.3300, 0.3300, 0.3300, 0.0000],\n        [0.2500, 0.2500, 0.2500, 0.2500]])\n",
+     "vars": [
+      {
+       "n": "T",
+       "t": "int",
+       "v": "4",
+       "ch": false
+      },
+      {
+       "n": "mask",
+       "t": "Tensor bool [4, 4]",
+       "v": "[[True, False, False, False], [True, True, False, False], [True, True, True, False], [True, True, True, True]]",
+       "ch": false
+      },
+      {
+       "n": "scores",
+       "t": "Tensor float32 [4, 4]",
+       "v": "[[0., -inf, -inf, -inf], [0., 0., -inf, -inf], [0., 0., 0., -inf], [0., 0., 0., 0.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A text generator must not peek at future words. A causal mask blocks every position after the current one.",
+    "interview": "Decoder-only LLMs use a causal (lower-triangular) mask; encoders like BERT use none (bidirectional). Pass `is_causal=True` to `scaled_dot_product_attention`. Padding masks combine with it."
+   },
+   "takeaway": "A causal mask sets future scores to -inf so each token sees only the past.",
+   "interview": {
+    "q": "What is the difference between an encoder and a decoder attention mask?",
+    "a": "Encoders attend bidirectionally (only padding masked); decoders add a causal mask so position t cannot see positions > t."
+   }
+  },
+  {
+   "title": "The whole block",
+   "code": "class Block(nn.Module):\n    def __init__(self, d=16, heads=4):\n        super().__init__()\n        self.ln1, self.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)\n        self.attn = nn.MultiheadAttention(d, heads,\n                                          batch_first=True)\n        self.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(),\n                                 nn.Linear(4 * d, d))\n    def forward(self, x):\n        h = self.ln1(x)\n        x = x + self.attn(h, h, h, need_weights=False)[0]\n        return x + self.mlp(self.ln2(x))\nx = torch.randn(2, 5, 16)\nprint(Block()(x).shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Pre-norm block: x + Attention(LN(x)), then x + MLP(LN(x)).",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      13,
+      14
+     ],
+     "say": "Shape in = shape out: [2, 5, 16]. That is why blocks stack.",
+     "out": "torch.Size([2, 5, 16])\n",
+     "vars": [
+      {
+       "n": "x",
+       "t": "Tensor float32 [2, 5, 16]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A Transformer block is attention plus a small MLP, each wrapped with LayerNorm and a \"skip\" that adds the input back. Output shape equals input shape, so you can stack dozens.",
+    "interview": "Pre-norm (LN before each sublayer) trains more stably than post-norm for deep stacks. Residuals give gradients a direct path. MLP width 4·d is the classic ratio; modern LLMs use SwiGLU and RMSNorm."
+   },
+   "takeaway": "Block = x + Attn(LN(x)), then x + MLP(LN(x)). Same shape in and out.",
+   "interview": {
+    "q": "Why do Transformer blocks use residual connections?",
+    "a": "They give gradients an identity path through deep stacks, so very deep networks train, and each block learns a refinement of its input."
+   }
+  }
+ ],
+ "kind": "code"
+}

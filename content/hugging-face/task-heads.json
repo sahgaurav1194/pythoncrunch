@@ -1,0 +1,92 @@
+{
+ "slug": "task-heads",
+ "part": 2,
+ "order": 2,
+ "title": "Task heads",
+ "summary": "Pass labels to a model with a head and it returns the loss too. See sequence classification, token classification and masked-LM heads in action.",
+ "minutes": 6,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "Labels in, loss out",
+   "code": "from transformers import AutoModelForSequenceClassification\nmodel = AutoModelForSequenceClassification.from_config(config)\nenc = tok([\"loved it\", \"hated it\"], padding=True,\n          return_tensors=\"pt\")\nout = model(**enc, labels=torch.tensor([1, 0]))\nprint(out.loss)\nprint(out.logits.shape)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Pass the true labels along with the inputs."
+    },
+    {
+     "to": 6,
+     "say": "The model computes cross-entropy for you."
+    },
+    {
+     "to": 7,
+     "say": "Logits: 2 sentences × 2 classes."
+    }
+   ],
+   "explain": {
+    "beginner": "Give a model the right answers and it returns how wrong it was (the loss) along with its predictions. That loss is what training reduces.",
+    "interview": "Every *ForXxx head computes its task loss when `labels` is passed (cross-entropy, MSE when num_labels=1, etc.). Trainer relies on this."
+   },
+   "takeaway": "model(**inputs, labels=y) returns .loss and .logits.",
+   "interview": {
+    "q": "How does a Transformers model know which loss to use?",
+    "a": "Each head class defines it: classification uses cross-entropy (or MSE for regression with num_labels=1, BCE for multi-label via problem_type)."
+   }
+  },
+  {
+   "title": "Token classification (NER)",
+   "code": "from transformers import AutoModelForTokenClassification\ntags = [\"O\", \"B-ANIMAL\", \"B-PLACE\"]\ncfg = config.__class__.from_dict({**config.to_dict(),\n                                  \"num_labels\": len(tags)})\nmodel = AutoModelForTokenClassification.from_config(cfg)\nenc = tok(\"the cat sat on the mat\", return_tensors=\"pt\")\nlabels = torch.tensor([[-100, 0, 1, 0, 0, 0, 2, -100]])\nout = model(**enc, labels=labels)\nprint(out.logits.shape, round(out.loss.item(), 3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "One prediction per token among 3 tags."
+    },
+    {
+     "to": 7,
+     "say": "Labels per token; -100 on [CLS] and [SEP] so they are ignored."
+    },
+    {
+     "to": 9,
+     "say": "Logits [1, 8 tokens, 3 tags] and a loss."
+    }
+   ],
+   "explain": {
+    "beginner": "For tagging words (like finding names or places), the head predicts a label for every token.",
+    "interview": "With subword tokens, label only the first piece of each word (others -100) using `word_ids()`. Decode spans with BIO tags. Same pattern for POS tagging and extractive QA."
+   },
+   "takeaway": "Token classification: one label per token; ignore special tokens with -100.",
+   "interview": {
+    "q": "How do you align word-level NER labels with subword tokens?",
+    "a": "Use the tokenizer's word_ids() to map tokens to words; label the first subword of each word and set the rest (and special tokens) to -100."
+   }
+  },
+  {
+   "title": "Masked-LM head",
+   "code": "from transformers import AutoModelForMaskedLM\nmodel = AutoModelForMaskedLM.from_config(config).eval()\nenc = tok(\"the cat sat on the [MASK]\", return_tensors=\"pt\")\npos = (enc[\"input_ids\"][0] == tok.mask_token_id).nonzero().item()\nwith torch.no_grad():\n    logits = model(**enc).logits\nprint(logits.shape, \"mask at\", pos)\ntop = logits[0, pos].topk(3).indices\nprint(tok.convert_ids_to_tokens(top))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Find where [MASK] is."
+    },
+    {
+     "to": 7,
+     "say": "Scores over the whole vocabulary at every position."
+    },
+    {
+     "to": 9,
+     "say": "The top 3 guesses for the blank (random here: the model is untrained)."
+    }
+   ],
+   "explain": {
+    "beginner": "A masked-language model guesses a hidden word. This is how BERT was pretrained: hide 15% of words and learn to fill them in.",
+    "interview": "MLM gives bidirectional context, great for understanding tasks, but it cannot generate left to right like causal LMs. Pretrained models give sensible fills; ours is untrained so its guesses are random."
+   },
+   "takeaway": "MLM head: vocab scores at every position; read the [MASK] position.",
+   "interview": {
+    "q": "Masked LM vs causal LM objectives?",
+    "a": "MLM predicts randomly masked tokens using both sides of context (BERT, encoders); causal LM predicts the next token from the left only (GPT, decoders), which enables generation."
+   }
+  }
+ ]
+}

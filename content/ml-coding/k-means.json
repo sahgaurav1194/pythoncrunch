@@ -1,0 +1,80 @@
+{
+ "slug": "k-means",
+ "part": 1,
+ "order": 4,
+ "title": "k-means",
+ "summary": "Assign points to the nearest centre, move centres to the mean, repeat until nothing changes. Handle empty clusters and use k-means++ seeding.",
+ "minutes": 7,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Lloyd's algorithm",
+   "code": "rng = np.random.default_rng(1)\ndef kmeans(X, k, iters=20):\n    C = X[rng.choice(len(X), k, replace=False)]\n    for _ in range(iters):\n        d = ((X[:, None] - C[None]) ** 2).sum(-1)\n        labels = d.argmin(1)\n        newC = np.array([X[labels == j].mean(0) if (labels == j).any()\n                         else C[j] for j in range(k)])\n        if np.allclose(newC, C):\n            break\n        C = newC\n    return labels, C\nX = np.r_[rng.normal(0, .5, (50, 2)), rng.normal(4, .5, (50, 2))]\nprint(kmeans(X, 2)[1].round(2))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Start from k random points, assign each point to its nearest centre, move each centre to its points' mean (keep it if empty), stop when nothing moves."
+    },
+    {
+     "to": 14,
+     "say": "Two blobs around (0, 0) and (4, 4): the centres land there."
+    }
+   ],
+   "explain": {
+    "beginner": "k-means alternates two steps: give each point to its nearest centre, then move each centre to the average of its points. It stops when the centres stop moving.",
+    "interview": "Each step never increases within-cluster squared error, so it converges (to a local optimum). Handle empty clusters (keep or re-seed). Cost O(n·k·d) per iteration."
+   },
+   "takeaway": "Assign to nearest centre, move centres to means, repeat until stable.",
+   "interview": {
+    "q": "Does k-means always converge? To what?",
+    "a": "Yes, the objective decreases monotonically and there are finitely many assignments, but only to a local minimum that depends on initialisation."
+   }
+  },
+  {
+   "title": "k-means++ seeding",
+   "code": "def kmeans_pp(X, k, seed=0):\n    rng = np.random.default_rng(seed)\n    C = [X[rng.integers(len(X))]]\n    for _ in range(k - 1):\n        d2 = ((X[:, None] - np.array(C)[None]) ** 2).sum(-1).min(1)\n        C.append(X[rng.choice(len(X), p=d2 / d2.sum())])\n    return np.array(C)\nX = np.array([[0, 0], [0.1, 0], [5, 5], [5.1, 5], [10, 0], [10, 0.1]])\nprint(kmeans_pp(X, 3).round(1))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Each new centre is picked with probability proportional to squared distance from the nearest chosen centre."
+    },
+    {
+     "to": 9,
+     "say": "The three seeds land in three different groups."
+    }
+   ],
+   "explain": {
+    "beginner": "Random starting centres can land in the same blob. k-means++ picks each new starting centre far from the ones already chosen.",
+    "interview": "k-means++ gives an O(log k)-competitive expected solution and is sklearn's default. Also run several restarts (n_init) and keep the lowest inertia."
+   },
+   "takeaway": "k-means++: sample new seeds proportional to squared distance.",
+   "interview": {
+    "q": "Why use k-means++ initialisation?",
+    "a": "It spreads initial centres apart, which speeds convergence and greatly reduces bad local optima compared with uniform random seeds."
+   }
+  },
+  {
+   "title": "Inertia for choosing k",
+   "code": "def inertia(X, labels, C):\n    return float(((X - C[labels]) ** 2).sum())\nrng = np.random.default_rng(0)\nX = np.r_[rng.normal(0, 0.3, (40, 2)), rng.normal(3, 0.3, (40, 2)),\n          rng.normal((0, 3), 0.3, (40, 2))]\nfrom sklearn.cluster import KMeans\nfor k in [1, 2, 3, 4, 5]:\n    km = KMeans(k, n_init=5, random_state=0).fit(X)\n    print(k, round(inertia(X, km.labels_, km.cluster_centers_), 1))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Three blobs."
+    },
+    {
+     "to": 9,
+     "say": "Inertia drops sharply until k = 3, then flattens: the elbow."
+    }
+   ],
+   "explain": {
+    "beginner": "Inertia is the total squared distance of points to their centres. It always falls as k grows, but the drop flattens after the true number of groups.",
+    "interview": "Our inertia function matches sklearn's `inertia_`. Use the elbow plus silhouette and domain sense to choose k."
+   },
+   "takeaway": "Inertia = Σ‖x − centre‖²; look for the elbow.",
+   "interview": {
+    "q": "Why can you not pick k by minimising inertia?",
+    "a": "Inertia always decreases as k increases (zero when k = n), so it rewards over-splitting; use the elbow, silhouette or a downstream objective."
+   }
+  }
+ ]
+}

@@ -1,0 +1,202 @@
+{
+ "slug": "tf-function-and-graphs",
+ "part": 0,
+ "order": 3,
+ "title": "tf.function and graphs",
+ "summary": "Decorate a Python function with tf.function and TensorFlow traces it into a fast graph. See when it re-traces and why print runs only once.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Tracing happens once",
+   "code": "@tf.function\ndef f(x):\n    print(\"tracing!\")\n    return x * x + 1\nprint(f(tf.constant(2.0)).numpy())\nprint(f(tf.constant(3.0)).numpy())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "First call: Python runs once to build the graph, so \"tracing!\" prints.",
+     "out": "tracing!\n5.0\n",
+     "vars": [
+      {
+       "n": "f",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "Second call with the same shape and dtype reuses the graph: no print.",
+     "out": "10.0\n",
+     "vars": [
+      {
+       "n": "f",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "`tf.function` turns your Python function into a graph that TensorFlow can optimise. Python code runs only while building the graph, which is why the print appears once.",
+    "interview": "Python side effects (print, list appends) run at trace time only; use `tf.print` for runtime printing. AutoGraph converts `if`/`for` on tensors into graph ops. Keras `fit` wraps the train step in tf.function for you."
+   },
+   "takeaway": "tf.function traces Python into a graph once per input signature; Python print runs only at trace time.",
+   "interview": {
+    "q": "Why does a print inside a tf.function only run once?",
+    "a": "Python code runs during tracing to build the graph; later calls execute the graph, which has no Python print. Use tf.print for every call."
+   }
+  },
+  {
+   "title": "New shapes trigger re-tracing",
+   "code": "@tf.function\ndef g(x):\n    print(\"tracing for shape\", x.shape)\n    return tf.reduce_sum(x)\nfor n in [2, 3, 4, 4]:\n    g(tf.ones(n))\nprint(\"traces:\", g.experimental_get_tracing_count())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Python print shows when tracing happens.",
+     "out": "",
+     "vars": [
+      {
+       "n": "g",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Each new shape (2, 3, 4) builds a new graph; the second 4 reuses one.",
+     "out": "tracing for shape (2,)\ntracing for shape (3,)\ntracing for shape (4,)\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": false
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "Three traces for four calls.",
+     "out": "traces: 3\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": false
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "4",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you call a graph function with a new shape or a new Python value, TensorFlow may build another graph. Too many re-traces make code slow.",
+    "interview": "Retracing triggers: new dtypes/ranks, new Python scalars as args. Fix up front with `input_signature=[tf.TensorSpec([None], tf.float32)]` or `reduce_retracing=True`. Pass tensors, not Python numbers."
+   },
+   "takeaway": "New shapes or Python values can re-trace. Fix the input_signature to avoid it.",
+   "interview": {
+    "q": "Your tf.function is slow and logs warn about retracing. Fix?",
+    "a": "Pass tensors instead of Python scalars and give an `input_signature` with `None` for variable dims (or `reduce_retracing=True`)."
+   }
+  },
+  {
+   "title": "AutoGraph converts control flow",
+   "code": "@tf.function\ndef collatz_steps(n):\n    steps = tf.constant(0)\n    while n != 1:\n        n = tf.where(n % 2 == 0, n // 2, 3 * n + 1)\n        steps += 1\n    return steps\nprint(collatz_steps(tf.constant(6)).numpy())\nprint(tf.autograph.to_code(collatz_steps.python_function)[:60])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "A Python while loop on a tensor condition...",
+     "out": "",
+     "vars": [
+      {
+       "n": "collatz_steps",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "...becomes a graph tf.while_loop. 6 needs 8 steps to reach 1.",
+     "out": "8\n",
+     "vars": [
+      {
+       "n": "collatz_steps",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      9
+     ],
+     "say": "AutoGraph rewrote the Python into graph code.",
+     "out": "def tf__collatz_steps(n):\n    with ag__.FunctionScope('colla\n",
+     "vars": [
+      {
+       "n": "collatz_steps",
+       "t": "Function",
+       "v": "tensorflow.Function",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Inside `tf.function`, normal `if` and `while` that depend on tensors are rewritten into graph operations automatically.",
+    "interview": "AutoGraph only converts control flow whose condition is a tensor; Python-valued conditions are unrolled at trace time. Graphs enable XLA compilation (`jit_compile=True`) and SavedModel export."
+   },
+   "takeaway": "AutoGraph turns tensor-dependent if/while into graph ops.",
+   "interview": {
+    "q": "What does `jit_compile=True` add on top of tf.function?",
+    "a": "It compiles the graph with XLA, fusing ops into optimised kernels for faster execution, at the cost of compile time and static-shape preferences."
+   }
+  }
+ ],
+ "kind": "code"
+}

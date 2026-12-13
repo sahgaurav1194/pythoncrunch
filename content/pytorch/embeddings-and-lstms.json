@@ -1,0 +1,88 @@
+{
+ "slug": "embeddings-and-lstms",
+ "part": 5,
+ "order": 2,
+ "title": "Embeddings and LSTMs",
+ "summary": "Turn token ids into vectors with nn.Embedding, then read them in order with an LSTM. Follow the shapes of outputs and hidden states.",
+ "minutes": 7,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "nn.Embedding is a lookup table",
+   "code": "emb = nn.Embedding(num_embeddings=10, embedding_dim=4)\nids = torch.tensor([[1, 5, 5, 0]])\nvecs = emb(ids)\nprint(vecs.shape)\nprint(torch.equal(vecs[0, 1], vecs[0, 2]))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A table with 10 rows (one per token id) of 4 numbers each."
+    },
+    {
+     "to": 4,
+     "say": "[batch 1, 4 tokens] → [1, 4, 4]: one vector per token."
+    },
+    {
+     "to": 5,
+     "say": "The same id gives the same row."
+    }
+   ],
+   "explain": {
+    "beginner": "Computers cannot multiply words, so each token id picks a row from a learned table of numbers. Similar words end up with similar rows after training.",
+    "interview": "An embedding equals one-hot × weight matrix, implemented as an index lookup. Gradients only touch rows that were used (sparse updates possible). `padding_idx` keeps the pad row at zero."
+   },
+   "takeaway": "nn.Embedding maps ids [B, T] to vectors [B, T, D] by table lookup.",
+   "interview": {
+    "q": "How is an embedding layer related to a linear layer?",
+    "a": "It is a linear layer applied to one-hot inputs; the lookup is just an efficient way to compute that product."
+   }
+  },
+  {
+   "title": "Run an LSTM",
+   "code": "lstm = nn.LSTM(input_size=4, hidden_size=6,\n               batch_first=True)\nx = torch.randn(2, 5, 4)\nout, (h, c) = lstm(x)\nprint(out.shape)\nprint(h.shape, c.shape)\nprint(torch.allclose(out[:, -1], h[0]))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A batch of 2 sequences, 5 steps, 4 features each."
+    },
+    {
+     "to": 6,
+     "say": "out has a hidden vector for every step; h and c are the final states."
+    },
+    {
+     "to": 7,
+     "say": "The last step of out equals the final hidden state."
+    }
+   ],
+   "explain": {
+    "beginner": "An LSTM reads a sequence one step at a time and keeps a memory. It outputs a summary vector at every step, plus the final memory.",
+    "interview": "With `batch_first=True`, input is [B, T, F] and out is [B, T, H]; h, c are [layers·directions, B, H]. Gates (input, forget, output) let gradients flow over long spans better than a vanilla RNN."
+   },
+   "takeaway": "LSTM: out is [B, T, H] for every step; h is the final state [layers, B, H].",
+   "interview": {
+    "q": "Why does an LSTM handle long sequences better than a plain RNN?",
+    "a": "Its additive cell state with gates gives gradients a path that is not repeatedly multiplied by the same weights, reducing vanishing gradients."
+   }
+  },
+  {
+   "title": "A sentence classifier",
+   "code": "class TextClf(nn.Module):\n    def __init__(self, vocab, dim=8, hidden=16, classes=2):\n        super().__init__()\n        self.emb = nn.Embedding(vocab, dim, padding_idx=0)\n        self.lstm = nn.LSTM(dim, hidden, batch_first=True)\n        self.head = nn.Linear(hidden, classes)\n    def forward(self, ids):\n        _, (h, _) = self.lstm(self.emb(ids))\n        return self.head(h[-1])\nmodel = TextClf(vocab=50)\nids = torch.tensor([[4, 9, 2, 0], [7, 3, 0, 0]])\nprint(model(ids).shape)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Embed → LSTM → take the final hidden state → linear head."
+    },
+    {
+     "to": 12,
+     "say": "Two padded sentences in, two pairs of class scores out."
+    }
+   ],
+   "explain": {
+    "beginner": "Put the pieces together: look up word vectors, read them with an LSTM, and classify using its final memory.",
+    "interview": "With right-padding, the final state has read the pad tokens too; use `pack_padded_sequence` with true lengths or mean-pool over the mask. Today Transformers mostly replace LSTMs, but they remain good for small streaming tasks."
+   },
+   "takeaway": "Embedding → LSTM → last hidden state → Linear is the classic text classifier.",
+   "interview": {
+    "q": "What goes wrong if you use the last hidden state of a padded batch?",
+    "a": "For shorter sequences it has also consumed padding; pack the sequences with their lengths or pool over a mask."
+   }
+  }
+ ]
+}

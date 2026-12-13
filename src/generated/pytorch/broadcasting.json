@@ -1,0 +1,207 @@
+{
+ "slug": "broadcasting",
+ "part": 0,
+ "order": 3,
+ "title": "Broadcasting",
+ "summary": "Add a row to every row of a matrix without a loop. Learn the two broadcasting rules and the classic shape mistake.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A vector meets a matrix",
+   "code": "x = torch.ones(3, 4)\nbias = torch.tensor([1., 2., 3., 4.])\ny = x + bias\nprint(y)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "x is 3×4, bias has 4 numbers.",
+     "out": "",
+     "vars": [
+      {
+       "n": "x",
+       "t": "Tensor float32 [3, 4]",
+       "v": "[[1., 1., 1., 1.], [1., 1., 1., 1.], [1., 1., 1., 1.]]",
+       "ch": true
+      },
+      {
+       "n": "bias",
+       "t": "Tensor float32 [4]",
+       "v": "[1., 2., 3., 4.]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "bias is stretched across all 3 rows, with no copy made.",
+     "out": "tensor([[2., 3., 4., 5.],\n        [2., 3., 4., 5.],\n        [2., 3., 4., 5.]])\n",
+     "vars": [
+      {
+       "n": "x",
+       "t": "Tensor float32 [3, 4]",
+       "v": "[[1., 1., 1., 1.], [1., 1., 1., 1.], [1., 1., 1., 1.]]",
+       "ch": false
+      },
+      {
+       "n": "bias",
+       "t": "Tensor float32 [4]",
+       "v": "[1., 2., 3., 4.]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [3, 4]",
+       "v": "[[2., 3., 4., 5.], [2., 3., 4., 5.], [2., 3., 4., 5.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "When shapes differ, PyTorch can stretch the smaller tensor to fit. Adding a 4-number bias to a 3×4 matrix adds it to every row. This is how a layer adds its bias to a whole batch at once.",
+    "interview": "Broadcasting aligns shapes from the right. Each dimension must be equal, or one of them 1 (or missing). Size-1 dims are expanded virtually via stride 0, so no memory is copied."
+   },
+   "takeaway": "Shapes line up from the right; a size of 1 (or a missing axis) is stretched.",
+   "interview": {
+    "q": "State the broadcasting rules.",
+    "a": "Compare shapes right to left. Two dims are compatible if they are equal or one is 1; missing leading dims count as 1. The result takes the larger size in each dim."
+   }
+  },
+  {
+   "title": "Column vs row",
+   "code": "col = torch.tensor([[1.], [2.], [3.]])\nrow = torch.tensor([10., 20.])\nprint(col.shape, row.shape)\nprint(col + row)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "col is [3, 1], row is [2].",
+     "out": "torch.Size([3, 1]) torch.Size([2])\n",
+     "vars": [
+      {
+       "n": "col",
+       "t": "Tensor float32 [3, 1]",
+       "v": "[[1.], [2.], [3.]]",
+       "ch": true
+      },
+      {
+       "n": "row",
+       "t": "Tensor float32 [2]",
+       "v": "[10., 20.]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4
+     ],
+     "say": "Both stretch: the result is a 3×2 table of every pair.",
+     "out": "tensor([[11., 21.],\n        [12., 22.],\n        [13., 23.]])\n",
+     "vars": [
+      {
+       "n": "col",
+       "t": "Tensor float32 [3, 1]",
+       "v": "[[1.], [2.], [3.]]",
+       "ch": false
+      },
+      {
+       "n": "row",
+       "t": "Tensor float32 [2]",
+       "v": "[10., 20.]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A column (3×1) plus a row (2) makes a 3×2 table: every column value plus every row value. This \"outer\" pattern is how you compute all pairwise distances without loops.",
+    "interview": "[3,1] + [2] → [3,1] + [1,2] → [3,2]. The same trick builds pairwise distance matrices: `(a[:, None] - b[None, :])`. Watch memory: the result is materialised at full size."
+   },
+   "takeaway": "[n, 1] with [m] broadcasts to [n, m]: every pair.",
+   "interview": {
+    "q": "How would you compute all pairwise differences between two vectors without a loop?",
+    "a": "`a[:, None] - b[None, :]` broadcasts [n,1] against [1,m] into an [n, m] matrix."
+   }
+  },
+  {
+   "title": "The silent bug",
+   "code": "pred = torch.tensor([[1.], [2.], [3.]])\ntarget = torch.tensor([1., 2., 3.])\ndiff = pred - target\nprint(diff.shape)\nprint(F.mse_loss(pred.squeeze(1), target))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "pred is [3, 1] and target is [3]: the difference is [3, 3], not [3]!",
+     "out": "torch.Size([3, 3])\n",
+     "vars": [
+      {
+       "n": "pred",
+       "t": "Tensor float32 [3, 1]",
+       "v": "[[1.], [2.], [3.]]",
+       "ch": true
+      },
+      {
+       "n": "target",
+       "t": "Tensor float32 [3]",
+       "v": "[1., 2., 3.]",
+       "ch": true
+      },
+      {
+       "n": "diff",
+       "t": "Tensor float32 [3, 3]",
+       "v": "[[0., -1., -2.], [1., 0., -1.], [2., 1., 0.]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5
+     ],
+     "say": "Squeeze first and the loss is 0, as it should be.",
+     "out": "tensor(0.)\n",
+     "vars": [
+      {
+       "n": "pred",
+       "t": "Tensor float32 [3, 1]",
+       "v": "[[1.], [2.], [3.]]",
+       "ch": false
+      },
+      {
+       "n": "target",
+       "t": "Tensor float32 [3]",
+       "v": "[1., 2., 3.]",
+       "ch": false
+      },
+      {
+       "n": "diff",
+       "t": "Tensor float32 [3, 3]",
+       "v": "[[0., -1., -2.], [1., 0., -1.], [2., 1., 0.]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Broadcasting can hide mistakes. A model output of shape [3, 1] minus labels of shape [3] gives a 3×3 grid, and the loss is wrong without any error. Always match shapes before computing a loss.",
+    "interview": "Classic regression bug: `nn.MSELoss` on [N,1] vs [N] broadcasts to [N,N] (PyTorch warns, many people miss it). Assert shapes in your loss code or squeeze the last dim."
+   },
+   "takeaway": "Check prediction and target shapes match exactly before computing the loss.",
+   "interview": {
+    "q": "Your regression loss is stuck high though the model looks right. One thing to check?",
+    "a": "Shapes: an [N,1] prediction against an [N] target broadcasts to [N,N], so the loss compares every prediction with every target."
+   }
+  }
+ ],
+ "kind": "code"
+}

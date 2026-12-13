@@ -1,0 +1,87 @@
+{
+ "slug": "nn-module-and-nn-linear",
+ "part": 2,
+ "order": 1,
+ "title": "nn.Module and nn.Linear",
+ "summary": "Write a model as a class with layers in __init__ and the math in forward. See where the weights live and how many there are.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "nn.Linear is y = xWᵀ + b",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "layer = nn.Linear(3, 2)\nprint(layer.weight.shape, layer.bias.shape)\nx = torch.randn(4, 3)\ny = layer(x)\nprint(y.shape)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Weights are [out, in] = [2, 3] plus 2 biases."
+    },
+    {
+     "to": 5,
+     "say": "4 inputs of size 3 become 4 outputs of size 2."
+    }
+   ],
+   "explain": {
+    "beginner": "A linear layer multiplies the input by a weight matrix and adds a bias. `nn.Linear(3, 2)` turns 3 numbers into 2. It works on a whole batch at once.",
+    "interview": "Weight shape is `[out_features, in_features]` and the op is `x @ W.T + b`. Default init is Kaiming-uniform-style scaled by fan-in. Parameters: 3·2 + 2 = 8."
+   },
+   "takeaway": "nn.Linear(in, out) holds an [out, in] weight and an [out] bias, and works on batches.",
+   "interview": {
+    "q": "How many parameters does `nn.Linear(512, 10)` have?",
+    "a": "512 × 10 weights + 10 biases = 5,130."
+   }
+  },
+  {
+   "title": "Your own Module",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "class Net(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.hidden = nn.Linear(4, 8)\n        self.out = nn.Linear(8, 3)\n    def forward(self, x):\n        return self.out(torch.relu(self.hidden(x)))\nmodel = Net()\nprint(model(torch.randn(2, 4)).shape)\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Layers go in __init__, the math goes in forward."
+    },
+    {
+     "to": 8,
+     "say": "Make the model."
+    },
+    {
+     "to": 9,
+     "say": "Call model(x), not model.forward(x). 2 inputs → 2×3 outputs."
+    }
+   ],
+   "explain": {
+    "beginner": "A model is a class. Create its layers in `__init__`, describe how data flows in `forward`, and call the model like a function.",
+    "interview": "Assigning a Module or Parameter as an attribute registers it, so `parameters()`, `.to()`, `state_dict()` and `train()/eval()` see it. Call `model(x)`, which runs hooks around `forward`. Plain Python lists of layers are NOT registered: use `nn.ModuleList`."
+   },
+   "takeaway": "Layers in __init__, flow in forward, call model(x).",
+   "interview": {
+    "q": "Why use `nn.ModuleList` instead of a Python list of layers?",
+    "a": "A plain list does not register the layers, so their parameters are missing from `parameters()`, `state_dict()` and `.to(device)`."
+   }
+  },
+  {
+   "title": "Counting parameters",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Sequential(nn.Linear(4, 8), nn.Linear(8, 3))\nfor name, p in model.named_parameters():\n    print(name, list(p.shape))\ntotal = sum(p.numel() for p in model.parameters())\nprint(\"total\", total)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "named_parameters lists every weight and bias with its shape."
+    },
+    {
+     "to": 5,
+     "say": "4·8+8 + 8·3+3 = 67 parameters."
+    }
+   ],
+   "explain": {
+    "beginner": "`model.parameters()` gives every weight the optimizer will train. Counting them tells you how big the model is.",
+    "interview": "Trainable count: `sum(p.numel() for p in m.parameters() if p.requires_grad)`. Memory for fp32 Adam training is about 16 bytes per parameter (weights, grads, two moments) before activations."
+   },
+   "takeaway": "sum(p.numel() for p in model.parameters()) is the model size.",
+   "interview": {
+    "q": "Roughly how much memory does Adam training need per parameter in fp32?",
+    "a": "About 16 bytes: 4 for weights, 4 for gradients, 8 for Adam's two moment estimates, plus activations."
+   }
+  }
+ ]
+}

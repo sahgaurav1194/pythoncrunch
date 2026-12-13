@@ -1,0 +1,189 @@
+{
+ "slug": "the-sequential-api",
+ "part": 1,
+ "order": 1,
+ "title": "The Sequential API",
+ "summary": "Stack layers in a list, give an input shape, and read model.summary() to see output shapes and parameter counts.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Build a Sequential model",
+   "code": "model = keras.Sequential([\n    keras.Input(shape=(4,)),\n    layers.Dense(16, activation=\"relu\"),\n    layers.Dense(3, activation=\"softmax\"),\n])\nprint(len(model.layers), model.count_params())\nout = model(np.ones((2, 4), \"float32\"))\nprint(out.shape, out.numpy().sum(axis=1))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "A list of layers, run in order: 4 inputs → 16 → 3 probabilities.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 131 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "2 Dense layers, 4·16+16 + 16·3+3 = 131 parameters.",
+     "out": "2 131\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 131 params",
+       "v": "2 layers",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "Softmax rows sum to 1.",
+     "out": "(2, 3) [0.99999994 0.99999994]\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 131 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [2, 3]",
+       "v": "[[0.7345, 0.1644, 0.1011], [0.7345, 0.1644, 0.1011]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Sequential is the simplest way to build a model: a list of layers, each feeding the next. `keras.Input` says what one example looks like.",
+    "interview": "Dense(units) learns a kernel [in, units] and bias [units] (Keras kernels are [in, out], PyTorch Linear weights are [out, in]). The batch dimension is never part of `shape`."
+   },
+   "takeaway": "Sequential = a straight stack of layers. Give the input shape without the batch size.",
+   "interview": {
+    "q": "How many parameters in Dense(16) on a 4-feature input?",
+    "a": "4 × 16 weights + 16 biases = 80."
+   }
+  },
+  {
+   "title": "Read the summary",
+   "code": "model = keras.Sequential([\n    keras.Input(shape=(28, 28)),\n    layers.Flatten(),\n    layers.Dense(64, activation=\"relu\"),\n    layers.Dense(10),\n], name=\"mnist_mlp\")\nfor layer in model.layers:\n    print(layer.name, layer.output.shape, layer.count_params())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A classic MNIST network: flatten 28×28 to 784, then two Dense layers.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 50,890 params",
+       "v": "3 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "None in the shape is the batch size. Most parameters are in the first Dense layer.",
+     "out": "flatten (None, 784) 0\ndense_2 (None, 64) 50240\ndense_3 (None, 10) 650\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 50,890 params",
+       "v": "3 layers",
+       "ch": false
+      },
+      {
+       "n": "layer",
+       "t": "Layer Dense",
+       "v": "dense_3",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each layer has an output shape and a parameter count. `None` means \"any batch size\". Checking this list catches shape mistakes early.",
+    "interview": "`model.summary()` prints the same table. The first Dense on flattened images dominates parameter count (784·64+64 = 50,240), which is why CNNs replace flatten-dense on images."
+   },
+   "takeaway": "Check layer output shapes and parameter counts before training.",
+   "interview": {
+    "q": "Where are most parameters in an MLP on images, and how do CNNs help?",
+    "a": "In the first dense layer on the flattened pixels; convolutions share small kernels across positions, cutting parameters drastically."
+   }
+  },
+  {
+   "title": "Add layers step by step",
+   "code": "model = keras.Sequential()\nmodel.add(keras.Input(shape=(3,)))\nmodel.add(layers.Dense(8, activation=\"relu\"))\nmodel.add(layers.Dense(1))\nprint([l.name for l in model.layers])\nmodel.pop()\nprint(len(model.layers))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "add() appends layers one by one.",
+     "out": "['dense_4', 'dense_5']\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 41 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "pop() removes the last layer, handy for swapping a head.",
+     "out": "1\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 32 params",
+       "v": "1 layers",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You can also build a Sequential model one `add` at a time, and remove the last layer with `pop`.",
+    "interview": "Sequential cannot have multiple inputs/outputs or shared layers; switch to the Functional API for those. Without an Input, the model builds lazily on first call."
+   },
+   "takeaway": "model.add() builds step by step; switch to the Functional API for branches.",
+   "interview": {
+    "q": "When should you not use Sequential?",
+    "a": "Multiple inputs or outputs, shared layers, residual connections or any non-linear topology."
+   }
+  }
+ ],
+ "kind": "code"
+}

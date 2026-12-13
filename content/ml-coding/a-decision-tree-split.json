@@ -1,0 +1,84 @@
+{
+ "slug": "a-decision-tree-split",
+ "part": 1,
+ "order": 5,
+ "title": "A decision tree split",
+ "summary": "Compute Gini impurity, scan every threshold of a feature, and pick the split with the biggest impurity drop. The core of every tree model.",
+ "minutes": 7,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Gini impurity",
+   "code": "def gini(y):\n    if len(y) == 0:\n        return 0.0\n    p = np.bincount(y) / len(y)\n    return 1 - np.sum(p ** 2)\nprint(gini(np.array([0, 0, 0, 0])))\nprint(gini(np.array([0, 0, 1, 1])))\nprint(gini(np.array([0, 1, 2])).round(3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Gini = 1 − Σ p²: the chance two random picks disagree."
+    },
+    {
+     "to": 6,
+     "say": "A pure node scores 0."
+    },
+    {
+     "to": 8,
+     "say": "A 50/50 node scores 0.5; three equal classes 0.667."
+    }
+   ],
+   "explain": {
+    "beginner": "Gini impurity measures how mixed a group is: 0 when everyone has the same label, higher when labels are mixed.",
+    "interview": "Entropy (−Σ p log p) is the alternative; both give similar trees, Gini is cheaper. For regression trees use variance (MSE) instead."
+   },
+   "takeaway": "Gini = 1 − Σ pᵢ². Pure = 0.",
+   "interview": {
+    "q": "Gini vs entropy?",
+    "a": "Both measure node impurity and usually choose similar splits; Gini avoids logs so it is slightly faster, entropy is a bit more sensitive to small probability changes."
+   }
+  },
+  {
+   "title": "Best threshold for one feature",
+   "code": "def gini(y):\n    p = np.bincount(y, minlength=2) / max(len(y), 1)\n    return 1 - np.sum(p ** 2)\ndef best_split(x, y):\n    best = (None, gini(y))\n    for t in np.unique(x)[:-1]:\n        L, R = y[x <= t], y[x > t]\n        g = (len(L) * gini(L) + len(R) * gini(R)) / len(y)\n        if g < best[1]:\n            best = (int(t), round(float(g), 3))\n    return best\nx = np.array([1, 2, 3, 4, 5, 6])\ny = np.array([0, 0, 0, 1, 1, 0])\nprint(best_split(x, y))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Try every threshold; keep the one with the lowest weighted child impurity."
+    },
+    {
+     "to": 14,
+     "say": "Splitting at x ≤ 3 gives a pure left side."
+    }
+   ],
+   "explain": {
+    "beginner": "Try every possible cut point on the feature. For each, compute the impurity of the two sides weighted by size, and keep the best.",
+    "interview": "Naive scan is O(n²) per feature; sorting once and updating class counts incrementally makes it O(n log n). Real libraries also bin features into histograms."
+   },
+   "takeaway": "Best split = threshold with the lowest size-weighted child impurity.",
+   "interview": {
+    "q": "How would you speed up finding the best split?",
+    "a": "Sort the feature once and sweep thresholds while updating left/right class counts incrementally (O(n log n)), or bin values into histograms as LightGBM/HistGradientBoosting do."
+   }
+  },
+  {
+   "title": "Across all features",
+   "code": "def gini(y):\n    p = np.bincount(y, minlength=2) / max(len(y), 1)\n    return 1 - np.sum(p ** 2)\ndef best_split(X, y):\n    best = (None, None, gini(y))\n    for f in range(X.shape[1]):\n        for t in np.unique(X[:, f])[:-1]:\n            m = X[:, f] <= t\n            g = m.mean() * gini(y[m]) + (~m).mean() * gini(y[~m])\n            if g < best[2]:\n                best = (f, float(t), round(float(g), 3))\n    return best\nX = np.array([[2.5, 1], [1.0, 1], [3.5, 0], [3.0, 0], [1.5, 1]])\nprint(best_split(X, np.array([0, 0, 1, 1, 0])))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Loop over features and thresholds."
+    },
+    {
+     "to": 14,
+     "say": "Feature 0 at ≤ 2.5 separates the classes perfectly (Gini 0)."
+    }
+   ],
+   "explain": {
+    "beginner": "Repeat the search for every feature and keep the overall best. A tree just does this again inside each side until it stops.",
+    "interview": "Recursion with stopping rules (max_depth, min_samples_leaf, no impurity gain) builds the tree. Random forests restrict each split to a random subset of features."
+   },
+   "takeaway": "Search all features × thresholds; recurse to grow the tree.",
+   "interview": {
+    "q": "Outline how to build a decision tree from scratch.",
+    "a": "Recursively: if a stopping rule holds, make a leaf (majority class); else find the best feature/threshold by impurity decrease, split the data and build left and right subtrees."
+   }
+  }
+ ]
+}

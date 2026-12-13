@@ -1,0 +1,92 @@
+{
+ "slug": "convolution-by-hand",
+ "part": 2,
+ "order": 4,
+ "title": "Convolution by hand",
+ "summary": "Slide a kernel over an image with loops, then with a sliding-window view, and work out output sizes with stride and padding.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "2-D convolution with loops",
+   "code": "def conv2d(img, k):\n    H, W = img.shape; kh, kw = k.shape\n    out = np.zeros((H - kh + 1, W - kw + 1))\n    for i in range(out.shape[0]):\n        for j in range(out.shape[1]):\n            out[i, j] = (img[i:i + kh, j:j + kw] * k).sum()\n    return out\nimg = np.zeros((5, 5)); img[:, 2:] = 1\nedge = np.array([[-1, 0, 1]] * 3)\nprint(img)\nprint(conv2d(img, edge))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "At every position, multiply the patch by the kernel and add it up."
+    },
+    {
+     "to": 9,
+     "say": "An image dark on the left, bright on the right, and a vertical-edge kernel."
+    },
+    {
+     "to": 11,
+     "say": "The output lights up where the edge is."
+    }
+   ],
+   "explain": {
+    "beginner": "A convolution slides a small grid of weights over the image. At each position it multiplies and sums, so a well-chosen kernel lights up on edges.",
+    "interview": "Deep-learning \"convolution\" is really cross-correlation (no kernel flip). Output size without padding is H − kh + 1."
+   },
+   "takeaway": "Conv = slide kernel, multiply patch, sum. Output H − k + 1.",
+   "interview": {
+    "q": "Is a CNN \"convolution\" a true convolution?",
+    "a": "No, frameworks compute cross-correlation (kernel not flipped); since kernels are learned, the distinction does not matter."
+   }
+  },
+  {
+   "title": "Vectorised with sliding windows",
+   "code": "from numpy.lib.stride_tricks import sliding_window_view\nimg = np.arange(25, dtype=float).reshape(5, 5)\nk = np.ones((3, 3)) / 9\nwin = sliding_window_view(img, k.shape)\nprint(win.shape)\nout = np.einsum(\"ijkl,kl->ij\", win, k)\nprint(out)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Every 3×3 patch at once: shape (3, 3, 3, 3), no copying."
+    },
+    {
+     "to": 7,
+     "say": "einsum multiplies each patch by the kernel and sums: a 3×3 blur."
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of loops, NumPy can view every patch at once. Then one multiply-and-sum does the whole convolution.",
+    "interview": "sliding_window_view uses strides (no copy). Frameworks use im2col (patches to a matrix, then one GEMM) or FFT/Winograd for speed."
+   },
+   "takeaway": "sliding_window_view + einsum = loop-free convolution.",
+   "interview": {
+    "q": "How do frameworks make convolution fast?",
+    "a": "im2col turns patches into a matrix so the convolution becomes one large matrix multiply; also FFT- or Winograd-based algorithms and tuned kernels (cuDNN)."
+   }
+  },
+  {
+   "title": "Output size, stride, padding",
+   "code": "def out_size(n, k, stride=1, pad=0):\n    return (n + 2 * pad - k) // stride + 1\nprint(out_size(32, 3))\nprint(out_size(32, 3, pad=1))\nprint(out_size(32, 3, stride=2, pad=1))\nprint(out_size(224, 7, stride=2, pad=3))\nparams = 3 * 3 * 64 * 128 + 128\nprint(f\"3x3 conv 64->128 params: {params:,}\")\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "No padding shrinks 32 to 30."
+    },
+    {
+     "to": 4,
+     "say": "\"Same\" padding keeps 32."
+    },
+    {
+     "to": 6,
+     "say": "Stride 2 halves the size, like the first layer of many image models."
+    },
+    {
+     "to": 8,
+     "say": "Parameter count: kernel × in-channels × out-channels + biases."
+    }
+   ],
+   "explain": {
+    "beginner": "The output size depends on the image size, kernel size, how far the kernel jumps (stride) and how much border padding is added.",
+    "interview": "Formula: ⌊(n + 2p − k)/s⌋ + 1. Parameters do not depend on image size (weight sharing), which is why CNNs need far fewer weights than dense layers."
+   },
+   "takeaway": "Out = ⌊(n + 2p − k)/s⌋ + 1; params = k²·Cin·Cout + Cout.",
+   "interview": {
+    "q": "Compute the output size and parameters of a 3×3, stride-2, pad-1 conv from 64 to 128 channels on 32×32 input.",
+    "a": "Output 16×16×128; parameters 3·3·64·128 + 128 = 73,856."
+   }
+  }
+ ]
+}

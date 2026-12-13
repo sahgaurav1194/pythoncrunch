@@ -1,0 +1,87 @@
+{
+ "slug": "the-pipeline-helper",
+ "part": 0,
+ "order": 3,
+ "title": "The pipeline() helper",
+ "summary": "pipeline() wraps tokenizer, model and post-processing in one call. See what it does inside by running each stage by hand.",
+ "minutes": 5,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "One call",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+   "code": "from transformers import pipeline, AutoModelForSequenceClassification\nm = AutoModelForSequenceClassification.from_config(config)\nm.save_pretrained(\"clf\"); tok.save_pretrained(\"clf\")\nclf = pipeline(\"text-classification\", model=\"clf\")\nprint(clf([\"loved the film\", \"boring plot\"]))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A pipeline needs a task and a model (folder or Hub id)."
+    },
+    {
+     "to": 5,
+     "say": "Text in, labels and scores out. This model is untrained, so scores hover near 0.5."
+    }
+   ],
+   "explain": {
+    "beginner": "`pipeline` is the fastest way to use a model: give it a task name and a model, then pass plain text.",
+    "interview": "With a Hub id (e.g. a sentiment model) the same two lines give real predictions. Pipelines handle batching, device placement and post-processing, but hide details; production code often calls tokenizer and model directly."
+   },
+   "takeaway": "pipeline(task, model=...) turns text into predictions in one call.",
+   "interview": {
+    "q": "What does a Transformers pipeline do?",
+    "a": "It tokenizes inputs, runs the model, and post-processes outputs (softmax, label names, decoding) for a given task."
+   }
+  },
+  {
+   "title": "The same thing by hand",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\nfrom transformers import AutoModelForSequenceClassification\n_m = AutoModelForSequenceClassification.from_config(config)\n_m.save_pretrained(\"clf\"); tok.save_pretrained(\"clf\")\n",
+   "code": "from transformers import AutoModelForSequenceClassification\nm = AutoModelForSequenceClassification.from_pretrained(\"clf\").eval()\nenc = tok([\"loved the film\", \"boring plot\"], padding=True,\n          return_tensors=\"pt\")\nwith torch.no_grad():\n    logits = m(**enc).logits\nprobs = logits.softmax(-1)\nbest = probs.argmax(-1)\nprint([(m.config.id2label[int(i)], round(float(p.max()), 4))\n       for i, p in zip(best, probs)])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "1. Tokenize with padding."
+    },
+    {
+     "to": 6,
+     "say": "2. Run the model without gradients."
+    },
+    {
+     "to": 10,
+     "say": "3. Softmax, argmax, and look up the label name: the same as the pipeline."
+    }
+   ],
+   "explain": {
+    "beginner": "Inside, a pipeline does three things: tokenize, run the model, then turn scores into labels.",
+    "interview": "Doing it by hand gives control over batching, max_length, device, dtype and returning all scores. Remember eval() and no_grad for inference."
+   },
+   "takeaway": "Pipeline = tokenize → model → softmax + label names.",
+   "interview": {
+    "q": "Why might you skip pipeline() in production?",
+    "a": "For control over batching, truncation, devices, precision and error handling, and to avoid per-call overhead; you call the tokenizer and model directly."
+   }
+  },
+  {
+   "title": "Many tasks, one interface",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\n",
+   "code": "from transformers.pipelines import SUPPORTED_TASKS\ntasks = [\"text-classification\", \"token-classification\",\n         \"zero-shot-classification\", \"fill-mask\",\n         \"text-generation\", \"image-text-to-text\",\n         \"automatic-speech-recognition\", \"image-classification\"]\nprint(all(t in SUPPORTED_TASKS for t in tasks))\nprint(len(SUPPORTED_TASKS), \"tasks\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Text, audio and vision tasks share one interface."
+    },
+    {
+     "to": 7,
+     "say": "All of these are built in."
+    }
+   ],
+   "explain": {
+    "beginner": "The same `pipeline` call works for many tasks: classification, tagging, text generation, speech recognition, images and more.",
+    "interview": "Each task maps to default model classes and post-processing. In Transformers v5 the old summarization and question-answering pipelines are gone: you prompt a text-generation model instead, and chat-style pipelines apply the model's chat template to message lists."
+   },
+   "takeaway": "One pipeline interface covers text, audio and vision tasks.",
+   "interview": {
+    "q": "Name four tasks pipeline() supports.",
+    "a": "text-classification, token-classification (NER), zero-shot-classification, fill-mask, text-generation, automatic-speech-recognition, image-classification, image-text-to-text."
+   }
+  }
+ ]
+}

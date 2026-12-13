@@ -1,0 +1,82 @@
+{
+ "slug": "saving-models-with-joblib",
+ "part": 5,
+ "order": 1,
+ "title": "Saving models with joblib",
+ "summary": "Save a fitted pipeline with joblib, load it back, and record the library versions so it loads safely later.",
+ "minutes": 5,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "dump and load",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "import joblib\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\npipe = make_pipeline(StandardScaler(), LogisticRegression())\npipe.fit(X_tr, y_tr)\njoblib.dump(pipe, \"model.joblib\")\nloaded = joblib.load(\"model.joblib\")\nprint((loaded.predict(X_te) == pipe.predict(X_te)).all())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Fit the full pipeline."
+    },
+    {
+     "to": 7,
+     "say": "Save it to one file."
+    },
+    {
+     "to": 9,
+     "say": "Load it back: identical predictions."
+    }
+   ],
+   "explain": {
+    "beginner": "Save the whole fitted pipeline to a file with joblib. Later, load it and predict without retraining.",
+    "interview": "joblib is pickle optimised for NumPy arrays. Pickles execute code on load, so only load files you trust; `skops.io` offers a safer format. Save the pipeline, not just the model, so preprocessing comes along."
+   },
+   "takeaway": "joblib.dump(pipeline, path) and joblib.load(path). Only load trusted files.",
+   "interview": {
+    "q": "What are the risks of pickling scikit-learn models?",
+    "a": "Loading a pickle can run arbitrary code, and pickles may break or behave differently across library versions; load only trusted files and pin versions (or use skops/ONNX)."
+   }
+  },
+  {
+   "title": "Record versions with the model",
+   "code": "import joblib, sklearn, sys\nfrom sklearn.linear_model import LogisticRegression\nmodel = LogisticRegression().fit([[0], [1]], [0, 1])\nbundle = {\"model\": model,\n          \"sklearn\": sklearn.__version__,\n          \"python\": sys.version.split()[0],\n          \"features\": [\"x\"]}\njoblib.dump(bundle, \"bundle.joblib\")\nb = joblib.load(\"bundle.joblib\")\nprint(b[\"sklearn\"], b[\"features\"])\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Store the model with the scikit-learn and Python versions and the expected feature names."
+    },
+    {
+     "to": 10,
+     "say": "At load time, check them before trusting predictions."
+    }
+   ],
+   "explain": {
+    "beginner": "A model file is tied to the library version that made it. Save the versions and the expected columns alongside it.",
+    "interview": "scikit-learn warns when unpickling across versions (InconsistentVersionWarning) and results are not guaranteed. Pin versions in requirements, or export to ONNX for long-term portability."
+   },
+   "takeaway": "Save versions and the input schema with the model.",
+   "interview": {
+    "q": "Your model was trained with scikit-learn 1.3 and production runs 1.6. Is that OK?",
+    "a": "Not guaranteed: pickles across versions may fail or change behaviour. Pin the version, retrain/re-export, or use a portable format like ONNX."
+   }
+  },
+  {
+   "title": "Model cards in miniature",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.linear_model import LogisticRegression\nclf = LogisticRegression(max_iter=5000).fit(X_tr, y_tr)\ncard = {\n    \"trained_on\": len(X_tr),\n    \"test_accuracy\": round(clf.score(X_te, y_te), 3),\n    \"alpha\": clf.alpha,\n    \"classes\": clf.classes_.tolist(),\n}\nprint(card)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Write down what the model is, what it was trained on and how well it did."
+    }
+   ],
+   "explain": {
+    "beginner": "Keep a short record next to each saved model: data size, score, settings and classes. Future you will need it.",
+    "interview": "Model cards / metadata enable reproducibility, audits and safe rollbacks. MLflow or a registry stores this automatically with the artifact."
+   },
+   "takeaway": "Store a small model card: data, metrics, params, classes, versions.",
+   "interview": {
+    "q": "What metadata should you store with a production model?",
+    "a": "Training data version and size, features/schema, metrics on validation/test, hyperparameters, library versions, owner, date, and intended use."
+   }
+  }
+ ]
+}

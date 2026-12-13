@@ -1,0 +1,89 @@
+{
+ "slug": "datasets-and-map",
+ "part": 3,
+ "order": 1,
+ "title": "Datasets and map()",
+ "summary": "Build a Dataset, tokenize every row with a batched map(), split it, and hand PyTorch tensors to a model.",
+ "minutes": 6,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "A Dataset",
+   "code": "from datasets import Dataset\nds = Dataset.from_dict({\"text\": [\"great film\", \"boring plot\",\n                                  \"loved it\"],\n                        \"label\": [1, 0, 1]})\nprint(ds)\nprint(ds[0])\nprint(ds.features[\"label\"])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A table of columns, like a small DataFrame."
+    },
+    {
+     "to": 6,
+     "say": "Rows come back as dicts."
+    },
+    {
+     "to": 7,
+     "say": "Each column has a typed feature."
+    }
+   ],
+   "explain": {
+    "beginner": "A Dataset is a table stored efficiently on disk. Each row is a dict of columns.",
+    "interview": "Backed by Apache Arrow and memory-mapped, so datasets larger than RAM work. `load_dataset(\"imdb\")` loads Hub datasets into the same object; `load_dataset(\"csv\", data_files=...)` loads local files."
+   },
+   "takeaway": "datasets.Dataset: an Arrow-backed table; rows are dicts.",
+   "interview": {
+    "q": "Why is the datasets library memory-efficient?",
+    "a": "It stores data in Apache Arrow files that are memory-mapped from disk, so only the parts you access are loaded, and map() results are cached."
+   }
+  },
+  {
+   "title": "Tokenize with map",
+   "code": "from datasets import Dataset\nds = Dataset.from_dict({\"text\": [\"great film\", \"boring plot\",\n                                  \"loved it\"],\n                        \"label\": [1, 0, 1]})\ndef encode(batch):\n    return tok(batch[\"text\"], truncation=True, max_length=16)\nds = ds.map(encode, batched=True)\nprint(ds.column_names)\nprint(ds[0][\"input_ids\"])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A function that tokenizes a batch of texts."
+    },
+    {
+     "to": 7,
+     "say": "map(batched=True) applies it 1,000 rows at a time and adds the new columns."
+    },
+    {
+     "to": 9,
+     "say": "Each row now has token ids."
+    }
+   ],
+   "explain": {
+    "beginner": "`map` runs a function on every row (or batch of rows) and adds its outputs as new columns. This is how you tokenize a whole dataset.",
+    "interview": "batched=True is much faster with fast tokenizers. Results are cached by fingerprint. Do not pad here; pad per batch later with a collator (dynamic padding)."
+   },
+   "takeaway": "ds.map(tokenize_fn, batched=True) adds input_ids and attention_mask columns.",
+   "interview": {
+    "q": "Why not pad to max length inside dataset.map?",
+    "a": "It wastes compute on padding; better to keep variable lengths and pad each batch to its own max with a data collator."
+   }
+  },
+  {
+   "title": "Split and format",
+   "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\nfrom datasets import Dataset\n_texts = [\"great film\", \"loved it\", \"great acting\", \"loved the story\", \"great fun\", \"i loved the music\",\n          \"boring plot\", \"terrible film\", \"hated it\", \"awful acting\", \"boring film\", \"i hated the ending\"]\nraw = Dataset.from_dict({\"text\": _texts * 4, \"label\": ([1] * 6 + [0] * 6) * 4})\nimport transformers.trainer_callback as _tc\n_tc.PrinterCallback.on_log = lambda *a, **k: None\n",
+   "code": "splits = raw.train_test_split(test_size=0.25, seed=0)\nprint({k: v.num_rows for k, v in splits.items()})\ntr = splits[\"train\"].map(lambda b: tok(b[\"text\"]), batched=True)\ntr = tr.remove_columns([\"text\"])\ntr.set_format(\"torch\")\nprint(tr[0][\"input_ids\"], tr[0][\"label\"])\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "train_test_split gives a DatasetDict."
+    },
+    {
+     "to": 6,
+     "say": "Drop the raw text and return PyTorch tensors."
+    }
+   ],
+   "explain": {
+    "beginner": "Split into train and test, tokenize, drop the text column and ask for PyTorch tensors. The data is now model-ready.",
+    "interview": "Use `stratify_by_column` for balanced splits. `with_format(\"torch\")` returns tensors without copying. `remove_columns` keeps the Trainer from complaining about unused string columns."
+   },
+   "takeaway": "train_test_split, map, remove_columns, set_format(\"torch\").",
+   "interview": {
+    "q": "What does a DatasetDict hold?",
+    "a": "Named splits (e.g. train, validation, test), each a Dataset with the same columns."
+   }
+  }
+ ]
+}

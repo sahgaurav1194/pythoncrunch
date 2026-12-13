@@ -8,18 +8,29 @@ export interface Course {
   blurb: string;
   color: string;          // card background CSS variable
   status: 'live' | 'soon';
+  group: Group;           // hub section
+  icon: string;           // 1-3 characters shown in the card badge
+  needs?: string;         // what to know first, shown on the hub card
   outline: { title: string; topics: string[] }[];
 }
 
+export type Group = 'foundations' | 'ai' | 'frameworks' | 'interview';
+export const GROUPS: { key: Group; title: string; blurb: string }[] = [
+  { key: 'foundations', title: 'Coding foundations', blurb: 'Start here: the language, the database and how big systems fit together.' },
+  { key: 'ai', title: 'AI and machine learning', blurb: 'How models learn and how LLMs work, drawn step by step.' },
+  { key: 'frameworks', title: 'ML frameworks, hands-on', blurb: 'Real scikit-learn, PyTorch, Keras and Hugging Face code, run line by line with every shape on screen.' },
+  { key: 'interview', title: 'Interview prep', blurb: 'Code the classic ML interview problems from scratch, then drill questions by role.' },
+];
+
 export const COURSES: Course[] = [
   {
-    key: 'python', name: 'Papa Python', subject: 'Python', color: 'var(--blue-soft)', status: 'live',
+    key: 'python', group: 'foundations', icon: 'Py', name: 'Papa Python', subject: 'Python', color: 'var(--blue-soft)', status: 'live',
     tagline: 'Python, one animated step at a time.',
     blurb: 'Watch what your code does in memory, line by line, from your first variable to the questions interviewers love.',
     outline: [],
   },
   {
-    key: 'sql', name: 'Papa SQL', subject: 'SQL', color: 'var(--sage)', status: 'live',
+    key: 'sql', group: 'foundations', icon: 'SQL', name: 'Papa SQL', subject: 'SQL', color: 'var(--sage)', status: 'live',
     tagline: 'SQL, one query at a time.',
     blurb: 'See every query run against a small table: which rows survive each clause, how joins match, and how window functions slide.',
     outline: [
@@ -35,7 +46,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'system-design', name: 'Papa System Design', subject: 'System Design', color: 'var(--lav)', status: 'live',
+    key: 'system-design', group: 'foundations', icon: 'SD', name: 'Papa System Design', subject: 'System Design', color: 'var(--lav)', status: 'live',
     tagline: 'System design, one box and arrow at a time.',
     blurb: 'Watch a request travel through load balancers, caches, queues and databases, and learn the trade-offs interviewers ask about.',
     outline: [
@@ -51,7 +62,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'machine-learning', name: 'Papa Machine Learning', subject: 'Machine Learning', color: 'var(--peach)', status: 'live',
+    key: 'machine-learning', group: 'ai', icon: 'ML', name: 'Papa Machine Learning', subject: 'Machine Learning', color: 'var(--peach)', status: 'live',
     tagline: 'Machine learning, one update at a time.',
     blurb: 'See models learn step by step: weights moving, loss falling, trees splitting, and why a model overfits.',
     outline: [
@@ -68,7 +79,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'generative-ai', name: 'Papa Generative AI', subject: 'Generative AI', color: 'var(--yellow-soft)', status: 'live',
+    key: 'generative-ai', group: 'ai', icon: 'AI', name: 'Papa Generative AI', subject: 'Generative AI', color: 'var(--yellow-soft)', status: 'live',
     tagline: 'Generative AI, one token at a time.',
     blurb: 'Watch text become tokens, tokens become vectors, and attention pick what matters, then build real apps with RAG and agents.',
     outline: [
@@ -82,6 +93,75 @@ export const COURSES: Course[] = [
       { title: 'Shipping AI apps', topics: ['Calling model APIs', 'Streaming', 'Cost and latency', 'Caching and batching', 'Quantization and mixed precision'] },
       { title: 'Beyond text', topics: ['Diffusion models for images', 'Speech and audio models', 'Multimodal models'] },
       { title: 'Interview questions', topics: ['Explain attention simply', 'Design a RAG system', 'Reduce hallucinations', 'LLM app system design'] },
+    ],
+  },
+  {
+    key: 'scikit-learn', group: 'frameworks', icon: 'sk', name: 'Papa Scikit-learn', subject: 'Scikit-learn', color: 'var(--sand)', status: 'live',
+    needs: 'Python basics',
+    tagline: 'Scikit-learn, one fit at a time.',
+    blurb: 'Real scikit-learn code, run line by line: preprocessing, pipelines that stop leakage, model selection, and shipping a model behind an API.',
+    outline: [
+      { title: 'Scikit-learn from zero', topics: ['The estimator API', 'Your first model end to end', 'Splitting data the right way'] },
+      { title: 'Preparing data', topics: ['Scaling features', 'Encoding categories', 'Filling missing values', 'Custom transformers'] },
+      { title: 'Pipelines', topics: ['Pipeline: chain the steps', 'ColumnTransformer for mixed data', 'Pipelines stop data leakage'] },
+      { title: 'Models', topics: ['Linear models and regularisation', 'Trees and random forests', 'Gradient boosting', 'k-NN and SVMs', 'Clustering and PCA'] },
+      { title: 'Choosing a model', topics: ['Cross-validation', 'Grid and randomized search', 'Metrics and scoring', 'Imbalanced classes', 'Feature importance and selection'] },
+      { title: 'Shipping it', topics: ['Saving models with joblib', 'Serving predictions behind an API'] },
+    ],
+  },
+  {
+    key: 'pytorch', group: 'frameworks', icon: 'Pt', name: 'Papa PyTorch', subject: 'PyTorch', color: 'var(--rose)', status: 'live',
+    needs: 'Python basics, ML basics help',
+    tagline: 'PyTorch, one tensor at a time.',
+    blurb: 'Real PyTorch code with every tensor shape on screen: autograd, nn.Module, the training loop, DataLoaders, CNNs, Transformers, export and distributed training.',
+    outline: [
+      { title: 'Tensors', topics: ['Tensors, shapes and dtypes', 'Indexing, reshaping and views', 'Broadcasting', 'Devices: CPU and GPU'] },
+      { title: 'Autograd', topics: ['requires_grad and backward', 'The computation graph', 'no_grad, detach and zero_grad'] },
+      { title: 'Building models', topics: ['nn.Module and nn.Linear', 'Activations and nn.Sequential', 'Loss functions', 'Optimizers'] },
+      { title: 'Training', topics: ['The training loop', 'train() and eval() modes', 'Learning-rate schedules', 'Debugging training'] },
+      { title: 'Data pipelines', topics: ['Dataset and DataLoader', 'Batching, padding and collate_fn', 'Transforms and augmentation'] },
+      { title: 'Architectures', topics: ['CNNs with Conv2d', 'Embeddings and LSTMs', 'A Transformer block', 'Transfer learning and freezing'] },
+      { title: 'Shipping it', topics: ['Saving and loading checkpoints', 'Exporting for deployment', 'Mixed precision and torch.compile', 'Distributed training with DDP'] },
+    ],
+  },
+  {
+    key: 'keras', group: 'frameworks', icon: 'K', name: 'Papa Keras', subject: 'Keras', color: 'var(--sky)', status: 'live',
+    needs: 'Python basics, ML basics help',
+    tagline: 'Keras and TensorFlow, one layer at a time.',
+    blurb: 'Real Keras and TensorFlow code, run line by line: three ways to build a model, fit and callbacks, tf.data pipelines, and deploying with SavedModel and TF Lite.',
+    outline: [
+      { title: 'TensorFlow basics', topics: ['Tensors and Variables', 'GradientTape', 'tf.function and graphs'] },
+      { title: 'Building models', topics: ['The Sequential API', 'The Functional API', 'Subclassing Layer and Model'] },
+      { title: 'Training', topics: ['compile() and fit()', 'Callbacks', 'A custom training loop', 'Dropout and batch normalisation'] },
+      { title: 'Data pipelines', topics: ['tf.data datasets', 'shuffle, batch and prefetch', 'Preprocessing layers'] },
+      { title: 'Architectures', topics: ['CNNs for images', 'RNNs and LSTMs', 'Text classification', 'Transfer learning and fine-tuning'] },
+      { title: 'Shipping it', topics: ['Saving and loading models', 'Exporting a SavedModel for serving', 'TensorFlow Lite', 'Distribution strategies', 'Keras 3 backends'] },
+    ],
+  },
+  {
+    key: 'hugging-face', group: 'frameworks', icon: 'HF', name: 'Papa Hugging Face', subject: 'Hugging Face', color: 'var(--mint)', status: 'live',
+    needs: 'Python and PyTorch basics',
+    tagline: 'Hugging Face Transformers, one token at a time.',
+    blurb: 'Real Transformers, Tokenizers, Datasets and PEFT code: tokenize, run models, fine-tune with Trainer and LoRA, and generate text.',
+    outline: [
+      { title: 'The ecosystem', topics: ['Configs, models and heads', 'save_pretrained and from_pretrained', 'The pipeline() helper'] },
+      { title: 'Tokenizers', topics: ['What a tokenizer returns', 'Training a BPE tokenizer', 'Padding, truncation and batches', 'Special tokens'] },
+      { title: 'Models', topics: ['Hidden states and outputs', 'Task heads', 'Generating text'] },
+      { title: 'Training', topics: ['Datasets and map()', 'Data collators', 'Fine-tuning with Trainer', 'Evaluating a fine-tuned model'] },
+      { title: 'Efficient fine-tuning', topics: ['LoRA with PEFT', 'Merging and sharing adapters'] },
+    ],
+  },
+  {
+    key: 'ml-coding', group: 'interview', icon: '{ }', name: 'Papa ML Coding Round', subject: 'ML Coding', color: 'var(--stone)', status: 'live',
+    needs: 'Python and NumPy basics',
+    tagline: 'The ML coding round, one function at a time.',
+    blurb: 'Implement the models interviewers ask you to write from scratch in NumPy: regressions, k-means, trees, backprop, attention, metrics and recommenders.',
+    outline: [
+      { title: 'The round', topics: ['How the ML coding round works', 'NumPy moves you need'] },
+      { title: 'Classic models from scratch', topics: ['Linear regression with gradient descent', 'Logistic regression', 'k-nearest neighbours', 'k-means', 'A decision tree split', 'Naive Bayes'] },
+      { title: 'Neural nets from scratch', topics: ['Softmax and cross-entropy', 'Backprop for a two-layer net', 'Self-attention in NumPy', 'Convolution by hand'] },
+      { title: 'Metrics and data', topics: ['Metrics from scratch', 'ROC AUC from scratch', 'Splits and k-fold by hand'] },
+      { title: 'Recommenders', topics: ['Item-item similarity', 'Matrix factorisation', 'Top-k with a heap'] },
     ],
   },
 ];

@@ -1,0 +1,97 @@
+{
+ "slug": "naive-bayes",
+ "part": 1,
+ "order": 6,
+ "title": "Naive Bayes",
+ "summary": "Count words per class, add Laplace smoothing, and score in log space. A spam filter in a dozen lines.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Fit: priors and word counts",
+   "code": "docs = [(\"win money now\", 1), (\"cheap money win\", 1),\n        (\"meeting at noon\", 0), (\"lunch at noon\", 0)]\nvocab = sorted({w for d, _ in docs for w in d.split()})\nidx = {w: i for i, w in enumerate(vocab)}\ncounts = np.ones((2, len(vocab)))\nfor text, c in docs:\n    for w in text.split():\n        counts[c, idx[w]] += 1\nlog_lik = np.log(counts / counts.sum(1, keepdims=True))\nprior = np.log(np.bincount([c for _, c in docs]) / len(docs))\nprint(vocab)\nprint(log_lik.round(2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Build a vocabulary from 4 tiny documents (1 = spam)."
+    },
+    {
+     "to": 8,
+     "say": "Count words per class, starting every count at 1 (Laplace smoothing)."
+    },
+    {
+     "to": 10,
+     "say": "Turn counts into log probabilities; class priors too."
+    },
+    {
+     "to": 12,
+     "say": "Each row: log P(word | class)."
+    }
+   ],
+   "explain": {
+    "beginner": "Naive Bayes learns how often each word appears in spam and in normal mail. Starting every count at 1 means an unseen word never gives probability zero.",
+    "interview": "Multinomial NB: P(w|c) = (count + α)/(total + α|V|). The \"naive\" assumption is that words are independent given the class. Training is one pass of counting."
+   },
+   "takeaway": "NB = class priors + smoothed per-class word frequencies.",
+   "interview": {
+    "q": "Why add Laplace smoothing in Naive Bayes?",
+    "a": "Without it a word unseen in a class gets probability 0, which zeroes the whole product; adding α to counts keeps every probability positive."
+   }
+  },
+  {
+   "title": "Predict in log space",
+   "setup": "import numpy as np\ndocs = [(\"win money now\", 1), (\"cheap money win\", 1), (\"meeting at noon\", 0), (\"lunch at noon\", 0)]\nvocab = sorted({w for d, _ in docs for w in d.split()})\nidx = {w: i for i, w in enumerate(vocab)}\ncounts = np.ones((2, len(vocab)))\nfor text, c in docs:\n    for w in text.split():\n        counts[c, idx[w]] += 1\nlog_lik = np.log(counts / counts.sum(1, keepdims=True))\nprior = np.log(np.bincount([c for _, c in docs]) / len(docs))\n",
+   "code": "def predict(text):\n    s = prior.copy()\n    for w in text.split():\n        if w in idx:\n            s += log_lik[:, idx[w]]\n    return int(s.argmax()), s.round(2).tolist()\nprint(predict(\"win cheap money\"))\nprint(predict(\"lunch meeting\"))\nprint(predict(\"hello world\"))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Add log probabilities instead of multiplying probabilities."
+    },
+    {
+     "to": 8,
+     "say": "Spammy words → class 1; meeting words → class 0."
+    },
+    {
+     "to": 9,
+     "say": "Unknown words are skipped, so the prior decides."
+    }
+   ],
+   "explain": {
+    "beginner": "To classify, add up the log probabilities of each word for each class, plus the class prior, and pick the bigger total.",
+    "interview": "Products of many small probabilities underflow; sums of logs do not. Complexity is O(words) per document, making NB a fast, strong baseline for text."
+   },
+   "takeaway": "Score = log prior + Σ log P(word|class); pick the max.",
+   "interview": {
+    "q": "Why do Naive Bayes implementations work in log space?",
+    "a": "Multiplying many probabilities underflows to zero; summing logs is numerically stable and turns products into additions."
+   }
+  },
+  {
+   "title": "Gaussian NB for numbers",
+   "code": "X = np.array([[1.0, 2.1], [1.2, 1.9], [3.0, 4.2], [3.3, 3.9]])\ny = np.array([0, 0, 1, 1])\nmu = np.array([X[y == c].mean(0) for c in (0, 1)])\nvar = np.array([X[y == c].var(0) for c in (0, 1)]) + 1e-9\ndef log_gauss(x):\n    return -0.5 * (np.log(2 * np.pi * var) + (x - mu) ** 2 / var).sum(1)\nprint(log_gauss(np.array([1.1, 2.0])).round(1))\nprint(log_gauss(np.array([3.1, 4.0])).argmax())\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Per class: the mean and variance of each feature."
+    },
+    {
+     "to": 7,
+     "say": "Score a point under each class's Gaussians: class 0 wins by far."
+    },
+    {
+     "to": 8,
+     "say": "A point near class 1's mean → 1."
+    }
+   ],
+   "explain": {
+    "beginner": "For numeric features, Naive Bayes assumes each feature follows a bell curve per class and scores a point by how well it fits each class's curves.",
+    "interview": "Gaussian NB adds a small variance floor (var_smoothing) to avoid division by zero. Equal priors assumed here; add log priors otherwise."
+   },
+   "takeaway": "Gaussian NB: per-class feature means and variances, sum of log densities.",
+   "interview": {
+    "q": "What does the \"naive\" in Naive Bayes mean, and why does it still work?",
+    "a": "It assumes features are independent given the class; often false, but the ranking of classes is frequently still right, and the model is fast and data-efficient."
+   }
+  }
+ ]
+}

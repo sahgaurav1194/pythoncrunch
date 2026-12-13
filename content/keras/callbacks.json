@@ -1,0 +1,87 @@
+{
+ "slug": "callbacks",
+ "part": 2,
+ "order": 2,
+ "title": "Callbacks",
+ "summary": "Stop early when validation stops improving, save the best model, and write your own callback that runs at the end of each epoch.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "EarlyStopping",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\ny_noisy = y.copy()\nflip = rng.random(400) < 0.2\ny_noisy[flip] = 1 - y_noisy[flip]\n",
+   "code": "model = keras.Sequential([keras.Input(shape=(2,)),\n                          layers.Dense(64, activation=\"relu\"),\n                          layers.Dense(64, activation=\"relu\"),\n                          layers.Dense(2)])\nce = keras.losses.SparseCategoricalCrossentropy(from_logits=True)\nmodel.compile(keras.optimizers.Adam(0.01), ce)\nstop = keras.callbacks.EarlyStopping(\n    monitor=\"val_loss\", patience=5, restore_best_weights=True)\nhist = model.fit(X, y_noisy, epochs=200, validation_split=0.25,\n                 callbacks=[stop], verbose=0)\nprint(\"ran\", len(hist.history[\"loss\"]), \"of 200 epochs\")\nprint(\"best epoch\", stop.best_epoch)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A big model on labels with 20% noise: it will overfit fast."
+    },
+    {
+     "to": 8,
+     "say": "Stop when val_loss has not improved for 5 epochs, and roll back to the best weights."
+    },
+    {
+     "to": 12,
+     "say": "Training ends after a handful of epochs, keeping the best one."
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of guessing the number of epochs, let EarlyStopping watch the validation loss and stop when it stops getting better.",
+    "interview": "`restore_best_weights=True` matters; otherwise you keep the last (worse) weights. Early stopping is a regulariser: it limits effective capacity by limiting optimisation time."
+   },
+   "takeaway": "EarlyStopping(monitor=\"val_loss\", patience, restore_best_weights=True).",
+   "interview": {
+    "q": "How does early stopping act as regularisation?",
+    "a": "It halts training when validation error starts rising, before the model fits noise, limiting how far weights move from initialisation."
+   }
+  },
+  {
+   "title": "ModelCheckpoint",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "model = keras.Sequential([keras.Input(shape=(2,)),\n                          layers.Dense(8, activation=\"relu\"),\n                          layers.Dense(2)])\nce = keras.losses.SparseCategoricalCrossentropy(from_logits=True)\nmodel.compile(\"adam\", ce)\nckpt = keras.callbacks.ModelCheckpoint(\n    \"best.keras\", monitor=\"val_loss\", save_best_only=True)\nmodel.fit(X, y, epochs=5, validation_split=0.25,\n          callbacks=[ckpt], verbose=0)\nbest = keras.models.load_model(\"best.keras\")\nprint(best.count_params())\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Save the model to best.keras whenever val_loss improves."
+    },
+    {
+     "to": 11,
+     "say": "Load the best one back later."
+    }
+   ],
+   "explain": {
+    "beginner": "ModelCheckpoint saves the model during training, so a crash or a bad final epoch does not lose your best version.",
+    "interview": "Save full `.keras` files (architecture + weights + optimizer) or weights only (`.weights.h5`). Combine with BackupAndRestore for fault-tolerant long runs."
+   },
+   "takeaway": "ModelCheckpoint(save_best_only=True) keeps the best model on disk.",
+   "interview": {
+    "q": "How do you make long Keras training runs fault tolerant?",
+    "a": "Use ModelCheckpoint for best models and BackupAndRestore (or regular checkpoints) to resume from the last epoch after a crash."
+   }
+  },
+  {
+   "title": "Write your own callback",
+   "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nrng = np.random.default_rng(0)\nX = rng.normal(size=(400, 2)).astype(\"float32\")\ny = (X[:, 0] * X[:, 1] > 0).astype(\"int64\")\n",
+   "code": "class Log(keras.callbacks.Callback):\n    def on_epoch_end(self, epoch, logs=None):\n        if epoch % 2 == 0:\n            print(epoch, round(logs[\"loss\"], 3))\nmodel = keras.Sequential([keras.Input(shape=(2,)),\n                          layers.Dense(8, activation=\"relu\"),\n                          layers.Dense(2)])\nce = keras.losses.SparseCategoricalCrossentropy(from_logits=True)\nmodel.compile(\"adam\", ce)\nmodel.fit(X, y, epochs=6, callbacks=[Log()], verbose=0)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A callback overrides hooks like on_epoch_end."
+    },
+    {
+     "to": 10,
+     "say": "It prints the loss every other epoch."
+    }
+   ],
+   "explain": {
+    "beginner": "A callback is a class with methods Keras calls at moments like the end of an epoch. Use it for logging, schedules, or custom stopping rules.",
+    "interview": "Hooks exist for train/epoch/batch begin and end. Callbacks see `self.model`, so they can change the learning rate or stop training (`self.model.stop_training = True`)."
+   },
+   "takeaway": "Subclass keras.callbacks.Callback and override on_epoch_end and friends.",
+   "interview": {
+    "q": "Name three built-in Keras callbacks and what they do.",
+    "a": "EarlyStopping (stop when a metric stalls), ModelCheckpoint (save best model), ReduceLROnPlateau (lower LR on plateaus); also TensorBoard and CSVLogger."
+   }
+  }
+ ]
+}

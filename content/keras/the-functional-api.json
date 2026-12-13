@@ -1,0 +1,88 @@
+{
+ "slug": "the-functional-api",
+ "part": 1,
+ "order": 2,
+ "title": "The Functional API",
+ "summary": "Call layers on symbolic inputs to build graphs with branches, skip connections and several inputs or outputs.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Layers as functions",
+   "code": "inputs = keras.Input(shape=(8,))\nx = layers.Dense(16, activation=\"relu\")(inputs)\noutputs = layers.Dense(1, activation=\"sigmoid\")(x)\nmodel = keras.Model(inputs, outputs)\nprint(x.shape, outputs.shape)\nprint(model(np.zeros((3, 8))).shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Call each layer on the previous tensor to connect them."
+    },
+    {
+     "to": 4,
+     "say": "A Model is defined by its inputs and outputs."
+    },
+    {
+     "to": 6,
+     "say": "Use it on real data."
+    }
+   ],
+   "explain": {
+    "beginner": "In the Functional API you call layers like functions on tensors. The model is everything between the inputs and outputs you name.",
+    "interview": "Symbolic KerasTensors carry shapes, so Keras validates the graph at build time and can plot it. Easy to inspect intermediate layers (`keras.Model(inputs, x)` gives a feature extractor)."
+   },
+   "takeaway": "Functional: x = Layer(...)(x), then keras.Model(inputs, outputs).",
+   "interview": {
+    "q": "How would you get intermediate features from a trained Functional model?",
+    "a": "Build `keras.Model(model.input, model.get_layer(name).output)`; it shares weights with the original."
+   }
+  },
+  {
+   "title": "A skip connection",
+   "code": "inputs = keras.Input(shape=(16,))\nh = layers.Dense(16, activation=\"relu\")(inputs)\nh = layers.Dense(16)(h)\nx = layers.Add()([inputs, h])\nx = layers.Activation(\"relu\")(x)\nmodel = keras.Model(inputs, x)\nprint([l.__class__.__name__ for l in model.layers])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Add the input back to the output of two layers: a residual connection."
+    },
+    {
+     "to": 7,
+     "say": "The graph branches and joins, which Sequential cannot do."
+    }
+   ],
+   "explain": {
+    "beginner": "A skip (residual) connection adds a layer's input to its output. It helps deep networks train. The Functional API makes it easy.",
+    "interview": "Residuals need matching shapes; project with a Dense/1×1 conv when they differ. Same principle as ResNets and Transformer blocks."
+   },
+   "takeaway": "layers.Add()([a, b]) builds skip connections.",
+   "interview": {
+    "q": "What constraint do residual connections impose?",
+    "a": "The two tensors must have the same shape; otherwise project one with a linear layer or 1×1 convolution."
+   }
+  },
+  {
+   "title": "Two inputs, two outputs",
+   "code": "title = keras.Input(shape=(10,), name=\"title\")\nmeta = keras.Input(shape=(3,), name=\"meta\")\nx = layers.Concatenate()([title, meta])\nx = layers.Dense(16, activation=\"relu\")(x)\npriority = layers.Dense(1, name=\"priority\")(x)\ndept = layers.Dense(4, activation=\"softmax\", name=\"dept\")(x)\nmodel = keras.Model([title, meta], [priority, dept])\nbatch = {\"title\": np.ones((2, 10)), \"meta\": np.ones((2, 3))}\nprint([o.shape for o in model(batch)])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Two inputs joined into one vector."
+    },
+    {
+     "to": 7,
+     "say": "Two heads: a priority score and a department classifier."
+    },
+    {
+     "to": 9,
+     "say": "Feed a dict by input name; get two outputs."
+    }
+   ],
+   "explain": {
+    "beginner": "Real problems can have several inputs (text plus numbers) and several answers. Name them, and feed dicts keyed by name.",
+    "interview": "Multi-output models compile with a loss per output (dict) and optional `loss_weights`. Useful for multi-task learning, where shared layers learn from several signals."
+   },
+   "takeaway": "Functional models take and return several named tensors.",
+   "interview": {
+    "q": "How do you train a model with two outputs and different losses?",
+    "a": "Compile with a dict of losses keyed by output name, plus `loss_weights` to balance them; Keras sums the weighted losses."
+   }
+  }
+ ]
+}

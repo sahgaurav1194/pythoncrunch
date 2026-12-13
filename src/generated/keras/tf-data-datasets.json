@@ -1,0 +1,246 @@
+{
+ "slug": "tf-data-datasets",
+ "part": 3,
+ "order": 1,
+ "title": "tf.data datasets",
+ "summary": "Build an input pipeline from arrays, then map a function over every element. tf.data is how TensorFlow feeds models efficiently.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "From arrays to a Dataset",
+   "code": "features = np.arange(10, dtype=\"float32\").reshape(5, 2)\nlabels = np.array([0, 1, 0, 1, 1])\nds = tf.data.Dataset.from_tensor_slices((features, labels))\nprint(ds.element_spec)\nfor x, y in ds.take(2):\n    print(x.numpy(), y.numpy())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "from_tensor_slices cuts the arrays into one (features, label) pair per row.",
+     "out": "",
+     "vars": [
+      {
+       "n": "features",
+       "t": "ndarray float32 [5, 2]",
+       "v": "[[0., 1.], [2., 3.], [4., 5.], [6., 7.], [8., 9.]]",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "ndarray int64 [5]",
+       "v": "[0, 1, 0, 1, 1]",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(2,), dtype=tf.float32, name=None), TensorSpec(shape=(), dtype=tf.int64, name=None))",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4
+     ],
+     "say": "element_spec describes one element.",
+     "out": "(TensorSpec(shape=(2,), dtype=tf.float32, name=None), TensorSpec(shape=(), dtype=tf.int64, name=None))\n",
+     "vars": [
+      {
+       "n": "features",
+       "t": "ndarray float32 [5, 2]",
+       "v": "[[0., 1.], [2., 3.], [4., 5.], [6., 7.], [8., 9.]]",
+       "ch": false
+      },
+      {
+       "n": "labels",
+       "t": "ndarray int64 [5]",
+       "v": "[0, 1, 0, 1, 1]",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(2,), dtype=tf.float32, name=None), TensorSpec(shape=(), dtype=tf.int64, name=None))",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Iterate like a Python loop.",
+     "out": "[0. 1.] 0\n[2. 3.] 1\n",
+     "vars": [
+      {
+       "n": "features",
+       "t": "ndarray float32 [5, 2]",
+       "v": "[[0., 1.], [2., 3.], [4., 5.], [6., 7.], [8., 9.]]",
+       "ch": false
+      },
+      {
+       "n": "labels",
+       "t": "ndarray int64 [5]",
+       "v": "[0, 1, 0, 1, 1]",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(2,), dtype=tf.float32, name=None), TensorSpec(shape=(), dtype=tf.int64, name=None))",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [2]",
+       "v": "[2., 3.]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 []",
+       "v": "1",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A `tf.data.Dataset` is a stream of examples. Make one from arrays and each row becomes an (input, label) pair.",
+    "interview": "Datasets are lazy and composable; transformations build a pipeline graph that runs in C++ threads, overlapping with training. `fit` accepts a Dataset directly (then do not pass batch_size)."
+   },
+   "takeaway": "Dataset.from_tensor_slices((X, y)) gives one (x, y) pair per row.",
+   "interview": {
+    "q": "Why use tf.data instead of feeding NumPy arrays to fit?",
+    "a": "It streams data that does not fit in memory, parallelises preprocessing, and overlaps loading with training via prefetch."
+   }
+  },
+  {
+   "title": "map a preprocessing function",
+   "code": "ds = tf.data.Dataset.range(5)\ndef prep(i):\n    x = tf.cast(i, tf.float32) / 4.0\n    return x, i % 2\nds = ds.map(prep, num_parallel_calls=tf.data.AUTOTUNE)\nprint([(round(float(x), 2), int(y)) for x, y in ds])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "map applies prep to every element, in parallel.",
+     "out": "",
+     "vars": [
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(), dtype=tf.float32, name=None), TensorSpec(shape=(), dtype=tf.int64, name=None))",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "Each number became a (scaled feature, label) pair.",
+     "out": "[(0.0, 0), (0.25, 1), (0.5, 0), (0.75, 1), (1.0, 0)]\n",
+     "vars": [
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(), dtype=tf.float32, name=None), TensorSpec(shape=(), dtype=tf.int64, name=None))",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "`map` runs a function on every example, for example to scale numbers or decode images. AUTOTUNE lets TensorFlow pick how many to run at once.",
+    "interview": "The mapped function is traced into a graph (like tf.function), so use TF ops. Pure Python logic needs `tf.py_function` (slower, not serialisable)."
+   },
+   "takeaway": "ds.map(fn, num_parallel_calls=AUTOTUNE) preprocesses every element in parallel.",
+   "interview": {
+    "q": "What does num_parallel_calls=tf.data.AUTOTUNE do?",
+    "a": "It lets the tf.data runtime choose how many elements to process in parallel based on available CPU, tuning throughput dynamically."
+   }
+  },
+  {
+   "title": "filter and reading files",
+   "code": "lines = [\"5,cat\", \"bad line\", \"3,dog\", \"8,cat\"]\nds = tf.data.Dataset.from_tensor_slices(lines)\nds = ds.filter(lambda s: tf.strings.regex_full_match(s, r\"\\d+,\\w+\"))\ndef parse(s):\n    parts = tf.strings.split(s, \",\")\n    return tf.strings.to_number(parts[0]), parts[1]\nfor n, word in ds.map(parse):\n    print(n.numpy(), word.numpy().decode())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Drop malformed rows with filter.",
+     "out": "",
+     "vars": [
+      {
+       "n": "lines",
+       "t": "list (4)",
+       "v": "['5,cat', 'bad line', '3,dog', '8,cat']",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "TensorSpec(shape=(), dtype=tf.string, name=None)",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Parse the rest into a number and a word with TF string ops.",
+     "out": "5.0 cat\n3.0 dog\n8.0 cat\n",
+     "vars": [
+      {
+       "n": "lines",
+       "t": "list (4)",
+       "v": "['5,cat', 'bad line', '3,dog', '8,cat']",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "TensorSpec(shape=(), dtype=tf.string, name=None)",
+       "ch": false
+      },
+      {
+       "n": "n",
+       "t": "Tensor float32 []",
+       "v": "8.",
+       "ch": true
+      },
+      {
+       "n": "word",
+       "t": "Tensor string []",
+       "v": "",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Pipelines often clean data as it streams: `filter` drops bad rows, `map` parses the good ones. Real files work the same way with `TextLineDataset` or `TFRecordDataset`.",
+    "interview": "For large data store TFRecord shards and read them with `interleave` across files; parse with `tf.io.parse_single_example`. Keep parsing in TF ops so it stays in the graph."
+   },
+   "takeaway": "filter drops bad rows; map parses; file datasets stream from disk.",
+   "interview": {
+    "q": "How would you build a pipeline over 1,000 CSV or TFRecord files?",
+    "a": "List files with `Dataset.list_files`, `interleave` readers in parallel, `map` a parse function, then shuffle, batch and prefetch."
+   }
+  }
+ ],
+ "kind": "code"
+}

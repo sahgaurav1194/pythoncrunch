@@ -1,0 +1,493 @@
+{
+ "slug": "evaluating-a-fine-tuned-model",
+ "part": 3,
+ "order": 4,
+ "title": "Evaluating a fine-tuned model",
+ "summary": "Add an eval set and compute_metrics, run evaluate() and predict(), and keep the best checkpoint.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "compute_metrics",
+   "code": "import numpy as np\ndef compute_metrics(pred):\n    logits, labels = pred\n    acc = (np.argmax(logits, axis=-1) == labels).mean()\n    return {\"accuracy\": float(acc)}\nfake = (np.array([[2., 1.], [0., 3.], [1., 0.]]), np.array([0, 1, 1]))\nprint(compute_metrics(fake))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Trainer passes (logits, labels) for the whole eval set.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "Here 2 of 3 are right.",
+     "out": "{'accuracy': 0.6666666666666666}\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "fake",
+       "t": "tuple (2)",
+       "v": "(array([[2., 1.],\n       [0., 3.],\n       [1., 0.]]), array([0, 1, 1]))",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Tell Trainer how to score predictions with a `compute_metrics` function. It receives the model scores and the true labels.",
+    "interview": "Use the `evaluate` library or scikit-learn metrics (F1, precision/recall) here. For generation tasks, set `predict_with_generate` (Seq2SeqTrainer) and decode."
+   },
+   "takeaway": "compute_metrics(eval_pred) → dict of metric names to numbers.",
+   "interview": {
+    "q": "What does compute_metrics receive?",
+    "a": "An EvalPrediction with predictions (logits) and label_ids for the whole evaluation set, as NumPy arrays."
+   }
+  },
+  {
+   "title": "evaluate() during training",
+   "code": "sp = ds.train_test_split(0.25, seed=0)\nargs = TrainingArguments(\n    output_dir=\"out\", num_train_epochs=15, learning_rate=5e-3,\n    per_device_train_batch_size=8, eval_strategy=\"epoch\",\n    save_strategy=\"epoch\", load_best_model_at_end=True,\n    metric_for_best_model=\"accuracy\", report_to=\"none\", seed=0)\nmodel = AutoModelForSequenceClassification.from_config(config)\ntr = Trainer(model=model, args=args, train_dataset=sp[\"train\"],\n             eval_dataset=sp[\"test\"], compute_metrics=compute_metrics,\n             data_collator=DataCollatorWithPadding(tok))\ntr.train()\nprint(tr.evaluate()[\"eval_accuracy\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "Hold back a quarter of the tokenized reviews (ds) for evaluation.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": true
+      },
+      {
+       "n": "sp",
+       "t": "DatasetDict",
+       "v": "{'train': 36, 'test': 12}",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Evaluate and save every epoch; reload the best checkpoint at the end.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "sp",
+       "t": "DatasetDict",
+       "v": "{'train': 36, 'test': 12}",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Train with evaluation, using compute_metrics from the last step.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "sp",
+       "t": "DatasetDict",
+       "v": "{'train': 36, 'test': 12}",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "tr",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      12
+     ],
+     "say": "Accuracy on the held-out rows.",
+     "out": "1.0\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "sp",
+       "t": "DatasetDict",
+       "v": "{'train': 36, 'test': 12}",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "tr",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Give Trainer a test set and it scores the model after every epoch, keeping the best version.",
+    "interview": "load_best_model_at_end needs matching eval and save strategies. Add EarlyStoppingCallback to stop when the metric plateaus. Our held-out rows repeat training phrases (the toy data is 12 phrases × 4), so this score is optimistic; real eval sets must not overlap training."
+   },
+   "takeaway": "eval_strategy + load_best_model_at_end keeps the best checkpoint.",
+   "interview": {
+    "q": "How do you add early stopping with the Trainer?",
+    "a": "Set eval/save strategy, load_best_model_at_end=True and metric_for_best_model, then add EarlyStoppingCallback(early_stopping_patience=N)."
+   }
+  },
+  {
+   "title": "predict() for analysis",
+   "code": "args = TrainingArguments(output_dir=\"out\", num_train_epochs=15,\n                         per_device_train_batch_size=8,\n                         learning_rate=5e-3, report_to=\"none\", seed=0)\nmodel = AutoModelForSequenceClassification.from_config(config)\ntr = Trainer(model=model, args=args, train_dataset=ds,\n             data_collator=DataCollatorWithPadding(tok))\ntr.train()\nout = tr.predict(ds.select(range(12)))\nprint(out.predictions.shape, out.label_ids[:6])\nprint(out.predictions.argmax(-1)[:6])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Train.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": true
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "tr",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "predict returns logits, labels and metrics for a dataset.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "tr",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "PredictionOutput (3)",
+       "v": "PredictionOutput(predictions=array([[-2.6029453,  2.7077932],\n       [-2.6029475,  2.7078037],\n       [-2.603088 ,  2.7…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9,
+      10
+     ],
+     "say": "Compare predictions with labels to find mistakes.",
+     "out": "(12, 2) [1 1 1 1 1 1]\n[1 1 1 1 1 1]\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "48 rows · text, label, input_ids, token_type_ids, attention_mask",
+       "ch": false
+      },
+      {
+       "n": "args",
+       "t": "TrainingArguments",
+       "v": "TrainingArguments(\naccelerator_config={'split_batches': False, 'dispatch_batches': None, 'even_batc…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "tr",
+       "t": "Trainer",
+       "v": "transformers.Trainer",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "PredictionOutput (3)",
+       "v": "PredictionOutput(predictions=array([[-2.6029453,  2.7077932],\n       [-2.6029475,  2.7078037],\n       [-2.603088 ,  2.7…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "`predict` returns raw scores for a whole dataset so you can analyse mistakes, choose thresholds or build a confusion matrix.",
+    "interview": "Error analysis on predict() outputs (which texts fail, by length or topic) guides the next data or model change. Apply softmax to logits for probabilities and calibrate if needed."
+   },
+   "takeaway": "trainer.predict(ds) gives logits and labels for analysis.",
+   "interview": {
+    "q": "After fine-tuning, how do you find what the model gets wrong?",
+    "a": "Run trainer.predict on validation data, compare argmax with labels, inspect misclassified examples by slice, and look at the confusion matrix."
+   }
+  }
+ ],
+ "kind": "code"
+}

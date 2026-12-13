@@ -1,0 +1,310 @@
+{
+ "slug": "transfer-learning-and-fine-tuning",
+ "part": 4,
+ "order": 4,
+ "title": "Transfer learning and fine-tuning",
+ "summary": "Freeze a base model, train a new head, then unfreeze the top with a low learning rate. The Keras recipe, step by step.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Freeze the base",
+   "code": "base = keras.Sequential([keras.Input(shape=(16,)),\n                         layers.Dense(32, activation=\"relu\"),\n                         layers.Dense(32, activation=\"relu\")],\n                        name=\"base\")\nbase.trainable = False\ninputs = keras.Input(shape=(16,))\nx = base(inputs, training=False)\noutputs = layers.Dense(3)(x)\nmodel = keras.Model(inputs, outputs)\nprint(len(model.trainable_weights), len(model.non_trainable_weights))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Pretend base was pretrained. trainable = False freezes it.",
+     "out": "",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 1,600 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Call it with training=False so BatchNorm layers keep inference mode, then add a new head.",
+     "out": "",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 1,600 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "inputs",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "outputs",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 1,699 params",
+       "v": "3 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      10
+     ],
+     "say": "Only the head's 2 tensors train; the base's 4 are frozen.",
+     "out": "2 4\n",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 1,600 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "inputs",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": false
+      },
+      {
+       "n": "outputs",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Functional · 1,699 params",
+       "v": "3 layers",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Reuse a model trained on a big dataset. Freeze it, add a fresh output layer for your task, and train only that layer.",
+    "interview": "With real backbones: `keras.applications.EfficientNetB0(include_top=False, weights=\"imagenet\")`. Passing `training=False` keeps BatchNorm in inference mode even after unfreezing, which is critical for stable fine-tuning."
+   },
+   "takeaway": "base.trainable = False, call base(x, training=False), add a new head.",
+   "interview": {
+    "q": "Why call the base model with training=False during fine-tuning?",
+    "a": "So its BatchNorm layers use their pretrained moving statistics instead of updating them from small new batches, which would wreck the features."
+   }
+  },
+  {
+   "title": "Unfreeze the top, low learning rate",
+   "code": "base = keras.Sequential([keras.Input(shape=(16,)),\n                         layers.Dense(32, name=\"d1\"),\n                         layers.Dense(32, name=\"d2\")])\nbase.trainable = True\nfor layer in base.layers[:-1]:\n    layer.trainable = False\nmodel = keras.Sequential([base, layers.Dense(3)])\nmodel.compile(keras.optimizers.Adam(1e-5), \"mse\")\nprint([w.path for w in model.trainable_weights])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Unfreeze the base, then re-freeze all but its last layer.",
+     "out": "",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 1,600 params",
+       "v": "2 layers",
+       "ch": true
+      },
+      {
+       "n": "layer",
+       "t": "Layer Dense",
+       "v": "d1",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "Recompile with a tiny learning rate after changing trainable.",
+     "out": "",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 1,600 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "layer",
+       "t": "Layer Dense",
+       "v": "d1",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 1,699 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9
+     ],
+     "say": "Only d2 and the head train now.",
+     "out": "['sequential/d2/kernel', 'sequential/d2/bias', 'sequential_1/dense_3/kernel', 'sequential_1/dense_3/bias']\n",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 1,600 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "layer",
+       "t": "Layer Dense",
+       "v": "d1",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 1,699 params",
+       "v": "2 layers",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Phase two: unfreeze the top layers of the base and train everything gently with a very small learning rate, so the pretrained knowledge is adjusted, not erased.",
+    "interview": "You must recompile after changing `trainable`. Typical LR is 10–100× smaller than for the head. Unfreeze from the top because early layers hold generic features."
+   },
+   "takeaway": "Unfreeze top layers, recompile, train with a tiny learning rate.",
+   "interview": {
+    "q": "Why must you recompile after changing layer.trainable in Keras?",
+    "a": "compile captures which weights are trainable when building the train function; recompiling makes the change take effect."
+   }
+  },
+  {
+   "title": "Feature extraction alternative",
+   "code": "base = keras.Sequential([keras.Input(shape=(16,)),\n                         layers.Dense(8, activation=\"relu\")])\nX = np.random.default_rng(0).normal(size=(100, 16)).astype(\"float32\")\nfeats = base.predict(X, verbose=0)\nprint(feats.shape)\nfrom sklearn.linear_model import LogisticRegression\ny = (X[:, 0] > 0).astype(int)\nclf = LogisticRegression().fit(feats, y)\nprint(round(clf.score(feats, y), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Run the frozen base once to turn every input into features.",
+     "out": "(100, 8)\n",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 136 params",
+       "v": "1 layers",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [100, 16]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "feats",
+       "t": "ndarray float32 [100, 8]",
+       "v": "[0.1712, 0., 0., 0.6101, 0., 1.605, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Train any simple model on those features.",
+     "out": "0.71\n",
+     "vars": [
+      {
+       "n": "base",
+       "t": "Sequential · 136 params",
+       "v": "1 layers",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [100, 16]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "feats",
+       "t": "ndarray float32 [100, 8]",
+       "v": "[0.1712, 0., 0., 0.6101, 0., 1.605, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [100]",
+       "v": "[1, 0, 0, 1, 1, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "clf",
+       "t": "LogisticRegression",
+       "v": "LogisticRegression()",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Even simpler: run your data through the frozen model once, save the features, and train a small classifier on them. Fast, but no data augmentation.",
+    "interview": "Precomputing embeddings is cheap and common for search and small tasks (e.g. sentence embeddings + logistic regression), but you cannot augment or fine-tune."
+   },
+   "takeaway": "Feature extraction: embed once with the frozen model, train a light classifier on top.",
+   "interview": {
+    "q": "Feature extraction vs fine-tuning?",
+    "a": "Feature extraction is fast and data-efficient but fixed; fine-tuning adapts the features to your task and usually wins with enough data, at higher cost and overfitting risk."
+   }
+  }
+ ],
+ "kind": "code"
+}

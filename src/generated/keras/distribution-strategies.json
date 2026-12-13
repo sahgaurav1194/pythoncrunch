@@ -1,0 +1,358 @@
+{
+ "slug": "distribution-strategies",
+ "part": 5,
+ "order": 4,
+ "title": "Distribution strategies",
+ "summary": "Train on several GPUs with MirroredStrategy by building the model inside strategy.scope(). Here on one CPU replica, same code.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "MirroredStrategy",
+   "code": "strategy = tf.distribute.MirroredStrategy()\nprint(\"replicas:\", strategy.num_replicas_in_sync)\nwith strategy.scope():\n    model = keras.Sequential([keras.Input(shape=(2,)),\n                              layers.Dense(2)])\n    model.compile(\"adam\", \"mse\")\nprint(model.weights[0].__class__.__name__)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "One replica per GPU; this machine has just the CPU, so 1.",
+     "out": "replicas: 1\n",
+     "vars": [
+      {
+       "n": "strategy",
+       "t": "MirroredStrategy",
+       "v": "tensorflow.MirroredStrategy",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Create and compile the model inside the scope.",
+     "out": "",
+     "vars": [
+      {
+       "n": "strategy",
+       "t": "MirroredStrategy",
+       "v": "tensorflow.MirroredStrategy",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 6 params",
+       "v": "1 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "Its variables are mirrored across replicas.",
+     "out": "Variable\n",
+     "vars": [
+      {
+       "n": "strategy",
+       "t": "MirroredStrategy",
+       "v": "tensorflow.MirroredStrategy",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 6 params",
+       "v": "1 layers",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "MirroredStrategy copies the model onto every GPU in one machine. Each GPU trains on part of each batch and they average gradients.",
+    "interview": "Synchronous data parallelism with all-reduce (NCCL). Variables created in scope are MirroredVariables. `fit` handles the splitting. Multi-machine: MultiWorkerMirroredStrategy; TPUs: TPUStrategy."
+   },
+   "takeaway": "Build and compile inside strategy.scope(); fit does the rest.",
+   "interview": {
+    "q": "How does MirroredStrategy train on 4 GPUs?",
+    "a": "It replicates the model on each GPU, splits each global batch into 4, computes gradients per replica, all-reduces (averages) them and applies the same update everywhere."
+   }
+  },
+  {
+   "title": "Global batch size",
+   "code": "strategy = tf.distribute.MirroredStrategy()\nper_replica = 64\nglobal_batch = per_replica * strategy.num_replicas_in_sync\nds = tf.data.Dataset.from_tensor_slices((X, y)).batch(global_batch)\nwith strategy.scope():\n    model = keras.Sequential([keras.Input(shape=(2,)),\n                              layers.Dense(16, activation=\"relu\"),\n                              layers.Dense(2, activation=\"softmax\")])\n    model.compile(\"adam\", \"sparse_categorical_crossentropy\",\n                  metrics=[\"accuracy\"])\nh = model.fit(ds, epochs=40, verbose=0)\nprint(global_batch, round(h.history[\"accuracy\"][-1], 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Batch the dataset by the GLOBAL batch: per-replica × replicas.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [400, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [400]",
+       "v": "[0, 1, 0, 1, 1, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "strategy",
+       "t": "MirroredStrategy",
+       "v": "tensorflow.MirroredStrategy",
+       "ch": true
+      },
+      {
+       "n": "per_replica",
+       "t": "int",
+       "v": "64",
+       "ch": true
+      },
+      {
+       "n": "global_batch",
+       "t": "int",
+       "v": "64",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(None, 2), dtype=tf.float32, name=None), TensorSpec(shape=(None,), dtype=tf.int64, name=None))",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Model inside the scope.",
+     "out": "",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [400, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [400]",
+       "v": "[0, 1, 0, 1, 1, 0, …]",
+       "ch": false
+      },
+      {
+       "n": "strategy",
+       "t": "MirroredStrategy",
+       "v": "tensorflow.MirroredStrategy",
+       "ch": false
+      },
+      {
+       "n": "per_replica",
+       "t": "int",
+       "v": "64",
+       "ch": false
+      },
+      {
+       "n": "global_batch",
+       "t": "int",
+       "v": "64",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(None, 2), dtype=tf.float32, name=None), TensorSpec(shape=(None,), dtype=tf.int64, name=None))",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 82 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      11,
+      12
+     ],
+     "say": "fit splits each batch across replicas.",
+     "out": "64 0.94\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [400, 2]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": false
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [400]",
+       "v": "[0, 1, 0, 1, 1, 0, …]",
+       "ch": false
+      },
+      {
+       "n": "strategy",
+       "t": "MirroredStrategy",
+       "v": "tensorflow.MirroredStrategy",
+       "ch": false
+      },
+      {
+       "n": "per_replica",
+       "t": "int",
+       "v": "64",
+       "ch": false
+      },
+      {
+       "n": "global_batch",
+       "t": "int",
+       "v": "64",
+       "ch": false
+      },
+      {
+       "n": "ds",
+       "t": "tf.data.Dataset",
+       "v": "(TensorSpec(shape=(None, 2), dtype=tf.float32, name=None), TensorSpec(shape=(None,), dtype=tf.int64, name=None))",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 82 params",
+       "v": "2 layers",
+       "ch": false
+      },
+      {
+       "n": "h",
+       "t": "History",
+       "v": "{'accuracy': [0.387, 0.373, 0.37, 0.398, 0.445, 0.498, 0.543, 0.577, 0.635, 0.68, 0.72, 0.738, 0.748, 0.765, 0.793, 0.8…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With 8 GPUs and 64 examples each, the dataset should give batches of 512. Each GPU gets its 64.",
+    "interview": "Scale the learning rate with global batch size (linear scaling rule, with warmup). Custom loops need `strategy.run` and `experimental_distribute_dataset`."
+   },
+   "takeaway": "Batch by the global batch size = per-replica × num_replicas_in_sync.",
+   "interview": {
+    "q": "You go from 1 to 8 GPUs. What changes in your training config?",
+    "a": "Global batch size ×8, learning rate scaled up (often linearly with warmup), dataset sharding/prefetch tuned, and checkpointing handled by the chief."
+   }
+  },
+  {
+   "title": "Strategies at a glance",
+   "code": "options = {\n    \"MirroredStrategy\": \"many GPUs, one machine\",\n    \"MultiWorkerMirroredStrategy\": \"many machines\",\n    \"TPUStrategy\": \"TPU pods\",\n    \"ParameterServerStrategy\": \"async, huge clusters\",\n}\nfor name, use in options.items():\n    print(f\"{name:28} {use}\")\nprint(hasattr(tf.distribute, \"TPUStrategy\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Pick the strategy for your hardware; the model code inside scope stays the same.",
+     "out": "MirroredStrategy             many GPUs, one machine\nMultiWorkerMirroredStrategy  many machines\nTPUStrategy                  TPU pods\nParameterServerStrategy      async, huge clusters\n",
+     "vars": [
+      {
+       "n": "options",
+       "t": "dict (4)",
+       "v": "{'MirroredStrategy': 'many GPUs, one machine', 'MultiWorkerMirroredStrategy': 'many machines', 'TPUStrategy': 'TPU pods…",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'ParameterServerStrategy'",
+       "ch": true
+      },
+      {
+       "n": "use",
+       "t": "str",
+       "v": "'async, huge clusters'",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9
+     ],
+     "say": "All live in tf.distribute.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "options",
+       "t": "dict (4)",
+       "v": "{'MirroredStrategy': 'many GPUs, one machine', 'MultiWorkerMirroredStrategy': 'many machines', 'TPUStrategy': 'TPU pods…",
+       "ch": false
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'ParameterServerStrategy'",
+       "ch": false
+      },
+      {
+       "n": "use",
+       "t": "str",
+       "v": "'async, huge clusters'",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "TensorFlow has a strategy for each setup. You change one line; the model code inside `scope()` stays the same.",
+    "interview": "Multi-worker needs TF_CONFIG describing the cluster. Parameter servers allow async updates for very large embedding models. For PyTorch-style flexibility Keras 3 offers `keras.distribution` (JAX backend) for data and model parallelism."
+   },
+   "takeaway": "Swap strategies for different hardware; the model code stays the same.",
+   "interview": {
+    "q": "Synchronous vs asynchronous data-parallel training?",
+    "a": "Synchronous waits for all workers and averages gradients each step (consistent, standard); async lets workers update parameter servers independently (no stragglers, but stale gradients)."
+   }
+  }
+ ],
+ "kind": "code"
+}

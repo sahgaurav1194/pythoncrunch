@@ -1,0 +1,91 @@
+{
+ "slug": "the-training-loop",
+ "part": 3,
+ "order": 1,
+ "title": "The training loop",
+ "summary": "Put it all together: a model, a loss, an optimizer and a loop over epochs. Watch the loss fall and accuracy rise on a toy problem.",
+ "minutes": 7,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Set up the pieces",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\ntorch.manual_seed(0)\nX = torch.randn(200, 2)\ny = (X[:, 0] + X[:, 1] > 0).long()\n",
+   "code": "model = nn.Sequential(nn.Linear(2, 16), nn.ReLU(),\n                      nn.Linear(16, 2))\nloss_fn = nn.CrossEntropyLoss()\nopt = torch.optim.Adam(model.parameters(), lr=0.05)\nprint(X.shape, y.shape, y[:8])\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "A small classifier: 2 inputs → 16 hidden → 2 class scores."
+    },
+    {
+     "to": 4,
+     "say": "Loss and optimizer. The optimizer gets the model's parameters."
+    },
+    {
+     "to": 5,
+     "say": "200 points; label 1 when x₀ + x₁ > 0."
+    }
+   ],
+   "explain": {
+    "beginner": "Training needs four things: data, a model, a loss that scores mistakes, and an optimizer that fixes them. Here the data is 200 points split by a diagonal line.",
+    "interview": "Build the optimizer after moving the model to its device, since it holds references to the parameter tensors. Labels for CrossEntropyLoss are int64 class ids."
+   },
+   "takeaway": "Data, model, loss, optimizer: set them up before the loop.",
+   "interview": {
+    "q": "What goes into a minimal PyTorch training setup?",
+    "a": "A Dataset/DataLoader (or tensors), an nn.Module, a loss function and an optimizer constructed over `model.parameters()`."
+   }
+  },
+  {
+   "title": "Loop over epochs",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\ntorch.manual_seed(0)\nX = torch.randn(200, 2)\ny = (X[:, 0] + X[:, 1] > 0).long()\n",
+   "code": "model = nn.Sequential(nn.Linear(2, 16), nn.ReLU(),\n                      nn.Linear(16, 2))\nloss_fn = nn.CrossEntropyLoss()\nopt = torch.optim.Adam(model.parameters(), lr=0.05)\nfor epoch in range(30):\n    opt.zero_grad()\n    loss = loss_fn(model(X), y)\n    loss.backward()\n    opt.step()\n    if epoch % 10 == 0 or epoch == 29:\n        print(epoch, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Same setup as before."
+    },
+    {
+     "to": 11,
+     "say": "Thirty full-batch steps. The loss falls fast."
+    }
+   ],
+   "explain": {
+    "beginner": "Each pass is the same four moves: clear gradients, predict and score, backpropagate, update. Printing the loss now and then shows whether it is learning.",
+    "interview": "This is full-batch gradient descent (all 200 points per step). Real data uses mini-batches from a DataLoader, giving noisier but far cheaper steps. Log a running average loss, not every step."
+   },
+   "takeaway": "Loop: zero_grad, loss = loss_fn(model(x), y), backward, step. Watch the loss go down.",
+   "interview": {
+    "q": "Why use mini-batches instead of the full dataset per step?",
+    "a": "Full-batch does not fit in memory for real data and is slow per update. Mini-batches give many cheap, noisy updates that generalise well and use the GPU efficiently."
+   }
+  },
+  {
+   "title": "Measure accuracy",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\ntorch.manual_seed(0)\nX = torch.randn(200, 2)\ny = (X[:, 0] + X[:, 1] > 0).long()\n",
+   "code": "model = nn.Sequential(nn.Linear(2, 16), nn.ReLU(),\n                      nn.Linear(16, 2))\nopt = torch.optim.Adam(model.parameters(), lr=0.05)\nfor epoch in range(30):\n    opt.zero_grad()\n    F.cross_entropy(model(X), y).backward()\n    opt.step()\nwith torch.no_grad():\n    pred = model(X).argmax(dim=1)\nacc = (pred == y).float().mean()\nprint(f\"accuracy {acc:.2%}\")\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Train as before (F.cross_entropy is the function form of the loss)."
+    },
+    {
+     "to": 9,
+     "say": "argmax over the class scores picks the predicted class."
+    },
+    {
+     "to": 11,
+     "say": "Compare with the labels and average."
+    }
+   ],
+   "explain": {
+    "beginner": "The loss is for the optimizer; people want accuracy. Pick the class with the highest score with `argmax` and count how often it matches.",
+    "interview": "In a real project you report accuracy on a held-out validation set, not the training data; training accuracy only tells you the model can fit."
+   },
+   "takeaway": "argmax(dim=1) gives predicted classes; (pred == y).float().mean() gives accuracy.",
+   "interview": {
+    "q": "Your training accuracy is 100%. Is the model good?",
+    "a": "Not necessarily; it may overfit. Judge it on a validation set the model never trained on."
+   }
+  }
+ ]
+}

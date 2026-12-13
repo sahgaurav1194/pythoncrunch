@@ -1,0 +1,570 @@
+{
+ "slug": "lora-with-peft",
+ "part": 4,
+ "order": 1,
+ "title": "LoRA with PEFT",
+ "summary": "Freeze the model and train tiny low-rank adapters instead. Count how few parameters LoRA trains with the PEFT library.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Wrap a model with LoRA",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\nbase = AutoModelForSequenceClassification.from_config(config)\nlora = LoraConfig(r=4, lora_alpha=8, lora_dropout=0.0,\n                  target_modules=[\"query\", \"value\"],\n                  task_type=\"SEQ_CLS\")\nmodel = get_peft_model(base, lora)\nmodel.print_trainable_parameters()\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Rank-4 adapters on the attention query and value layers.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "lora",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "get_peft_model freezes the base and inserts the adapters.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,596 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "lora",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,596 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "Only a small share of parameters will train.",
+     "out": "trainable params: 1,090 || all params: 26,596 || trainable%: 4.0984\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,596 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "lora",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,596 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "LoRA keeps the big model frozen and adds two tiny matrices next to some layers. Only those small matrices are trained.",
+    "interview": "Weight update ΔW = B·A with rank r ≪ d, scaled by alpha/r. B starts at zero so training starts from the base model. The classification head is also trained (modules_to_save) for SEQ_CLS. On a 7B model LoRA trains well under 1% of parameters."
+   },
+   "takeaway": "LoRA: freeze the model, train low-rank adapters (plus the head).",
+   "interview": {
+    "q": "How does LoRA reduce fine-tuning cost?",
+    "a": "It freezes the pretrained weights and learns a low-rank update B·A for selected layers, so far fewer parameters need gradients and optimizer state; adapters are small to store and swap."
+   }
+  },
+  {
+   "title": "The adapter inside a layer",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\nbase = AutoModelForSequenceClassification.from_config(config)\ncfg = LoraConfig(r=4, target_modules=[\"query\"], task_type=\"SEQ_CLS\")\nmodel = get_peft_model(base, cfg)\nbert = model.base_model.model.bert\nq = bert.encoder.layer[0].attention.self.query\nA, B = q.lora_A[\"default\"].weight, q.lora_B[\"default\"].weight\nprint(type(q).__name__)\nprint(A.shape, B.shape)\nprint(B.abs().sum().item())\nprint(q.base_layer.weight.requires_grad)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Look at one wrapped query layer.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      },
+      {
+       "n": "bert",
+       "t": "BertModel · 25,952 params",
+       "v": "BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) (position_embeddings): Em…",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "Linear · 1,312 params",
+       "v": "lora.Linear( (base_layer): Linear(in_features=32, out_features=32, bias=True) (lora_dropout): ModuleDict( (default): Id…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10
+     ],
+     "say": "A is [r, in] = [4, 32], B is [out, r] = [32, 4].",
+     "out": "Linear\ntorch.Size([4, 32]) torch.Size([32, 4])\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "bert",
+       "t": "BertModel · 25,952 params",
+       "v": "BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) (position_embeddings): Em…",
+       "ch": false
+      },
+      {
+       "n": "q",
+       "t": "Linear · 1,312 params",
+       "v": "lora.Linear( (base_layer): Linear(in_features=32, out_features=32, bias=True) (lora_dropout): ModuleDict( (default): Id…",
+       "ch": false
+      },
+      {
+       "n": "A",
+       "t": "Parameter float32 [4, 32]",
+       "v": "[0.05705, -0.1302, -0.003175, -0.0325, 0.1279, 0.115, …]",
+       "ch": true
+      },
+      {
+       "n": "B",
+       "t": "Parameter float32 [32, 4]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      11
+     ],
+     "say": "B starts at zero, so at first the adapter changes nothing.",
+     "out": "0.0\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "bert",
+       "t": "BertModel · 25,952 params",
+       "v": "BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) (position_embeddings): Em…",
+       "ch": false
+      },
+      {
+       "n": "q",
+       "t": "Linear · 1,312 params",
+       "v": "lora.Linear( (base_layer): Linear(in_features=32, out_features=32, bias=True) (lora_dropout): ModuleDict( (default): Id…",
+       "ch": false
+      },
+      {
+       "n": "A",
+       "t": "Parameter float32 [4, 32]",
+       "v": "[0.05705, -0.1302, -0.003175, -0.0325, 0.1279, 0.115, …]",
+       "ch": false
+      },
+      {
+       "n": "B",
+       "t": "Parameter float32 [32, 4]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      12
+     ],
+     "say": "The original weight is frozen.",
+     "out": "False\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "bert",
+       "t": "BertModel · 25,952 params",
+       "v": "BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, padding_idx=0) (position_embeddings): Em…",
+       "ch": false
+      },
+      {
+       "n": "q",
+       "t": "Linear · 1,312 params",
+       "v": "lora.Linear( (base_layer): Linear(in_features=32, out_features=32, bias=True) (lora_dropout): ModuleDict( (default): Id…",
+       "ch": false
+      },
+      {
+       "n": "A",
+       "t": "Parameter float32 [4, 32]",
+       "v": "[0.05705, -0.1302, -0.003175, -0.0325, 0.1279, 0.115, …]",
+       "ch": false
+      },
+      {
+       "n": "B",
+       "t": "Parameter float32 [32, 4]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Inside, each targeted layer keeps its frozen weight and adds a path through two thin matrices, A and B. B starts at zero, so the model starts out exactly as before.",
+    "interview": "Rank r controls capacity; 4–64 typical. QLoRA adds 4-bit quantization of the frozen base to fit big models on one GPU."
+   },
+   "takeaway": "Adapter = frozen W + B·A, with B initialised to zero.",
+   "interview": {
+    "q": "Why is LoRA's B matrix initialised to zero?",
+    "a": "So the initial update B·A is zero and the adapted model starts identical to the pretrained one, making training stable."
+   }
+  },
+  {
+   "title": "Train it like any model",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\nbase = AutoModelForSequenceClassification.from_config(config)\ncfg = LoraConfig(r=8, target_modules=[\"query\", \"value\"],\n                 task_type=\"SEQ_CLS\")\nmodel = get_peft_model(base, cfg)\nparams = [p for p in model.parameters() if p.requires_grad]\nopt = torch.optim.AdamW(params, lr=1e-2)\nenc = tok(list(raw[\"text\"]), padding=True, return_tensors=\"pt\")\ny = torch.tensor(list(raw[\"label\"]))\nfor step in range(31):\n    loss = model(**enc, labels=y).loss\n    loss.backward(); opt.step(); opt.zero_grad()\n    if step % 10 == 0: print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Optimise only the trainable (adapter + head) parameters.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 27,620 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 27,620 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      },
+      {
+       "n": "params",
+       "t": "list (10)",
+       "v": "[Parameter containing:\ntensor([[-9.2219e-02,  1.7445e-01,  1.0516e-01,  1.1212e-01,  9.3549e-02,\n         -1.4686e-01, …",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.01",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "The loss falls with the base model frozen.",
+     "out": "0 0.693\n10 0.69\n20 0.667\n30 0.475\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "48 rows · text, label",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 27,620 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 27,620 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "params",
+       "t": "list (10)",
+       "v": "[Parameter containing:\ntensor([[-0.3701,  0.4417,  0.3609,  0.3851,  0.3655,  0.1179,  0.3689, -0.1044,\n          0.288…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.01",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [48, 8], 'token_type_ids': [48, 8], 'attention_mask': [48, 8]}",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [48]",
+       "v": "[1, 1, 1, 1, 1, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "30",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.4746",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A LoRA model trains with the same loop or Trainer as any model. Only the adapters and head change.",
+    "interview": "Optimizer state is only for trainable params, a big memory saving. Use higher learning rates than full fine-tuning (1e-4 to 1e-3 for real LLMs)."
+   },
+   "takeaway": "Train LoRA models with the normal loop or Trainer; only adapters update.",
+   "interview": {
+    "q": "Full fine-tuning vs LoRA: when choose each?",
+    "a": "Full fine-tuning when you have compute and need maximum adaptation; LoRA when memory is limited, you serve many task variants, or want quick, cheap experiments with nearly the same quality."
+   }
+  }
+ ],
+ "kind": "code"
+}

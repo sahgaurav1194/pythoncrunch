@@ -1,11 +1,13 @@
 ---
-// The PapaCode hub: pick a course.
+// The PapaCode hub: pick a course. Courses are grouped (src/courses.ts GROUPS), with a search box,
+// group filter chips and suggested learning paths. Filtering is a few lines of plain JS; with JS off every card shows.
 import Base from '../layouts/Base.astro';
 import index from '../generated/index.json';
 import Signup from '../components/Signup.astro';
 import HubTabs from '../components/HubTabs.astro';
-import { COURSES } from '../courses';
+import { COURSES, GROUPS, course, type Course } from '../courses';
 import { courseIndex } from '../lib/catalog';
+import { ROLES } from '../lib/interview';
 import { SITE_NAME, SITE_DESCRIPTION, SITE_URL, abs } from '../site';
 const jsonLd = [
   { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE_URL + '/', description: SITE_DESCRIPTION },
@@ -14,27 +16,121 @@ const jsonLd = [
     itemListElement: COURSES.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: abs(`/${c.key}/`) })),
   },
 ];
+const count = (c: Course) => (c.key === 'python' ? index.length : courseIndex(c.key).length);
+const minutes = (c: Course) => (c.key === 'python' ? index : courseIndex(c.key)).reduce((n, l) => n + l.minutes, 0);
+const totalLessons = COURSES.reduce((n, c) => n + count(c), 0);
+const totalQs = ROLES.reduce((n, r) => n + r.questions.length, 0);
+const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outline.flatMap((p) => [p.title, ...p.topics])].join(' ').toLowerCase();
+const paths: { title: string; keys: string[] }[] = [
+  { title: 'Python developer', keys: ['python', 'sql', 'system-design'] },
+  { title: 'Machine learning engineer', keys: ['python', 'machine-learning', 'scikit-learn', 'pytorch', 'ml-coding'] },
+  { title: 'Gen AI engineer', keys: ['python', 'generative-ai', 'pytorch', 'hugging-face'] },
+  { title: 'Deep learning with TensorFlow', keys: ['python', 'machine-learning', 'keras'] },
+];
 ---
 <Base title={`${SITE_NAME}: learn to code, one animated step at a time`} jsonLd={jsonLd}>
   <section class="hub">
     <HubTabs active="courses" />
     <h1>What do you want to learn today?</h1>
     <p class="lead">Short animated lessons with a takeaway and an interview angle in every step. Pick a course to start.</p>
-    <ul class="hub-grid">
-      {COURSES.map((c) => (
-        <li>
-          <a class="hub-card" href={`/${c.key}/`} style={`--card:${c.color}`}>
-            <span class:list={['pill', c.status === 'live' ? 'sage' : 'soon']}>
-              {c.status === 'live' ? `${c.key === 'python' ? index.length : courseIndex(c.key).length} lessons · live` : 'Coming soon'}
+    <div class="hub-stats">
+      <span><b>{COURSES.length}</b> courses</span><span><b>{totalLessons}</b> lessons</span><span><b>{totalQs}</b> interview questions</span><span><b>Free</b> to learn</span>
+    </div>
+
+    <div class="hub-filter" role="search">
+      <input id="hub-q" type="search" placeholder="Search courses and topics, e.g. LSTM, joins, RAG" aria-label="Search courses and topics" />
+      <div class="hub-chips" role="group" aria-label="Show">
+        <button type="button" data-g="all" aria-pressed="true">All</button>
+        {GROUPS.map((g) => <button type="button" data-g={g.key} aria-pressed="false">{g.title}</button>)}
+      </div>
+    </div>
+
+    {GROUPS.map((g) => (
+      <section class="hub-group" data-group={g.key}>
+        <header class="hub-group-head">
+          <h2>{g.title}</h2>
+          <p>{g.blurb}</p>
+        </header>
+        <ul class="hub-grid">
+          {COURSES.filter((c) => c.group === g.key).map((c) => (
+            <li data-search={search(c)}>
+              <a class="hub-card" href={`/${c.key}/`} style={`--card:${c.color}`}>
+                <div class="hub-card-top">
+                  <span class="hub-icon" aria-hidden="true">{c.icon}</span>
+                  <span class:list={['pill', c.status === 'live' ? 'sage' : 'soon']}>
+                    {c.status === 'live' ? `${count(c)} lessons · ${Math.round(minutes(c) / 60)} h` : 'Coming soon'}
+                  </span>
+                </div>
+                <h3>{c.name}</h3>
+                <p class="tag">{c.tagline}</p>
+                <p>{c.blurb}</p>
+                {c.needs && <p class="needs">Know first: {c.needs}</p>}
+                <span class="go">{c.status === 'live' ? 'Start learning →' : 'See the plan →'}</span>
+              </a>
+            </li>
+          ))}
+          {g.key === 'interview' && (
+            <li data-search="interview questions by role quiz python sql backend machine learning gen ai applied ml pytorch keras scikit-learn hugging face coding round answers">
+              <a class="hub-card" href="/interview-questions/" style="--card:var(--yellow-soft)">
+                <div class="hub-card-top">
+                  <span class="hub-icon" aria-hidden="true">Q&amp;A</span>
+                  <span class="pill sage">{totalQs} questions</span>
+                </div>
+                <h3>Interview Questions</h3>
+                <p class="tag">Practise by role, then check yourself.</p>
+                <p>{ROLES.length} roles, from Python developer to applied ML engineer. Write your answer, take the A–D quiz, then compare with a model answer.</p>
+                <span class="go">Start practising →</span>
+              </a>
+            </li>
+          )}
+        </ul>
+      </section>
+    ))}
+    <p class="hub-empty" id="hub-empty" hidden>No course matches that. Try a shorter word.</p>
+
+    <section class="hub-paths">
+      <h2>Not sure where to start? Follow a path</h2>
+      <ol>
+        {paths.map((p) => (
+          <li>
+            <strong>{p.title}</strong>
+            <span class="path-steps">
+              {p.keys.map((k, i) => (
+                <>{i > 0 && <span class="arrow" aria-hidden="true">→</span>}<a href={`/${k}/`} style={`--card:${course(k).color}`}>{course(k).name.replace('Papa ', '')}</a></>
+              ))}
             </span>
-            <h2>{c.name}</h2>
-            <p class="tag">{c.tagline}</p>
-            <p>{c.blurb}</p>
-            <span class="go">{c.status === 'live' ? 'Start learning →' : 'See the plan →'}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+          </li>
+        ))}
+      </ol>
+    </section>
     <Signup compact heading="GET NEW COURSES BY EMAIL" text="One short email when a new Papa course or new lessons land. No spam, unsubscribe any time." />
   </section>
+  <script>
+    const q = document.getElementById('hub-q') as HTMLInputElement;
+    const chips = [...document.querySelectorAll<HTMLButtonElement>('.hub-chips button')];
+    const groups = [...document.querySelectorAll<HTMLElement>('.hub-group')];
+    const empty = document.getElementById('hub-empty')!;
+    let group = 'all';
+    function apply() {
+      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      for (const g of groups) {
+        let n = 0;
+        for (const li of g.querySelectorAll<HTMLElement>('li[data-search]')) {
+          const ok = (group === 'all' || g.dataset.group === group) && words.every((w) => li.dataset.search!.includes(w));
+          li.hidden = !ok;
+          if (ok) n++;
+        }
+        g.hidden = n === 0;
+        shown += n;
+      }
+      empty.hidden = shown > 0;
+    }
+    chips.forEach((b) => b.addEventListener('click', () => {
+      group = b.dataset.g!;
+      chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+      apply();
+    }));
+    q.addEventListener('input', apply);
+  </script>
 </Base>

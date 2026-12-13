@@ -1,0 +1,92 @@
+{
+ "slug": "roc-auc-from-scratch",
+ "part": 3,
+ "order": 2,
+ "title": "ROC AUC from scratch",
+ "summary": "Sweep thresholds to trace the ROC curve, integrate it, and the faster rank formula: AUC is the chance a positive outranks a negative.",
+ "minutes": 6,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "ROC points by sweeping thresholds",
+   "code": "y = np.array([0, 0, 1, 1, 0, 1, 0, 1])\ns = np.array([0.1, 0.4, 0.35, 0.8, 0.2, 0.7, 0.6, 0.9])\norder = np.argsort(-s)\ntps = np.cumsum(y[order])\nfps = np.cumsum(1 - y[order])\ntpr = np.r_[0, tps / y.sum()]\nfpr = np.r_[0, fps / (len(y) - y.sum())]\nprint(np.c_[fpr, tpr].round(2).tolist())\nauc = np.trapezoid(tpr, fpr)\nprint(round(auc, 4))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Sort by score; lowering the threshold one example at a time adds a TP or an FP."
+    },
+    {
+     "to": 8,
+     "say": "TPR and FPR at each threshold, starting at (0, 0)."
+    },
+    {
+     "to": 10,
+     "say": "Area under the curve with the trapezoid rule."
+    }
+   ],
+   "explain": {
+    "beginner": "Slide the decision threshold from high to low. At each step, record the share of positives caught and negatives falsely flagged. The area under that curve is AUC.",
+    "interview": "Sorting makes it O(n log n). Ties in scores need grouping (sklearn handles it). AUC is threshold-free and insensitive to class balance."
+   },
+   "takeaway": "ROC: sort by score, cumsum TPs and FPs, integrate TPR over FPR.",
+   "interview": {
+    "q": "Compute ROC AUC without sklearn.",
+    "a": "Sort by score descending, cumulative-sum positives and negatives to get TPR/FPR at each cut, then integrate with the trapezoid rule; or use the rank formula."
+   }
+  },
+  {
+   "title": "The rank (Mann-Whitney) formula",
+   "code": "from sklearn.metrics import roc_auc_score\ny = np.array([0, 0, 1, 1, 0, 1, 0, 1])\ns = np.array([0.1, 0.4, 0.35, 0.8, 0.2, 0.7, 0.6, 0.9])\npos, neg = s[y == 1], s[y == 0]\npairs = (pos[:, None] > neg[None]).mean()\nranks = s.argsort().argsort() + 1\nn1, n0 = len(pos), len(neg)\nauc = (ranks[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)\nprint(pairs, auc, roc_auc_score(y, s))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "AUC = the fraction of (positive, negative) pairs where the positive scores higher."
+    },
+    {
+     "to": 8,
+     "say": "The same number from ranks in O(n log n)."
+    },
+    {
+     "to": 9,
+     "say": "All three agree."
+    }
+   ],
+   "explain": {
+    "beginner": "AUC has a simple meaning: pick a random positive and a random negative; AUC is the chance the model scores the positive higher.",
+    "interview": "The pairwise form is O(n₁·n₀); the rank form is O(n log n). With ties, use average ranks (scipy.stats.rankdata) and count ties as ½."
+   },
+   "takeaway": "AUC = P(score(pos) > score(neg)).",
+   "interview": {
+    "q": "Give an intuitive definition of ROC AUC.",
+    "a": "The probability that a randomly chosen positive is scored higher than a randomly chosen negative; 0.5 is random, 1.0 is perfect ranking."
+   }
+  },
+  {
+   "title": "Why AUC ignores calibration",
+   "code": "from sklearn.metrics import roc_auc_score, log_loss\ny = np.array([0, 0, 1, 1, 0, 1])\ns = np.array([0.1, 0.3, 0.6, 0.8, 0.2, 0.7])\nsquashed = s ** 8\nprint(roc_auc_score(y, s), roc_auc_score(y, squashed))\nprint(round(log_loss(y, s), 3), round(log_loss(y, squashed), 3))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Squash the scores: same order, very different probabilities."
+    },
+    {
+     "to": 5,
+     "say": "AUC is unchanged: it only cares about order."
+    },
+    {
+     "to": 6,
+     "say": "Log loss gets much worse: the probabilities are now badly calibrated."
+    }
+   ],
+   "explain": {
+    "beginner": "AUC only looks at the order of scores. If you need trustworthy probabilities, also check log loss or a calibration curve.",
+    "interview": "Any monotone transform keeps AUC. For decisions using probabilities (expected cost, bidding), calibrate with Platt scaling or isotonic regression."
+   },
+   "takeaway": "AUC measures ranking, not calibration.",
+   "interview": {
+    "q": "Your model has high AUC but bad log loss. What is going on?",
+    "a": "It ranks well but its probabilities are miscalibrated; apply Platt/isotonic calibration on held-out data and check a reliability curve."
+   }
+  }
+ ]
+}

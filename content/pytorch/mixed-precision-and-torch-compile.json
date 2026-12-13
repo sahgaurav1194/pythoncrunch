@@ -1,0 +1,88 @@
+{
+ "slug": "mixed-precision-and-torch-compile",
+ "part": 6,
+ "order": 3,
+ "title": "Mixed precision and torch.compile",
+ "summary": "Train faster with autocast to bfloat16 and compile the model into fused kernels, without changing the model code.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "autocast picks lower precision",
+   "code": "model = nn.Linear(8, 8)\nx = torch.randn(4, 8)\nwith torch.autocast(device_type=\"cpu\", dtype=torch.bfloat16):\n    y = model(x)\n    loss = y.float().pow(2).mean()\nprint(y.dtype, loss.dtype, model.weight.dtype)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Inside autocast, matmuls run in bfloat16."
+    },
+    {
+     "to": 6,
+     "say": "Output is bf16; we compute the loss in fp32; the weights stay fp32."
+    }
+   ],
+   "explain": {
+    "beginner": "Mixed precision does the heavy math with half-size numbers (16-bit) for speed and memory, while keeping the master weights in 32-bit for accuracy.",
+    "interview": "autocast casts per-op: matmul/conv to fp16/bf16, reductions and softmax kept in fp32. With fp16 on CUDA, use `torch.amp.GradScaler` to avoid underflowing gradients; bf16 has fp32's range and usually needs no scaler."
+   },
+   "takeaway": "autocast runs matmuls in bf16/fp16 while weights stay fp32.",
+   "interview": {
+    "q": "bf16 vs fp16 for training?",
+    "a": "bf16 keeps fp32's exponent range (no loss scaling needed) with less mantissa precision; fp16 has more precision but small range, so it needs a GradScaler."
+   }
+  },
+  {
+   "title": "GradScaler for fp16",
+   "code": "scaler = torch.amp.GradScaler(\"cpu\", init_scale=1024.0)\nw = nn.Parameter(torch.tensor([1.0]))\nopt = torch.optim.SGD([w], lr=0.1)\nloss = (w * 2).sum()\nscaler.scale(loss).backward()\nprint(\"scaled grad\", w.grad.item())\nscaler.step(opt)\nscaler.update()\nprint(\"w\", round(w.item(), 3), \"scale\", scaler.get_scale())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Multiply the loss by 1024 before backward so tiny fp16 gradients do not round to 0."
+    },
+    {
+     "to": 6,
+     "say": "The stored gradient is 2 × 1024."
+    },
+    {
+     "to": 9,
+     "say": "step() unscales first, so the update uses the true gradient 2: w = 1 − 0.2."
+    }
+   ],
+   "explain": {
+    "beginner": "Very small numbers can vanish in 16-bit. The scaler multiplies the loss up before backward, then divides gradients back down before the update.",
+    "interview": "If inf/NaN grads appear, the scaler skips the step and lowers the scale; otherwise it grows the scale periodically. Unscale before gradient clipping (`scaler.unscale_(opt)`)."
+   },
+   "takeaway": "GradScaler: scale loss up, unscale grads before step, skip steps with inf.",
+   "interview": {
+    "q": "Why is loss scaling needed with fp16?",
+    "a": "Small gradients underflow to zero in fp16's limited range; scaling the loss shifts them into range, and they are unscaled before the update."
+   }
+  },
+  {
+   "title": "torch.compile",
+   "code": "def f(x):\n    return torch.sin(x) ** 2 + torch.cos(x) ** 2\nfc = torch.compile(f, backend=\"aot_eager\")\nx = torch.randn(5)\nprint(torch.allclose(fc(x), torch.ones(5)))\nmodel = torch.compile(nn.Linear(4, 2), backend=\"aot_eager\")\nprint(model(torch.randn(3, 4)).shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Wrap a function or model in torch.compile. (Here a debug backend; the default is inductor.)"
+    },
+    {
+     "to": 5,
+     "say": "Same answers as eager mode."
+    },
+    {
+     "to": 7,
+     "say": "Works for modules too."
+    }
+   ],
+   "explain": {
+    "beginner": "`torch.compile` reads your Python, builds a graph and generates faster fused code. You keep writing normal PyTorch.",
+    "interview": "TorchDynamo captures graphs from bytecode, falling back to Python on unsupported code (graph breaks). Inductor generates Triton/C++ kernels that fuse elementwise ops, cutting memory traffic. First call is slow (compilation); recompiles happen on new shapes unless marked dynamic."
+   },
+   "takeaway": "torch.compile = one line for fused, faster kernels; first call pays compile time.",
+   "interview": {
+    "q": "What is a graph break in torch.compile?",
+    "a": "Code Dynamo cannot trace (e.g. some Python side effects, data-dependent control flow) splits the graph; that part runs eagerly, losing fusion. `TORCH_LOGS=graph_breaks` shows them."
+   }
+  }
+ ]
+}

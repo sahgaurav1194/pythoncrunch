@@ -1,0 +1,95 @@
+{
+ "slug": "columntransformer-for-mixed-data",
+ "part": 2,
+ "order": 2,
+ "title": "ColumnTransformer for mixed data",
+ "summary": "Numbers get scaled and imputed, text categories get one-hot encoded, all in one step with ColumnTransformer.",
+ "minutes": 7,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "Different columns, different steps",
+   "setup": "import numpy as np\nimport pandas as pd\nhouses = pd.DataFrame({\n    \"area\": [50, 80, 120, 65, 150, 95, 40, 110, 70, 130],\n    \"rooms\": [2, 3, 4, 2, 5, 3, 1, 4, 3, 4],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Pune\", \"Delhi\", \"Mumbai\", \"Mumbai\", \"Pune\"],\n    \"price\": [42, 95, 140, 50, 260, 80, 45, 190, 120, 115],\n})\nX, y = houses.drop(columns=\"price\"), houses[\"price\"]\n",
+   "code": "from sklearn.compose import ColumnTransformer\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\npre = ColumnTransformer([\n    (\"num\", StandardScaler(), [\"area\", \"rooms\"]),\n    (\"cat\", OneHotEncoder(), [\"city\"]),\n])\nout = pre.fit_transform(X)\nprint(out.shape)\nprint(pre.get_feature_names_out())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Scale the number columns, one-hot the city column."
+    },
+    {
+     "to": 8,
+     "say": "2 scaled + 3 city columns = 5."
+    },
+    {
+     "to": 9,
+     "say": "Names say which transformer made each column."
+    }
+   ],
+   "explain": {
+    "beginner": "Real tables mix numbers and categories. ColumnTransformer sends each group of columns through its own preprocessing and glues the results back together.",
+    "interview": "Columns not listed are dropped by default (`remainder=\"drop\"`); use \"passthrough\" to keep them. Select columns by name, index or `make_column_selector(dtype_include=...)`."
+   },
+   "takeaway": "ColumnTransformer: a different preprocessing step per column group.",
+   "interview": {
+    "q": "What happens to columns not listed in a ColumnTransformer?",
+    "a": "They are dropped by default; set remainder=\"passthrough\" to keep them unchanged (or give a transformer)."
+   }
+  },
+  {
+   "title": "Pipelines inside it",
+   "setup": "import numpy as np\nimport pandas as pd\nhouses = pd.DataFrame({\n    \"area\": [50, 80, 120, 65, 150, 95, 40, 110, 70, 130],\n    \"rooms\": [2, 3, 4, 2, 5, 3, 1, 4, 3, 4],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Pune\", \"Delhi\", \"Mumbai\", \"Mumbai\", \"Pune\"],\n    \"price\": [42, 95, 140, 50, 260, 80, 45, 190, 120, 115],\n})\nX, y = houses.drop(columns=\"price\"), houses[\"price\"]\n",
+   "code": "from sklearn.compose import ColumnTransformer, make_column_selector\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\nnum = make_pipeline(SimpleImputer(strategy=\"median\"),\n                    StandardScaler())\ncat = make_pipeline(SimpleImputer(strategy=\"most_frequent\"),\n                    OneHotEncoder(handle_unknown=\"ignore\"))\npre = ColumnTransformer([\n    (\"num\", num, make_column_selector(dtype_include=\"number\")),\n    (\"cat\", cat, make_column_selector(dtype_include=object))])\nXm = X.copy(); Xm.loc[0, \"area\"] = np.nan\nprint(pre.fit_transform(Xm)[:2].round(2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Numbers: impute then scale. Categories: impute then one-hot."
+    },
+    {
+     "to": 11,
+     "say": "Pick columns by type automatically."
+    },
+    {
+     "to": 13,
+     "say": "A missing area is filled and everything is encoded."
+    }
+   ],
+   "explain": {
+    "beginner": "Each branch can be a small pipeline itself: fill gaps, then scale or encode. Choosing columns by type means new numeric columns are handled automatically.",
+    "interview": "This is the standard tabular preprocessing block. Nesting is arbitrary; parameters are addressed like `columntransformer__num__simpleimputer__strategy`."
+   },
+   "takeaway": "Nest pipelines in a ColumnTransformer: impute+scale numbers, impute+one-hot categories.",
+   "interview": {
+    "q": "Sketch a preprocessing pipeline for a table with numeric and categorical columns and missing values.",
+    "a": "ColumnTransformer with a numeric pipeline (median imputer + scaler) and a categorical pipeline (most-frequent imputer + one-hot with handle_unknown=\"ignore\"), then the model."
+   }
+  },
+  {
+   "title": "The full model",
+   "setup": "import numpy as np\nimport pandas as pd\nhouses = pd.DataFrame({\n    \"area\": [50, 80, 120, 65, 150, 95, 40, 110, 70, 130],\n    \"rooms\": [2, 3, 4, 2, 5, 3, 1, 4, 3, 4],\n    \"city\": [\"Pune\", \"Delhi\", \"Delhi\", \"Pune\", \"Mumbai\", \"Pune\", \"Delhi\", \"Mumbai\", \"Mumbai\", \"Pune\"],\n    \"price\": [42, 95, 140, 50, 260, 80, 45, 190, 120, 115],\n})\nX, y = houses.drop(columns=\"price\"), houses[\"price\"]\n",
+   "code": "from sklearn.compose import make_column_transformer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.linear_model import Ridge\npre = make_column_transformer(\n    (OneHotEncoder(handle_unknown=\"ignore\"), [\"city\"]),\n    remainder=\"passthrough\")\nmodel = make_pipeline(pre, Ridge(alpha=1.0)).fit(X, y)\nnew = pd.DataFrame({\"area\": [100], \"rooms\": [3],\n                    \"city\": [\"Mumbai\"]})\nprint(model.predict(new).round(1))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "One-hot the city; pass area and rooms through unchanged."
+    },
+    {
+     "to": 8,
+     "say": "Preprocessing + Ridge regression in one pipeline."
+    },
+    {
+     "to": 11,
+     "say": "Predict a price for a new flat straight from a raw row."
+    }
+   ],
+   "explain": {
+    "beginner": "Put the column transformer and a model in one pipeline. Now raw rows go in and predictions come out.",
+    "interview": "The fitted pipeline is the deployable artifact: it accepts raw DataFrames with the training column names. Validate the input schema at the API boundary."
+   },
+   "takeaway": "One pipeline from raw table to prediction is the thing you ship.",
+   "interview": {
+    "q": "What artifact do you deploy for a tabular scikit-learn model?",
+    "a": "The whole fitted Pipeline (preprocessing + model) serialised with joblib/skops, plus the expected input schema and library versions."
+   }
+  }
+ ]
+}

@@ -1,0 +1,503 @@
+{
+ "slug": "merging-and-sharing-adapters",
+ "part": 4,
+ "order": 2,
+ "title": "Merging and sharing adapters",
+ "summary": "Save just the adapter (a few kilobytes), load it onto the base model, and merge it into the weights for fast serving.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Save only the adapter",
+   "code": "import os\nfrom transformers import AutoModelForSequenceClassification\nfrom peft import LoraConfig, get_peft_model\ntorch.manual_seed(0)\nbase = AutoModelForSequenceClassification.from_config(config)\nbase.save_pretrained(\"base\")\ncfg = LoraConfig(r=4, target_modules=[\"query\"], task_type=\"SEQ_CLS\")\nmodel = get_peft_model(base, cfg)\nmodel.save_pretrained(\"adapter\")\nkb = lambda p: os.path.getsize(p) // 1024\nprint(sorted(os.listdir(\"adapter\")))\nprint(kb(\"base/model.safetensors\"), \"KB base vs\",\n      kb(\"adapter/adapter_model.safetensors\"), \"KB adapter\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Saving a PEFT model writes only the adapter and its config.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "The adapter is far smaller than the base model. (For a 7B model: megabytes vs gigabytes.)",
+     "out": "['README.md', 'adapter_config.json', 'adapter_model.safetensors']\n103 KB base vs 2 KB adapter\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "cfg",
+       "t": "LoraConfig",
+       "v": "LoraConfig(task_type='SEQ_CLS', peft_type=<PeftType.LORA: 'LORA'>, auto_mapping=None, peft_version=…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A LoRA adapter is tiny compared with the model. Share or store just the adapter, and everyone reuses the same base model.",
+    "interview": "One base model can serve many adapters (per customer or task) and swap them at request time (multi-LoRA serving in vLLM/TGI). Adapters are tied to the exact base model they were trained on."
+   },
+   "takeaway": "Save and share adapters; they are tiny and reuse one base model.",
+   "interview": {
+    "q": "Why is serving many LoRA adapters cheaper than many fine-tuned models?",
+    "a": "All adapters share one copy of the base weights in GPU memory; each adapter adds only small matrices and can be swapped per request."
+   }
+  },
+  {
+   "title": "Load and merge",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import PeftModel\nbase = AutoModelForSequenceClassification.from_pretrained(\"base\")\nmodel = PeftModel.from_pretrained(base, \"adapter\").eval()\nfor n, p in model.named_parameters():\n    if \"lora_B\" in n:\n        p.data.normal_(0, 0.5)\nx = tok(\"loved it\", return_tensors=\"pt\")\nwith torch.no_grad():\n    before = model(**x).logits\n    merged = model.merge_and_unload()\n    after = merged(**x).logits\nprint(type(merged).__name__, torch.allclose(before, after, atol=1e-5))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Load the base, then attach the saved adapter.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7
+     ],
+     "say": "Pretend it was trained: give B some values.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,084 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,084 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "n",
+       "t": "str",
+       "v": "'base_model.model.classifier.modules_to_save.default.bias'",
+       "ch": true
+      },
+      {
+       "n": "p",
+       "t": "Parameter float32 [2]",
+       "v": "[0., 0.]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "merge_and_unload folds B·A into the weights and removes the adapter layers.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 25,506 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "str",
+       "v": "'base_model.model.classifier.modules_to_save.default.bias'",
+       "ch": false
+      },
+      {
+       "n": "p",
+       "t": "Parameter float32 [2]",
+       "v": "[0., 0.]",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 5], 'token_type_ids': [1, 5], 'attention_mask': [1, 5]}",
+       "ch": true
+      },
+      {
+       "n": "before",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[-0.008463, 0.01322]]",
+       "ch": true
+      },
+      {
+       "n": "merged",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "after",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[-0.008463, 0.01322]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      13
+     ],
+     "say": "A plain model again, with the same outputs.",
+     "out": "BertForSequenceClassification True\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 25,506 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "n",
+       "t": "str",
+       "v": "'base_model.model.classifier.modules_to_save.default.bias'",
+       "ch": false
+      },
+      {
+       "n": "p",
+       "t": "Parameter float32 [2]",
+       "v": "[0., 0.]",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 5], 'token_type_ids': [1, 5], 'attention_mask': [1, 5]}",
+       "ch": false
+      },
+      {
+       "n": "before",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[-0.008463, 0.01322]]",
+       "ch": false
+      },
+      {
+       "n": "merged",
+       "t": "BertForSequenceClassification · 25,506 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "after",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[-0.008463, 0.01322]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For serving one task, merge the adapter into the model weights. You get an ordinary model with no extra layers and the same answers.",
+    "interview": "Merging removes the adapter's extra latency. Keep adapters unmerged if you need to swap them. Merging into a quantized base needs care (dequantize first)."
+   },
+   "takeaway": "merge_and_unload() folds the adapter in: same outputs, no extra cost.",
+   "interview": {
+    "q": "Should you merge LoRA adapters before deployment?",
+    "a": "Merge for a single-task deployment (no extra latency, simple serving); keep them separate when serving many adapters on one base model."
+   }
+  },
+  {
+   "title": "Swap adapters on one base",
+   "code": "from transformers import AutoModelForSequenceClassification\nfrom peft import PeftModel\nbase = AutoModelForSequenceClassification.from_pretrained(\"base\")\nmodel = PeftModel.from_pretrained(base, \"adapter_a\", adapter_name=\"a\")\nmodel.load_adapter(\"adapter_b\", adapter_name=\"b\")\nmodel.eval()\nx = tok(\"loved it\", return_tensors=\"pt\")\nfor name in [\"a\", \"b\"]:\n    model.set_adapter(name)\n    with torch.no_grad():\n        print(name, model(**x).logits.round(decimals=3))\nwith model.disable_adapter(), torch.no_grad():\n    print(\"base\", model(**x).logits.round(decimals=3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Load one base model, then attach two adapters by name.",
+     "out": "",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": true
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,662 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,662 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Switch adapters per request: each gives its own answer.",
+     "out": "a tensor([[-0.4050, -0.0730]])\nb tensor([[1.0400, 1.5910]])\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,662 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,662 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 5], 'token_type_ids': [1, 5], 'attention_mask': [1, 5]}",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'b'",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      12,
+      13
+     ],
+     "say": "Turn adapters off to get the plain base model.",
+     "out": "base tensor([[-0.0080,  0.0130]])\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 160",
+       "ch": false
+      },
+      {
+       "n": "config",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": false
+      },
+      {
+       "n": "base",
+       "t": "BertForSequenceClassification · 26,662 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(160, 32, p…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "PeftModelForSequenceClassification · 26,662 params",
+       "v": "PeftModelForSequenceClassification( (base_model): LoraModel( (model): BertForSequenceClassification( (bert): BertModel(…",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 5], 'token_type_ids': [1, 5], 'attention_mask': [1, 5]}",
+       "ch": false
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'b'",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One base model in memory can carry several adapters, one per task or customer, and switch between them instantly.",
+    "interview": "set_adapter switches the active adapter; disable_adapter() is a context manager for the base model. Serving stacks (vLLM, TGI, LoRAX) batch requests across different adapters on one base."
+   },
+   "takeaway": "One base, many named adapters: load_adapter, set_adapter, disable_adapter.",
+   "interview": {
+    "q": "How would you serve 100 customer-specific fine-tunes cheaply?",
+    "a": "Train one LoRA adapter per customer on a shared base and serve them with multi-LoRA batching, switching adapters per request instead of hosting 100 full models."
+   }
+  }
+ ],
+ "kind": "code"
+}

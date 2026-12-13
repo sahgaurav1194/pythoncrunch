@@ -1,0 +1,88 @@
+{
+ "slug": "data-collators",
+ "part": 3,
+ "order": 2,
+ "title": "Data collators",
+ "summary": "Collators turn a list of rows into a padded batch. Use DataCollatorWithPadding for classification and DataCollatorForLanguageModeling for masked-LM training.",
+ "minutes": 5,
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers, normalizers, processors\nfrom transformers import PreTrainedTokenizerFast\n_CORPUS = [\"the movie was great and the acting was great\", \"i loved the film\", \"the plot was boring\",\n    \"what a terrible film\", \"the cat sat on the mat\", \"the dog sat on the log\", \"great fun for everyone\",\n    \"awful acting and a boring plot\", \"i hated the ending\", \"loved the music and the story\",\n    \"transformers read the whole sentence at once\", \"tokenizers split words into pieces\",\n    \"unbelievable\", \"unhappy\", \"happiness\", \"playing played player plays\"]\n_t = Tokenizer(models.WordPiece(unk_token=\"[UNK]\"))\n_t.normalizer = normalizers.BertNormalizer(lowercase=True)\n_t.pre_tokenizer = pre_tokenizers.BertPreTokenizer()\n_t.train_from_iterator(_CORPUS, trainers.WordPieceTrainer(vocab_size=160, special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\", \"[MASK]\"]))\n_t.post_processor = processors.TemplateProcessing(single=\"[CLS] $A [SEP]\", pair=\"[CLS] $A [SEP] $B:1 [SEP]:1\",\n    special_tokens=[(\"[CLS]\", _t.token_to_id(\"[CLS]\")), (\"[SEP]\", _t.token_to_id(\"[SEP]\"))])\n_t.decoder = __import__(\"tokenizers\").decoders.WordPiece()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, unk_token=\"[UNK]\", pad_token=\"[PAD]\", cls_token=\"[CLS]\", sep_token=\"[SEP]\", mask_token=\"[MASK]\",\n    model_input_names=[\"input_ids\", \"token_type_ids\", \"attention_mask\"])\nfrom transformers import BertConfig\nconfig = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64, max_position_embeddings=64)\n",
+ "steps": [
+  {
+   "title": "Dynamic padding",
+   "code": "from transformers import DataCollatorWithPadding\nrows = [tok(\"great film\"), tok(\"i loved the music and the story\")]\nprint([len(r[\"input_ids\"]) for r in rows])\ncollate = DataCollatorWithPadding(tokenizer=tok)\nbatch = collate(rows)\nprint(batch[\"input_ids\"].shape)\nprint(batch[\"attention_mask\"])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Rows of different lengths."
+    },
+    {
+     "to": 6,
+     "say": "The collator pads to the longest in this batch."
+    },
+    {
+     "to": 7,
+     "say": "And builds the matching mask."
+    }
+   ],
+   "explain": {
+    "beginner": "A collator glues several examples into one batch, padding them to the same length on the fly.",
+    "interview": "Padding per batch (dynamic) instead of to a global max speeds training a lot. Pair with `group_by_length=True` in TrainingArguments to batch similar lengths."
+   },
+   "takeaway": "DataCollatorWithPadding pads each batch to its own longest row.",
+   "interview": {
+    "q": "What is dynamic padding and why use it?",
+    "a": "Padding each batch only to its longest sequence rather than a fixed max, which cuts wasted computation on pad tokens."
+   }
+  },
+  {
+   "title": "Masked-LM collator",
+   "code": "from transformers import DataCollatorForLanguageModeling\ncollate = DataCollatorForLanguageModeling(tokenizer=tok, mlm=True,\n                                          mlm_probability=0.3)\ntorch.manual_seed(1)\nbatch = collate([tok(\"the cat sat on the mat and the dog sat\")])\nprint(tok.convert_ids_to_tokens(batch[\"input_ids\"][0]))\nprint(batch[\"labels\"][0])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Randomly pick 30% of tokens to predict."
+    },
+    {
+     "to": 6,
+     "say": "Most picked tokens become [MASK] (some random or unchanged)."
+    },
+    {
+     "to": 7,
+     "say": "Labels hold the original id at picked positions and -100 elsewhere."
+    }
+   ],
+   "explain": {
+    "beginner": "For masked-language-model training, the collator hides random words and sets the labels to the hidden originals. Everything else is ignored by the loss.",
+    "interview": "BERT recipe: of selected tokens, 80% → [MASK], 10% → random token, 10% unchanged, so the model cannot rely on seeing [MASK]. `mlm=False` gives causal-LM labels (labels = input_ids, pads = -100)."
+   },
+   "takeaway": "MLM collator masks tokens on the fly; labels are -100 except at masked spots.",
+   "interview": {
+    "q": "Why does BERT replace some selected tokens with random words or leave them unchanged?",
+    "a": "So the model learns good representations for all tokens, not only when it sees [MASK], reducing the pretrain/fine-tune mismatch."
+   }
+  },
+  {
+   "title": "Causal-LM labels",
+   "code": "from transformers import DataCollatorForLanguageModeling\ncollate = DataCollatorForLanguageModeling(tokenizer=tok, mlm=False)\nbatch = collate([tok(\"the cat sat\"), tok(\"the dog sat on the log\")])\nprint(batch[\"input_ids\"][0])\nprint(batch[\"labels\"][0])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "mlm=False: labels for next-token prediction."
+    },
+    {
+     "to": 5,
+     "say": "Labels copy the inputs; padding becomes -100. The model shifts them by one internally."
+    }
+   ],
+   "explain": {
+    "beginner": "For GPT-style training the labels are just the inputs. The model learns to predict each next token; padding is ignored.",
+    "interview": "Causal LM heads shift logits and labels by one internally, so you pass labels = input_ids. For chat fine-tuning, also set prompt tokens to -100 to train only on responses."
+   },
+   "takeaway": "Causal LM: labels = input_ids (pads -100); the shift happens inside the model.",
+   "interview": {
+    "q": "When fine-tuning a chat model, why mask the prompt tokens in the labels?",
+    "a": "So the loss only trains the model to produce the assistant responses, not to reproduce user prompts or system text."
+   }
+  }
+ ]
+}

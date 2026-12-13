@@ -1,0 +1,88 @@
+{
+ "slug": "preprocessing-layers",
+ "part": 3,
+ "order": 3,
+ "title": "Preprocessing layers",
+ "summary": "Normalization, StringLookup and TextVectorization learn from data with adapt() and travel inside the model, so serving gets the same preprocessing.",
+ "minutes": 6,
+ "setup": "import numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\n",
+ "steps": [
+  {
+   "title": "Normalization with adapt()",
+   "code": "data = np.array([[1.], [2.], [3.], [4.], [5.]], \"float32\")\nnorm = layers.Normalization()\nnorm.adapt(data)\nprint(norm.mean.numpy(), norm.variance.numpy())\nprint(norm(data).numpy().ravel().round(2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "adapt() computes the mean and variance from the data."
+    },
+    {
+     "to": 5,
+     "say": "Now the layer centres and scales any input."
+    }
+   ],
+   "explain": {
+    "beginner": "A Normalization layer learns the average and spread of your training data with `adapt`, then scales inputs automatically.",
+    "interview": "Preprocessing inside the model removes training/serving skew: the exported model contains the exact statistics. Adapt on the training split only."
+   },
+   "takeaway": "adapt() learns preprocessing stats; the layer applies them forever after.",
+   "interview": {
+    "q": "What is training-serving skew and how do preprocessing layers help?",
+    "a": "When serving code preprocesses data differently from training code. Baking preprocessing into the model guarantees both use identical logic and statistics."
+   }
+  },
+  {
+   "title": "Categories to integers",
+   "code": "colors = np.array([\"red\", \"green\", \"red\", \"blue\"])\nlookup = layers.StringLookup()\nlookup.adapt(colors)\nprint([str(w) for w in lookup.get_vocabulary()])\nprint(lookup([\"red\", \"blue\", \"purple\"]).numpy())\nonehot = layers.StringLookup(vocabulary=[\"red\", \"green\"],\n                             output_mode=\"one_hot\")\nprint(onehot([\"green\", \"pink\"]).numpy())\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "The vocabulary, most frequent first. [UNK] is reserved for unknowns."
+    },
+    {
+     "to": 5,
+     "say": "\"purple\" was never seen, so it maps to 0 ([UNK])."
+    },
+    {
+     "to": 8,
+     "say": "one_hot output: unknown \"pink\" lights the [UNK] column."
+    }
+   ],
+   "explain": {
+    "beginner": "StringLookup turns words like \"red\" into numbers. Unseen words go to a special unknown slot instead of crashing.",
+    "interview": "Out-of-vocabulary handling (`num_oov_indices`) makes serving robust to new categories. Follow with an Embedding for high-cardinality features, or one-hot for small ones. `IntegerLookup` does the same for ids."
+   },
+   "takeaway": "StringLookup maps categories to ids, with an [UNK] slot for new values.",
+   "interview": {
+    "q": "How do you handle category values at serving time that were not in training data?",
+    "a": "Reserve out-of-vocabulary buckets (e.g. StringLookup [UNK] or hashing) so unseen values map to a known index instead of failing."
+   }
+  },
+  {
+   "title": "TextVectorization",
+   "code": "texts = [\"the cat sat\", \"the dog sat down\", \"a cat\"]\nvec = layers.TextVectorization(max_tokens=10,\n                               output_sequence_length=4)\nvec.adapt(texts)\nprint([str(w) for w in vec.get_vocabulary()])\nprint(vec([\"the cat ran\"]).numpy())\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Learn a vocabulary from the texts."
+    },
+    {
+     "to": 5,
+     "say": "Index 0 is padding, 1 is unknown, then words by frequency."
+    },
+    {
+     "to": 6,
+     "say": "\"ran\" is unknown (1) and the sequence is padded to length 4."
+    }
+   ],
+   "explain": {
+    "beginner": "TextVectorization lowercases, splits text into words and turns them into numbers, padding every sentence to the same length.",
+    "interview": "It can also emit multi-hot, counts or TF-IDF (`output_mode`). Fine for simple models; for Transformers use the model's own subword tokenizer."
+   },
+   "takeaway": "TextVectorization: text → padded integer sequences, with a learned vocabulary.",
+   "interview": {
+    "q": "What do index 0 and 1 mean in TextVectorization output?",
+    "a": "0 is the padding token and 1 is the out-of-vocabulary token; real words start at 2, ordered by frequency."
+   }
+  }
+ ]
+}

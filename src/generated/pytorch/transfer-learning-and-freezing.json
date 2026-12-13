@@ -1,0 +1,304 @@
+{
+ "slug": "transfer-learning-and-freezing",
+ "part": 5,
+ "order": 4,
+ "title": "Transfer learning and freezing",
+ "summary": "Reuse a trained body, freeze it, and train only a new head. Count trainable parameters before and after unfreezing.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Freeze the backbone",
+   "code": "backbone = nn.Sequential(nn.Linear(32, 64), nn.ReLU(),\n                         nn.Linear(64, 64), nn.ReLU())\nhead = nn.Linear(64, 3)\nmodel = nn.Sequential(backbone, head)\nfor p in backbone.parameters():\n    p.requires_grad = False\nn = sum(p.numel() for p in model.parameters()\n        if p.requires_grad)\nprint(n, \"of\", sum(p.numel() for p in model.parameters()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Pretend backbone was trained on a big dataset; head is new for our 3 classes.",
+     "out": "",
+     "vars": [
+      {
+       "n": "backbone",
+       "t": "Sequential · 6,272 params",
+       "v": "Sequential( (0): Linear(in_features=32, out_features=64, bias=True) (1): ReLU() (2): Linear(in_features=64, out_feature…",
+       "ch": true
+      },
+      {
+       "n": "head",
+       "t": "Linear · 195 params",
+       "v": "Linear(in_features=64, out_features=3, bias=True)",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 6,467 params",
+       "v": "Sequential( (0): Sequential( (0): Linear(in_features=32, out_features=64, bias=True) (1): ReLU() (2): Linear(in_feature…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Turn off gradients for the backbone.",
+     "out": "",
+     "vars": [
+      {
+       "n": "backbone",
+       "t": "Sequential · 6,272 params",
+       "v": "Sequential( (0): Linear(in_features=32, out_features=64, bias=True) (1): ReLU() (2): Linear(in_features=64, out_feature…",
+       "ch": false
+      },
+      {
+       "n": "head",
+       "t": "Linear · 195 params",
+       "v": "Linear(in_features=64, out_features=3, bias=True)",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 6,467 params",
+       "v": "Sequential( (0): Sequential( (0): Linear(in_features=32, out_features=64, bias=True) (1): ReLU() (2): Linear(in_feature…",
+       "ch": false
+      },
+      {
+       "n": "p",
+       "t": "Parameter float32 [64]",
+       "v": "[0.04024, 0.0003376, -0.08276, 0.07123, -0.1171, -0.07758, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9
+     ],
+     "say": "Only the head's 195 parameters will train.",
+     "out": "195 of 6467\n",
+     "vars": [
+      {
+       "n": "backbone",
+       "t": "Sequential · 6,272 params",
+       "v": "Sequential( (0): Linear(in_features=32, out_features=64, bias=True) (1): ReLU() (2): Linear(in_features=64, out_feature…",
+       "ch": false
+      },
+      {
+       "n": "head",
+       "t": "Linear · 195 params",
+       "v": "Linear(in_features=64, out_features=3, bias=True)",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 6,467 params",
+       "v": "Sequential( (0): Sequential( (0): Linear(in_features=32, out_features=64, bias=True) (1): ReLU() (2): Linear(in_feature…",
+       "ch": false
+      },
+      {
+       "n": "p",
+       "t": "Parameter float32 [64]",
+       "v": "[0.04024, 0.0003376, -0.08276, 0.07123, -0.1171, -0.07758, …]",
+       "ch": false
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "195",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of learning from scratch, reuse a network already trained on lots of data and teach only a new last layer for your task. Freezing stops the reused part from changing.",
+    "interview": "Freezing (requires_grad=False) saves memory and compute (no grads for those weights) and protects pretrained features when your data is small. In torchvision: `resnet18(weights=...)`, replace `fc`."
+   },
+   "takeaway": "Freeze pretrained layers with requires_grad = False; train a new head first.",
+   "interview": {
+    "q": "When would you freeze the whole backbone vs fine-tune all of it?",
+    "a": "Small dataset similar to pretraining data: freeze and train the head. Larger or different data: fine-tune more layers with a lower learning rate."
+   }
+  },
+  {
+   "title": "Only pass trainable params",
+   "code": "backbone = nn.Linear(8, 8)\nhead = nn.Linear(8, 2)\nbackbone.requires_grad_(False)\nmodel = nn.Sequential(backbone, head)\nparams = [p for p in model.parameters() if p.requires_grad]\nopt = torch.optim.AdamW(params, lr=1e-3)\nbefore = backbone.weight.clone()\nF.cross_entropy(model(torch.randn(4, 8)),\n                torch.tensor([0, 1, 0, 1])).backward()\nopt.step()\nprint(torch.equal(before, backbone.weight))\nprint(backbone.weight.grad)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "requires_grad_(False) freezes a whole module; give the optimizer only what trains.",
+     "out": "",
+     "vars": [
+      {
+       "n": "backbone",
+       "t": "Linear · 72 params",
+       "v": "Linear(in_features=8, out_features=8, bias=True)",
+       "ch": true
+      },
+      {
+       "n": "head",
+       "t": "Linear · 18 params",
+       "v": "Linear(in_features=8, out_features=2, bias=True)",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 90 params",
+       "v": "Sequential( (0): Linear(in_features=8, out_features=8, bias=True) (1): Linear(in_features=8, out_features=2, bias=True)…",
+       "ch": true
+      },
+      {
+       "n": "params",
+       "t": "list (2)",
+       "v": "[Parameter containing:\ntensor([[ 0.1389,  0.2929,  0.3077,  0.3120,  0.0704, -0.3074,  0.0325, -0.2212],\n        [-0.32…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.001",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "After a step the backbone is unchanged and has no gradient.",
+     "out": "True\nNone\n",
+     "vars": [
+      {
+       "n": "backbone",
+       "t": "Linear · 72 params",
+       "v": "Linear(in_features=8, out_features=8, bias=True)",
+       "ch": false
+      },
+      {
+       "n": "head",
+       "t": "Linear · 18 params",
+       "v": "Linear(in_features=8, out_features=2, bias=True)",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 90 params",
+       "v": "Sequential( (0): Linear(in_features=8, out_features=8, bias=True) (1): Linear(in_features=8, out_features=2, bias=True)…",
+       "ch": false
+      },
+      {
+       "n": "params",
+       "t": "list (2)",
+       "v": "[Parameter containing:\ntensor([[ 0.1379,  0.2919,  0.3067,  0.3110,  0.0694, -0.3084,  0.0335, -0.2222],\n        [-0.32…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.001",
+       "ch": false
+      },
+      {
+       "n": "before",
+       "t": "Tensor float32 [8, 8]",
+       "v": "[-0.002647, 0.1897, -0.291, -0.2602, -0.1362, 0.09481, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Give the optimizer only the parameters that should change. Frozen weights get no gradient and stay exactly the same.",
+    "interview": "Also put frozen BatchNorm layers in eval mode, or their running stats still drift even with requires_grad False."
+   },
+   "takeaway": "Optimise only params with requires_grad; frozen weights stay put.",
+   "interview": {
+    "q": "You froze a ResNet backbone but its outputs still change across epochs. Why?",
+    "a": "BatchNorm running statistics still update in train mode; set those layers to eval() as well."
+   }
+  },
+  {
+   "title": "Unfreeze gradually",
+   "code": "model = nn.Sequential(nn.Linear(4, 4), nn.Linear(4, 4),\n                      nn.Linear(4, 2))\nmodel.requires_grad_(False)\nmodel[2].requires_grad_(True)\nfor stage in range(3):\n    model[2 - stage].requires_grad_(True)\n    n = sum(p.numel() for p in model.parameters()\n            if p.requires_grad)\n    print(\"stage\", stage, \"trainable\", n)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Start with only the head trainable.",
+     "out": "",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 50 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=4, bias=True) (1): Linear(in_features=4, out_features=4, bias=True)…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Each stage unfreezes one more layer, from the top down.",
+     "out": "stage 0 trainable 10\nstage 1 trainable 30\nstage 2 trainable 50\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 50 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=4, bias=True) (1): Linear(in_features=4, out_features=4, bias=True)…",
+       "ch": false
+      },
+      {
+       "n": "stage",
+       "t": "int",
+       "v": "2",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "50",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A gentle recipe: train the head, then unfreeze the top layers, then more, with a small learning rate so pretrained knowledge is not wiped out.",
+    "interview": "Gradual unfreezing plus discriminative learning rates (lower for earlier layers) reduce catastrophic forgetting. For LLMs, parameter-efficient methods (LoRA) usually replace full unfreezing."
+   },
+   "takeaway": "Unfreeze top-down in stages with a small learning rate.",
+   "interview": {
+    "q": "What is catastrophic forgetting in fine-tuning and how do you limit it?",
+    "a": "Large updates overwrite pretrained knowledge. Use low LRs, freeze or gradually unfreeze layers, discriminative LRs, or adapters like LoRA."
+   }
+  }
+ ],
+ "kind": "code"
+}

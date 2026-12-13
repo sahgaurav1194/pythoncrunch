@@ -1,0 +1,102 @@
+{
+ "slug": "backprop-for-a-two-layer-net",
+ "part": 2,
+ "order": 2,
+ "title": "Backprop for a two-layer net",
+ "summary": "Forward pass, loss, then the chain rule backwards layer by layer, all in NumPy. The net learns XOR.",
+ "minutes": 8,
+ "setup": "import numpy as np\n",
+ "steps": [
+  {
+   "title": "Forward pass with a cache",
+   "code": "rng = np.random.default_rng(0)\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([0, 1, 1, 0])\nW1 = rng.normal(0, 1, (2, 8)); b1 = np.zeros(8)\nW2 = rng.normal(0, 1, (8, 2)); b2 = np.zeros(2)\nh_pre = X @ W1 + b1\nh = np.maximum(h_pre, 0)\nlogits = h @ W2 + b2\nprint(h_pre.shape, h.shape, logits.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "XOR: no straight line separates the classes."
+    },
+    {
+     "to": 5,
+     "say": "Two layers: 2 → 8 hidden units → 2 classes."
+    },
+    {
+     "to": 8,
+     "say": "Linear, ReLU, linear. Keep the intermediate values for the backward pass."
+    },
+    {
+     "to": 9,
+     "say": "Shapes (4, 8), (4, 8), (4, 2)."
+    }
+   ],
+   "explain": {
+    "beginner": "The forward pass pushes inputs through layer 1, a ReLU, then layer 2. We keep every intermediate result because backprop needs them.",
+    "interview": "Write shapes as you go: X (n,d) @ W1 (d,h) → (n,h). Caching activations is exactly what autograd frameworks do (and why training uses more memory than inference)."
+   },
+   "takeaway": "Forward: linear → ReLU → linear; cache everything.",
+   "interview": {
+    "q": "Why does training use more memory than inference?",
+    "a": "Backprop needs the forward activations of every layer, so they are cached until the backward pass; inference can discard them immediately."
+   }
+  },
+  {
+   "title": "Backward pass",
+   "setup": "import numpy as np\nrng = np.random.default_rng(0)\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([0, 1, 1, 0])\nW1 = rng.normal(0, 1, (2, 8)); b1 = np.zeros(8)\nW2 = rng.normal(0, 1, (8, 2)); b2 = np.zeros(2)\nh_pre = X @ W1 + b1\nh = np.maximum(h_pre, 0)\nlogits = h @ W2 + b2\n",
+   "code": "n = len(X)\ne = np.exp(logits - logits.max(1, keepdims=True))\np = e / e.sum(1, keepdims=True)\nd_logits = (p - np.eye(2)[y]) / n\ndW2 = h.T @ d_logits\ndb2 = d_logits.sum(0)\ndh = d_logits @ W2.T\ndh_pre = dh * (h_pre > 0)\ndW1 = X.T @ dh_pre\ndb1 = dh_pre.sum(0)\nprint(dW1.shape, db1.shape, dW2.shape, db2.shape)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Start at the loss: softmax minus one-hot, divided by n."
+    },
+    {
+     "to": 6,
+     "say": "Layer 2: dW2 = hᵀ·d_logits; bias gradient sums over the batch."
+    },
+    {
+     "to": 8,
+     "say": "Send the gradient back through W2, then through ReLU (zero where it was off)."
+    },
+    {
+     "to": 10,
+     "say": "Layer 1 the same way."
+    },
+    {
+     "to": 11,
+     "say": "Each gradient has the same shape as its parameter."
+    }
+   ],
+   "explain": {
+    "beginner": "Backprop walks backwards: start from how the loss changes with the outputs, then use the chain rule to get each weight's gradient, layer by layer.",
+    "interview": "Rules: for Y = XW, dW = Xᵀ·dY and dX = dY·Wᵀ; bias grad = sum over batch; ReLU passes gradient only where input > 0. Gradient shape always equals parameter shape."
+   },
+   "takeaway": "Y = XW ⇒ dW = Xᵀ dY, dX = dY Wᵀ. ReLU masks the gradient.",
+   "interview": {
+    "q": "Backprop through a linear layer Y = XW + b.",
+    "a": "dW = Xᵀ·dY, db = sum of dY over the batch, dX = dY·Wᵀ; shapes match W, b and X respectively."
+   }
+  },
+  {
+   "title": "Train it on XOR",
+   "setup": "import numpy as np\nrng = np.random.default_rng(0)\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([0, 1, 1, 0])\nW1 = rng.normal(0, 1, (2, 8)); b1 = np.zeros(8)\nW2 = rng.normal(0, 1, (8, 2)); b2 = np.zeros(2)\n",
+   "code": "for step in range(2000):\n    h_pre = X @ W1 + b1; h = np.maximum(h_pre, 0)\n    z = h @ W2 + b2\n    e = np.exp(z - z.max(1, keepdims=True))\n    p = e / e.sum(1, keepdims=True)\n    d = (p - np.eye(2)[y]) / len(X)\n    dh = (d @ W2.T) * (h_pre > 0)\n    W2 -= 0.5 * h.T @ d; b2 -= 0.5 * d.sum(0)\n    W1 -= 0.5 * X.T @ dh; b1 -= 0.5 * dh.sum(0)\n    if step % 500 == 0:\n        loss = -np.log(p[np.arange(4), y]).mean()\n        print(step, round(loss, 4))\nprint(\"predictions\", p.argmax(1), \"labels\", y)\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Forward, backward, update, 2000 times. The loss falls toward 0."
+    },
+    {
+     "to": 13,
+     "say": "The net now gets XOR right."
+    }
+   ],
+   "explain": {
+    "beginner": "Repeat forward, backward and update. The two-layer network learns XOR, which no single straight line can.",
+    "interview": "This is everything an autograd framework automates. Interviewers may ask you to add momentum, L2, or a gradient check to this loop."
+   },
+   "takeaway": "Training loop = forward, loss, backward, update.",
+   "interview": {
+    "q": "Why can a two-layer net learn XOR but logistic regression cannot?",
+    "a": "XOR is not linearly separable; the hidden layer with a nonlinearity maps inputs to a space where a linear boundary works."
+   }
+  }
+ ]
+}

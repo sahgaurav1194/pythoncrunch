@@ -1,0 +1,87 @@
+{
+ "slug": "debugging-training",
+ "part": 3,
+ "order": 4,
+ "title": "Debugging training",
+ "summary": "Overfit one batch, check the starting loss, and look for exploding gradients. Three checks that find most training bugs.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Check the starting loss",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Linear(10, 5)\nx = torch.randn(64, 10) * 0.01\ny = torch.randint(0, 5, (64,))\nloss = F.cross_entropy(model(x), y)\nprint(round(loss.item(), 3))\nprint(round(torch.log(torch.tensor(5.)).item(), 3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Loss of an untrained 5-class model on tiny inputs..."
+    },
+    {
+     "to": 6,
+     "say": "...is about ln(5) ≈ 1.609, the loss of a uniform guess."
+    }
+   ],
+   "explain": {
+    "beginner": "Before training, a classifier should be guessing evenly, so its loss should be about ln(number of classes). Much higher means something is off in the setup.",
+    "interview": "Expected initial cross-entropy ≈ ln(C). A much larger value suggests a bad init, wrong scaling, or a softmax applied twice; much smaller suggests label leakage."
+   },
+   "takeaway": "A fresh C-class model should start near loss ln(C).",
+   "interview": {
+    "q": "What loss do you expect at the start of training a 10-class classifier?",
+    "a": "About ln(10) ≈ 2.30, the cross-entropy of a uniform prediction."
+   }
+  },
+  {
+   "title": "Overfit one batch",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "torch.manual_seed(0)\nxb, yb = torch.randn(8, 10), torch.randint(0, 3, (8,))\nmodel = nn.Sequential(nn.Linear(10, 32), nn.ReLU(),\n                      nn.Linear(32, 3))\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\nfor i in range(150):\n    opt.zero_grad()\n    loss = F.cross_entropy(model(xb), yb)\n    loss.backward()\n    opt.step()\nprint(round(loss.item(), 4))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "One batch of 8 random examples with random labels."
+    },
+    {
+     "to": 11,
+     "say": "A working pipeline can memorise them: the loss drops close to 0."
+    }
+   ],
+   "explain": {
+    "beginner": "If your model cannot memorise 8 examples, it has a bug, not a data problem. This test takes seconds and catches broken loss, wrong labels or a missing `zero_grad`.",
+    "interview": "Overfitting a single batch verifies the plumbing: forward, loss, backward, optimizer and data alignment. If it fails, check gradient flow, LR, frozen params, and label/target shapes before scaling up."
+   },
+   "takeaway": "If you cannot overfit one tiny batch, fix the code before tuning anything.",
+   "interview": {
+    "q": "Your model will not learn. What is the first experiment you run?",
+    "a": "Try to overfit a single small batch. If loss does not go near zero, the bug is in the model, loss, optimizer wiring or labels."
+   }
+  },
+  {
+   "title": "Watch the gradient norm",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "model = nn.Linear(3, 1)\nx = torch.randn(4, 3) * 1000\nloss = model(x).pow(2).mean()\nloss.backward()\nnorm = nn.utils.clip_grad_norm_(model.parameters(), 1.0)\nprint(f\"before {norm:.0f}\")\ntotal = sum(p.grad.norm() ** 2 for p in model.parameters())\nprint(f\"after {total.sqrt():.2f}\")\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Huge inputs give huge gradients."
+    },
+    {
+     "to": 6,
+     "say": "clip_grad_norm_ returns the norm before clipping: very large."
+    },
+    {
+     "to": 8,
+     "say": "After clipping the total norm is 1."
+    }
+   ],
+   "explain": {
+    "beginner": "If the loss suddenly turns into `nan`, gradients may be exploding. Print their size, and clip them to a maximum so one bad batch cannot wreck the weights.",
+    "interview": "`clip_grad_norm_` rescales all gradients together so their global L2 norm ≤ max_norm, keeping direction. Standard for RNNs and Transformers. Also check input scaling, LR and fp16 overflow."
+   },
+   "takeaway": "Log the gradient norm; clip it (e.g. to 1.0) to stop explosions.",
+   "interview": {
+    "q": "Loss becomes NaN after a few hundred steps. What do you check?",
+    "a": "Learning rate, gradient norm (clip it), input normalisation, log/div by zero in the loss, and fp16 overflow (use a GradScaler or bf16)."
+   }
+  }
+ ]
+}

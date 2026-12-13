@@ -1,0 +1,99 @@
+{
+ "slug": "indexing-reshaping-and-views",
+ "part": 0,
+ "order": 2,
+ "title": "Indexing, reshaping and views",
+ "summary": "Slice rows and columns, reshape without copying, and learn when a view shares memory with the original tensor.",
+ "minutes": 6,
+ "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+ "steps": [
+  {
+   "title": "Index and slice",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "x = torch.arange(12).reshape(3, 4)\nprint(x)\nprint(x[0])\nprint(x[:, 1])\nprint(x[1:, 2:])\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "arange(12) then reshape(3, 4): 3 rows of 4."
+    },
+    {
+     "to": 3,
+     "say": "x[0] is the first row."
+    },
+    {
+     "to": 4,
+     "say": "x[:, 1] is the second column: every row, column 1."
+    },
+    {
+     "to": 5,
+     "say": "x[1:, 2:] cuts a 2×2 block from the bottom right."
+    }
+   ],
+   "explain": {
+    "beginner": "Indexing works like NumPy: `x[row, col]`. A colon means \"everything along this axis\", so `x[:, 1]` is a whole column. Slices like `1:` mean \"from 1 to the end\".",
+    "interview": "Basic slicing returns a view (no copy). Advanced indexing with integer or boolean tensors (`x[[0, 2]]`, `x[x > 5]`) returns a copy. Know which you have before writing into it."
+   },
+   "takeaway": "`x[rows, cols]`: a colon takes a whole axis, `a:b` takes a range.",
+   "interview": {
+    "q": "Does `x[:, 1]` copy data in PyTorch?",
+    "a": "No. Basic slicing returns a view that shares storage with `x`. Integer-array or boolean-mask indexing returns a new tensor."
+   }
+  },
+  {
+   "title": "reshape and view",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "x = torch.arange(6)\na = x.view(2, 3)\nb = x.reshape(3, -1)\na[0, 0] = 100\nprint(x)\nprint(b.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "view(2, 3) and reshape(3, -1) look at the same 6 numbers. -1 means \"work it out\"."
+    },
+    {
+     "to": 5,
+     "say": "Write into a: the change shows up in x, because a is a view of the same memory."
+    },
+    {
+     "to": 6,
+     "say": "b has shape [3, 2]."
+    }
+   ],
+   "explain": {
+    "beginner": "`view` and `reshape` give the same numbers a new shape. They usually do not copy, so changing one changes the other. `-1` lets PyTorch compute one dimension for you.",
+    "interview": "`view` needs a contiguous memory layout and never copies; `reshape` returns a view when it can and copies otherwise. After `transpose`/`permute` the tensor is non-contiguous, so `view` fails; use `reshape` or `.contiguous().view(...)`."
+   },
+   "takeaway": "view and reshape share memory when they can. -1 means \"infer this size\".",
+   "interview": {
+    "q": "What is the difference between `view` and `reshape`?",
+    "a": "`view` always shares memory and errors on non-contiguous tensors; `reshape` returns a view when possible and silently copies otherwise."
+   }
+  },
+  {
+   "title": "squeeze, unsqueeze, permute",
+   "setup": "import torch\nfrom torch import nn\nimport torch.nn.functional as F\n",
+   "code": "img = torch.zeros(28, 28)\nbatch = img.unsqueeze(0).unsqueeze(0)\nprint(batch.shape)\nback = batch.squeeze()\nprint(back.shape)\nhwc = torch.zeros(32, 32, 3)\nchw = hwc.permute(2, 0, 1)\nprint(chw.shape, chw.is_contiguous())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Add two size-1 dims: [1, 1, 28, 28] = batch of 1, 1 channel."
+    },
+    {
+     "to": 5,
+     "say": "squeeze removes every size-1 dim again."
+    },
+    {
+     "to": 8,
+     "say": "permute reorders axes: height-width-channel to channel-height-width. Not contiguous any more."
+    }
+   ],
+   "explain": {
+    "beginner": "Models expect a batch dimension, and PyTorch images are channels-first: `[batch, channels, height, width]`. `unsqueeze` adds a size-1 axis, `squeeze` removes them, `permute` reorders axes.",
+    "interview": "Shape bugs are the most common PyTorch bug. `permute` only changes strides, so the result is non-contiguous; many ops handle that, but `view` does not. `x[None]` is a short form of `unsqueeze(0)`."
+   },
+   "takeaway": "PyTorch images are [N, C, H, W]. unsqueeze adds axes, squeeze drops them, permute reorders.",
+   "interview": {
+    "q": "How do you feed a single 28×28 image to a CNN that expects batches?",
+    "a": "Add batch and channel axes: `img.unsqueeze(0).unsqueeze(0)` (or `img[None, None]`) to get `[1, 1, 28, 28]`."
+   }
+  }
+ ]
+}

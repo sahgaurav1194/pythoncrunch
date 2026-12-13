@@ -1,0 +1,91 @@
+{
+ "slug": "grid-and-randomized-search",
+ "part": 4,
+ "order": 2,
+ "title": "Grid and randomized search",
+ "summary": "Tune pipeline hyperparameters with GridSearchCV, then cover more ground for the same budget with RandomizedSearchCV.",
+ "minutes": 7,
+ "setup": "import numpy as np\nimport pandas as pd\n",
+ "steps": [
+  {
+   "title": "GridSearchCV",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.model_selection import GridSearchCV\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\npipe = make_pipeline(StandardScaler(), SVC())\ngrid = {\"svc__C\": [0.1, 1, 10], \"svc__gamma\": [\"scale\", 0.01]}\nsearch = GridSearchCV(pipe, grid, cv=5).fit(X_tr, y_tr)\nprint(search.best_params_)\nprint(round(search.best_score_, 3), round(search.score(X_te, y_te), 3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "3 × 2 = 6 combinations, each scored with 5-fold CV (30 fits)."
+    },
+    {
+     "to": 8,
+     "say": "The winning combination."
+    },
+    {
+     "to": 9,
+     "say": "Best CV score, then one final check on the untouched test set."
+    }
+   ],
+   "explain": {
+    "beginner": "Grid search tries every combination of settings you list, scores each with cross-validation, and keeps the best. Then refits it on all the training data.",
+    "interview": "`refit=True` (default) retrains the best config on the full training set. Search only on training data; report test once. Use `scoring=` to optimise the metric you care about."
+   },
+   "takeaway": "GridSearchCV tries every combination with CV and refits the best.",
+   "interview": {
+    "q": "Why is best_score_ from a grid search optimistic?",
+    "a": "It is the maximum over many configurations evaluated on the same folds, so it is biased upward; use a held-out test set or nested CV for an unbiased estimate."
+   }
+  },
+  {
+   "title": "RandomizedSearchCV",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.model_selection import RandomizedSearchCV\nfrom sklearn.ensemble import HistGradientBoostingClassifier\nfrom scipy.stats import loguniform, randint\nspace = {\"learning_rate\": loguniform(0.01, 0.3),\n         \"max_leaf_nodes\": randint(8, 64),\n         \"l2_regularization\": loguniform(1e-4, 1)}\nhgb = HistGradientBoostingClassifier(random_state=0)\nsearch = RandomizedSearchCV(hgb, space, n_iter=10, cv=3,\n                            random_state=0).fit(X_tr, y_tr)\nfor k, v in search.best_params_.items():\n    print(k, round(v, 3))\nprint(\"cv\", round(search.best_score_, 3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Describe ranges as distributions, not fixed lists."
+    },
+    {
+     "to": 9,
+     "say": "10 random draws instead of an exhaustive grid."
+    },
+    {
+     "to": 12,
+     "say": "The best draw and its CV score."
+    }
+   ],
+   "explain": {
+    "beginner": "Random search samples random combinations from ranges. With the same number of tries it explores far more values of the settings that matter.",
+    "interview": "When only a few hyperparameters matter, random search covers each one's range much better than a grid (Bergstra & Bengio). Use log-uniform for rates and penalties. HalvingRandomSearchCV or Optuna (Bayesian) are more efficient still."
+   },
+   "takeaway": "Random search with log-uniform ranges beats grids for the same budget.",
+   "interview": {
+    "q": "Grid search vs random search vs Bayesian optimisation?",
+    "a": "Grid: exhaustive, wasteful in high dimensions. Random: better coverage for the same budget. Bayesian (Optuna, TPE): uses past results to pick promising configs, best when each fit is expensive."
+   }
+  },
+  {
+   "title": "Look at all results",
+   "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nX, y = load_breast_cancer(return_X_y=True, as_frame=True)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0, stratify=y)\n",
+   "code": "from sklearn.model_selection import GridSearchCV\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\npipe = make_pipeline(StandardScaler(), LogisticRegression())\ngrid = {\"logisticregression__alpha\": [1000, 100, 10, 1, 0.1]}\ng = GridSearchCV(pipe, grid, cv=5).fit(X_tr, y_tr)\nres = pd.DataFrame(g.cv_results_)\nprint(res[[\"param_logisticregression__alpha\", \"mean_test_score\",\n           \"std_test_score\"]].round(3).to_string(index=False))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Try five penalty strengths."
+    },
+    {
+     "to": 10,
+     "say": "cv_results_ has every config's mean and spread. Several are within noise of the best."
+    }
+   ],
+   "explain": {
+    "beginner": "Do not just read the winner. The full table shows whether the best setting is clearly better or just lucky.",
+    "interview": "If several configs are within one std, prefer the simplest (the \"one standard error rule\"). Plot score vs parameter to check you searched a wide enough range (best at the edge means extend it)."
+   },
+   "takeaway": "Read cv_results_: if the best is at the edge of the grid, widen the range.",
+   "interview": {
+    "q": "The best C in your grid is the largest value you tried. What do you do?",
+    "a": "Extend the grid beyond that edge, since the true optimum may lie outside the searched range."
+   }
+  }
+ ]
+}

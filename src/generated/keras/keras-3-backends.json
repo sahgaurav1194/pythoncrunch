@@ -1,0 +1,144 @@
+{
+ "slug": "keras-3-backends",
+ "part": 5,
+ "order": 5,
+ "title": "Keras 3 backends",
+ "summary": "Keras 3 runs the same model code on TensorFlow, JAX or PyTorch. Use keras.ops for backend-agnostic math.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Which backend?",
+   "code": "print(keras.__version__)\nprint(keras.backend.backend())\nx = keras.ops.convert_to_tensor([1.0, 2.0])\nprint(type(x).__module__.split(\".\")[0])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "This run uses the TensorFlow backend (set by KERAS_BACKEND).",
+     "out": "3.16.0\ntensorflow\n",
+     "vars": []
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "Tensors are native to the backend: TensorFlow tensors here.",
+     "out": "tensorflow\n",
+     "vars": [
+      {
+       "n": "x",
+       "t": "Tensor float32 [2]",
+       "v": "[1., 2.]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Keras 3 is not tied to TensorFlow. The same model code can run on TensorFlow, JAX or PyTorch, chosen with the KERAS_BACKEND setting.",
+    "interview": "Set `KERAS_BACKEND=jax|torch|tensorflow` before importing keras. Model files (.keras) are backend-independent, so you can train with JAX and serve with TF."
+   },
+   "takeaway": "KERAS_BACKEND picks TensorFlow, JAX or PyTorch for the same Keras code.",
+   "interview": {
+    "q": "What does multi-backend Keras 3 buy you?",
+    "a": "Write the model once, run it on the fastest backend for the job (e.g. JAX/XLA for training, TF for serving or PyTorch for ecosystem), and share .keras files between them."
+   }
+  },
+  {
+   "title": "keras.ops",
+   "code": "from keras import ops\na = ops.array([[1.0, 2.0], [3.0, 4.0]])\nprint(ops.matmul(a, ops.transpose(a)))\nprint(ops.softmax(ops.array([1.0, 2.0, 3.0])))\nprint(ops.mean(a, axis=0))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "keras.ops mirrors NumPy and works on any backend.",
+     "out": "tf.Tensor(\n[[ 5. 11.]\n [11. 25.]], shape=(2, 2), dtype=float32)\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "Tensor float32 [2, 2]",
+       "v": "[[1., 2.], [3., 4.]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "softmax, mean and the rest behave the same everywhere.",
+     "out": "tf.Tensor([0.09003057 0.24472848 0.66524094], shape=(3,), dtype=float32)\ntf.Tensor([2. 3.], shape=(2,), dtype=float32)\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "Tensor float32 [2, 2]",
+       "v": "[[1., 2.], [3., 4.]]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "`keras.ops` is a NumPy-like toolkit that works on every backend. Use it in custom layers so they run anywhere.",
+    "interview": "Using `tf.*` inside a layer ties it to TensorFlow; `keras.ops` keeps it portable. Training loops are backend-specific (GradientTape vs jax.grad vs torch autograd) unless you use fit()."
+   },
+   "takeaway": "Write custom layers with keras.ops to stay backend-agnostic.",
+   "interview": {
+    "q": "How do you write a Keras layer that runs on JAX, TF and PyTorch?",
+    "a": "Use keras.ops (and keras.random) instead of backend-specific functions in call(), and create weights with add_weight."
+   }
+  },
+  {
+   "title": "A portable custom layer",
+   "code": "from keras import ops\nclass RMSNorm(layers.Layer):\n    def build(self, shape):\n        self.g = self.add_weight(shape=(shape[-1],), initializer=\"ones\")\n    def call(self, x):\n        rms = ops.sqrt(ops.mean(ops.square(x), axis=-1, keepdims=True))\n        return x / (rms + 1e-6) * self.g\nout = RMSNorm()(ops.array([[3.0, 4.0]]))\nprint(ops.convert_to_numpy(out).round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "RMSNorm (used in modern LLMs), written only with keras.ops.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "Each row is scaled to root-mean-square 1.",
+     "out": "[[0.849 1.131]]\n",
+     "vars": [
+      {
+       "n": "out",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[0.8485, 1.131]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "This normalisation layer uses only `keras.ops`, so it runs unchanged on any backend.",
+    "interview": "RMSNorm drops LayerNorm's mean-centering and bias, saving compute; Llama-family models use it. The same layer could be exported from any backend."
+   },
+   "takeaway": "Portable layers = add_weight + keras.ops only.",
+   "interview": {
+    "q": "RMSNorm vs LayerNorm?",
+    "a": "RMSNorm only rescales by the root-mean-square (no mean subtraction or bias), which is cheaper and works as well in Transformers."
+   }
+  }
+ ],
+ "kind": "code"
+}
