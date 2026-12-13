@@ -1,0 +1,341 @@
+{
+  "slug": "dns-and-cdns",
+  "part": 1,
+  "order": 2,
+  "title": "DNS and CDNs",
+  "summary": "DNS can steer users to the nearest region, and a CDN keeps copies of content close to them. See cache hits at the edge and how TTLs trade freshness for speed.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "A CDN serves from nearby",
+      "scene": {
+        "els": [
+          {
+            "id": "u1",
+            "type": "box",
+            "x": 80,
+            "y": 120,
+            "label": "User 1",
+            "sub": "Mumbai",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "u2",
+            "type": "box",
+            "x": 80,
+            "y": 280,
+            "label": "User 2",
+            "sub": "Mumbai",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "e",
+            "type": "box",
+            "x": 320,
+            "y": 200,
+            "label": "Edge",
+            "sub": "Mumbai",
+            "tone": "peach"
+          },
+          {
+            "id": "o",
+            "type": "box",
+            "x": 580,
+            "y": 200,
+            "label": "Origin",
+            "sub": "Virginia",
+            "tone": "blue"
+          },
+          {
+            "type": "edge",
+            "from": "u1",
+            "to": "e"
+          },
+          {
+            "type": "edge",
+            "from": "u2",
+            "to": "e"
+          },
+          {
+            "type": "edge",
+            "from": "e",
+            "to": "o",
+            "label": "200 ms"
+          },
+          {
+            "id": "h",
+            "type": "chip",
+            "x": 320,
+            "y": 340,
+            "label": "edge cache",
+            "value": "empty",
+            "w": 190
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "User 1 asks for logo.png. The edge does not have it.",
+          "set": {
+            "h": {
+              "value": "MISS"
+            }
+          },
+          "hot": [
+            "u1>e"
+          ]
+        },
+        {
+          "say": "The edge fetches it from the origin across the world.",
+          "hot": [
+            "e>o",
+            "o"
+          ]
+        },
+        {
+          "say": "It stores a copy and answers User 1.",
+          "set": {
+            "h": {
+              "value": "logo.png"
+            }
+          },
+          "hot": [
+            "e"
+          ]
+        },
+        {
+          "say": "User 2 gets it straight from the edge: a hit, in a few ms.",
+          "set": {
+            "h": {
+              "value": "HIT"
+            }
+          },
+          "hot": [
+            "u2>e",
+            "h"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "A CDN has servers in many cities. The first visitor in Mumbai causes the Mumbai edge to fetch the image from your origin. Everyone after gets the nearby copy, fast.",
+        "interview": "Edge caches cut latency and offload the origin. Pull CDNs fetch on first miss; push CDNs are pre-loaded. Cache keys, Cache-Control headers and TTLs decide what is cached and for how long."
+      },
+      "takeaway": "A CDN keeps copies near users: the first request fetches, the rest are local hits.",
+      "interview": {
+        "q": "Pull CDN vs push CDN?",
+        "a": "Pull: the edge fetches from origin on a miss and caches it (easy, first hit is slow). Push: you upload content to the CDN ahead of time (good for large, rarely changing files)."
+      }
+    },
+    {
+      "title": "DNS steers users to a region",
+      "scene": {
+        "els": [
+          {
+            "id": "in",
+            "type": "box",
+            "x": 90,
+            "y": 110,
+            "label": "User",
+            "sub": "India",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "us",
+            "type": "box",
+            "x": 90,
+            "y": 290,
+            "label": "User",
+            "sub": "US",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "dns",
+            "type": "box",
+            "x": 280,
+            "y": 200,
+            "label": "GeoDNS",
+            "tone": "lav"
+          },
+          {
+            "id": "ap",
+            "type": "box",
+            "x": 560,
+            "y": 110,
+            "label": "Region",
+            "sub": "Asia"
+          },
+          {
+            "id": "am",
+            "type": "box",
+            "x": 560,
+            "y": 290,
+            "label": "Region",
+            "sub": "US-East"
+          },
+          {
+            "type": "edge",
+            "from": "in",
+            "to": "dns"
+          },
+          {
+            "type": "edge",
+            "from": "us",
+            "to": "dns"
+          },
+          {
+            "type": "edge",
+            "from": "dns",
+            "to": "ap"
+          },
+          {
+            "type": "edge",
+            "from": "dns",
+            "to": "am"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "An Indian user asks DNS: it answers with the Asia region.",
+          "hot": [
+            "in>dns",
+            "dns>ap"
+          ]
+        },
+        {
+          "say": "A US user gets US-East.",
+          "hot": [
+            "us>dns",
+            "dns>am"
+          ]
+        },
+        {
+          "say": "Asia fails health checks: DNS now sends everyone to US-East.",
+          "set": {
+            "ap": {
+              "down": true
+            },
+            "dns>ap": {
+              "down": true
+            }
+          },
+          "hot": [
+            "dns>am"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Smart DNS can give each user the IP of the closest healthy region. If a region goes down, DNS stops handing out its address.",
+        "interview": "GeoDNS / latency-based routing and anycast (one IP announced from many places, BGP picks the nearest) route users. DNS failover is limited by TTLs and clients that cache too long."
+      },
+      "takeaway": "DNS can send users to the nearest healthy region.",
+      "interview": {
+        "q": "Why is DNS-based failover slow sometimes?",
+        "a": "Clients and resolvers cache answers for the TTL (and some ignore it), so users keep hitting the dead region until caches expire. Anycast or a global load balancer fails over faster."
+      }
+    },
+    {
+      "title": "TTL: fresh vs fast",
+      "scene": {
+        "els": [
+          {
+            "id": "t",
+            "type": "bars",
+            "x": 140,
+            "y": 120,
+            "items": [
+              [
+                "hit rate",
+                0.6
+              ],
+              [
+                "staleness",
+                0.1
+              ],
+              [
+                "origin load",
+                0.4
+              ]
+            ],
+            "w": 480,
+            "h": 130,
+            "max": 1,
+            "fmt": "pct",
+            "label": "TTL = 1 minute"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Short TTL: fresh, but many requests reach the origin.",
+          "hot": [
+            "t"
+          ]
+        },
+        {
+          "say": "Long TTL (1 day): almost all hits, but changes take a day to show.",
+          "set": {
+            "t": {
+              "label": "TTL = 1 day",
+              "items": [
+                [
+                  "hit rate",
+                  0.98
+                ],
+                [
+                  "staleness",
+                  0.9
+                ],
+                [
+                  "origin load",
+                  0.02
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "t"
+          ]
+        },
+        {
+          "say": "Best of both: hashed file names with a long TTL.",
+          "set": {
+            "t": {
+              "label": "hashed names + 1 year",
+              "items": [
+                [
+                  "hit rate",
+                  0.99
+                ],
+                [
+                  "staleness",
+                  0.0
+                ],
+                [
+                  "origin load",
+                  0.01
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "t"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Every cached thing has a time-to-live. Long TTLs mean more cache hits but stale content after you change it. Short TTLs are fresh but send more traffic to your origin.",
+        "interview": "Common pattern: long TTLs with versioned file names (app.3f9c.js) for static assets, so updates are new URLs; short TTLs or explicit purges for HTML and API responses."
+      },
+      "takeaway": "Long TTL = fast but possibly stale. Version file names so you can cache forever.",
+      "interview": {
+        "q": "How do you cache static assets forever but still ship updates instantly?",
+        "a": "Put a content hash in the file name (cache-busting) and set a long max-age with immutable; a new deploy references new names, so old cached copies are never used."
+      }
+    }
+  ]
+}

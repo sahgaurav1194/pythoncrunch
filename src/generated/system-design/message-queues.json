@@ -1,0 +1,327 @@
+{
+ "slug": "message-queues",
+ "part": 4,
+ "order": 1,
+ "title": "Message queues",
+ "summary": "Put work in a queue and let workers process it later. See how a queue absorbs spikes, decouples services, and what acknowledgements and dead-letter queues do.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Respond now, work later",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 80,
+      "y": 200,
+      "label": "User",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "api",
+      "type": "box",
+      "x": 240,
+      "y": 200,
+      "label": "API",
+      "tone": "blue"
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 430,
+      "y": 200,
+      "label": "Queue",
+      "shape": "queue",
+      "w": 150
+     },
+     {
+      "id": "w",
+      "type": "box",
+      "x": 620,
+      "y": 200,
+      "label": "Worker",
+      "sub": "sends email",
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "api",
+      "id": "u>api"
+     },
+     {
+      "type": "edge",
+      "from": "api",
+      "to": "q",
+      "id": "api>q"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "w",
+      "id": "q>w"
+     },
+     {
+      "id": "t",
+      "type": "chip",
+      "x": 240,
+      "y": 320,
+      "label": "user waits",
+      "value": "…",
+      "w": 170
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The user signs up.",
+     "hot": [
+      "u>api"
+     ]
+    },
+    {
+     "say": "The API puts \"send welcome email\" on the queue.",
+     "hot": [
+      "api>q",
+      "q"
+     ]
+    },
+    {
+     "say": "And replies straight away.",
+     "set": {
+      "t": {
+       "value": "40 ms"
+      }
+     },
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "A worker takes the message and sends the email.",
+     "hot": [
+      "q>w",
+      "w"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Sending a welcome email or resizing a photo can take seconds. Instead of making the user wait, the app drops a message in a queue and replies at once. Workers pick messages up in the background.",
+    "interview": "Queues (SQS, RabbitMQ) decouple producers from consumers in time and failure: the producer does not need the consumer to be up. Trade-off: the work is eventually done, so the API must express 'accepted' (202) and the UI must cope."
+   },
+   "takeaway": "A queue lets you answer the user now and do slow work in the background.",
+   "interview": {
+    "q": "Why put a queue between an API and a slow task?",
+    "a": "The API stays fast and available even if the task is slow or its service is down; work is buffered, retried and processed at the workers' pace."
+   }
+  },
+  {
+   "title": "Queues absorb spikes",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "bars",
+      "x": 160,
+      "y": 110,
+      "items": [
+       [
+        "incoming /s",
+        100
+       ],
+       [
+        "processed /s",
+        100
+       ],
+       [
+        "queue depth",
+        0
+       ]
+      ],
+      "w": 460,
+      "h": 120,
+      "max": 1000,
+      "fmt": "int",
+      "label": "ORDERS"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Normal: in = out, the queue stays empty.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Flash sale: 1,000/s arrive, workers handle 300/s. The queue grows.",
+     "set": {
+      "d": {
+       "items": [
+        [
+         "incoming /s",
+         1000
+        ],
+        [
+         "processed /s",
+         300
+        ],
+        [
+         "queue depth",
+         700
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Traffic falls; workers drain the backlog.",
+     "set": {
+      "d": {
+       "items": [
+        [
+         "incoming /s",
+         100
+        ],
+        [
+         "processed /s",
+         300
+        ],
+        [
+         "queue depth",
+         200
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A flash sale sends 10× the usual orders. Workers can only process so many per second, so the queue grows, then drains when traffic falls. Nothing is dropped.",
+    "interview": "Queues smooth bursty load (load levelling). Monitor queue depth and age of oldest message; autoscale workers on them. An ever-growing queue means consumers are under-provisioned and you need backpressure."
+   },
+   "takeaway": "A queue grows during spikes and drains after. Watch its depth and age.",
+   "interview": {
+    "q": "What metrics tell you a queue-based system is unhealthy?",
+    "a": "Steadily growing queue depth and age of the oldest message (consumer lag), rising retries and dead-letter counts, and processing time per message."
+   }
+  },
+  {
+   "title": "Acks, retries and the dead-letter queue",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "x": 150,
+      "y": 200,
+      "label": "Queue",
+      "shape": "queue",
+      "w": 150
+     },
+     {
+      "id": "w",
+      "type": "box",
+      "x": 400,
+      "y": 200,
+      "label": "Worker",
+      "tone": "sage"
+     },
+     {
+      "id": "dlq",
+      "type": "box",
+      "x": 630,
+      "y": 200,
+      "label": "Dead-letter",
+      "shape": "queue",
+      "w": 150,
+      "tone": "red"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "w",
+      "label": "msg 7",
+      "id": "q>w"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "dlq",
+      "id": "w>dlq"
+     },
+     {
+      "id": "n",
+      "type": "chip",
+      "x": 400,
+      "y": 320,
+      "label": "attempts",
+      "value": "1",
+      "w": 150
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A worker takes message 7.",
+     "hot": [
+      "q>w"
+     ]
+    },
+    {
+     "say": "It crashes before acking; the message comes back.",
+     "set": {
+      "w": {
+       "down": true
+      },
+      "n": {
+       "value": "2"
+      }
+     },
+     "hot": [
+      "q"
+     ]
+    },
+    {
+     "say": "Retried 5 times, still failing.",
+     "set": {
+      "w": {
+       "down": false
+      },
+      "n": {
+       "value": "5"
+      }
+     },
+     "hot": [
+      "n"
+     ]
+    },
+    {
+     "say": "Moved to the dead-letter queue for inspection.",
+     "hot": [
+      "w>dlq",
+      "dlq"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A worker only deletes a message after finishing it (an 'ack'). If it crashes, the message reappears and another worker tries. A message that keeps failing is moved aside to a dead-letter queue for a human to inspect.",
+    "interview": "Visibility timeout + ack gives at-least-once delivery, so handlers must be idempotent. Retry with backoff; after N attempts send to a DLQ so one poison message does not block or loop forever."
+   },
+   "takeaway": "Ack after success. Failed messages retry; repeated failures go to a dead-letter queue.",
+   "interview": {
+    "q": "What is a poison message and how do you handle it?",
+    "a": "A message that always fails (bad data, bug). Cap retries and move it to a dead-letter queue, alert, fix and replay, so it does not block the rest."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

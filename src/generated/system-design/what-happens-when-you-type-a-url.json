@@ -1,0 +1,341 @@
+{
+ "slug": "what-happens-when-you-type-a-url",
+ "part": 1,
+ "order": 1,
+ "title": "What happens when you type a URL",
+ "summary": "Follow one page load from the address bar: DNS lookup, TCP and TLS handshakes, the HTTP request, and the servers behind it.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Find the address: DNS",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "x": 90,
+      "y": 200,
+      "label": "Browser",
+      "tone": "lav"
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 300,
+      "y": 200,
+      "label": "Resolver",
+      "sub": "ISP"
+     },
+     {
+      "id": "root",
+      "type": "box",
+      "x": 520,
+      "y": 80,
+      "label": "Root",
+      "sub": "."
+     },
+     {
+      "id": "tld",
+      "type": "box",
+      "x": 520,
+      "y": 200,
+      "label": "TLD",
+      "sub": ".example"
+     },
+     {
+      "id": "auth",
+      "type": "box",
+      "x": 520,
+      "y": 320,
+      "label": "Authoritative",
+      "sub": "papa.example"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "r",
+      "label": "papa.example?",
+      "id": "b>r"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "root",
+      "id": "r>root"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "tld",
+      "id": "r>tld"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "auth",
+      "id": "r>auth"
+     },
+     {
+      "id": "ip",
+      "type": "chip",
+      "x": 300,
+      "y": 340,
+      "label": "answer",
+      "value": "?",
+      "w": 180
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The browser asks the resolver for papa.example.",
+     "hot": [
+      "b>r"
+     ]
+    },
+    {
+     "say": "Not cached: the resolver asks a root server who handles .example.",
+     "hot": [
+      "r>root"
+     ]
+    },
+    {
+     "say": "The TLD server points to the domain's own nameserver.",
+     "hot": [
+      "r>tld"
+     ]
+    },
+    {
+     "say": "The authoritative server answers with the IP. Everyone caches it.",
+     "set": {
+      "ip": {
+       "value": "203.0.113.7"
+      }
+     },
+     "hot": [
+      "r>auth",
+      "ip"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The browser only knows a name like `papa.example`. It asks DNS for the IP address. Caches on your computer and your ISP's resolver usually answer quickly.",
+    "interview": "Lookup order: browser cache, OS cache, recursive resolver (ISP or 1.1.1.1), which walks root → TLD (.com) → authoritative server if not cached. TTLs control caching; low TTLs speed up failover but add lookups."
+   },
+   "takeaway": "First, DNS turns the name into an IP address, usually from a cache.",
+   "interview": {
+    "q": "Walk through a DNS lookup that misses every cache.",
+    "a": "The recursive resolver asks a root server for the TLD server, the TLD server for the domain's authoritative nameserver, and that server for the record; the answer is cached for its TTL."
+   }
+  },
+  {
+   "title": "Connect: TCP and TLS handshakes",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "Browser",
+      "tone": "lav"
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 560,
+      "y": 200,
+      "label": "Server",
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "s",
+      "both": true,
+      "id": "b>s"
+     },
+     {
+      "id": "rtt",
+      "type": "chip",
+      "x": 340,
+      "y": 320,
+      "label": "round trips",
+      "value": "0",
+      "w": 170
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "TCP: SYN, SYN-ACK, ACK.",
+     "set": {
+      "rtt": {
+       "value": "1"
+      }
+     },
+     "hot": [
+      "b>s"
+     ]
+    },
+    {
+     "say": "TLS: agree on keys and check the certificate.",
+     "set": {
+      "rtt": {
+       "value": "2"
+      }
+     },
+     "hot": [
+      "b>s"
+     ]
+    },
+    {
+     "say": "Only now does the HTTP request go out.",
+     "set": {
+      "rtt": {
+       "value": "3"
+      }
+     },
+     "hot": [
+      "b>s",
+      "rtt"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Before sending the page request, the browser opens a connection (TCP) and sets up encryption (TLS). Each back-and-forth costs a round trip, which is why far-away servers feel slow.",
+    "interview": "TCP needs 1 RTT (SYN, SYN-ACK, ACK). TLS 1.3 adds 1 RTT (0-RTT on resumption). HTTP/3 over QUIC merges transport and crypto setup. Keep-alive and connection pooling avoid paying this per request."
+   },
+   "takeaway": "Each new connection costs round trips for TCP and TLS before any data flows.",
+   "interview": {
+    "q": "How many round trips before the first byte of an HTTPS response on a new connection?",
+    "a": "Typically 1 for TCP + 1 for TLS 1.3 + 1 for the HTTP request/response = 3 RTTs (fewer with QUIC or session resumption)."
+   }
+  },
+  {
+   "title": "Request, servers, response",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "x": 70,
+      "y": 200,
+      "label": "Browser",
+      "tone": "lav"
+     },
+     {
+      "id": "lb",
+      "type": "box",
+      "x": 220,
+      "y": 200,
+      "label": "Load balancer",
+      "tone": "lav"
+     },
+     {
+      "id": "app",
+      "type": "box",
+      "x": 390,
+      "y": 200,
+      "label": "App server",
+      "tone": "blue"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 570,
+      "y": 110,
+      "label": "Cache",
+      "sub": "Redis",
+      "tone": "sage"
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 570,
+      "y": 290,
+      "label": "Database",
+      "shape": "db"
+     },
+     {
+      "id": "cdn",
+      "type": "box",
+      "x": 220,
+      "y": 340,
+      "label": "CDN",
+      "sub": "images, JS",
+      "tone": "peach"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "lb",
+      "id": "b>lb"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "app",
+      "id": "lb>app"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "c",
+      "id": "app>c"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "db",
+      "id": "app>db"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "cdn",
+      "id": "b>cdn"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The request reaches the load balancer.",
+     "hot": [
+      "b>lb"
+     ]
+    },
+    {
+     "say": "It forwards to a healthy app server.",
+     "hot": [
+      "lb>app"
+     ]
+    },
+    {
+     "say": "The app checks the cache, then the database on a miss.",
+     "hot": [
+      "app>c",
+      "app>db"
+     ]
+    },
+    {
+     "say": "HTML comes back; images and scripts load from a nearby CDN.",
+     "hot": [
+      "b>cdn",
+      "cdn"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The request reaches a load balancer, which hands it to an app server. The app reads data (cache first, then database), builds the page and sends it back. The browser then fetches images and scripts, often from a CDN.",
+    "interview": "This is the canonical request path for design interviews: DNS → CDN/edge → load balancer → stateless app → cache → database, plus async work via queues. Mention where each optimization applies."
+   },
+   "takeaway": "Request path: DNS, LB, app server, cache, database, then static files from a CDN.",
+   "interview": {
+    "q": "What happens when you type a URL and press Enter? Give the 60-second answer.",
+    "a": "DNS resolves the name; TCP+TLS connect; the HTTP request hits a load balancer and an app server, which reads cache/DB and returns HTML; the browser parses it, fetches assets (often from a CDN) and renders."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

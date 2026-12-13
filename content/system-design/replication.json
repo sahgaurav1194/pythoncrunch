@@ -1,0 +1,315 @@
+{
+  "slug": "replication",
+  "part": 2,
+  "order": 3,
+  "title": "Replication",
+  "summary": "Copies of the data on several machines: leader-follower, replication lag and read-your-writes, and multi-leader or leaderless setups.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Leader and followers",
+      "scene": {
+        "els": [
+          {
+            "id": "app",
+            "type": "box",
+            "x": 110,
+            "y": 200,
+            "label": "App",
+            "tone": "blue"
+          },
+          {
+            "id": "l",
+            "type": "box",
+            "x": 350,
+            "y": 200,
+            "label": "Leader",
+            "sub": "writes",
+            "shape": "db",
+            "tone": "yellow"
+          },
+          {
+            "id": "f1",
+            "type": "box",
+            "x": 590,
+            "y": 110,
+            "label": "Follower 1",
+            "sub": "reads",
+            "shape": "db"
+          },
+          {
+            "id": "f2",
+            "type": "box",
+            "x": 590,
+            "y": 290,
+            "label": "Follower 2",
+            "sub": "reads",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "l",
+            "label": "write"
+          },
+          {
+            "type": "edge",
+            "from": "l",
+            "to": "f1",
+            "label": "log"
+          },
+          {
+            "type": "edge",
+            "from": "l",
+            "to": "f2",
+            "label": "log"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "f1",
+            "label": "read",
+            "hidden": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "The app writes to the leader.",
+          "hot": [
+            "app>l"
+          ]
+        },
+        {
+          "say": "The leader streams the change to followers.",
+          "hot": [
+            "l>f1",
+            "l>f2"
+          ]
+        },
+        {
+          "say": "Reads go to followers, taking load off the leader.",
+          "set": {
+            "app>f1": {
+              "hidden": false
+            }
+          },
+          "hot": [
+            "app>f1"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "All writes go to one leader database. It sends each change to followers, which keep copies. Reads can go to followers, so read capacity grows with each copy.",
+        "interview": "Single-leader replication (Postgres, MySQL): the leader streams its write-ahead log to followers. Scales reads, gives failover targets. Writes are still limited to one node. Followers can also be used for backups and analytics."
+      },
+      "takeaway": "Writes go to the leader; followers copy them and serve reads.",
+      "interview": {
+        "q": "What does leader-follower replication give you, and what does it not?",
+        "a": "It scales reads and gives standby copies for failover and backups. It does not scale writes, which all go through the single leader."
+      }
+    },
+    {
+      "title": "Replication lag and read-your-writes",
+      "scene": {
+        "els": [
+          {
+            "id": "u",
+            "type": "box",
+            "x": 90,
+            "y": 200,
+            "label": "Ana",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "l",
+            "type": "box",
+            "x": 350,
+            "y": 110,
+            "label": "Leader",
+            "sub": "name = \"Ana K\"",
+            "shape": "db",
+            "tone": "yellow"
+          },
+          {
+            "id": "f",
+            "type": "box",
+            "x": 350,
+            "y": 290,
+            "label": "Follower",
+            "sub": "name = \"Ana\"",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "u",
+            "to": "l",
+            "label": "update"
+          },
+          {
+            "type": "edge",
+            "from": "u",
+            "to": "f",
+            "label": "read"
+          },
+          {
+            "type": "edge",
+            "from": "l",
+            "to": "f",
+            "label": "lag 2 s",
+            "dash": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Ana changes her name. The leader has it.",
+          "hot": [
+            "u>l"
+          ]
+        },
+        {
+          "say": "Her next read goes to a follower that is 2 s behind: old name!",
+          "hot": [
+            "u>f",
+            "f"
+          ]
+        },
+        {
+          "say": "Fix: read from the leader right after your own write.",
+          "set": {
+            "u>f": {
+              "dim": true
+            },
+            "u>l": {
+              "label": "update + read"
+            }
+          },
+          "hot": [
+            "l"
+          ]
+        },
+        {
+          "say": "Later the follower catches up.",
+          "set": {
+            "f": {
+              "sub": "name = \"Ana K\""
+            }
+          },
+          "hot": [
+            "l>f"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Followers copy changes a moment later. If you update your profile and the next page reads from a follower that has not caught up, you see your old name. Confusing!",
+        "interview": "Async replication means followers lag (ms to seconds, more under load). Fixes: read your own recent writes from the leader, track a log position and wait for a follower to reach it, or use synchronous replication for one follower (semi-sync) at a latency cost."
+      },
+      "takeaway": "Async followers lag behind. Read your own recent writes from the leader.",
+      "interview": {
+        "q": "A user updates their profile and the page still shows the old value. Why, and how do you fix it?",
+        "a": "The read hit a lagging replica. Route that user's reads to the leader for a short window after a write, or read from a replica only once it has caught up to the write's log position."
+      }
+    },
+    {
+      "title": "Failover, multi-leader and leaderless",
+      "scene": {
+        "els": [
+          {
+            "id": "l",
+            "type": "box",
+            "x": 200,
+            "y": 120,
+            "label": "Leader",
+            "shape": "db"
+          },
+          {
+            "id": "f1",
+            "type": "box",
+            "x": 200,
+            "y": 290,
+            "label": "Follower",
+            "shape": "db"
+          },
+          {
+            "id": "f2",
+            "type": "box",
+            "x": 480,
+            "y": 200,
+            "label": "Follower",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "l",
+            "to": "f1"
+          },
+          {
+            "type": "edge",
+            "from": "l",
+            "to": "f2"
+          },
+          {
+            "id": "q",
+            "type": "chip",
+            "x": 480,
+            "y": 340,
+            "label": "quorum",
+            "value": "N=3 W=2 R=2",
+            "w": 210,
+            "hidden": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "The leader crashes.",
+          "set": {
+            "l": {
+              "down": true
+            },
+            "l>f1": {
+              "down": true
+            },
+            "l>f2": {
+              "down": true
+            }
+          }
+        },
+        {
+          "say": "A follower is promoted to leader.",
+          "set": {
+            "f1": {
+              "label": "New leader",
+              "tone": "yellow"
+            }
+          },
+          "hot": [
+            "f1"
+          ]
+        },
+        {
+          "say": "Leaderless systems skip this: any node takes writes, with quorums.",
+          "set": {
+            "q": {
+              "hidden": false
+            }
+          },
+          "hot": [
+            "q"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "If the leader dies, a follower is promoted. Some systems allow writes in several places (multi-leader) or to any node (leaderless), which survives failures well but must resolve conflicting writes.",
+        "interview": "Failover risks: lost async writes, split brain (two leaders). Multi-leader (multi-region) needs conflict resolution (last-write-wins, CRDTs). Leaderless (Dynamo, Cassandra) uses quorums: with N replicas, W + R > N gives overlap so reads see the latest write."
+      },
+      "takeaway": "Lose the leader, promote a follower. More leaders = more availability, but conflicts to resolve.",
+      "interview": {
+        "q": "Explain quorum reads and writes.",
+        "a": "With N copies, a write waits for W acks and a read asks R nodes. If W + R > N, every read set overlaps every write set, so at least one node returns the newest value (e.g. N=3, W=2, R=2)."
+      }
+    }
+  ]
+}

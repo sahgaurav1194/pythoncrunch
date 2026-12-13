@@ -1,0 +1,265 @@
+{
+  "slug": "monitoring-logs-and-tracing",
+  "part": 6,
+  "order": 3,
+  "title": "Monitoring, logs and tracing",
+  "summary": "You cannot fix what you cannot see. Metrics show that something is wrong, logs show what happened, traces show where time went across services.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Metrics: the four golden signals",
+      "scene": {
+        "els": [
+          {
+            "id": "l",
+            "type": "chip",
+            "x": 200,
+            "y": 120,
+            "label": "p99 latency",
+            "value": "180 ms",
+            "w": 220
+          },
+          {
+            "id": "t",
+            "type": "chip",
+            "x": 520,
+            "y": 120,
+            "label": "traffic",
+            "value": "2,400 rps",
+            "w": 220
+          },
+          {
+            "id": "e",
+            "type": "chip",
+            "x": 200,
+            "y": 260,
+            "label": "errors",
+            "value": "0.2%",
+            "w": 220
+          },
+          {
+            "id": "s",
+            "type": "chip",
+            "x": 520,
+            "y": 260,
+            "label": "saturation",
+            "value": "CPU 55%",
+            "w": 220
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "A healthy service.",
+          "hot": [
+            "l",
+            "t",
+            "e",
+            "s"
+          ]
+        },
+        {
+          "say": "A bad deploy: errors jump to 8%.",
+          "set": {
+            "e": {
+              "value": "8%"
+            }
+          },
+          "hot": [
+            "e"
+          ]
+        },
+        {
+          "say": "An alert fires on the error SLO, and the deploy is rolled back.",
+          "set": {
+            "e": {
+              "value": "0.2%"
+            }
+          },
+          "hot": [
+            "e"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Track a few numbers for every service: how many requests (traffic), how many fail (errors), how long they take (latency) and how full it is (saturation). Alert when users would notice.",
+        "interview": "Golden signals (latency, traffic, errors, saturation), RED (rate, errors, duration) for services, USE (utilization, saturation, errors) for resources. Alert on SLO burn rate, not on every CPU spike."
+      },
+      "takeaway": "Watch latency, traffic, errors and saturation. Alert on user-facing symptoms.",
+      "interview": {
+        "q": "What should you alert on?",
+        "a": "User-visible symptoms tied to SLOs (error rate, latency percentiles, availability burn rate), not raw causes like CPU, which go on dashboards for debugging."
+      }
+    },
+    {
+      "title": "Structured logs",
+      "scene": {
+        "els": [
+          {
+            "id": "l1",
+            "type": "box",
+            "x": 360,
+            "y": 90,
+            "label": "{\"lvl\":\"info\",\"req\":\"r7\",\"msg\":\"cart loaded\"}",
+            "w": 470,
+            "tone": "plain"
+          },
+          {
+            "id": "l2",
+            "type": "box",
+            "x": 360,
+            "y": 170,
+            "label": "{\"lvl\":\"error\",\"req\":\"r7\",\"order\":991,\"err\":\"card declined\"}",
+            "w": 560,
+            "tone": "plain"
+          },
+          {
+            "id": "l3",
+            "type": "box",
+            "x": 360,
+            "y": 250,
+            "label": "{\"lvl\":\"info\",\"req\":\"r8\",\"msg\":\"login\"}",
+            "w": 420,
+            "tone": "plain"
+          },
+          {
+            "id": "q",
+            "type": "chip",
+            "x": 360,
+            "y": 340,
+            "label": "search",
+            "value": "req = r7",
+            "w": 200
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Every line is JSON with a request id.",
+          "hot": [
+            "l1",
+            "l2",
+            "l3"
+          ]
+        },
+        {
+          "say": "Search req = r7 to see the whole story of one request.",
+          "set": {
+            "l3": {
+              "dim": true
+            }
+          },
+          "hot": [
+            "q",
+            "l1",
+            "l2"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Logs record individual events. Write them as fields (JSON), not free text, so you can search 'all errors for order 991'. Include a request id so lines from one request can be found together.",
+        "interview": "Structured, leveled logs with correlation ids, shipped to a central store (ELK, Loki). Control volume and cost with sampling and levels; never log secrets or personal data."
+      },
+      "takeaway": "Log structured fields with a request id, centrally. Never log secrets.",
+      "interview": {
+        "q": "What makes logs useful during an incident?",
+        "a": "Structured fields, consistent levels, a correlation/request id on every line, central searchable storage, and enough context (ids, durations, error causes) without sensitive data."
+      }
+    },
+    {
+      "title": "Distributed tracing",
+      "scene": {
+        "els": [
+          {
+            "id": "tr",
+            "type": "bars",
+            "x": 160,
+            "y": 110,
+            "items": [
+              [
+                "gateway",
+                500
+              ],
+              [
+                "auth",
+                20
+              ],
+              [
+                "cart svc",
+                450
+              ],
+              [
+                "  db query",
+                400
+              ],
+              [
+                "pricing",
+                30
+              ]
+            ],
+            "w": 480,
+            "h": 180,
+            "max": 500,
+            "fmt": "int",
+            "label": "TRACE r7 (ms)"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Total request time: 500 ms.",
+          "hot": [
+            "tr"
+          ]
+        },
+        {
+          "say": "Nearly all of it is the cart service...",
+          "hot": [
+            "tr"
+          ]
+        },
+        {
+          "say": "...and inside it, one 400 ms database query. Add an index.",
+          "set": {
+            "tr": {
+              "items": [
+                [
+                  "gateway",
+                  110
+                ],
+                [
+                  "auth",
+                  20
+                ],
+                [
+                  "cart svc",
+                  60
+                ],
+                [
+                  "  db query",
+                  12
+                ],
+                [
+                  "pricing",
+                  30
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "tr"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "One click may touch ten services. A trace follows that request everywhere, timing each hop, so you can see that 400 ms of 500 ms was spent in one slow database call.",
+        "interview": "Tracing (OpenTelemetry) propagates a trace id via headers; each service records spans (start, duration, parent). Sample to control cost; tail-based sampling keeps slow and failed traces. Traces link to logs and metrics."
+      },
+      "takeaway": "A trace shows where the time went across services for one request.",
+      "interview": {
+        "q": "How does distributed tracing work?",
+        "a": "A trace id is created at the edge and passed in headers; each service records spans with timing and parent ids; a collector assembles them into a tree for one request."
+      }
+    }
+  ]
+}

@@ -1,0 +1,324 @@
+{
+  "slug": "cache-invalidation",
+  "part": 3,
+  "order": 3,
+  "title": "Cache invalidation",
+  "summary": "The hard part of caching: keeping copies correct when data changes. See a stale read race, delete-on-write, and preventing stampedes.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Stale data after a write",
+      "scene": {
+        "els": [
+          {
+            "id": "app",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "App",
+            "tone": "blue"
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "x": 380,
+            "y": 100,
+            "label": "Cache",
+            "sub": "empty",
+            "tone": "sage",
+            "w": 170
+          },
+          {
+            "id": "db",
+            "type": "box",
+            "x": 380,
+            "y": 300,
+            "label": "Database",
+            "sub": "user:42 = Ana",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "c"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "db"
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "db",
+            "hidden": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "The cache holds user:42 = Ana.",
+          "set": {
+            "c": {
+              "sub": "user:42 = Ana"
+            }
+          },
+          "hot": [
+            "c"
+          ]
+        },
+        {
+          "say": "Ana renames herself. Only the database changes.",
+          "set": {
+            "db": {
+              "sub": "user:42 = Ana K"
+            }
+          },
+          "hot": [
+            "app>db"
+          ]
+        },
+        {
+          "say": "Reads still hit the stale cache entry.",
+          "set": {
+            "c": {
+              "tone": "red"
+            }
+          },
+          "hot": [
+            "app>c",
+            "c"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Ana changes her name in the database, but the cache still holds the old one. Until it expires, everyone sees 'Ana'.",
+        "interview": "Invalidation options: TTL only (simple, bounded staleness), delete the key on write (common), update the key on write (risky under races), or event-driven invalidation from the DB change log (CDC). Choose by how much staleness the feature tolerates."
+      },
+      "takeaway": "When data changes, the cache must be cleared or updated, or users see old values.",
+      "interview": {
+        "q": "What strategies exist for cache invalidation?",
+        "a": "TTL expiry, delete-on-write (cache-aside), write-through updates, and change-data-capture events that invalidate keys. Many systems combine short TTLs with delete-on-write."
+      }
+    },
+    {
+      "title": "Delete on write",
+      "scene": {
+        "els": [
+          {
+            "id": "app",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "App",
+            "tone": "blue"
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "x": 380,
+            "y": 100,
+            "label": "Cache",
+            "sub": "empty",
+            "tone": "sage",
+            "w": 170
+          },
+          {
+            "id": "db",
+            "type": "box",
+            "x": 380,
+            "y": 300,
+            "label": "Database",
+            "sub": "user:42 = Ana",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "c"
+          },
+          {
+            "type": "edge",
+            "from": "app",
+            "to": "db"
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "db",
+            "hidden": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Cache has Ana; the database is updated to Ana K.",
+          "set": {
+            "c": {
+              "sub": "user:42 = Ana"
+            },
+            "db": {
+              "sub": "user:42 = Ana K"
+            }
+          },
+          "hot": [
+            "app>db"
+          ]
+        },
+        {
+          "say": "Then the app deletes user:42 from the cache.",
+          "set": {
+            "c": {
+              "sub": "empty"
+            }
+          },
+          "hot": [
+            "app>c"
+          ]
+        },
+        {
+          "say": "The next read misses and loads Ana K.",
+          "set": {
+            "c": {
+              "sub": "user:42 = Ana K"
+            }
+          },
+          "hot": [
+            "app>db",
+            "app>c"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "After updating the database, delete the cache key. The next read misses and loads the new value. Deleting is safer than writing the new value into the cache yourself.",
+        "interview": "Update DB then delete cache. 'Set cache on write' can race: two writers can leave the older value in cache. Even delete-on-write has a rare race with a concurrent slow read; short TTLs bound the damage, and delayed double-delete narrows it."
+      },
+      "takeaway": "Update the database, then delete the cache key. Let the next read refill it.",
+      "interview": {
+        "q": "Why delete the cache key on write instead of updating it?",
+        "a": "Concurrent writers can apply cache updates out of order, leaving an old value cached indefinitely. Deleting forces the next read to load the current DB value."
+      }
+    },
+    {
+      "title": "Stampede when a hot key expires",
+      "scene": {
+        "els": [
+          {
+            "id": "r",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "1,000 requests",
+            "tone": "lav",
+            "w": 160
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "x": 380,
+            "y": 100,
+            "label": "Cache",
+            "sub": "home_feed: expired",
+            "tone": "red",
+            "w": 190
+          },
+          {
+            "id": "db",
+            "type": "box",
+            "x": 380,
+            "y": 310,
+            "label": "Database",
+            "sub": "load 5%",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "r",
+            "to": "c"
+          },
+          {
+            "type": "edge",
+            "from": "r",
+            "to": "db",
+            "label": "1,000 queries"
+          },
+          {
+            "id": "lk",
+            "type": "box",
+            "x": 610,
+            "y": 100,
+            "label": "Lock",
+            "sub": "one rebuilder",
+            "tone": "yellow",
+            "hidden": true
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "lk"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "A hot key expires.",
+          "hot": [
+            "c"
+          ]
+        },
+        {
+          "say": "All 1,000 misses go to the database at once.",
+          "set": {
+            "db": {
+              "sub": "load 100%",
+              "down": true
+            }
+          },
+          "hot": [
+            "r>db",
+            "db"
+          ]
+        },
+        {
+          "say": "With single-flight, one request rebuilds while the rest wait.",
+          "set": {
+            "db": {
+              "sub": "load 6%",
+              "down": false
+            },
+            "r>db": {
+              "label": "1 query"
+            },
+            "lk": {
+              "hidden": false
+            }
+          },
+          "hot": [
+            "lk"
+          ]
+        },
+        {
+          "say": "The key is back; everyone is served from cache.",
+          "set": {
+            "c": {
+              "sub": "home_feed: fresh",
+              "tone": "sage"
+            }
+          },
+          "hot": [
+            "r>c"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "A very popular key expires. In the same instant, a thousand requests miss and all hit the database to rebuild it. The database can fall over.",
+        "interview": "Prevent cache stampedes with request coalescing (single-flight: one request rebuilds, others wait), a short lock on the key, serving stale while refreshing in the background, or probabilistic early refresh before expiry."
+      },
+      "takeaway": "When a hot key expires, let one request rebuild it. The rest wait or get stale data.",
+      "interview": {
+        "q": "How do you prevent a cache stampede?",
+        "a": "Single-flight or a lock so only one caller recomputes, stale-while-revalidate, refreshing hot keys before they expire (with jitter), and rate-limiting DB fallbacks."
+      }
+    }
+  ]
+}

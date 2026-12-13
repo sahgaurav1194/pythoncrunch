@@ -1,0 +1,326 @@
+{
+ "slug": "design-ride-sharing",
+ "part": 7,
+ "order": 5,
+ "title": "Design ride sharing",
+ "summary": "Match riders with nearby drivers in real time: frequent location updates, geospatial indexing, and a matching flow that never double-books a driver.",
+ "minutes": 8,
+ "steps": [
+  {
+   "title": "Drivers report locations",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "box",
+      "x": 100,
+      "y": 200,
+      "label": "Drivers",
+      "sub": "1M active",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "ls",
+      "type": "box",
+      "x": 340,
+      "y": 200,
+      "label": "Location svc",
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "mem",
+      "type": "box",
+      "x": 580,
+      "y": 200,
+      "label": "In-memory index",
+      "sub": "driver → cell",
+      "tone": "sage",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "ls",
+      "label": "every 4 s",
+      "id": "d>ls"
+     },
+     {
+      "type": "edge",
+      "from": "ls",
+      "to": "mem",
+      "id": "ls>mem"
+     },
+     {
+      "id": "q",
+      "type": "chip",
+      "x": 340,
+      "y": 320,
+      "label": "updates",
+      "value": "250,000 / s",
+      "w": 210
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each driver pings every 4 seconds.",
+     "hot": [
+      "d>ls",
+      "q"
+     ]
+    },
+    {
+     "say": "Positions are stored in memory, indexed by map cell.",
+     "hot": [
+      "ls>mem",
+      "mem"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every few seconds each active driver's app sends its location. With a million drivers updating every 4 seconds, that is about 250,000 updates per second.",
+    "interview": "Location updates are write-heavy and ephemeral: keep current positions in memory (Redis / in-memory grid service), not a relational DB. Persist trips, not every ping; stream pings to analytics."
+   },
+   "takeaway": "Driver locations are high-volume, short-lived data: keep them in memory.",
+   "interview": {
+    "q": "Estimate location update QPS for 1M active drivers updating every 4 s.",
+    "a": "1,000,000 / 4 ≈ 250,000 writes per second, which is why current locations live in an in-memory, sharded store."
+   }
+  },
+  {
+   "title": "Finding nearby drivers",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 200,
+      "y": 70,
+      "values": [
+       [
+        0,
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        0,
+        2,
+        0
+       ],
+       [
+        1,
+        0,
+        0,
+        0
+       ],
+       [
+        0,
+        0,
+        1,
+        0
+       ]
+      ],
+      "cell": 64,
+      "label": "DRIVERS PER CELL",
+      "max": 3,
+      "fmt": "int"
+     },
+     {
+      "id": "r",
+      "type": "chip",
+      "x": 328,
+      "y": 360,
+      "label": "rider in",
+      "value": "row 2, col 3",
+      "w": 230
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The city is a grid of cells; each knows its drivers.",
+     "hot": [
+      "g"
+     ]
+    },
+    {
+     "say": "The rider is in row 2, col 3. Check that cell and its 8 neighbours.",
+     "set": {
+      "g": {
+       "values": [
+        [
+         0,
+         1,
+         0,
+         0
+        ],
+        [
+         0,
+         0,
+         2,
+         0
+        ],
+        [
+         1,
+         0,
+         0,
+         0
+        ],
+        [
+         0,
+         0,
+         1,
+         0
+        ]
+       ],
+       "label": "SEARCH: RIDER CELL + NEIGHBOURS"
+      }
+     },
+     "hot": [
+      "g",
+      "r"
+     ]
+    },
+    {
+     "say": "3 drivers found nearby; rank by ETA.",
+     "hot": [
+      "r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The map is divided into cells (like a grid or hexagons). To find drivers near a rider, look in the rider's cell and the cells around it, instead of checking every driver in the city.",
+    "interview": "Geospatial indexes: geohash (string prefixes = nested boxes), quadtrees, Uber's H3 hexagons, or Redis GEO. Query the cell plus neighbours, then rank by ETA (road network), not straight-line distance."
+   },
+   "takeaway": "Split the map into cells; search the rider's cell and its neighbours.",
+   "interview": {
+    "q": "How do you find the nearest drivers efficiently?",
+    "a": "Index drivers by geospatial cell (geohash, quadtree or H3), look up the rider's cell and neighbouring cells, then rank candidates by estimated time of arrival."
+   }
+  },
+  {
+   "title": "Matching without double booking",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "x": 90,
+      "y": 200,
+      "label": "Rider",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 300,
+      "y": 200,
+      "label": "Matching",
+      "tone": "lav"
+     },
+     {
+      "id": "d1",
+      "type": "box",
+      "x": 560,
+      "y": 110,
+      "label": "Driver A",
+      "sub": "available",
+      "shape": "user",
+      "tone": "sage"
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "x": 560,
+      "y": 290,
+      "label": "Driver B",
+      "sub": "available",
+      "shape": "user",
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "m",
+      "id": "r>m"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "d1",
+      "id": "m>d1"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "d2",
+      "id": "m>d2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Request a ride.",
+     "hot": [
+      "r>m"
+     ]
+    },
+    {
+     "say": "Offer to Driver A; mark A as \"offered\".",
+     "set": {
+      "d1": {
+       "sub": "offered",
+       "tone": "yellow"
+      }
+     },
+     "hot": [
+      "m>d1"
+     ]
+    },
+    {
+     "say": "A declines. Offer to Driver B.",
+     "set": {
+      "d1": {
+       "sub": "available",
+       "tone": "sage"
+      },
+      "d2": {
+       "sub": "offered",
+       "tone": "yellow"
+      }
+     },
+     "hot": [
+      "m>d2"
+     ]
+    },
+    {
+     "say": "B accepts: on trip.",
+     "set": {
+      "d2": {
+       "sub": "on trip",
+       "tone": "blue"
+      }
+     },
+     "hot": [
+      "d2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The best driver is offered the trip. While they decide, they are locked so no other rider can grab them. If they decline or time out, the next driver is offered.",
+    "interview": "Matching service per region; driver state machine (available → offered → on trip) with atomic compare-and-set, offer TTLs, idempotent accept. Surge pricing balances supply and demand per cell."
+   },
+   "takeaway": "Lock a driver while offering them a trip; move on if they decline or time out.",
+   "interview": {
+    "q": "How do you avoid assigning one driver to two riders?",
+    "a": "Keep driver state in one place and change it with an atomic compare-and-set (available → offered) with a TTL; only the request that wins the swap may offer the trip."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

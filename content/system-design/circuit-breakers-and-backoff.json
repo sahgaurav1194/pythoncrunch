@@ -1,0 +1,298 @@
+{
+  "slug": "circuit-breakers-and-backoff",
+  "part": 6,
+  "order": 2,
+  "title": "Circuit breakers and backoff",
+  "summary": "When a dependency is failing, stop hammering it. Watch a circuit breaker trip open, fail fast, then test the water half-open.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Cascading failure",
+      "scene": {
+        "els": [
+          {
+            "id": "u",
+            "type": "box",
+            "x": 90,
+            "y": 200,
+            "label": "Users",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "co",
+            "type": "box",
+            "x": 330,
+            "y": 200,
+            "label": "Checkout",
+            "sub": "threads 10/200",
+            "tone": "blue",
+            "w": 150
+          },
+          {
+            "id": "p",
+            "type": "box",
+            "x": 580,
+            "y": 200,
+            "label": "Payments",
+            "sub": "slow: 30 s",
+            "tone": "red"
+          },
+          {
+            "type": "edge",
+            "from": "u",
+            "to": "co"
+          },
+          {
+            "type": "edge",
+            "from": "co",
+            "to": "p"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Payments gets slow.",
+          "hot": [
+            "p"
+          ]
+        },
+        {
+          "say": "Checkout threads pile up waiting.",
+          "set": {
+            "co": {
+              "sub": "threads 150/200"
+            }
+          },
+          "hot": [
+            "co>p"
+          ]
+        },
+        {
+          "say": "All threads are stuck: checkout is down too.",
+          "set": {
+            "co": {
+              "sub": "threads 200/200",
+              "down": true
+            }
+          }
+        }
+      ],
+      "explain": {
+        "beginner": "The payments service is slow. Every checkout thread waits 30 seconds on it, threads run out, and now checkout is down too, even for things that did not need payments.",
+        "interview": "Without timeouts and isolation, a slow dependency exhausts threads/connections upstream and failures cascade. Defences: tight timeouts, bulkheads (separate pools per dependency), circuit breakers, load shedding."
+      },
+      "takeaway": "A slow dependency can take down its callers. Timeouts and isolation stop the spread.",
+      "interview": {
+        "q": "What is a bulkhead?",
+        "a": "Separate resource pools (threads, connections) per dependency, so one slow dependency can exhaust only its own pool, not the whole service."
+      }
+    },
+    {
+      "title": "Closed, open, half-open",
+      "scene": {
+        "els": [
+          {
+            "id": "co",
+            "type": "box",
+            "x": 140,
+            "y": 200,
+            "label": "Checkout",
+            "tone": "blue"
+          },
+          {
+            "id": "cb",
+            "type": "box",
+            "x": 360,
+            "y": 200,
+            "label": "Breaker",
+            "sub": "CLOSED",
+            "tone": "sage",
+            "w": 140
+          },
+          {
+            "id": "p",
+            "type": "box",
+            "x": 580,
+            "y": 200,
+            "label": "Payments",
+            "tone": "blue"
+          },
+          {
+            "type": "edge",
+            "from": "co",
+            "to": "cb"
+          },
+          {
+            "type": "edge",
+            "from": "cb",
+            "to": "p"
+          },
+          {
+            "id": "f",
+            "type": "chip",
+            "x": 360,
+            "y": 330,
+            "label": "recent failures",
+            "value": "0",
+            "w": 200
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Closed: calls pass through.",
+          "hot": [
+            "co>cb",
+            "cb>p"
+          ]
+        },
+        {
+          "say": "Payments fails 5 times in a row.",
+          "set": {
+            "f": {
+              "value": "5"
+            },
+            "p": {
+              "down": true
+            }
+          },
+          "hot": [
+            "f"
+          ]
+        },
+        {
+          "say": "Open: calls fail fast with a fallback; Payments gets a break.",
+          "set": {
+            "cb": {
+              "sub": "OPEN",
+              "tone": "red"
+            },
+            "cb>p": {
+              "down": true
+            }
+          },
+          "hot": [
+            "cb"
+          ]
+        },
+        {
+          "say": "After 30 s, half-open: one trial call succeeds.",
+          "set": {
+            "cb": {
+              "sub": "HALF-OPEN",
+              "tone": "yellow"
+            },
+            "p": {
+              "down": false
+            },
+            "cb>p": {
+              "down": false
+            }
+          },
+          "hot": [
+            "cb>p"
+          ]
+        },
+        {
+          "say": "Closed again.",
+          "set": {
+            "cb": {
+              "sub": "CLOSED",
+              "tone": "sage"
+            },
+            "f": {
+              "value": "0"
+            }
+          },
+          "hot": [
+            "cb"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "A circuit breaker counts failures. Too many, and it 'opens': calls fail instantly without trying. After a cool-down it lets one test call through (half-open). Success closes it again.",
+        "interview": "Fail-fast protects both sides and frees resources; return a fallback (cached data, default, queued). Tune thresholds on error rate over a window and minimum request count. Libraries: resilience4j, Polly, Envoy outlier detection."
+      },
+      "takeaway": "Circuit breaker: after repeated failures, stop calling for a while, then test with one call.",
+      "interview": {
+        "q": "Describe the states of a circuit breaker.",
+        "a": "Closed: calls pass and failures are counted. Open: calls fail immediately for a cool-down. Half-open: a few trial calls; success closes the circuit, failure re-opens it."
+      }
+    },
+    {
+      "title": "Timeouts everywhere",
+      "scene": {
+        "els": [
+          {
+            "id": "a",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "Gateway",
+            "sub": "deadline 2 s",
+            "tone": "lav"
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "x": 340,
+            "y": 200,
+            "label": "Service",
+            "sub": "timeout 1.5 s",
+            "tone": "blue",
+            "w": 150
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "x": 570,
+            "y": 200,
+            "label": "Database",
+            "sub": "timeout 1 s",
+            "shape": "db"
+          },
+          {
+            "type": "edge",
+            "from": "a",
+            "to": "b"
+          },
+          {
+            "type": "edge",
+            "from": "b",
+            "to": "c"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "The gateway gives the request 2 s.",
+          "hot": [
+            "a"
+          ]
+        },
+        {
+          "say": "The service must answer within 1.5 s.",
+          "hot": [
+            "a>b"
+          ]
+        },
+        {
+          "say": "Its DB call gets 1 s, leaving room for one fallback.",
+          "hot": [
+            "b>c"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Every network call needs a timeout shorter than the caller's own deadline. Otherwise one slow hop holds the whole request open.",
+        "interview": "Propagate deadlines (gRPC deadlines, context cancellation) so downstream work stops when the user has given up. Retry only at one layer; retries at every layer multiply (3 layers × 3 retries = 27 calls)."
+      },
+      "takeaway": "Every call gets a timeout that fits inside its caller's deadline. Retry at one layer only.",
+      "interview": {
+        "q": "Why should retries happen at only one layer of a call chain?",
+        "a": "Retries multiply across layers: three layers each retrying three times turns one failure into 27 downstream calls, amplifying load on a struggling service."
+      }
+    }
+  ]
+}

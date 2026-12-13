@@ -1,5 +1,6 @@
 // Player for the diagram courses (System Design, Machine Learning, Generative AI).
 // A step is a scene of elements; each frame patches it, says one line and highlights ("hot") a few ids.
+import { useLayoutEffect, useRef, useState } from 'react';
 import PlayerShell from './PlayerShell';
 import Inline from './Inline';
 import type { CourseLesson, DiagramStep, El } from './course-types';
@@ -52,8 +53,8 @@ function Box({ e, hot }: { e: El; hot: boolean }) {
   return (
     <g className={cls} style={{ transform: `translate(${e.x}px, ${e.y}px)` }}>
       {shape}
-      <text className="d-label" y={e.sub ? -4 : 5} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.label}</text>
-      {e.sub && <text className="d-sub" y={13} textAnchor="middle">{e.sub}</text>}
+      <text className="d-label" y={(e.sub ? -4 : 5) + (e.shape === 'db' ? 5 : 0)} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.label}</text>
+      {e.sub && <text className="d-sub" y={e.shape === 'db' ? 18 : 13} textAnchor="middle">{e.sub}</text>}
       {e.down && <text className="d-x" x={w / 2 - 4} y={-h / 2 + 4} textAnchor="middle">✕</text>}
     </g>
   );
@@ -77,9 +78,9 @@ function Edge({ e, m, hot }: { e: El; m: Map<string, El>; hot: boolean }) {
 }
 
 function Bars({ e, hot }: { e: El; hot: boolean }) {
-  const items = e.items ?? [], w = e.w ?? 260, rowH = Math.min(28, (e.h ?? items.length * 26) / Math.max(1, items.length));
+  const items = e.items ?? [], w = e.w ?? 260, rowH = Math.min(40, Math.max(26, (e.h ?? items.length * 34) / Math.max(1, items.length)));
   const max = e.max ?? Math.max(1e-9, ...items.map(([, v]) => Math.abs(v)));
-  const lw = 92, bw = w - lw - 52;
+  const lw = 104, bw = w - lw - 60;
   return (
     <g className={`d-bars${hot ? ' hot' : ''}`} transform={`translate(${e.x},${e.y})`}>
       {e.label && <text className="d-cap" y={-8}>{e.label}</text>}
@@ -144,18 +145,10 @@ function Grid({ e, hot }: { e: El; hot: boolean }) {
   );
 }
 
-function Scene({ step, f }: { step: DiagramStep; f: number }) {
-  const m = sceneAt(step, f);
-  const hot = new Set(step.frames[f].hot ?? []);
+function Body({ m, hot }: { m: Map<string, El>; hot: Set<string> }) {
   const els = [...m.values()].filter((e) => !e.hidden);
-  const w = step.scene.w ?? W, h = step.scene.h ?? H;
   return (
-    <svg className="scene" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={step.frames[f].say}>
-      <defs>
-        <marker id="d-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" className="d-arrow-head" />
-        </marker>
-      </defs>
+    <g>
       {els.filter((e) => e.type === 'edge').map((e) => <Edge key={e.id} e={e} m={m} hot={hot.has(e.id)} />)}
       {els.map((e) => {
         const on = hot.has(e.id);
@@ -174,6 +167,41 @@ function Scene({ step, f }: { step: DiagramStep; f: number }) {
           default: return null;
         }
       })}
+    </g>
+  );
+}
+
+// Fit the view to what the step ever shows (last frame with everything unhidden), so sparse scenes are not tiny.
+function useFit(step: DiagramStep): [React.RefObject<SVGGElement | null>, string] {
+  const ref = useRef<SVGGElement>(null);
+  const [vb, setVb] = useState(`0 0 ${step.scene.w ?? W} ${step.scene.h ?? H}`);
+  useLayoutEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    const b = g.getBBox(), pad = 24;
+    let w = b.width + pad * 2, h = b.height + pad * 2, x = b.x - pad, y = b.y - pad;
+    if (w < 520) { x -= (520 - w) / 2; w = 520; }
+    if (h < 260) { y -= (260 - h) / 2; h = 260; }
+    if (w < h * 1.8) { x -= (h * 1.8 - w) / 2; w = h * 1.8; }
+    setVb(`${Math.round(x)} ${Math.round(y)} ${Math.round(w)} ${Math.round(h)}`);
+  }, [step]);
+  return [ref, vb];
+}
+
+function Scene({ step, f }: { step: DiagramStep; f: number }) {
+  const m = sceneAt(step, f);
+  const hot = new Set(step.frames[f].hot ?? []);
+  const all = new Map([...sceneAt(step, step.frames.length - 1)].map(([k, e]) => [k, { ...e, hidden: false }]));
+  const [ref, vb] = useFit(step);
+  return (
+    <svg className="scene" viewBox={vb} role="img" aria-label={step.frames[f].say}>
+      <defs>
+        <marker id="d-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" className="d-arrow-head" />
+        </marker>
+      </defs>
+      <g ref={ref} visibility="hidden" aria-hidden="true"><Body m={all} hot={new Set()} /></g>
+      <Body m={m} hot={hot} />
     </svg>
   );
 }

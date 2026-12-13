@@ -1,0 +1,351 @@
+{
+ "slug": "cache-write-strategies",
+ "part": 3,
+ "order": 1,
+ "title": "Cache-aside, write-through, write-back",
+ "summary": "Three ways to keep a cache and a database together. Watch a miss fill the cache, and see what each write strategy risks.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Cache-aside (lazy loading)",
+   "scene": {
+    "els": [
+     {
+      "id": "app",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "App",
+      "tone": "blue"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 380,
+      "y": 100,
+      "label": "Cache",
+      "sub": "empty",
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 380,
+      "y": 300,
+      "label": "Database",
+      "sub": "user:42 = Ana",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "c",
+      "id": "app>c"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "db",
+      "id": "app>db"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "db",
+      "hidden": true,
+      "id": "c>db"
+     },
+     {
+      "id": "r",
+      "type": "chip",
+      "x": 600,
+      "y": 200,
+      "label": "read latency",
+      "value": "—",
+      "w": 180
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Read user:42. The cache is empty: miss.",
+     "set": {
+      "r": {
+       "value": "miss"
+      }
+     },
+     "hot": [
+      "app>c"
+     ]
+    },
+    {
+     "say": "Read it from the database: 10 ms.",
+     "set": {
+      "r": {
+       "value": "10 ms"
+      }
+     },
+     "hot": [
+      "app>db"
+     ]
+    },
+    {
+     "say": "Store it in the cache.",
+     "set": {
+      "c": {
+       "sub": "user:42 = Ana"
+      }
+     },
+     "hot": [
+      "app>c"
+     ]
+    },
+    {
+     "say": "Next read: a cache hit in 0.5 ms.",
+     "set": {
+      "r": {
+       "value": "0.5 ms"
+      }
+     },
+     "hot": [
+      "app>c",
+      "r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The app asks the cache first. On a miss it reads the database, then saves the answer in the cache. The next read is a fast hit.",
+    "interview": "Cache-aside is the most common pattern: only requested data is cached, and the cache can fail without breaking reads. Costs: first read is slow (miss penalty), and data can go stale; use TTLs and invalidate on writes."
+   },
+   "takeaway": "Cache-aside: check cache, on miss read DB and fill the cache.",
+   "interview": {
+    "q": "Describe cache-aside and its weaknesses.",
+    "a": "App reads cache; on miss, reads DB and populates cache. Weaknesses: miss penalty, possible stale data until TTL or invalidation, and stampedes when a hot key expires."
+   }
+  },
+  {
+   "title": "Write-through",
+   "scene": {
+    "els": [
+     {
+      "id": "app",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "App",
+      "tone": "blue"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 380,
+      "y": 100,
+      "label": "Cache",
+      "sub": "empty",
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 380,
+      "y": 300,
+      "label": "Database",
+      "sub": "user:42 = Ana",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "c",
+      "id": "app>c"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "db",
+      "id": "app>db"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "db",
+      "hidden": true,
+      "id": "c>db"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ana renames herself to \"Ana K\".",
+     "set": {
+      "c": {
+       "sub": "user:42 = Ana K"
+      }
+     },
+     "hot": [
+      "app>c"
+     ]
+    },
+    {
+     "say": "The same write goes to the database before we say OK.",
+     "set": {
+      "db": {
+       "sub": "user:42 = Ana K"
+      },
+      "c>db": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "c>db"
+     ]
+    },
+    {
+     "say": "Cache and database always agree.",
+     "hot": [
+      "c",
+      "db"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With write-through, every write goes to the cache and the database together. The cache is always up to date, but each write pays for both.",
+    "interview": "Write-through keeps cache and DB consistent for written keys and makes reads after writes fast. Downsides: higher write latency and caching data that may never be read (pair with TTLs)."
+   },
+   "takeaway": "Write-through: write cache and database together. Fresh, but slower writes.",
+   "interview": {
+    "q": "When is write-through caching a good fit?",
+    "a": "When data is read soon after it is written and stale reads are unacceptable, and you can afford the extra write latency."
+   }
+  },
+  {
+   "title": "Write-back (write-behind)",
+   "scene": {
+    "els": [
+     {
+      "id": "app",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "App",
+      "tone": "blue"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 380,
+      "y": 100,
+      "label": "Cache",
+      "sub": "empty",
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 380,
+      "y": 300,
+      "label": "Database",
+      "sub": "user:42 = Ana",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "c",
+      "id": "app>c"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "db",
+      "id": "app>db"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "db",
+      "hidden": true,
+      "id": "c>db"
+     },
+     {
+      "id": "q",
+      "type": "chip",
+      "x": 600,
+      "y": 100,
+      "label": "pending writes",
+      "value": "0",
+      "w": 190
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "View counter +1, written only to the cache.",
+     "set": {
+      "c": {
+       "sub": "views = 1"
+      },
+      "q": {
+       "value": "1"
+      }
+     },
+     "hot": [
+      "app>c"
+     ]
+    },
+    {
+     "say": "Thousands more increments, all in memory.",
+     "set": {
+      "c": {
+       "sub": "views = 5,000"
+      },
+      "q": {
+       "value": "5,000"
+      }
+     },
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "Every few seconds, one batched write to the database.",
+     "set": {
+      "db": {
+       "sub": "views = 5,000"
+      },
+      "q": {
+       "value": "0"
+      },
+      "c>db": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "c>db"
+     ]
+    },
+    {
+     "say": "If the cache crashes before the flush, those counts are gone.",
+     "set": {
+      "c": {
+       "down": true
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "With write-back, writes land in the cache only and are saved to the database later in batches. Writes are very fast, but if the cache crashes first, those changes are lost.",
+    "interview": "Write-back absorbs write bursts and coalesces repeated updates (counters, metrics). Risk: data loss on cache failure unless the cache is replicated/persistent; ordering and durability must be thought through."
+   },
+   "takeaway": "Write-back: write to cache now, database later. Fastest, but can lose data.",
+   "interview": {
+    "q": "What is the main risk of write-back caching?",
+    "a": "Writes acknowledged from the cache are lost if it fails before flushing to the database. Use it only where some loss is acceptable or the cache is durable."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

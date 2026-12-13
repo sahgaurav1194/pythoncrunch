@@ -1,0 +1,447 @@
+{
+ "slug": "sharding-and-consistent-hashing",
+ "part": 2,
+ "order": 4,
+ "title": "Sharding and consistent hashing",
+ "summary": "Split data across machines so each holds a slice. See hash vs range sharding, the hot-shard problem, and how consistent hashing avoids reshuffling everything.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Split the data: shards",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "Router",
+      "sub": "user_id → shard",
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "s0",
+      "type": "box",
+      "x": 470,
+      "y": 90,
+      "label": "Shard 0",
+      "shape": "db"
+     },
+     {
+      "id": "s1",
+      "type": "box",
+      "x": 470,
+      "y": 200,
+      "label": "Shard 1",
+      "shape": "db"
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "x": 470,
+      "y": 310,
+      "label": "Shard 2",
+      "shape": "db"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "s0",
+      "id": "r>s0"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "s1",
+      "id": "r>s1"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "s2",
+      "id": "r>s2"
+     },
+     {
+      "id": "k",
+      "type": "chip",
+      "x": 120,
+      "y": 320,
+      "label": "user",
+      "value": "42",
+      "w": 110
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A request for user 42 arrives.",
+     "hot": [
+      "r",
+      "k"
+     ]
+    },
+    {
+     "say": "hash(42) mod 3 = 0, so it goes to Shard 0.",
+     "hot": [
+      "r>s0",
+      "s0"
+     ]
+    },
+    {
+     "say": "User 7 hashes to Shard 1. Each shard holds a third of users.",
+     "set": {
+      "k": {
+       "value": "7"
+      }
+     },
+     "hot": [
+      "r>s1"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One machine cannot hold or write everything. Sharding splits rows across several databases by a key, like user id. Each shard holds a slice and handles its own writes.",
+    "interview": "Sharding (horizontal partitioning) scales writes and storage. The shard key decides everything: queries on the key hit one shard, queries without it fan out to all. Cross-shard joins and transactions are hard; design around them."
+   },
+   "takeaway": "Sharding splits rows across machines by a key. Pick the key carefully.",
+   "interview": {
+    "q": "What makes a good shard key?",
+    "a": "High cardinality, even spread of data and traffic, and present in most queries so they hit a single shard. Avoid monotonically increasing keys for range sharding (hot tail) and skewed keys (celebrities)."
+   }
+  },
+  {
+   "title": "Adding a shard with mod N reshuffles everything",
+   "scene": {
+    "els": [
+     {
+      "id": "m",
+      "type": "bars",
+      "x": 150,
+      "y": 120,
+      "items": [
+       [
+        "keys staying",
+        0.25
+       ],
+       [
+        "keys moving",
+        0.75
+       ]
+      ],
+      "w": 460,
+      "h": 90,
+      "max": 1,
+      "fmt": "pct",
+      "label": "3 → 4 SHARDS WITH mod N"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Grow from 3 to 4 shards with mod N.",
+     "hot": [
+      "m"
+     ]
+    },
+    {
+     "say": "About 75% of keys land on a different shard.",
+     "hot": [
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With `hash mod 3`, going to 4 shards changes the answer for most keys. Almost every user would have to move to a different machine.",
+    "interview": "With modulo hashing, changing N remaps about (N−1)/N of keys. Range sharding avoids that but risks hot ranges. Consistent hashing or a fixed large number of virtual partitions assigned to nodes keeps moves small."
+   },
+   "takeaway": "hash mod N breaks when N changes: most keys move.",
+   "interview": {
+    "q": "Why is hash(key) mod N a poor sharding scheme for growing systems?",
+    "a": "When N changes, most keys map to a different shard, forcing a massive data migration and cache misses. Consistent hashing or fixed partitions move only about 1/N of keys."
+   }
+  },
+  {
+   "title": "Consistent hashing: a ring",
+   "scene": {
+    "els": [
+     {
+      "id": "ring",
+      "type": "box",
+      "x": 360,
+      "y": 210,
+      "label": "",
+      "shape": "circle",
+      "w": 300,
+      "h": 300,
+      "dim": true
+     },
+     {
+      "id": "A",
+      "type": "box",
+      "x": 360,
+      "y": 60,
+      "label": "A",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "blue"
+     },
+     {
+      "id": "B",
+      "type": "box",
+      "x": 490,
+      "y": 285,
+      "label": "B",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "sage"
+     },
+     {
+      "id": "Cn",
+      "type": "box",
+      "x": 230,
+      "y": 285,
+      "label": "C",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "peach"
+     },
+     {
+      "id": "D",
+      "type": "box",
+      "x": 466,
+      "y": 104,
+      "label": "D",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "yellow",
+      "hidden": true
+     },
+     {
+      "id": "k1",
+      "type": "box",
+      "x": 411,
+      "y": 69,
+      "label": "k1",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "id": "k2",
+      "type": "box",
+      "x": 510,
+      "y": 210,
+      "label": "k2",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "id": "k3",
+      "type": "box",
+      "x": 360,
+      "y": 360,
+      "label": "k3",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "id": "k4",
+      "type": "box",
+      "x": 230,
+      "y": 135,
+      "label": "k4",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "type": "edge",
+      "from": "k1",
+      "to": "B",
+      "dash": true,
+      "id": "k1>B"
+     },
+     {
+      "type": "edge",
+      "from": "k2",
+      "to": "B",
+      "dash": true,
+      "id": "k2>B"
+     },
+     {
+      "type": "edge",
+      "from": "k3",
+      "to": "Cn",
+      "dash": true,
+      "id": "k3>Cn"
+     },
+     {
+      "type": "edge",
+      "from": "k4",
+      "to": "A",
+      "dash": true,
+      "id": "k4>A"
+     },
+     {
+      "type": "edge",
+      "from": "k1",
+      "to": "D",
+      "hidden": true,
+      "id": "k1>D"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Servers A, B, C sit on a ring. Keys belong to the next server clockwise.",
+     "hot": [
+      "A",
+      "B",
+      "Cn"
+     ]
+    },
+    {
+     "say": "k1 and k2 go to B, k3 to C, k4 to A.",
+     "hot": [
+      "k1>B",
+      "k2>B",
+      "k3>Cn",
+      "k4>A"
+     ]
+    },
+    {
+     "say": "Add server D between A and B.",
+     "set": {
+      "D": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "D"
+     ]
+    },
+    {
+     "say": "Only k1 moves (to D). Everything else stays.",
+     "set": {
+      "k1>D": {
+       "hidden": false
+      },
+      "k1>B": {
+       "hidden": true
+      }
+     },
+     "hot": [
+      "k1>D"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Put servers and keys on a circle. Each key belongs to the next server clockwise. Add a server and it takes over only the keys just before it; everything else stays put.",
+    "interview": "Consistent hashing moves ~K/N keys when a node joins or leaves. Virtual nodes (many points per server) smooth out load and let bigger machines take more. Used in Dynamo, Cassandra, memcached clients and CDNs."
+   },
+   "takeaway": "Consistent hashing: keys go to the next server clockwise; adding one moves only nearby keys.",
+   "interview": {
+    "q": "What are virtual nodes in consistent hashing for?",
+    "a": "Each server is placed at many points on the ring, so keys spread evenly, a failed server's load spreads over many others, and heavier machines can own more points."
+   }
+  },
+  {
+   "title": "Hot shards",
+   "scene": {
+    "els": [
+     {
+      "id": "ld",
+      "type": "bars",
+      "x": 140,
+      "y": 110,
+      "items": [
+       [
+        "Shard 0",
+        0.2
+       ],
+       [
+        "Shard 1",
+        0.25
+       ],
+       [
+        "Shard 2",
+        0.22
+       ]
+      ],
+      "w": 460,
+      "h": 110,
+      "max": 1,
+      "fmt": "pct",
+      "label": "LOAD PER SHARD"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Normal day: load is even.",
+     "hot": [
+      "ld"
+     ]
+    },
+    {
+     "say": "A celebrity on Shard 1 goes viral.",
+     "set": {
+      "ld": {
+       "items": [
+        [
+         "Shard 0",
+         0.2
+        ],
+        [
+         "Shard 1",
+         0.97
+        ],
+        [
+         "Shard 2",
+         0.22
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "ld"
+     ]
+    },
+    {
+     "say": "Split the hot key across shards: load evens out.",
+     "set": {
+      "ld": {
+       "items": [
+        [
+         "Shard 0",
+         0.5
+        ],
+        [
+         "Shard 1",
+         0.45
+        ],
+        [
+         "Shard 2",
+         0.48
+        ]
+       ]
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "Even with good hashing, one key can be extremely popular, like a celebrity's account. Its shard gets hammered while others sit idle.",
+    "interview": "Mitigations: split the hot key (key#1..key#N with scatter-gather reads), cache it aggressively, give it a dedicated partition, or rate-limit. Monitor per-shard load; rebalancing on the fly needs splittable partitions."
+   },
+   "takeaway": "One very popular key can overload its shard. Split it, cache it, or isolate it.",
+   "interview": {
+    "q": "One user generates 30% of writes and overloads a shard. What do you do?",
+    "a": "Salt the key into several sub-keys spread across shards and merge on read, front reads with a cache, or move that key to a dedicated partition."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

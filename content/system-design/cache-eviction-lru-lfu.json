@@ -1,0 +1,324 @@
+{
+  "slug": "cache-eviction-lru-lfu",
+  "part": 3,
+  "order": 2,
+  "title": "Eviction: LRU and LFU",
+  "summary": "A cache is small, so something must be thrown out. Watch LRU drop the least recently used item and LFU drop the least frequently used.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "LRU: drop the least recently used",
+      "scene": {
+        "els": [
+          {
+            "id": "s1",
+            "type": "box",
+            "x": 200,
+            "y": 200,
+            "label": "A",
+            "sub": "newest",
+            "tone": "sage",
+            "w": 110
+          },
+          {
+            "id": "s2",
+            "type": "box",
+            "x": 360,
+            "y": 200,
+            "label": "B",
+            "w": 110
+          },
+          {
+            "id": "s3",
+            "type": "box",
+            "x": 520,
+            "y": 200,
+            "label": "C",
+            "sub": "oldest",
+            "w": 110
+          },
+          {
+            "id": "t",
+            "type": "text",
+            "x": 360,
+            "y": 100,
+            "text": "front (recent) → back (old)",
+            "size": 13
+          },
+          {
+            "id": "out",
+            "type": "box",
+            "x": 360,
+            "y": 330,
+            "label": "evicted: —",
+            "w": 170,
+            "tone": "red",
+            "hidden": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Cache order: A, B, C. C was used longest ago.",
+          "hot": [
+            "s3"
+          ]
+        },
+        {
+          "say": "Read C: it moves to the front.",
+          "set": {
+            "s1": {
+              "label": "C"
+            },
+            "s2": {
+              "label": "A",
+              "sub": null
+            },
+            "s3": {
+              "label": "B"
+            }
+          },
+          "hot": [
+            "s1"
+          ]
+        },
+        {
+          "say": "Insert D. Full, so B (the back) is evicted.",
+          "set": {
+            "s1": {
+              "label": "D"
+            },
+            "s2": {
+              "label": "C"
+            },
+            "s3": {
+              "label": "A"
+            },
+            "out": {
+              "label": "evicted: B",
+              "hidden": false
+            }
+          },
+          "hot": [
+            "s1",
+            "out"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "The cache holds 3 items. Each use moves an item to the front. When a new item arrives and the cache is full, the one at the back (used longest ago) is evicted.",
+        "interview": "LRU is implemented with a hash map + doubly linked list for O(1) get/put. It works when recent use predicts future use. Weakness: one big scan can flush the whole cache (scan pollution)."
+      },
+      "takeaway": "LRU evicts whatever was used longest ago.",
+      "interview": {
+        "q": "How do you implement an LRU cache with O(1) operations?",
+        "a": "A hash map from key to node in a doubly linked list. On get, move the node to the front; on put, insert at the front and, if over capacity, remove the tail node and its map entry."
+      }
+    },
+    {
+      "title": "LFU: drop the least frequently used",
+      "scene": {
+        "els": [
+          {
+            "id": "f",
+            "type": "bars",
+            "x": 160,
+            "y": 110,
+            "items": [
+              [
+                "A",
+                50
+              ],
+              [
+                "B",
+                3
+              ],
+              [
+                "C",
+                20
+              ]
+            ],
+            "w": 420,
+            "h": 120,
+            "max": 60,
+            "fmt": "int",
+            "label": "USE COUNT"
+          },
+          {
+            "id": "out",
+            "type": "box",
+            "x": 360,
+            "y": 320,
+            "label": "evicted: —",
+            "w": 170,
+            "tone": "red",
+            "hidden": true
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "A is used 50 times, B 3, C 20.",
+          "hot": [
+            "f"
+          ]
+        },
+        {
+          "say": "B was used just now, but only 3 times in total.",
+          "set": {
+            "f": {
+              "items": [
+                [
+                  "A",
+                  50
+                ],
+                [
+                  "B",
+                  4
+                ],
+                [
+                  "C",
+                  20
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "f"
+          ]
+        },
+        {
+          "say": "New item D arrives: LFU evicts B, the least frequent.",
+          "set": {
+            "out": {
+              "label": "evicted: B",
+              "hidden": false
+            },
+            "f": {
+              "items": [
+                [
+                  "A",
+                  50
+                ],
+                [
+                  "D",
+                  1
+                ],
+                [
+                  "C",
+                  20
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "out"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "LFU counts how often each item is used. When space is needed, the item with the lowest count goes, even if it was used a moment ago.",
+        "interview": "LFU protects long-term popular items from one-off scans, but old favourites can linger (needs ageing/decay). Real systems use approximations: Redis allkeys-lfu with decaying counters, TinyLFU/W-TinyLFU (Caffeine)."
+      },
+      "takeaway": "LFU evicts whatever is used least often.",
+      "interview": {
+        "q": "When does LFU beat LRU?",
+        "a": "When popularity is stable and there are scans or one-off accesses: LFU keeps the steady favourites, while LRU would let one-off reads push them out."
+      }
+    },
+    {
+      "title": "TTL and memory limits in practice",
+      "scene": {
+        "els": [
+          {
+            "id": "e",
+            "type": "bars",
+            "x": 160,
+            "y": 120,
+            "items": [
+              [
+                "00:00",
+                0.1
+              ],
+              [
+                "00:01",
+                0.1
+              ],
+              [
+                "00:02",
+                0.1
+              ]
+            ],
+            "w": 440,
+            "h": 110,
+            "max": 1,
+            "fmt": "pct",
+            "label": "EXPIRIES PER MINUTE (share of keys)"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Warm the cache at midnight with TTL exactly 1 hour.",
+          "hot": [
+            "e"
+          ]
+        },
+        {
+          "say": "At 01:00 nearly every key expires at once: a miss storm.",
+          "set": {
+            "e": {
+              "items": [
+                [
+                  "00:59",
+                  0.0
+                ],
+                [
+                  "01:00",
+                  0.95
+                ],
+                [
+                  "01:01",
+                  0.02
+                ]
+              ]
+            }
+          },
+          "hot": [
+            "e"
+          ]
+        },
+        {
+          "say": "With a random ±10 min jitter, expiries spread out.",
+          "set": {
+            "e": {
+              "items": [
+                [
+                  "00:55",
+                  0.3
+                ],
+                [
+                  "01:00",
+                  0.33
+                ],
+                [
+                  "01:05",
+                  0.32
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "explain": {
+        "beginner": "Real caches combine rules: every key gets a time-to-live so stale data expires, and when memory is full an eviction policy (LRU or LFU) frees space.",
+        "interview": "Redis: set maxmemory and maxmemory-policy (allkeys-lru, allkeys-lfu, volatile-ttl...). Add jitter to TTLs so many keys do not expire at once. Watch hit ratio, evictions and memory fragmentation."
+      },
+      "takeaway": "Use TTLs for freshness and an eviction policy for space. Add jitter to TTLs.",
+      "interview": {
+        "q": "Why add random jitter to cache TTLs?",
+        "a": "If many keys are set together with the same TTL they expire together, causing a burst of misses that hammers the database. Jitter spreads expiries out."
+      }
+    }
+  ]
+}

@@ -1,0 +1,327 @@
+{
+  "slug": "design-a-news-feed",
+  "part": 7,
+  "order": 4,
+  "title": "Design a news feed",
+  "summary": "Show each user recent posts from people they follow. Compare fan-out on write vs on read, and the hybrid used for celebrities.",
+  "minutes": 8,
+  "steps": [
+    {
+      "title": "Fan-out on write (push)",
+      "scene": {
+        "els": [
+          {
+            "id": "p",
+            "type": "box",
+            "x": 90,
+            "y": 200,
+            "label": "Riya",
+            "sub": "posts",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "fo",
+            "type": "box",
+            "x": 290,
+            "y": 200,
+            "label": "Fan-out workers",
+            "tone": "lav",
+            "w": 160
+          },
+          {
+            "id": "f1",
+            "type": "box",
+            "x": 540,
+            "y": 90,
+            "label": "Feed: Ana",
+            "w": 150
+          },
+          {
+            "id": "f2",
+            "type": "box",
+            "x": 540,
+            "y": 200,
+            "label": "Feed: Raj",
+            "w": 150
+          },
+          {
+            "id": "f3",
+            "type": "box",
+            "x": 540,
+            "y": 310,
+            "label": "Feed: Mei",
+            "w": 150
+          },
+          {
+            "type": "edge",
+            "from": "p",
+            "to": "fo"
+          },
+          {
+            "type": "edge",
+            "from": "fo",
+            "to": "f1"
+          },
+          {
+            "type": "edge",
+            "from": "fo",
+            "to": "f2"
+          },
+          {
+            "type": "edge",
+            "from": "fo",
+            "to": "f3"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Riya posts a photo.",
+          "hot": [
+            "p>fo"
+          ]
+        },
+        {
+          "say": "Its id is pushed into each follower's feed.",
+          "set": {
+            "f1": {
+              "sub": "post 88, …"
+            },
+            "f2": {
+              "sub": "post 88, …"
+            },
+            "f3": {
+              "sub": "post 88, …"
+            }
+          },
+          "hot": [
+            "fo>f1",
+            "fo>f2",
+            "fo>f3"
+          ]
+        },
+        {
+          "say": "Ana opens the app: her feed is already built.",
+          "hot": [
+            "f1"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "When you post, the system immediately adds the post id to each follower's feed list. Reading a feed is then just reading a ready-made list: very fast.",
+        "interview": "Push model: precomputed feeds in a cache (e.g. Redis lists, capped). Fast reads, heavy writes: a user with 10M followers creates 10M writes per post, and inactive followers waste work."
+      },
+      "takeaway": "Push: on post, write into every follower's feed. Reads are instant, writes are heavy.",
+      "interview": {
+        "q": "What is fan-out on write?",
+        "a": "When a user posts, the post id is inserted into each follower's precomputed feed. Reads are cheap; writes scale with follower count."
+      }
+    },
+    {
+      "title": "Fan-out on read (pull)",
+      "scene": {
+        "els": [
+          {
+            "id": "r",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "Ana opens app",
+            "tone": "lav",
+            "w": 160
+          },
+          {
+            "id": "a",
+            "type": "box",
+            "x": 420,
+            "y": 90,
+            "label": "Riya's posts",
+            "shape": "db"
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "x": 420,
+            "y": 200,
+            "label": "Star's posts",
+            "shape": "db"
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "x": 420,
+            "y": 310,
+            "label": "Raj's posts",
+            "shape": "db"
+          },
+          {
+            "id": "m",
+            "type": "box",
+            "x": 640,
+            "y": 200,
+            "label": "Merge",
+            "sub": "newest first",
+            "tone": "yellow",
+            "w": 120
+          },
+          {
+            "type": "edge",
+            "from": "r",
+            "to": "a"
+          },
+          {
+            "type": "edge",
+            "from": "r",
+            "to": "b"
+          },
+          {
+            "type": "edge",
+            "from": "r",
+            "to": "c"
+          },
+          {
+            "type": "edge",
+            "from": "a",
+            "to": "m"
+          },
+          {
+            "type": "edge",
+            "from": "b",
+            "to": "m"
+          },
+          {
+            "type": "edge",
+            "from": "c",
+            "to": "m"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Ana opens the app.",
+          "hot": [
+            "r"
+          ]
+        },
+        {
+          "say": "Read recent posts from each account she follows.",
+          "hot": [
+            "r>a",
+            "r>b",
+            "r>c"
+          ]
+        },
+        {
+          "say": "Merge and sort them.",
+          "hot": [
+            "a>m",
+            "b>m",
+            "c>m",
+            "m"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Alternatively, store posts only once. When you open the app, fetch the latest posts of everyone you follow and merge them. Cheap writes, but slower reads.",
+        "interview": "Pull model: k-way merge of followees' recent posts at read time. Good for users who follow celebrities or rarely log in; read latency grows with followee count. Cache the merged result briefly."
+      },
+      "takeaway": "Pull: build the feed when it is opened by merging followees' posts. Cheap writes, slow reads.",
+      "interview": {
+        "q": "When is fan-out on read better?",
+        "a": "For accounts with huge follower counts (avoids millions of writes per post) and for inactive users whose precomputed feeds would never be read."
+      }
+    },
+    {
+      "title": "Hybrid: push for most, pull for celebrities",
+      "scene": {
+        "els": [
+          {
+            "id": "pre",
+            "type": "box",
+            "x": 200,
+            "y": 120,
+            "label": "Precomputed feed",
+            "sub": "pushed posts",
+            "tone": "sage",
+            "w": 180
+          },
+          {
+            "id": "cel",
+            "type": "box",
+            "x": 200,
+            "y": 290,
+            "label": "Celebrity posts",
+            "sub": "pulled now",
+            "tone": "peach",
+            "w": 180
+          },
+          {
+            "id": "rk",
+            "type": "box",
+            "x": 470,
+            "y": 200,
+            "label": "Merge + rank",
+            "tone": "yellow",
+            "w": 150
+          },
+          {
+            "id": "u",
+            "type": "box",
+            "x": 650,
+            "y": 200,
+            "label": "Ana",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "type": "edge",
+            "from": "pre",
+            "to": "rk"
+          },
+          {
+            "type": "edge",
+            "from": "cel",
+            "to": "rk"
+          },
+          {
+            "type": "edge",
+            "from": "rk",
+            "to": "u"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Most posts are already in Ana's feed.",
+          "hot": [
+            "pre"
+          ]
+        },
+        {
+          "say": "Celebrity posts are fetched at read time.",
+          "hot": [
+            "cel"
+          ]
+        },
+        {
+          "say": "Both are merged and ranked, then shown.",
+          "hot": [
+            "pre>rk",
+            "cel>rk",
+            "rk>u"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Real systems mix both. Normal users' posts are pushed to followers. Celebrity posts are not pushed; they are pulled in and merged when a follower opens the feed.",
+        "interview": "Hybrid caps write amplification while keeping reads fast. Ranking (ML scoring) is applied after candidate generation. Store only post ids in feeds; hydrate post content from a cache. Paginate with cursors."
+      },
+      "takeaway": "Hybrid: push normal users' posts, pull celebrities' posts at read time.",
+      "interview": {
+        "q": "Design Twitter's home timeline at a high level.",
+        "a": "Fan-out on write into cached timelines for most authors; for high-follower accounts, merge their recent posts at read time; rank candidates; hydrate from a post cache; cursor pagination."
+      }
+    }
+  ]
+}

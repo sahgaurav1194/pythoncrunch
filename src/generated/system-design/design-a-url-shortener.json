@@ -1,0 +1,293 @@
+{
+ "slug": "design-a-url-shortener",
+ "part": 7,
+ "order": 1,
+ "title": "Design a URL shortener",
+ "summary": "A classic first question. Estimate the load, generate short codes without collisions, and make redirects fast with caching.",
+ "minutes": 8,
+ "steps": [
+  {
+   "title": "Requirements and numbers",
+   "scene": {
+    "els": [
+     {
+      "id": "w",
+      "type": "chip",
+      "x": 200,
+      "y": 120,
+      "label": "writes",
+      "value": "100 / s",
+      "w": 200
+     },
+     {
+      "id": "r",
+      "type": "chip",
+      "x": 520,
+      "y": 120,
+      "label": "redirects",
+      "value": "10,000 / s",
+      "w": 220
+     },
+     {
+      "id": "n",
+      "type": "chip",
+      "x": 200,
+      "y": 260,
+      "label": "links in 5 years",
+      "value": "~18 B",
+      "w": 240
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 520,
+      "y": 260,
+      "label": "base62, 7 chars",
+      "value": "3.5 T codes",
+      "w": 260
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Writes are rare...",
+     "hot": [
+      "w"
+     ]
+    },
+    {
+     "say": "...reads are 100× more.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Billions of links over time.",
+     "hot": [
+      "n"
+     ]
+    },
+    {
+     "say": "Seven base62 characters is plenty.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Users paste a long URL and get a short one; visiting the short one redirects. Reads far outnumber writes: say 100 new links per second and 10,000 redirects per second.",
+    "interview": "Functional: create, redirect, optional custom alias and expiry. Non-functional: low redirect latency, high availability, links never collide. 100 writes/s × 10⁵ s/day × 365 × 5 years ≈ 18 billion links; 7 base62 characters give 62⁷ ≈ 3.5 trillion codes."
+   },
+   "takeaway": "Clarify features, then estimate: read-heavy, billions of links, 7-character codes.",
+   "interview": {
+    "q": "How long should the short code be?",
+    "a": "Estimate total links (e.g. ~20 billion over 5 years) and pick a length whose base62 space is far larger: 62⁷ ≈ 3.5 × 10¹², so 7 characters."
+   }
+  },
+  {
+   "title": "Generating unique codes",
+   "scene": {
+    "els": [
+     {
+      "id": "ids",
+      "type": "box",
+      "x": 360,
+      "y": 80,
+      "label": "ID allocator",
+      "sub": "hands out ranges",
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 200,
+      "y": 220,
+      "label": "App 1",
+      "sub": "ids 1000-1999"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 520,
+      "y": 220,
+      "label": "App 2",
+      "sub": "ids 2000-2999"
+     },
+     {
+      "type": "edge",
+      "from": "ids",
+      "to": "a",
+      "id": "ids>a"
+     },
+     {
+      "type": "edge",
+      "from": "ids",
+      "to": "b",
+      "id": "ids>b"
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 200,
+      "y": 340,
+      "label": "id 1001 →",
+      "value": "g9",
+      "w": 170
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each app server takes a block of 1,000 ids.",
+     "hot": [
+      "ids>a",
+      "ids>b"
+     ]
+    },
+    {
+     "say": "App 1 uses id 1001 for a new link; base62 gives \"g9\".",
+     "hot": [
+      "a",
+      "c"
+     ]
+    },
+    {
+     "say": "No two servers ever issue the same id.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Option 1: hash the URL and take 7 characters, but different URLs can collide. Option 2: give every new link the next number from a counter and write it in base62. Counters never collide.",
+    "interview": "Counter-based: a distributed ID allocator hands out ranges (e.g. 1,000 ids at a time) to each app server, so no per-request coordination. Codes are guessable (sequential); shuffle with a bijective scramble if that matters. Hashing needs collision checks."
+   },
+   "takeaway": "Use a counter + base62 (handing ID ranges to servers) to get unique, short codes.",
+   "interview": {
+    "q": "How do you generate unique short codes across many servers without a bottleneck?",
+    "a": "Pre-allocate ID ranges from a central counter (or a ticket server / ZooKeeper) to each server, then encode ids in base62. Each server issues ids locally until its range runs out."
+   }
+  },
+  {
+   "title": "Fast redirects",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 80,
+      "y": 200,
+      "label": "Visitor",
+      "shape": "user",
+      "tone": "lav"
+     },
+     {
+      "id": "app",
+      "type": "box",
+      "x": 260,
+      "y": 200,
+      "label": "Redirect svc",
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 480,
+      "y": 100,
+      "label": "Cache",
+      "sub": "g9 → long URL",
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 480,
+      "y": 300,
+      "label": "Links DB",
+      "sub": "code → url",
+      "shape": "db"
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 650,
+      "y": 200,
+      "label": "Clicks",
+      "shape": "queue",
+      "w": 110
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "app",
+      "label": "GET /g9",
+      "id": "u>app"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "c",
+      "id": "app>c"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "db",
+      "id": "app>db"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "q",
+      "id": "app>q"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "GET /g9 arrives.",
+     "hot": [
+      "u>app"
+     ]
+    },
+    {
+     "say": "Cache hit: the long URL in under a millisecond.",
+     "hot": [
+      "app>c"
+     ]
+    },
+    {
+     "say": "Reply 302 with the long URL.",
+     "set": {
+      "u>app": {
+       "label": "302 Location: …"
+      }
+     },
+     "hot": [
+      "u>app"
+     ]
+    },
+    {
+     "say": "A click event goes to a queue for analytics.",
+     "hot": [
+      "app>q"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A redirect looks up the code and replies with the long URL. Popular links are cached in memory and even at a CDN, so most redirects never touch the database.",
+    "interview": "Store code → URL in a key-value store (DynamoDB/Cassandra) or sharded SQL keyed by code. Use 301 (cacheable, fewer hits, less analytics) or 302 (every visit seen). Async click analytics via a queue."
+   },
+   "takeaway": "Redirect = key lookup. Cache hot codes; record clicks asynchronously.",
+   "interview": {
+    "q": "301 or 302 for a URL shortener?",
+    "a": "301 is permanent: browsers and CDNs cache it, cutting load but hiding repeat clicks. 302 is temporary: every click hits you, good for analytics. Many shorteners use 302."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

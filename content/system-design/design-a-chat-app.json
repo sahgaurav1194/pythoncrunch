@@ -1,0 +1,345 @@
+{
+  "slug": "design-a-chat-app",
+  "part": 7,
+  "order": 3,
+  "title": "Design a chat app",
+  "summary": "One-to-one and group messaging: persistent connections, routing a message to the right server, storing history, and delivery receipts.",
+  "minutes": 8,
+  "steps": [
+    {
+      "title": "Persistent connections",
+      "scene": {
+        "els": [
+          {
+            "id": "a",
+            "type": "box",
+            "x": 90,
+            "y": 110,
+            "label": "Asha",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "x": 90,
+            "y": 290,
+            "label": "Ben",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "g1",
+            "type": "box",
+            "x": 310,
+            "y": 110,
+            "label": "Gateway 1",
+            "tone": "lav"
+          },
+          {
+            "id": "g2",
+            "type": "box",
+            "x": 310,
+            "y": 290,
+            "label": "Gateway 2",
+            "tone": "lav"
+          },
+          {
+            "id": "reg",
+            "type": "box",
+            "x": 560,
+            "y": 200,
+            "label": "Presence",
+            "sub": "Asha→1, Ben→2",
+            "tone": "sage",
+            "w": 170
+          },
+          {
+            "type": "edge",
+            "from": "a",
+            "to": "g1",
+            "label": "socket",
+            "both": true
+          },
+          {
+            "type": "edge",
+            "from": "b",
+            "to": "g2",
+            "label": "socket",
+            "both": true
+          },
+          {
+            "type": "edge",
+            "from": "g1",
+            "to": "reg"
+          },
+          {
+            "type": "edge",
+            "from": "g2",
+            "to": "reg"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Asha connects to Gateway 1; Ben to Gateway 2.",
+          "hot": [
+            "a>g1",
+            "b>g2"
+          ]
+        },
+        {
+          "say": "Both are recorded in the presence registry.",
+          "hot": [
+            "g1>reg",
+            "g2>reg",
+            "reg"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Each phone keeps a WebSocket open to a chat server. A presence service remembers which server each user is connected to, so messages can find them.",
+        "interview": "Millions of long-lived connections spread over many gateway servers (each holds ~100k+). Track user → gateway in a fast store with heartbeats/TTL. Reconnects are frequent on mobile; design for them."
+      },
+      "takeaway": "Users hold open connections; a registry maps each user to their server.",
+      "interview": {
+        "q": "How does a chat system know where to deliver a message?",
+        "a": "A session/presence registry (e.g. Redis) maps user id to the gateway holding their WebSocket, updated on connect and expired by heartbeat timeouts."
+      }
+    },
+    {
+      "title": "Sending a message",
+      "scene": {
+        "els": [
+          {
+            "id": "a",
+            "type": "box",
+            "x": 80,
+            "y": 110,
+            "label": "Asha",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "x": 80,
+            "y": 290,
+            "label": "Ben",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "g1",
+            "type": "box",
+            "x": 290,
+            "y": 110,
+            "label": "Gateway 1",
+            "tone": "lav"
+          },
+          {
+            "id": "g2",
+            "type": "box",
+            "x": 290,
+            "y": 290,
+            "label": "Gateway 2",
+            "tone": "lav"
+          },
+          {
+            "id": "m",
+            "type": "box",
+            "x": 540,
+            "y": 110,
+            "label": "Messages",
+            "sub": "conv 17, seq 41",
+            "shape": "db"
+          },
+          {
+            "id": "reg",
+            "type": "box",
+            "x": 540,
+            "y": 290,
+            "label": "Presence",
+            "tone": "sage"
+          },
+          {
+            "type": "edge",
+            "from": "a",
+            "to": "g1"
+          },
+          {
+            "type": "edge",
+            "from": "g1",
+            "to": "m"
+          },
+          {
+            "type": "edge",
+            "from": "g1",
+            "to": "reg"
+          },
+          {
+            "type": "edge",
+            "from": "g1",
+            "to": "g2"
+          },
+          {
+            "type": "edge",
+            "from": "g2",
+            "to": "b"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Asha sends \"hi\".",
+          "hot": [
+            "a>g1"
+          ]
+        },
+        {
+          "say": "It is stored with the next sequence number.",
+          "set": {
+            "m": {
+              "sub": "conv 17, seq 42"
+            }
+          },
+          "hot": [
+            "g1>m"
+          ]
+        },
+        {
+          "say": "Where is Ben? Gateway 2.",
+          "hot": [
+            "g1>reg"
+          ]
+        },
+        {
+          "say": "Forwarded and pushed to Ben.",
+          "hot": [
+            "g1>g2",
+            "g2>b"
+          ]
+        },
+        {
+          "say": "Asha sees ✓✓ when Ben's app acks it.",
+          "hot": [
+            "a"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Asha sends 'hi' to Ben. Gateway 1 saves it, looks up Ben's server, and passes the message there. Gateway 2 pushes it down Ben's socket. If Ben is offline, he gets a push notification.",
+        "interview": "Persist before acking the sender (durability), assign a per-conversation sequence number (ordering), route via pub/sub between gateways, and fall back to APNs/FCM push for offline users. Clients de-duplicate by message id."
+      },
+      "takeaway": "Save first, then route to the recipient's server, or send a push if they are offline.",
+      "interview": {
+        "q": "How do you keep chat messages in order?",
+        "a": "Assign a monotonically increasing sequence per conversation at write time (a single partition owner or counter), and have clients order and de-duplicate by it."
+      }
+    },
+    {
+      "title": "Groups and history",
+      "scene": {
+        "els": [
+          {
+            "id": "s",
+            "type": "box",
+            "x": 120,
+            "y": 200,
+            "label": "New message",
+            "sub": "group of 200",
+            "tone": "yellow",
+            "w": 150
+          },
+          {
+            "id": "f",
+            "type": "box",
+            "x": 340,
+            "y": 200,
+            "label": "Fan-out",
+            "tone": "lav"
+          },
+          {
+            "id": "m1",
+            "type": "box",
+            "x": 570,
+            "y": 90,
+            "label": "Member 1",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "m2",
+            "type": "box",
+            "x": 570,
+            "y": 200,
+            "label": "Member 2",
+            "shape": "user",
+            "tone": "lav"
+          },
+          {
+            "id": "m3",
+            "type": "box",
+            "x": 570,
+            "y": 310,
+            "label": "… 198 more",
+            "shape": "user",
+            "tone": "lav",
+            "w": 140
+          },
+          {
+            "type": "edge",
+            "from": "s",
+            "to": "f"
+          },
+          {
+            "type": "edge",
+            "from": "f",
+            "to": "m1"
+          },
+          {
+            "type": "edge",
+            "from": "f",
+            "to": "m2"
+          },
+          {
+            "type": "edge",
+            "from": "f",
+            "to": "m3"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "One message to a group.",
+          "hot": [
+            "s"
+          ]
+        },
+        {
+          "say": "Fanned out to every online member.",
+          "hot": [
+            "f>m1",
+            "f>m2",
+            "f>m3"
+          ]
+        },
+        {
+          "say": "Offline members fetch it from history when they return.",
+          "hot": [
+            "m3"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "In a group of 200, one message must reach 200 people. The server fans it out to each member's connection. History is stored per conversation so any device can scroll back.",
+        "interview": "Store messages partitioned by conversation id, clustered by sequence (wide-column stores fit well). Small groups: fan-out on write to members' inboxes; very large channels: members read from the channel log. Media goes to object storage with links."
+      },
+      "takeaway": "Store messages by conversation; fan each group message out to its members.",
+      "interview": {
+        "q": "How would you store chat history for billions of messages?",
+        "a": "A wide-column or key-value store partitioned by conversation id and sorted by sequence/time, so loading recent messages is one partition range scan. Media in object storage."
+      }
+    }
+  ]
+}
