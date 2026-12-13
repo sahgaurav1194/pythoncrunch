@@ -1,0 +1,3794 @@
+{
+ "slug": "dict-and-set-internals",
+ "part": 9,
+ "order": 2,
+ "title": "Dict and set internals, collisions",
+ "summary": "How hashes become slots, what happens when two keys collide, and why a bad __hash__ turns O(1) into O(n).",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "From hash to slot",
+   "code": "size = 8\nfor key in ['ant', 'bee', 'cat']:\n    h = hash(len(key) * 1000 + ord(key[0]))\n    slot = h % size\n    print(key, h, 'slot', slot)",
+   "explain": {
+    "beginner": "A dict keeps a table of slots. It turns each key into a number (its hash) and uses the remainder after dividing by the table size to pick a slot. Same key, same slot, every time. (Real string hashes change between runs, so this demo hashes a number built from each word.)",
+    "interview": "CPython masks the hash with (size - 1) for power-of-two tables (equivalent to % size). The index table points into a compact, insertion-ordered entries array. Tables resize at about 2/3 full."
+   },
+   "takeaway": "A key's hash decides which slot of the table it goes in.",
+   "interview": {
+    "q": "Why do dicts resize before they are full?",
+    "a": "Open addressing slows down sharply as the table fills, because probe sequences get longer. CPython keeps the load factor under about 2/3."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o2"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o2": {
+       "type": "str",
+       "value": "'ant'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o2"
+        },
+        {
+         "name": "h",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "int",
+       "value": "3097"
+      },
+      "o2": {
+       "type": "str",
+       "value": "'ant'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o2"
+        },
+        {
+         "name": "h",
+         "ref": "o3"
+        },
+        {
+         "name": "slot",
+         "ref": "o4"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o4": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "int",
+       "value": "3097"
+      },
+      "o2": {
+       "type": "str",
+       "value": "'ant'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o2"
+        },
+        {
+         "name": "h",
+         "ref": "o3"
+        },
+        {
+         "name": "slot",
+         "ref": "o4"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o4": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "int",
+       "value": "3097"
+      },
+      "o2": {
+       "type": "str",
+       "value": "'ant'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\n"
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o5"
+        },
+        {
+         "name": "h",
+         "ref": "o3"
+        },
+        {
+         "name": "slot",
+         "ref": "o4"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o4": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "int",
+       "value": "3097"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'bee'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\n"
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o5"
+        },
+        {
+         "name": "h",
+         "ref": "o6"
+        },
+        {
+         "name": "slot",
+         "ref": "o4"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o4": {
+       "type": "int",
+       "value": "1"
+      },
+      "o6": {
+       "type": "int",
+       "value": "3098"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'bee'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\n"
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o5"
+        },
+        {
+         "name": "h",
+         "ref": "o6"
+        },
+        {
+         "name": "slot",
+         "ref": "o7"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o7": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "int",
+       "value": "3098"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'bee'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\n"
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o5"
+        },
+        {
+         "name": "h",
+         "ref": "o6"
+        },
+        {
+         "name": "slot",
+         "ref": "o7"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o7": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "int",
+       "value": "3098"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'bee'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\nbee 3098 slot 2\n"
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o8"
+        },
+        {
+         "name": "h",
+         "ref": "o6"
+        },
+        {
+         "name": "slot",
+         "ref": "o7"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o7": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "int",
+       "value": "3098"
+      },
+      "o8": {
+       "type": "str",
+       "value": "'cat'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\nbee 3098 slot 2\n"
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o8"
+        },
+        {
+         "name": "h",
+         "ref": "o9"
+        },
+        {
+         "name": "slot",
+         "ref": "o7"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o7": {
+       "type": "int",
+       "value": "2"
+      },
+      "o9": {
+       "type": "int",
+       "value": "3099"
+      },
+      "o8": {
+       "type": "str",
+       "value": "'cat'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\nbee 3098 slot 2\n"
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o8"
+        },
+        {
+         "name": "h",
+         "ref": "o9"
+        },
+        {
+         "name": "slot",
+         "ref": "o10"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o10": {
+       "type": "int",
+       "value": "3"
+      },
+      "o9": {
+       "type": "int",
+       "value": "3099"
+      },
+      "o8": {
+       "type": "str",
+       "value": "'cat'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\nbee 3098 slot 2\n"
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o8"
+        },
+        {
+         "name": "h",
+         "ref": "o9"
+        },
+        {
+         "name": "slot",
+         "ref": "o10"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o10": {
+       "type": "int",
+       "value": "3"
+      },
+      "o9": {
+       "type": "int",
+       "value": "3099"
+      },
+      "o8": {
+       "type": "str",
+       "value": "'cat'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\nbee 3098 slot 2\ncat 3099 slot 3\n"
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "size",
+         "ref": "o1"
+        },
+        {
+         "name": "key",
+         "ref": "o8"
+        },
+        {
+         "name": "h",
+         "ref": "o9"
+        },
+        {
+         "name": "slot",
+         "ref": "o10"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o10": {
+       "type": "int",
+       "value": "3"
+      },
+      "o9": {
+       "type": "int",
+       "value": "3099"
+      },
+      "o8": {
+       "type": "str",
+       "value": "'cat'"
+      },
+      "o1": {
+       "type": "int",
+       "value": "8"
+      }
+     },
+     "stdout": "ant 3097 slot 1\nbee 3098 slot 2\ncat 3099 slot 3\n"
+    }
+   ]
+  },
+  {
+   "title": "Collisions still work",
+   "code": "class Key:\n    eq_calls = 0\n    def __init__(self, name): self.name = name\n    def __hash__(self): return 42\n    def __eq__(self, other):\n        Key.eq_calls += 1\n        return self.name == other.name\n\nd = {Key('a'): 1, Key('b'): 2, Key('c'): 3}\nprint(d[Key('c')], 'eq calls:', Key.eq_calls)",
+   "explain": {
+    "beginner": "Every key here has the same hash, 42, so they all want the same slot. Python handles it by probing for other slots, but now it must compare keys with `==` to find the right one. Correct, just slower.",
+    "interview": "On collision CPython uses open addressing with a perturbed probe sequence. Lookup compares hash first, then identity, then `__eq__`. All-colliding keys degrade lookups to O(n)."
+   },
+   "takeaway": "Colliding hashes still work, but each lookup needs extra `==` checks.",
+   "interview": {
+    "q": "What happens when two keys have the same hash?",
+    "a": "The dict probes other slots (open addressing). On lookup it compares stored hashes and then uses == to find the matching key. Many collisions degrade lookups toward O(n)."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Key",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Key",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Key",
+       "vars": [
+        {
+         "name": "eq_calls",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "int",
+       "value": "0"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Key",
+       "vars": [
+        {
+         "name": "eq_calls",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "int",
+       "value": "0"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Key",
+       "vars": [
+        {
+         "name": "eq_calls",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "int",
+       "value": "0"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 5,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Key",
+       "vars": [
+        {
+         "name": "eq_calls",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "int",
+       "value": "0"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 9,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "name",
+         "ref": "o4"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": []
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "name",
+         "ref": "o4"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "name",
+         "ref": "o7"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": []
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "name",
+         "ref": "o7"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        },
+        {
+         "name": "name",
+         "ref": "o9"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": []
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        },
+        {
+         "name": "name",
+         "ref": "o9"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o6"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o6"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o6"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "other",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "other",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "other",
+         "ref": "o8"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 10,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o14"
+        },
+        {
+         "name": "name",
+         "ref": "o9"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o14": {
+       "type": "Key",
+       "entries": []
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o14"
+        },
+        {
+         "name": "name",
+         "ref": "o9"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__hash__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o3"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o6"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      },
+      {
+       "name": "__eq__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o8"
+        },
+        {
+         "name": "other",
+         "ref": "o14"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o14": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Key",
+         "ref": "o2"
+        },
+        {
+         "name": "d",
+         "ref": "o10"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o10": {
+       "type": "dict",
+       "entries": [
+        [
+         "o3",
+         "o11"
+        ],
+        [
+         "o6",
+         "o12"
+        ],
+        [
+         "o8",
+         "o13"
+        ]
+       ]
+      },
+      "o13": {
+       "type": "int",
+       "value": "3"
+      },
+      "o8": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o9"
+        ]
+       ]
+      },
+      "o9": {
+       "type": "str",
+       "value": "'c'"
+      },
+      "o5": {
+       "type": "str",
+       "value": "'name'"
+      },
+      "o12": {
+       "type": "int",
+       "value": "2"
+      },
+      "o6": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o7"
+        ]
+       ]
+      },
+      "o7": {
+       "type": "str",
+       "value": "'b'"
+      },
+      "o11": {
+       "type": "int",
+       "value": "1"
+      },
+      "o3": {
+       "type": "Key",
+       "entries": [
+        [
+         "o5",
+         "o4"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'a'"
+      },
+      "o2": {
+       "type": "type",
+       "value": "class Key"
+      }
+     },
+     "stdout": "3 eq calls: 6\n"
+    }
+   ]
+  },
+  {
+   "title": "Why hash randomization exists",
+   "code": "import sys\nprint(sys.flags.hash_randomization)\nprint(hash(1), hash(2), hash(-1))\nprint(hash(1.0) == hash(1))",
+   "explain": {
+    "beginner": "String hashes change every time Python starts, so attackers can't craft many keys that collide on purpose. Number hashes are fixed: an int hashes to itself, except -1.",
+    "interview": "PYTHONHASHSEED randomizes str/bytes hashing (SipHash) to stop collision-based denial-of-service. `hash(-1)` is -2 because -1 signals an error in the C API. Equal numbers hash equal across types."
+   },
+   "takeaway": "String hashes are randomized per run; ints hash to themselves.",
+   "interview": {
+    "q": "Why does hash(-1) == -2 in CPython?",
+    "a": "In the C API, -1 is reserved to signal an error from a hash function, so CPython maps a hash of -1 to -2."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "1\n"
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "1\n1 2 -2\n"
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": "1\n1 2 -2\nTrue\n"
+    }
+   ]
+  }
+ ]
+}
