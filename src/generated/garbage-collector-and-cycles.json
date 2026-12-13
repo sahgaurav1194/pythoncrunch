@@ -1,0 +1,1253 @@
+{
+ "slug": "garbage-collector-and-cycles",
+ "part": 7,
+ "order": 2,
+ "title": "Garbage collector and cycles",
+ "summary": "Objects that point at each other never reach a zero refcount. The cyclic garbage collector finds and frees them.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A reference cycle",
+   "code": "class Node:\n    pass\n\na = Node()\nb = Node()\na.other = b\nb.other = a\nprint(a.other.other is a)",
+   "explain": {
+    "beginner": "`a` points at `b` and `b` points back at `a`. Look at the memory view: the arrows form a loop. Even with no names left, each object would still have one arrow coming in.",
+    "interview": "Cycles keep refcounts above zero forever, so pure reference counting leaks them. Common sources: parent/child links, doubly linked lists, exceptions holding tracebacks that reference frames."
+   },
+   "takeaway": "Objects that refer to each other form a cycle, and refcounting alone can't free them.",
+   "interview": {
+    "q": "Why can't reference counting alone free cycles?",
+    "a": "In a cycle each object is referenced by another, so no refcount ever drops to zero even when the group is unreachable from the program."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o2": {
+       "type": "Node",
+       "entries": []
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Node",
+       "entries": []
+      },
+      "o2": {
+       "type": "Node",
+       "entries": []
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Node",
+       "entries": []
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'other'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 8,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o2"
+        ]
+       ]
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'other'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o2"
+        ]
+       ]
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'other'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": "True\n"
+    }
+   ]
+  },
+  {
+   "title": "The collector frees the cycle",
+   "code": "import gc, weakref\nclass Node:\n    pass\ngc.disable()\na, b = Node(), Node()\na.other, b.other = b, a\nprobe = weakref.ref(a)\ndel a, b\nprint('alive after del:', probe() is not None)\ngc.collect()\nprint('alive after collect:', probe() is not None)\ngc.enable()",
+   "explain": {
+    "beginner": "A weak reference lets us watch an object without keeping it alive. After `del`, the pair is unreachable but still alive, because of the cycle. `gc.collect()` finds the loop and frees both.",
+    "interview": "The cyclic GC tracks container objects in generations, and finds groups whose references all come from inside the group. It runs automatically on allocation thresholds; we disabled it here only to make the timing visible."
+   },
+   "takeaway": "The garbage collector finds unreachable cycles and frees them.",
+   "interview": {
+    "q": "How does CPython's cyclic garbage collector work?",
+    "a": "It tracks container objects, subtracts internal references within the tracked set, and anything left with zero external references is unreachable garbage. Generations make young objects cheaper to scan."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 5,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Node",
+       "entries": []
+      },
+      "o2": {
+       "type": "Node",
+       "entries": []
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o2"
+        ]
+       ]
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'other'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 8,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "a",
+         "ref": "o2"
+        },
+        {
+         "name": "b",
+         "ref": "o3"
+        },
+        {
+         "name": "probe",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "ReferenceType",
+       "value": "<weakref; to 'Node'>"
+      },
+      "o3": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o2"
+        ]
+       ]
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'other'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 9,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "probe",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "ReferenceType",
+       "value": "<weakref; to 'Node'>"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 10,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "probe",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "ReferenceType",
+       "value": "<weakref; to 'Node'>"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": "alive after del: True\n"
+    },
+    {
+     "line": 11,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "probe",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "ReferenceType",
+       "value": "<weakref; dead>"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": "alive after del: True\n"
+    },
+    {
+     "line": 12,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "probe",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "ReferenceType",
+       "value": "<weakref; dead>"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": "alive after del: True\nalive after collect: False\n"
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "probe",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "ReferenceType",
+       "value": "<weakref; dead>"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": "alive after del: True\nalive after collect: False\n"
+    }
+   ]
+  },
+  {
+   "title": "Avoiding cycles with weak references",
+   "code": "import weakref\nclass Node:\n    def __init__(self, parent=None):\n        self.parent = weakref.ref(parent) if parent else None\n\nroot = Node()\nchild = Node(root)\nprint(child.parent() is root)",
+   "explain": {
+    "beginner": "A child can point back at its parent with a weak reference, which doesn't count as a real arrow. No cycle forms, so normal reference counting frees everything promptly.",
+    "interview": "weakref.ref doesn't increment the refcount; calling it returns the object or None once freed. WeakValueDictionary and WeakSet are useful for caches and observer lists."
+   },
+   "takeaway": "Weak references point at an object without keeping it alive, which avoids cycles.",
+   "interview": {
+    "q": "Where would you use weakref in practice?",
+    "a": "Back-references like child-to-parent, caches (WeakValueDictionary) and observer registries, where you shouldn't keep objects alive."
+   },
+   "frames": [
+    {
+     "line": 1,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 2,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 3,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": []
+      },
+      {
+       "name": "Node",
+       "vars": []
+      }
+     ],
+     "heap": {},
+     "stdout": ""
+    },
+    {
+     "line": 6,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o2"
+        },
+        {
+         "name": "parent",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o2": {
+       "type": "Node",
+       "entries": []
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o2"
+        },
+        {
+         "name": "parent",
+         "ref": "o3"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o4": {
+       "type": "str",
+       "value": "'parent'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 7,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "root",
+         "ref": "o2"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o4": {
+       "type": "str",
+       "value": "'parent'"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "root",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o5"
+        },
+        {
+         "name": "parent",
+         "ref": "o2"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o4": {
+       "type": "str",
+       "value": "'parent'"
+      },
+      "o5": {
+       "type": "Node",
+       "entries": []
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 4,
+     "event": "return",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "root",
+         "ref": "o2"
+        }
+       ]
+      },
+      {
+       "name": "__init__",
+       "vars": [
+        {
+         "name": "self",
+         "ref": "o5"
+        },
+        {
+         "name": "parent",
+         "ref": "o2"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o4": {
+       "type": "str",
+       "value": "'parent'"
+      },
+      "o5": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o6"
+        ]
+       ]
+      },
+      "o6": {
+       "type": "ReferenceType",
+       "value": "<weakref; to 'Node'>"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": 8,
+     "event": "line",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "root",
+         "ref": "o2"
+        },
+        {
+         "name": "child",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o6"
+        ]
+       ]
+      },
+      "o6": {
+       "type": "ReferenceType",
+       "value": "<weakref; to 'Node'>"
+      },
+      "o4": {
+       "type": "str",
+       "value": "'parent'"
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": ""
+    },
+    {
+     "line": null,
+     "event": "end",
+     "stack": [
+      {
+       "name": "global",
+       "vars": [
+        {
+         "name": "Node",
+         "ref": "o1"
+        },
+        {
+         "name": "root",
+         "ref": "o2"
+        },
+        {
+         "name": "child",
+         "ref": "o5"
+        }
+       ]
+      }
+     ],
+     "heap": {
+      "o5": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o6"
+        ]
+       ]
+      },
+      "o6": {
+       "type": "ReferenceType",
+       "value": "<weakref; to 'Node'>"
+      },
+      "o4": {
+       "type": "str",
+       "value": "'parent'"
+      },
+      "o2": {
+       "type": "Node",
+       "entries": [
+        [
+         "o4",
+         "o3"
+        ]
+       ]
+      },
+      "o3": {
+       "type": "NoneType",
+       "value": "None"
+      },
+      "o1": {
+       "type": "type",
+       "value": "class Node"
+      }
+     },
+     "stdout": "True\n"
+    }
+   ]
+  }
+ ]
+}

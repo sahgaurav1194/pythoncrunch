@@ -1,0 +1,49 @@
+{
+  "slug": "attribute-lookup",
+  "part": 7,
+  "order": 6,
+  "title": "How attribute lookup works",
+  "summary": "obj.attr checks data descriptors, the instance dict, the class, then __getattr__. Walk through the order with examples.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "Instance first, then class",
+      "code": "class Config:\n    debug = False\n\nc = Config()\nprint(c.debug)\nc.debug = True\nprint(c.debug, Config.debug)\ndel c.debug\nprint(c.debug)",
+      "explain": {
+        "beginner": "Python checks the object first, then its class. Setting `c.debug` puts a value on the object that hides the class value. Delete it and the class value shows through again.",
+        "interview": "For ordinary attributes: instance `__dict__`, then class MRO. `object.__getattribute__` implements the full algorithm, including descriptors."
+      },
+      "takeaway": "Python looks for attributes on the object first, then on its class.",
+      "interview": {
+        "q": "What's the full attribute lookup order for obj.x?",
+        "a": "Data descriptors in type(obj).__mro__, then obj.__dict__, then non-data descriptors and class attributes in the MRO, then __getattr__ if defined."
+      }
+    },
+    {
+      "title": "__getattr__ is the fallback",
+      "code": "class Flexible:\n    known = 'yes'\n    def __getattr__(self, name):\n        return f'no attribute {name!r}, using default'\n\nf = Flexible()\nprint(f.known)\nprint(f.missing)",
+      "explain": {
+        "beginner": "`__getattr__` only runs when normal lookup fails. `known` is found normally; `missing` isn't, so the fallback answers instead of raising an error.",
+        "interview": "`__getattr__` is called only after the normal lookup raises AttributeError. `__getattribute__` runs on every access and is easy to make recursive; prefer `__getattr__`."
+      },
+      "takeaway": "`__getattr__` runs only for attributes that normal lookup can't find.",
+      "interview": {
+        "q": "What's the difference between __getattr__ and __getattribute__?",
+        "a": "__getattribute__ is called for every attribute access; __getattr__ only when normal lookup fails. Overriding __getattribute__ is rarely needed and easy to break."
+      }
+    },
+    {
+      "title": "Delegating with __getattr__",
+      "code": "class Logged:\n    def __init__(self, target):\n        self._target = target\n    def __getattr__(self, name):\n        print('access', name)\n        return getattr(self._target, name)\n\nnums = Logged([3, 1, 2])\nnums.sort()\nprint(nums._target)",
+      "explain": {
+        "beginner": "This wrapper passes any unknown attribute through to the list inside it. Calling `sort` goes through `__getattr__`, gets logged, then reaches the real list.",
+        "interview": "Delegation via `__getattr__` builds proxies and adapters. Dunder methods aren't looked up this way (implicit special method lookup goes to the type), so `len(nums)` wouldn't be forwarded."
+      },
+      "takeaway": "`__getattr__` can forward unknown attributes to a wrapped object.",
+      "interview": {
+        "q": "Why doesn't len(proxy) use the proxy's __getattr__?",
+        "a": "Implicit special method lookup goes straight to the type and skips instance __getattr__, so dunders must be defined on the proxy class explicitly."
+      }
+    }
+  ]
+}
