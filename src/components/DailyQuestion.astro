@@ -1,0 +1,36 @@
+---
+// "Question of the day" on the hub. Server-rendered with the build day's pick so it works without JS;
+// the script swaps in the visitor's day (one small JSON fetch) and remembers today's answer in 'pc-daily'.
+import Mcq from './Mcq.astro';
+import { DAILY, dayNo } from '../lib/daily';
+const d = DAILY[dayNo(new Date()) % DAILY.length];
+---
+<section class="daily" data-i={d.i} data-len={DAILY.length} aria-labelledby="daily-h">
+  <div class="daily-head">
+    <h2 id="daily-h">🗓 Interview question of the day</h2>
+    <span class="pill daily-meta">{d.role} · {d.level}</span>
+  </div>
+  <Mcq id="daily" q={d.q} options={d.options} correct={d.correct} />
+  <p class="daily-more" hidden><a href={d.href}>Read the full model answer →</a> <a href="/interview-questions/mock/">Try a timed mock interview →</a></p>
+</section>
+<script>
+  import { wire, mark, store, cheer } from '../lib/mcq';
+  const box = document.querySelector<HTMLElement>('.daily')!;
+  const f = box.querySelector<HTMLFormElement>('.iq-quiz')!, more = box.querySelector<HTMLElement>('.daily-more')!;
+  const now = new Date(), day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
+  const i = day % Number(box.dataset.len);
+  const saved = store.get<{ day?: number; pick?: number }>('pc-daily', {});
+  const ready = () => {
+    if (saved.day === day && saved.pick != null) { mark(f, saved.pick); more.hidden = false; }
+    wire(f, (pick, ok) => { store.set('pc-daily', { day, pick }); more.hidden = false; if (ok) cheer(); });
+  };
+  if (i === Number(box.dataset.i)) ready();
+  else fetch(`/daily/${i}.json`).then((r) => r.json()).then((d) => {
+    f.dataset.correct = String(d.correct);
+    f.querySelector('legend')!.innerHTML = d.q;
+    f.querySelectorAll('.iq-otext').forEach((o, k) => (o.innerHTML = d.options[k] ?? ''));
+    box.querySelector('.daily-meta')!.textContent = `${d.role} · ${d.level}`;
+    more.querySelector('a')!.href = d.href;
+    ready();
+  }).catch(ready);
+</script>

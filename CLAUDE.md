@@ -30,6 +30,14 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Players: every player (incl. Python's `LessonPlayer`) sits on `PlayerShell.tsx`: autoplay across steps, speed 0.5x-2x (`pc-speed`), lesson-wide slider, predict-the-output (`reveal` prop; `pc-predict`), step slide-in, swipe, Focus view, confetti on finish (`src/lib/confetti.ts`, dynamic import; also on correct practice Submit). Hub demo is CSS-only (`.demo` in `global.css`).
 - Speed: `.github/workflows/lighthouse.yml` + `lighthouserc.cjs` (mobile budgets) on every PR. Keep new JS lazy (`client:visible`, dynamic import) and tiny.
 
+## Engagement (batch 3)
+- Daily interview question on the hub (`DailyQuestion.astro`, `src/lib/daily.ts`; hash-shuffled order, day N shows `/daily/<N % len>.json`, answer in `pc-daily`).
+- End-of-part quizzes `/<course>/quiz/<part>/` (`src/lib/quiz.ts`: each lesson's last-step interview q/a with answers from other lessons as distractors, plus bank MCQs linking the part; best in `pc-quiz`). A-D markup `Mcq.astro` + `src/lib/mcq.ts`.
+- Timed mock interview `/interview-questions/mock/` (pool `/mock/<role>.json`, best in `pc-mock`).
+- 30-day paths `/paths/<slug>/` (`src/lib/paths.ts`, also the hub's path list; start date in `pc-paths`).
+- Certificates (`Certificate.astro` on course homes, canvas in `src/lib/certificate.ts`, unlocks when all lessons are done) and "📷 Share" step images (`src/lib/shareStep.ts`, from `PlayerShell`): both lazy-loaded on click.
+- Marketing drafts (emails, short-video scripts) in `docs/marketing/`; Gaurav sends/posts them himself.
+
 ## Commands
 - `npm run trace` after editing any lesson. `npm run check` validates lessons, fails on stale generated files, then builds.
 - `npm run dev` for local preview. Deploy: Cloudflare Pages, build `npm run build`, output `dist`.

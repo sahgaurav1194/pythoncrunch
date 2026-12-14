@@ -12,13 +12,23 @@ export interface SheetPart { title: string; lessons: SheetLesson[] }
 const uniq = (xs: string[]) => [...new Set(xs)];
 export const sheetCourses = () => COURSES.filter((c) => c.status === 'live');
 
-export function sheet(c: Course): SheetPart[] {
+/** Every lesson of a course with its steps, in reading order. */
+export function fullLessons(c: Course): Lesson[] {
   const python = c.key === 'python';
   const order = python ? pyIndex : courseIndex(c.key);
   const full = python
     ? Object.values(py).map((m) => m.default).filter((l) => l?.steps)
     : (courseLessons(c.key) as unknown as Lesson[]);
   const by = new Map(full.map((l) => [l.slug, l]));
+  return order.map((e) => by.get(e.slug)).filter((l): l is Lesson => !!l);
+}
+/** Name of part `p` of a course. */
+export const partName = (c: Course, p: number) => (c.key === 'python' ? PARTS[p] : c.outline[p]?.title) ?? '';
+
+export function sheet(c: Course): SheetPart[] {
+  const python = c.key === 'python';
+  const order = python ? pyIndex : courseIndex(c.key);
+  const by = new Map(fullLessons(c).map((l) => [l.slug, l]));
   const parts = new Map<number, SheetLesson[]>();
   for (const e of order) {
     const l = by.get(e.slug);

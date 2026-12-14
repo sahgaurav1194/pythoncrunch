@@ -1,0 +1,118 @@
+---
+// Timed mock interview: pick a role, length and pace; questions are drawn at random from that role's bank
+// (/mock/<role>.json). One question at a time, a countdown for the whole round, a score and a review at the end.
+// Best score per role is kept in localStorage 'pc-mock'.
+import Base from '../../layouts/Base.astro';
+import HubTabs from '../../components/HubTabs.astro';
+import { ROLES } from '../../lib/interview';
+import { SITE_NAME } from '../../site';
+---
+<Base title={`Timed mock interview: practise under the clock | ${SITE_NAME}`} description={`A free timed mock interview: random multiple-choice questions for ${ROLES.length} roles, a countdown, a score and model answers to review.`} home>
+  <section class="iq mock">
+    <HubTabs active="interview" />
+    <header class="iq-head" style="--card:var(--peach)">
+      <h1>Timed mock interview</h1>
+      <p>Random questions for your role, one at a time, against the clock. No going back. At the end you get your score and a review with links to every model answer.</p>
+      <form class="mock-setup" id="mock-setup">
+        <label>Role <select name="role">{ROLES.map((r) => <option value={r.slug}>{r.name} ({r.questions.length})</option>)}</select></label>
+        <label>Questions <select name="n"><option>5</option><option selected>10</option><option>20</option></select></label>
+        <label>Time per question <select name="t"><option value="45">45 s</option><option value="60" selected>60 s</option><option value="90">90 s</option></select></label>
+        <button type="submit" class="iq-btn">Start the interview ▶</button>
+      </form>
+      <p class="mock-best" id="mock-best"></p>
+    </header>
+    <div class="mock-run" id="mock-run" hidden>
+      <div class="iq-bar">
+        <span class="pill" id="mock-pos"></span>
+        <span class="pill mock-clock" id="mock-clock" role="timer" aria-live="off"></span>
+        <button type="button" class="pill iq-btn" id="mock-stop">End now</button>
+      </div>
+      <div class="pbar"><i id="mock-bar"></i></div>
+      <div class="iq-item">
+        <p class="mock-topic" id="mock-topic"></p>
+        <form class="iq-quiz" id="mock-q">
+          <fieldset><legend></legend>
+            {[0, 1, 2, 3].map((k) => (
+              <label class="iq-opt"><input type="radio" name="mock" value={k} /><span class="iq-letter" aria-hidden="true">{'ABCD'[k]}</span><span class="iq-otext"></span></label>
+            ))}
+          </fieldset>
+          <button type="submit" class="iq-btn iq-submit">Lock in answer →</button>
+          <p class="iq-result" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+    <div class="mock-end" id="mock-end" hidden>
+      <div class="quiz-end"><p class="quiz-big" id="mock-score"></p><button type="button" class="iq-btn" id="mock-again">Another round</button></div>
+      <h2>Review</h2>
+      <ol class="mock-review" id="mock-review"></ol>
+    </div>
+  </section>
+  <script>
+    import { store, cheer } from '../../lib/mcq';
+    type Q = { t: string; q: string; o: string[]; c: number; h: string; l: string };
+    const $ = (id: string) => document.getElementById(id)!;
+    const setup = $('mock-setup') as HTMLFormElement, run = $('mock-run'), end = $('mock-end');
+    const form = $('mock-q') as HTMLFormElement, clock = $('mock-clock');
+    const params = new URLSearchParams(location.search);
+    if (params.get('role')) (setup.elements.namedItem('role') as HTMLSelectElement).value = params.get('role')!;
+    const best = () => {
+      const b = store.get<Record<string, string>>('pc-mock', {}), role = (setup.elements.namedItem('role') as HTMLSelectElement).value;
+      $('mock-best').textContent = b[role] ? `Your best for this role: ${b[role]}` : '';
+    };
+    setup.addEventListener('change', best); best();
+    let qs: Q[] = [], picks: (number | null)[] = [], i = 0, left = 0, total = 0, timer = 0, role = '';
+    const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const show = () => {
+      const q = qs[i];
+      $('mock-pos').textContent = `Question ${i + 1} of ${qs.length}`;
+      ($('mock-bar') as HTMLElement).style.width = `${(i / qs.length) * 100}%`;
+      $('mock-topic').textContent = `${q.l} · ${q.t.replace(/<[^>]+>/g, '')}`;
+      form.querySelector('legend')!.innerHTML = q.q;
+      form.querySelectorAll<HTMLElement>('.iq-opt').forEach((o, k) => {
+        o.hidden = k >= q.o.length; o.querySelector('input')!.checked = false; o.querySelector('.iq-otext')!.innerHTML = q.o[k] ?? '';
+      });
+      form.querySelector('.iq-result')!.textContent = '';
+    };
+    const finish = () => {
+      clearInterval(timer);
+      const right = picks.filter((p, k) => p === qs[k].c).length, pct = Math.round((right / qs.length) * 100);
+      const used = total - left;
+      $('mock-score').textContent = `${right} / ${qs.length} correct (${pct}%) in ${fmt(used)}. ${pct >= 80 ? 'Interview ready! 🎉' : pct >= 50 ? 'Close. Review the misses below.' : 'Keep practising: review the misses below.'}`;
+      const b = store.get<Record<string, string>>('pc-mock', {}), prev = b[role] ? parseInt(b[role]) : -1;
+      if (pct > prev) { b[role] = `${pct}% (${right}/${qs.length})`; store.set('pc-mock', b); }
+      $('mock-review').innerHTML = qs.map((q, k) => {
+        const p = picks[k], ok = p === q.c;
+        return `<li class="${ok ? 'ok' : 'no'}"><b>${ok ? '✓' : '✗'}</b> <a href="${q.h}">${q.t}</a><br><span>${p == null ? 'Not answered' : 'Your answer: ' + 'ABCD'[p]} · Correct: ${'ABCD'[q.c]}. ${q.o[q.c]}</span></li>`;
+      }).join('');
+      run.hidden = true; end.hidden = false; setup.closest('header')!.hidden = false;
+      if (pct >= 80) cheer();
+      scrollTo({ top: 0 });
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = form.querySelector<HTMLInputElement>('input:checked');
+      if (!r) { form.querySelector('.iq-result')!.textContent = 'Pick an option first (or let the clock run).'; return; }
+      picks[i] = Number(r.value);
+      if (++i >= qs.length) finish(); else show();
+    });
+    $('mock-stop').addEventListener('click', finish);
+    $('mock-again').addEventListener('click', () => { end.hidden = true; scrollTo({ top: 0 }); });
+    setup.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(setup);
+      role = String(fd.get('role'));
+      const n = Number(fd.get('n')), per = Number(fd.get('t'));
+      const pool: Q[] = await (await fetch(`/mock/${role}.json`)).json();
+      for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+      qs = pool.slice(0, n); picks = qs.map(() => null); i = 0; total = left = qs.length * per;
+      setup.closest('header')!.hidden = true; end.hidden = true; run.hidden = false;
+      clock.textContent = `⏱ ${fmt(left)}`; clock.classList.remove('low');
+      clearInterval(timer);
+      timer = window.setInterval(() => {
+        left--; clock.textContent = `⏱ ${fmt(left)}`; clock.classList.toggle('low', left <= 15);
+        if (left <= 0) finish();
+      }, 1000);
+      show(); scrollTo({ top: 0 });
+    });
+  </script>
+</Base>
