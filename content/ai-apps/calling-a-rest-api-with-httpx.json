@@ -1,0 +1,68 @@
+{
+ "slug": "calling-a-rest-api-with-httpx",
+ "part": 3,
+ "order": 1,
+ "title": "Calling a REST API with httpx",
+ "summary": "httpx is a modern HTTP client with sync and async APIs, timeouts and connection pooling. MockTransport fakes the server for tests.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A client with a base URL",
+   "code": "with httpx.Client(base_url=\"https://crm.example.com/v1\",\n                  transport=transport, timeout=5.0) as c:\n    r = c.get(\"/customers/42\")\n    print(r.status_code, r.json())\n    r = c.get(\"/customers/7\")\n    print(r.status_code, r.json())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "MockTransport answers in-process; real code drops transport=."
+    }
+   ],
+   "explain": {
+    "beginner": "A client keeps settings like the base URL and timeout, then you call get or post.",
+    "interview": "Always set timeouts (httpx default is 5 s; requests has none). Reuse one Client for connection pooling."
+   },
+   "takeaway": "Reuse one httpx.Client with base_url and timeouts.",
+   "interview": {
+    "q": "Why reuse an HTTP client instead of creating one per request?",
+    "a": "Clients pool connections, avoiding repeated TCP/TLS handshakes, which cuts latency and load."
+   }
+  },
+  {
+   "title": "raise_for_status and errors",
+   "code": "with httpx.Client(base_url=\"https://crm.example.com/v1\",\n                  transport=transport) as c:\n    try:\n        c.get(\"/customers/7\").raise_for_status()\n    except httpx.HTTPStatusError as e:\n        print(\"HTTP\", e.response.status_code, e.request.url.path)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Convert HTTP errors into exceptions you handle on purpose."
+    }
+   ],
+   "explain": {
+    "beginner": "raise_for_status turns a 4xx or 5xx reply into an exception.",
+    "interview": "Distinguish 4xx (your bug or bad input, do not retry) from 5xx and timeouts (retry with backoff)."
+   },
+   "takeaway": "raise_for_status; retry 5xx/timeouts, not 4xx.",
+   "interview": {
+    "q": "Which HTTP errors should a client retry?",
+    "a": "Timeouts, connection errors, 429 and most 5xx; not 4xx client errors like 400, 401, 403 or 404."
+   }
+  },
+  {
+   "title": "Async calls in parallel",
+   "code": "import asyncio\nasync def main():\n    async with httpx.AsyncClient(base_url=\"https://crm.example.com/v1\",\n                                 transport=transport) as c:\n        rs = await asyncio.gather(*[c.get(f\"/customers/{i}\")\n                                    for i in (42, 7, 42)])\n    return [r.status_code for r in rs]\nprint(asyncio.run(main()))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "gather runs the three requests concurrently."
+    }
+   ],
+   "explain": {
+    "beginner": "The async client can send several requests at the same time.",
+    "interview": "Concurrency helps I/O-bound fan-out (enrichment, tool calls). Cap it with a semaphore to respect rate limits."
+   },
+   "takeaway": "AsyncClient + gather for concurrent I/O; cap with a semaphore.",
+   "interview": {
+    "q": "How do you limit concurrency of async HTTP calls?",
+    "a": "Wrap calls in an asyncio.Semaphore (or use a connection limit) so only N requests run at once."
+   }
+  }
+ ],
+ "setup": "import httpx\ndef handler(request):\n    if request.url.path == \"/v1/customers/42\":\n        return httpx.Response(200, json={\"id\": 42, \"tier\": \"gold\"})\n    return httpx.Response(404, json={\"error\": \"not found\"})\ntransport = httpx.MockTransport(handler)\n"
+}

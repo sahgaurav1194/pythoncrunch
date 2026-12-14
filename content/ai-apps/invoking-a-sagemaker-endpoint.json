@@ -1,0 +1,68 @@
+{
+ "slug": "invoking-a-sagemaker-endpoint",
+ "part": 2,
+ "order": 3,
+ "title": "Invoking a SageMaker endpoint",
+ "summary": "A SageMaker real-time endpoint hosts your model behind HTTPS. sagemaker-runtime invoke_endpoint sends a payload and returns the model's response body as a stream.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "invoke_endpoint",
+   "code": "stub = Stubber(sm)\nstub.add_response(\"invoke_endpoint\", {\n    \"Body\": body({\"fraud_score\": 0.93}),\n    \"ContentType\": \"application/json\"})\npayload = json.dumps({\"amount\": 950, \"country\": \"BR\"})\nwith stub:\n    r = sm.invoke_endpoint(EndpointName=\"fraud-v3\", Body=payload,\n                           ContentType=\"application/json\")\nprint(json.loads(r[\"Body\"].read()))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Body is a stream: read() it, then decode JSON."
+    }
+   ],
+   "explain": {
+    "beginner": "You send JSON to the endpoint by name and read the prediction from the response.",
+    "interview": "The endpoint runs your container (or a built-in one) on instances you choose; autoscaling and A/B variants are endpoint config. Callers need sagemaker:InvokeEndpoint permission."
+   },
+   "takeaway": "invoke_endpoint(EndpointName, Body, ContentType) → read Body stream.",
+   "interview": {
+    "q": "What are SageMaker's main inference options?",
+    "a": "Real-time endpoints for low latency, serverless inference for spiky traffic, asynchronous inference for large payloads, and batch transform for offline scoring."
+   }
+  },
+  {
+   "title": "A small client wrapper",
+   "code": "class FraudClient:\n    def __init__(self, rt, endpoint):\n        self.rt, self.endpoint = rt, endpoint\n    def score(self, txn: dict) -> float:\n        r = self.rt.invoke_endpoint(EndpointName=self.endpoint,\n                                    Body=json.dumps(txn),\n                                    ContentType=\"application/json\")\n        return json.loads(r[\"Body\"].read())[\"fraud_score\"]\nstub = Stubber(sm)\nstub.add_response(\"invoke_endpoint\",\n                  {\"Body\": body({\"fraud_score\": 0.1})})\nwith stub:\n    print(FraudClient(sm, \"fraud-v3\").score({\"amount\": 12}))\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "Callers just see a float score."
+    }
+   ],
+   "explain": {
+    "beginner": "Wrap the endpoint in a tiny class so the rest of your code just calls score().",
+    "interview": "Injecting the client makes it testable and swappable (local model, other cloud). Add timeouts and fallbacks for when the endpoint is down."
+   },
+   "takeaway": "Wrap cloud endpoints behind a small, injectable client.",
+   "interview": {
+    "q": "How do you make code that calls a cloud model endpoint testable?",
+    "a": "Wrap it in a class that receives the SDK client, then pass a stubbed or fake client in tests."
+   }
+  },
+  {
+   "title": "Variants and the response header",
+   "code": "stub = Stubber(sm)\nstub.add_response(\"invoke_endpoint\", {\n    \"Body\": body({\"fraud_score\": 0.4}),\n    \"InvokedProductionVariant\": \"canary\"})\nwith stub:\n    r = sm.invoke_endpoint(EndpointName=\"fraud-v3\", Body=\"{}\",\n                           TargetVariant=\"canary\")\nprint(r[\"InvokedProductionVariant\"])\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Endpoints can split traffic between model variants."
+    }
+   ],
+   "explain": {
+    "beginner": "One endpoint can host two versions of a model and route traffic between them.",
+    "interview": "Production variants with weights enable canary releases and A/B tests; log which variant answered for analysis."
+   },
+   "takeaway": "Production variants split traffic for canaries and A/B tests.",
+   "interview": {
+    "q": "How would you roll out a new model version safely on SageMaker?",
+    "a": "Add it as a production variant with a small traffic weight (or shadow test), monitor metrics, then shift weights, keeping the old variant for rollback."
+   }
+  }
+ ],
+ "setup": "import io, json\nimport boto3\nfrom botocore.stub import Stubber\nfrom botocore.response import StreamingBody\nsm = boto3.client(\"sagemaker-runtime\", region_name=\"us-east-1\",\n                  aws_access_key_id=\"test\", aws_secret_access_key=\"test\")\ndef body(obj):\n    raw = json.dumps(obj).encode()\n    return StreamingBody(io.BytesIO(raw), len(raw))\n"
+}

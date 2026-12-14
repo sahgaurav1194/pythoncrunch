@@ -1,0 +1,68 @@
+{
+ "slug": "boto3-basics-offline-with-stubber",
+ "part": 2,
+ "order": 1,
+ "title": "boto3 basics, offline with Stubber",
+ "summary": "boto3 is the AWS SDK for Python: clients map one-to-one to service APIs. Stubber fakes responses so code can be tested without an AWS account.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A client and a stubbed call",
+   "code": "s3 = client(\"s3\")\nstub = Stubber(s3)\nstub.add_response(\"list_buckets\", {\"Buckets\": [\n    {\"Name\": \"papa-data\"}, {\"Name\": \"papa-models\"}]})\nwith stub:\n    resp = s3.list_buckets()\nprint([b[\"Name\"] for b in resp[\"Buckets\"]])\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "The client call is real; only the network response is faked."
+    }
+   ],
+   "explain": {
+    "beginner": "A client is your connection to an AWS service. Stubber hands back a prepared answer instead of calling AWS.",
+    "interview": "Credentials come from env vars, ~/.aws or an IAM role (never hard-code them). Stubber validates request params against the real API model."
+   },
+   "takeaway": "boto3.client(service) maps to the AWS API; Stubber fakes it in tests.",
+   "interview": {
+    "q": "Where should boto3 get credentials in production?",
+    "a": "From an IAM role attached to the compute (instance profile, ECS task role, Lambda role) via the default credential chain, not from code."
+   }
+  },
+  {
+   "title": "Expected parameters are checked",
+   "code": "s3 = client(\"s3\")\nstub = Stubber(s3)\nwant = {\"Bucket\": \"papa-data\", \"Key\": \"x.csv\", \"Body\": b\"a,b\"}\nstub.add_response(\"put_object\", {\"ETag\": '\"abc\"'}, want)\nwith stub:\n    print(s3.put_object(Bucket=\"papa-data\", Key=\"x.csv\",\n                        Body=b\"a,b\")[\"ETag\"])\n    stub.assert_no_pending_responses()\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "If our code sent other params, the stub would raise."
+    }
+   ],
+   "explain": {
+    "beginner": "You can also say which inputs you expect; the test fails if your code sends anything different.",
+    "interview": "This tests your integration logic (bucket names, keys) without network. moto is an alternative that simulates whole services in memory."
+   },
+   "takeaway": "Expected params turn stubs into assertions about your calls.",
+   "interview": {
+    "q": "Stubber or moto: when would you use each?",
+    "a": "Stubber for exact request/response checks of a few calls; moto when code does many stateful operations and you want an in-memory fake AWS."
+   }
+  },
+  {
+   "title": "Errors and paginators",
+   "code": "s3 = client(\"s3\")\nstub = Stubber(s3)\nstub.add_client_error(\"get_object\", \"NoSuchKey\", http_status_code=404)\nwith stub:\n    try:\n        s3.get_object(Bucket=\"papa-data\", Key=\"gone.csv\")\n    except s3.exceptions.NoSuchKey as e:\n        print(\"missing:\", e.response[\"Error\"][\"Code\"])\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Real code must handle service errors like this."
+    }
+   ],
+   "explain": {
+    "beginner": "You can fake errors too, to test how your code reacts to missing files.",
+    "interview": "botocore raises ClientError subclasses; retries for throttling are built into the client's retry config (mode=\"adaptive\" or \"standard\"). Use paginators for list calls."
+   },
+   "takeaway": "Handle ClientError codes; use paginators and retry config.",
+   "interview": {
+    "q": "How do you list more than 1,000 S3 objects with boto3?",
+    "a": "Use a paginator (s3.get_paginator(\"list_objects_v2\")), which follows continuation tokens for you."
+   }
+  }
+ ],
+ "setup": "import boto3\nfrom botocore.stub import Stubber\ndef client(name):\n    return boto3.client(name, region_name=\"us-east-1\",\n                        aws_access_key_id=\"test\",\n                        aws_secret_access_key=\"test\")\n"
+}

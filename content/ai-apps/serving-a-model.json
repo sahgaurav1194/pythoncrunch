@@ -1,0 +1,73 @@
+{
+ "slug": "serving-a-model",
+ "part": 0,
+ "order": 5,
+ "title": "Serving a model",
+ "summary": "Load the model once at startup, validate inputs with Pydantic, predict in batches, and return a versioned, typed response.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Load once with lifespan",
+   "code": "models = {}\n@asynccontextmanager\nasync def lifespan(app):\n    X, y = load_iris(return_X_y=True)\n    models[\"iris\"] = LogisticRegression(max_iter=300).fit(X, y)\n    yield\n    models.clear()\napp = FastAPI(lifespan=lifespan)\nwith TestClient(app) as c:\n    print(list(models))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Startup code runs before the first request; cleanup after."
+    },
+    {
+     "to": 10,
+     "say": "Entering the TestClient block ran startup: the model is loaded."
+    }
+   ],
+   "explain": {
+    "beginner": "Loading a model is slow, so do it once when the app starts, not on every request.",
+    "interview": "lifespan replaces on_event startup hooks. In production you would load from a model registry (MLflow, S3) by version."
+   },
+   "takeaway": "Load models once at startup (lifespan), not per request.",
+   "interview": {
+    "q": "Why not load the model inside the endpoint?",
+    "a": "Loading per request adds seconds of latency and memory churn; load once at startup and reuse it."
+   }
+  },
+  {
+   "title": "A typed predict endpoint",
+   "setup": "models = {}\n@asynccontextmanager\nasync def lifespan(app):\n    X, y = load_iris(return_X_y=True)\n    models[\"iris\"] = LogisticRegression(max_iter=300).fit(X, y)\n    yield\napp = FastAPI(lifespan=lifespan)\n",
+   "code": "class Batch(BaseModel):\n    rows: list[list[float]]\nclass Preds(BaseModel):\n    labels: list[int]\n    model_version: str = \"iris-v1\"\n\n@app.post(\"/predict\", response_model=Preds)\ndef predict(b: Batch):\n    return Preds(labels=models[\"iris\"].predict(b.rows).tolist())\nwith TestClient(app) as c:\n    body = {\"rows\": [[5.1, 3.5, 1.4, 0.2], [6.7, 3.0, 5.2, 2.3]]}\n    print(c.post(\"/predict\", json=body).json())\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Two rows in, two labels out, with the version that answered."
+    }
+   ],
+   "explain": {
+    "beginner": "The endpoint takes a list of rows and returns a label for each, plus which model version answered.",
+    "interview": "Batch inputs amortise overhead; returning model_version makes logs and incidents traceable. Plain def endpoints run in a threadpool, so CPU-bound predict does not block the event loop."
+   },
+   "takeaway": "Typed batch in, typed predictions plus model version out.",
+   "interview": {
+    "q": "Should a CPU-bound predict endpoint be async def in FastAPI?",
+    "a": "No; use plain def so FastAPI runs it in a threadpool. async def with blocking CPU work stalls the event loop for every request."
+   }
+  },
+  {
+   "title": "Input checks that protect the model",
+   "code": "from pydantic import field_validator\nclass Batch(BaseModel):\n    rows: list[list[float]]\n    @field_validator(\"rows\")\n    @classmethod\n    def four_features(cls, v):\n        if not v or any(len(r) != 4 for r in v):\n            raise ValueError(\"each row needs 4 features\")\n        return v\nprint(Batch(rows=[[1, 2, 3, 4]]).rows)\ntry:\n    Batch(rows=[[1, 2]])\nexcept Exception as e:\n    print(type(e).__name__, e.errors()[0][\"msg\"])\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "The bad row is rejected with a readable message."
+    }
+   ],
+   "explain": {
+    "beginner": "A validator rejects rows with the wrong number of features before the model ever sees them.",
+    "interview": "Guard shapes, ranges and batch size at the boundary; models fail in strange ways on unexpected input."
+   },
+   "takeaway": "Validate feature counts and ranges before predicting.",
+   "interview": {
+    "q": "What production checks belong in a model-serving endpoint?",
+    "a": "Input schema and range validation, batch size limits, timeouts, model version in responses, logging of inputs/outputs for monitoring, and health checks."
+   }
+  }
+ ],
+ "setup": "from contextlib import asynccontextmanager\nfrom fastapi import FastAPI\nfrom fastapi.testclient import TestClient\nfrom pydantic import BaseModel\nfrom sklearn.datasets import load_iris\nfrom sklearn.linear_model import LogisticRegression\n"
+}

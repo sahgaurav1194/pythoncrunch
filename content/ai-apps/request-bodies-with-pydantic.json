@@ -1,0 +1,69 @@
+{
+ "slug": "request-bodies-with-pydantic",
+ "part": 0,
+ "order": 2,
+ "title": "Request bodies with Pydantic",
+ "summary": "POST endpoints take JSON bodies. Declare a Pydantic model as the parameter type and FastAPI parses, validates and documents it for you.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A typed body",
+   "code": "class Review(BaseModel):\n    text: str\n    stars: int = Field(ge=1, le=5)\napp = FastAPI()\n\n@app.post(\"/reviews\")\ndef create(review: Review):\n    return {\"saved\": review.text, \"stars\": review.stars}\nc = TestClient(app)\nprint(c.post(\"/reviews\", json={\"text\": \"great\", \"stars\": 5}).json())\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "The JSON body is parsed into a Review object."
+    }
+   ],
+   "explain": {
+    "beginner": "You describe the shape of the data once in a class, and FastAPI checks every request against it.",
+    "interview": "Field constraints (ge, le, max_length, pattern) are enforced at the boundary, so business code can trust its inputs."
+   },
+   "takeaway": "A Pydantic model parameter = parsed and validated JSON body.",
+   "interview": {
+    "q": "How does FastAPI know a parameter is a request body?",
+    "a": "Parameters typed as Pydantic models are read from the JSON body; simple types are path or query parameters."
+   }
+  },
+  {
+   "title": "Validation errors",
+   "setup": "class Review(BaseModel):\n    text: str\n    stars: int = Field(ge=1, le=5)\napp = FastAPI()\n@app.post(\"/reviews\")\ndef create(review: Review):\n    return {\"saved\": review.text}\nc = TestClient(app)\n",
+   "code": "r = c.post(\"/reviews\", json={\"text\": \"meh\", \"stars\": 9})\nprint(r.status_code)\nerr = r.json()[\"detail\"][0]\nprint(err[\"loc\"], err[\"msg\"])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "9 breaks le=5: the error names the field and the rule."
+    }
+   ],
+   "explain": {
+    "beginner": "Bad data is rejected with a clear message before your function runs.",
+    "interview": "The 422 body lists every failing field with loc, msg and type; clients can show them next to form fields."
+   },
+   "takeaway": "Invalid bodies get 422 with per-field error details.",
+   "interview": {
+    "q": "Why validate at the API boundary?",
+    "a": "So downstream code only sees well-formed data, errors are reported clearly to clients, and bad inputs never reach the model or database."
+   }
+  },
+  {
+   "title": "Response models",
+   "code": "class UserIn(BaseModel):\n    email: str\n    password: str\nclass UserOut(BaseModel):\n    email: str\napp = FastAPI()\n\n@app.post(\"/users\", response_model=UserOut)\ndef signup(u: UserIn):\n    return u\nprint(TestClient(app).post(\"/users\",\n      json={\"email\": \"a@b.co\", \"password\": \"s3cret\"}).json())\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "response_model filters the output: the password never leaves."
+    }
+   ],
+   "explain": {
+    "beginner": "A separate output model controls exactly which fields are sent back.",
+    "interview": "Separate in/out models prevent leaking secrets and decouple the API contract from internal objects."
+   },
+   "takeaway": "response_model filters what you return; never leak internal fields.",
+   "interview": {
+    "q": "What does response_model do in FastAPI?",
+    "a": "It validates and filters the returned data to the declared schema, hiding extra fields such as passwords, and documents the response."
+   }
+  }
+ ],
+ "setup": "from fastapi import FastAPI\nfrom fastapi.testclient import TestClient\nfrom pydantic import BaseModel, Field\n"
+}
