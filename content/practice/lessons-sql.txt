@@ -1,0 +1,635 @@
+# Papa SQL lesson exercises: "=== sql <lesson-slug>" uses that lesson's tables unless setup says otherwise.
+
+=== sql tables-rows-columns
+title: Make your first table
+level: Easy
+prompt: Create a table `books` with columns `id` (INTEGER PRIMARY KEY), `title` (TEXT) and `pages` (INTEGER). Insert two rows: (1, 'Dune', 412) and (2, 'Emma', 474).
+setup:
+CREATE TABLE _start (x INTEGER);
+check: SELECT id, title, pages FROM books ORDER BY id;
+starter:
+CREATE TABLE books (
+  id INTEGER PRIMARY KEY
+);
+solution:
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, pages INTEGER);
+INSERT INTO books VALUES (1, 'Dune', 412), (2, 'Emma', 474);
+hint: List every column with its type inside `CREATE TABLE books (...)`.
+hint: `INSERT INTO books VALUES (1, 'Dune', 412), (2, 'Emma', 474);`
+
+=== sql select-and-from
+title: Pick two columns
+level: Easy
+prompt: Return just the `name` and `salary` of every employee.
+order: any
+starter:
+SELECT * FROM employees;
+solution:
+SELECT name, salary FROM employees;
+hint: Replace `*` with the column names, separated by a comma.
+
+=== sql where-filters
+title: Well-paid engineers
+level: Easy
+prompt: Return the `name` and `salary` of employees in department 1 who earn more than 100000.
+order: any
+starter:
+SELECT name, salary
+FROM employees;
+solution:
+SELECT name, salary FROM employees WHERE dept_id = 1 AND salary > 100000;
+hint: Add a `WHERE` with two conditions joined by `AND`.
+
+=== sql order-by-and-limit
+title: The three newest hires
+level: Easy
+prompt: Return the `name` and `hired` date of the 3 most recently hired employees, newest first.
+starter:
+SELECT name, hired FROM employees;
+solution:
+SELECT name, hired FROM employees ORDER BY hired DESC LIMIT 3;
+hint: Sort with `ORDER BY hired DESC`, then keep 3 rows with `LIMIT 3`.
+
+=== sql and-or-not
+title: Paid and big, or refunded
+level: Easy
+prompt: Return the `id` of orders that are either `paid` with an amount of at least 200, or `refunded`. Order by `id`.
+starter:
+SELECT id FROM orders
+WHERE status = 'paid' OR status = 'refunded' AND amount >= 200
+ORDER BY id;
+solution:
+SELECT id FROM orders
+WHERE (status = 'paid' AND amount >= 200) OR status = 'refunded'
+ORDER BY id;
+hint: `AND` binds tighter than `OR`. Use brackets to group the paid condition.
+
+=== sql in-between-like
+title: Hired in 2021 or 2022, names with an "a"
+level: Easy
+prompt: Return the `name` of employees hired between 2021-01-01 and 2022-12-31 (inclusive) whose name contains the letter `a` (any case). Order by `name`.
+starter:
+SELECT name FROM employees ORDER BY name;
+solution:
+SELECT name FROM employees
+WHERE hired BETWEEN '2021-01-01' AND '2022-12-31'
+  AND LOWER(name) LIKE '%a%'
+ORDER BY name;
+hint: `BETWEEN` is inclusive on both ends, and dates stored as `YYYY-MM-DD` text sort correctly.
+hint: `LOWER(name) LIKE '%a%'` matches an `a` anywhere.
+
+=== sql null-three-valued-logic
+title: Everyone not in department 1
+level: Easy
+prompt: Return the `name` of every employee who is NOT in department 1, including anyone with no department. Order by `name`.
+starter:
+SELECT name FROM employees
+WHERE dept_id <> 1
+ORDER BY name;
+solution:
+SELECT name FROM employees
+WHERE dept_id <> 1 OR dept_id IS NULL
+ORDER BY name;
+hint: `NULL <> 1` is unknown, not true, so `WHERE` drops that row.
+hint: Add `OR dept_id IS NULL`.
+
+=== sql case-expressions
+title: Salary bands
+level: Easy
+prompt: Return each employee's `name` and a `band`: `'high'` for salary 90000 or more, `'mid'` for 65000 to 89999, otherwise `'low'`. Order by `name`.
+starter:
+SELECT name, salary AS band
+FROM employees
+ORDER BY name;
+solution:
+SELECT name,
+  CASE WHEN salary >= 90000 THEN 'high'
+       WHEN salary >= 65000 THEN 'mid'
+       ELSE 'low' END AS band
+FROM employees
+ORDER BY name;
+hint: `CASE WHEN ... THEN ... WHEN ... THEN ... ELSE ... END` checks conditions top to bottom.
+
+=== sql aggregate-functions
+title: Salary summary
+level: Easy
+prompt: In one row, return the number of employees, the total payroll, the highest salary and the lowest salary.
+starter:
+SELECT salary FROM employees;
+solution:
+SELECT COUNT(*), SUM(salary), MAX(salary), MIN(salary) FROM employees;
+hint: Aggregate functions with no `GROUP BY` collapse the whole table into one row.
+
+=== sql group-by
+title: Headcount and average pay per department
+level: Easy
+prompt: For each `dept_id` that is not NULL, return `dept_id`, the number of employees and their average salary rounded to 0 decimals. Order by `dept_id`.
+starter:
+SELECT dept_id, salary FROM employees;
+solution:
+SELECT dept_id, COUNT(*) AS n, ROUND(AVG(salary)) AS avg_salary
+FROM employees
+WHERE dept_id IS NOT NULL
+GROUP BY dept_id
+ORDER BY dept_id;
+hint: `GROUP BY dept_id`, then use `COUNT(*)` and `ROUND(AVG(salary))`.
+
+=== sql having-vs-where
+title: Departments with a big payroll
+level: Medium
+prompt: Return the `dept_id` and total salary of departments whose total salary is above 150000. Ignore employees with no department. Order by `dept_id`.
+starter:
+SELECT dept_id, SUM(salary) AS total
+FROM employees
+WHERE SUM(salary) > 150000
+GROUP BY dept_id;
+solution:
+SELECT dept_id, SUM(salary) AS total
+FROM employees
+WHERE dept_id IS NOT NULL
+GROUP BY dept_id
+HAVING SUM(salary) > 150000
+ORDER BY dept_id;
+hint: `WHERE` filters rows before grouping; it can't see `SUM`. Filter groups with `HAVING`.
+
+=== sql logical-query-order
+title: Use an alias the right way
+level: Medium
+prompt: Return each employee's `name` and their monthly pay as `monthly` (salary / 12, as a whole number using integer division), only for monthly pay above 7000, highest first (ties by name).
+starter:
+SELECT name, salary / 12 AS monthly
+FROM employees
+ORDER BY monthly DESC;
+solution:
+SELECT name, salary / 12 AS monthly
+FROM employees
+WHERE salary / 12 > 7000
+ORDER BY monthly DESC, name;
+hint: `WHERE` runs before `SELECT`, so in standard SQL it can't see the alias `monthly` (SQLite is lenient, Postgres is not). Repeat the expression: `WHERE salary / 12 > 7000`.
+hint: `ORDER BY` runs after `SELECT`, so it can use `monthly`. Break ties by `name`.
+
+=== sql inner-join
+title: Employees with their department name
+level: Easy
+prompt: Return each employee's `name` with their department `name` (as `dept`). Leave out employees without a department. Order by employee name.
+starter:
+SELECT e.name, e.dept_id
+FROM employees e
+ORDER BY e.name;
+solution:
+SELECT e.name, d.name AS dept
+FROM employees e
+JOIN departments d ON d.id = e.dept_id
+ORDER BY e.name;
+hint: `JOIN departments d ON d.id = e.dept_id` keeps only matching pairs.
+
+=== sql left-and-right-join
+title: Customers with no orders
+level: Easy
+prompt: Return the `name` of customers who have never placed an order.
+order: any
+starter:
+SELECT c.name
+FROM customers c
+JOIN orders o ON o.customer_id = c.id;
+solution:
+SELECT c.name
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id
+WHERE o.id IS NULL;
+hint: A `LEFT JOIN` keeps every customer; customers without orders get NULLs in the order columns.
+hint: Keep the rows where `o.id IS NULL`.
+
+=== sql full-and-cross-join
+title: Every department, every band
+level: Easy
+prompt: Pair every department name with every band in `('junior','senior')` (use a CTE `bands(band)` with those two rows). Return `name, band` ordered by `name, band`.
+starter:
+WITH bands(band) AS (VALUES ('junior'), ('senior'))
+SELECT d.name FROM departments d;
+solution:
+WITH bands(band) AS (VALUES ('junior'), ('senior'))
+SELECT d.name, b.band
+FROM departments d CROSS JOIN bands b
+ORDER BY d.name, b.band;
+hint: `CROSS JOIN` returns every combination: 4 departments × 2 bands = 8 rows.
+
+=== sql joins-duplicate-rows
+title: Count customers, not order rows
+level: Medium
+prompt: Return the number of distinct customers in Pune who have at least one paid order, as one number.
+starter:
+SELECT COUNT(*)
+FROM customers c JOIN orders o ON o.customer_id = c.id
+WHERE c.city = 'Pune' AND o.status = 'paid';
+solution:
+SELECT COUNT(DISTINCT c.id)
+FROM customers c JOIN orders o ON o.customer_id = c.id
+WHERE c.city = 'Pune' AND o.status = 'paid';
+hint: Ana has two paid orders, so the join repeats her row. Count `DISTINCT c.id`.
+
+=== sql self-joins
+title: Who is your manager?
+level: Medium
+prompt: Return each employee's `name` and their manager's name as `manager`. Include the employee with no manager (manager shown as NULL). Order by employee name.
+starter:
+SELECT e.name, e.manager_id AS manager
+FROM employees e
+ORDER BY e.name;
+solution:
+SELECT e.name, m.name AS manager
+FROM employees e
+LEFT JOIN employees m ON m.id = e.manager_id
+ORDER BY e.name;
+hint: Join `employees` to itself: one copy `e` for the employee and one copy `m` for the manager.
+hint: Use a `LEFT JOIN` so Asha (no manager) stays.
+
+=== sql scalar-and-in-subqueries
+title: Above the company average
+level: Easy
+prompt: Return the `name` and `salary` of employees who earn more than the average salary of all employees. Order by salary, highest first, then name.
+starter:
+SELECT name, salary FROM employees
+WHERE salary > 80000
+ORDER BY salary DESC, name;
+solution:
+SELECT name, salary FROM employees
+WHERE salary > (SELECT AVG(salary) FROM employees)
+ORDER BY salary DESC, name;
+hint: A scalar subquery `(SELECT AVG(salary) FROM employees)` returns one value you can compare against.
+
+=== sql correlated-subqueries-exists
+title: Departments that have staff
+level: Medium
+prompt: Return the `name` of departments that have at least one employee, using `EXISTS`. Order by name.
+starter:
+SELECT name FROM departments ORDER BY name;
+solution:
+SELECT d.name FROM departments d
+WHERE EXISTS (SELECT 1 FROM employees e WHERE e.dept_id = d.id)
+ORDER BY d.name;
+hint: Inside `EXISTS (...)`, refer to the outer row: `WHERE e.dept_id = d.id`.
+
+=== sql ctes-with
+title: Departments above the average department size
+level: Medium
+prompt: Using a CTE, count employees per department (skip NULL departments), then return the `dept_id` and count of departments whose count is above the average count. Order by `dept_id`.
+starter:
+WITH sizes AS (
+  SELECT dept_id, COUNT(*) AS n FROM employees GROUP BY dept_id
+)
+SELECT * FROM sizes;
+solution:
+WITH sizes AS (
+  SELECT dept_id, COUNT(*) AS n
+  FROM employees WHERE dept_id IS NOT NULL
+  GROUP BY dept_id
+)
+SELECT dept_id, n FROM sizes
+WHERE n > (SELECT AVG(n) FROM sizes)
+ORDER BY dept_id;
+hint: You can read a CTE twice: once in `FROM`, once in a subquery.
+
+=== sql recursive-ctes
+title: Everyone under Asha
+level: Hard
+prompt: Return the `name` of every employee who reports to Asha (id 1), directly or indirectly. Order by name.
+starter:
+SELECT name FROM employees WHERE manager_id = 1 ORDER BY name;
+solution:
+WITH RECURSIVE team(id) AS (
+  SELECT id FROM employees WHERE manager_id = 1
+  UNION ALL
+  SELECT e.id FROM employees e JOIN team t ON e.manager_id = t.id
+)
+SELECT e.name FROM employees e JOIN team t ON t.id = e.id
+ORDER BY e.name;
+hint: Anchor: Asha's direct reports. Recursive part: people whose manager is already in the CTE.
+
+=== sql over-and-partition-by
+title: Pay versus the department average
+level: Medium
+prompt: For employees with a department, return `name`, `salary` and their department's average salary as `dept_avg` (rounded to 0 decimals), keeping every employee row. Order by name.
+starter:
+SELECT dept_id, AVG(salary) FROM employees GROUP BY dept_id;
+solution:
+SELECT name, salary,
+  ROUND(AVG(salary) OVER (PARTITION BY dept_id)) AS dept_avg
+FROM employees
+WHERE dept_id IS NOT NULL
+ORDER BY name;
+hint: `GROUP BY` collapses rows; a window `AVG(...) OVER (PARTITION BY dept_id)` keeps them.
+
+=== sql row-number-rank-dense-rank
+title: Rank salaries with ties
+level: Medium
+prompt: Return every employee's `name`, `salary` and a `rnk` where equal salaries share a rank and the next rank is not skipped (highest salary = 1). Order by `rnk`, then name.
+starter:
+SELECT name, salary,
+  ROW_NUMBER() OVER (ORDER BY salary DESC) AS rnk
+FROM employees
+ORDER BY rnk, name;
+solution:
+SELECT name, salary,
+  DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk
+FROM employees
+ORDER BY rnk, name;
+hint: `RANK` leaves gaps after ties; `DENSE_RANK` does not.
+
+=== sql lag-and-lead
+title: Gap since the customer's previous order
+level: Medium
+prompt: For every order, return `id`, `customer_id`, `amount` and the same customer's previous order amount as `prev_amount` (NULL for their first order), ordered by `ordered` date within each customer. Order the output by `customer_id`, then `ordered`.
+starter:
+SELECT id, customer_id, amount
+FROM orders
+ORDER BY customer_id, ordered;
+solution:
+SELECT id, customer_id, amount,
+  LAG(amount) OVER (PARTITION BY customer_id ORDER BY ordered) AS prev_amount
+FROM orders
+ORDER BY customer_id, ordered;
+hint: `LAG(amount) OVER (PARTITION BY customer_id ORDER BY ordered)` looks one row back inside each customer.
+
+=== sql running-totals-and-frames
+title: Running revenue from paid orders
+level: Medium
+prompt: For paid orders only, return `id`, `ordered`, `amount` and a running total `running` in date order.
+starter:
+SELECT id, ordered, amount
+FROM orders
+WHERE status = 'paid'
+ORDER BY ordered;
+solution:
+SELECT id, ordered, amount,
+  SUM(amount) OVER (ORDER BY ordered ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running
+FROM orders
+WHERE status = 'paid'
+ORDER BY ordered;
+hint: `SUM(amount) OVER (ORDER BY ordered)` adds up everything so far.
+
+=== sql insert-update-delete
+title: Give Pune a raise
+level: Easy
+prompt: Add 10% to the amount of every paid order from customers in Pune (use an `UPDATE` with a subquery). The check shows the orders table afterwards.
+check: SELECT id, amount FROM orders ORDER BY id;
+starter:
+UPDATE orders SET amount = amount * 1.1;
+solution:
+UPDATE orders SET amount = amount * 1.1
+WHERE status = 'paid'
+  AND customer_id IN (SELECT id FROM customers WHERE city = 'Pune');
+hint: Without a `WHERE`, `UPDATE` changes every row.
+hint: `customer_id IN (SELECT id FROM customers WHERE city = 'Pune')`
+
+=== sql keys-and-constraints
+title: A table that protects itself
+level: Medium
+prompt: Create `users` with `id` INTEGER PRIMARY KEY, `email` TEXT that must be present and unique, and `age` INTEGER that must be 13 or more. Then insert (1, 'a@x.io', 20). The check reads your table definition.
+setup:
+CREATE TABLE _log (ok INTEGER);
+check: SELECT (SELECT COUNT(*) FROM users) AS rows_kept, (SELECT sql LIKE '%UNIQUE%' AND sql LIKE '%NOT NULL%' AND sql LIKE '%CHECK%' FROM sqlite_master WHERE name = 'users') AS has_rules;
+starter:
+CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, age INTEGER);
+INSERT INTO users VALUES (1, 'a@x.io', 20);
+solution:
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  age INTEGER CHECK (age >= 13)
+);
+INSERT INTO users VALUES (1, 'a@x.io', 20);
+hint: Column rules go after the type: `email TEXT NOT NULL UNIQUE`.
+hint: `age INTEGER CHECK (age >= 13)`
+
+=== sql transactions-and-acid
+title: Move money safely
+level: Medium
+prompt: Move 30 from account 1 (Ana) to account 2 (Raj) inside one transaction, so both changes happen together.
+setup:
+CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0));
+INSERT INTO accounts VALUES (1,'Ana',100),(2,'Raj',50);
+check: SELECT id, owner, balance FROM accounts ORDER BY id;
+starter:
+BEGIN;
+UPDATE accounts SET balance = balance - 30 WHERE id = 1;
+COMMIT;
+solution:
+BEGIN;
+UPDATE accounts SET balance = balance - 30 WHERE id = 1;
+UPDATE accounts SET balance = balance + 30 WHERE id = 2;
+COMMIT;
+hint: A transfer is two updates: take from one account and add to the other, between `BEGIN` and `COMMIT`.
+
+=== sql isolation-levels
+title: Read your own write, then undo it
+level: Medium
+prompt: In a transaction, set Raj's balance (id 2) to 0, then roll the transaction back. The check shows the balances afterwards: nothing should have changed.
+setup:
+CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, balance INTEGER NOT NULL CHECK (balance >= 0));
+INSERT INTO accounts VALUES (1,'Ana',100),(2,'Raj',50);
+check: SELECT id, balance FROM accounts ORDER BY id;
+starter:
+UPDATE accounts SET balance = 0 WHERE id = 2;
+solution:
+BEGIN;
+UPDATE accounts SET balance = 0 WHERE id = 2;
+ROLLBACK;
+hint: Wrap the update in `BEGIN; ... ROLLBACK;`. Uncommitted changes are thrown away.
+
+=== sql how-indexes-work
+title: Index the column you search
+level: Easy
+prompt: Create an index named `idx_emp_hired` on `employees(hired)`, then select the `name` of employees hired in 2021, ordered by name.
+starter:
+SELECT name FROM employees WHERE hired LIKE '2021%' ORDER BY name;
+check: SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_emp_hired') AS has_index, (SELECT GROUP_CONCAT(name) FROM (SELECT name FROM employees WHERE hired >= '2021-01-01' AND hired < '2022-01-01' ORDER BY name)) AS names;
+solution:
+CREATE INDEX idx_emp_hired ON employees(hired);
+SELECT name FROM employees
+WHERE hired >= '2021-01-01' AND hired < '2022-01-01'
+ORDER BY name;
+hint: `CREATE INDEX idx_emp_hired ON employees(hired);`
+hint: A range like `hired >= '2021-01-01' AND hired < '2022-01-01'` can use the index.
+
+=== sql reading-a-query-plan
+title: Make the plan use an index
+level: Medium
+prompt: Create an index so that `SELECT name FROM employees WHERE dept_id = 2` uses it. The check looks for an index on that column. (Try `EXPLAIN QUERY PLAN` before and after: SCAN becomes SEARCH.)
+check: SELECT COUNT(*) AS dept_id_indexes FROM sqlite_master WHERE type = 'index' AND tbl_name = 'employees' AND sql LIKE '%dept_id%';
+starter:
+-- add an index here
+SELECT name FROM employees WHERE dept_id = 2;
+solution:
+CREATE INDEX idx_emp_dept ON employees(dept_id);
+SELECT name FROM employees WHERE dept_id = 2;
+hint: `CREATE INDEX idx_emp_dept ON employees(dept_id);`
+
+
+=== sql normalization-vs-denormalization
+title: Split a flat table
+level: Medium
+prompt: `flat_orders` repeats each customer's city on every order. Create `customers(name TEXT PRIMARY KEY, city TEXT)` filled with one row per customer from `flat_orders`, then select all customers ordered by name.
+setup:
+CREATE TABLE flat_orders (order_id INTEGER, customer TEXT, city TEXT, amount INTEGER);
+INSERT INTO flat_orders VALUES (101,'Ana','Pune',250),(103,'Ana','Pune',40),(105,'Ana','Pune',120),(102,'Raj','Delhi',80);
+starter:
+SELECT customer, city FROM flat_orders ORDER BY customer;
+solution:
+CREATE TABLE customers (name TEXT PRIMARY KEY, city TEXT);
+INSERT INTO customers SELECT DISTINCT customer, city FROM flat_orders;
+SELECT name, city FROM customers ORDER BY name;
+hint: `INSERT INTO customers SELECT DISTINCT customer, city FROM flat_orders;`
+
+=== sql second-highest-salary
+title: Third highest distinct salary
+level: Medium
+prompt: Return the third highest distinct salary as one value (NULL if there is none).
+starter:
+SELECT MAX(salary) FROM employees;
+solution:
+SELECT (SELECT DISTINCT salary FROM employees
+        ORDER BY salary DESC LIMIT 1 OFFSET 2) AS third_highest;
+hint: `DISTINCT` first, so 95000 counts once. Then `ORDER BY salary DESC LIMIT 1 OFFSET 2`.
+hint: Wrap it in `SELECT (...)` so an empty answer becomes NULL instead of no row.
+
+=== sql top-n-per-group
+title: Top earner in each department
+level: Medium
+prompt: Return `dept_id`, `name` and `salary` of the single highest-paid employee in each department (skip employees with no department). Break salary ties by name A-Z. Order by `dept_id`.
+starter:
+SELECT dept_id, name, salary
+FROM employees;
+solution:
+WITH r AS (
+  SELECT dept_id, name, salary,
+    ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC, name) AS rn
+  FROM employees
+  WHERE dept_id IS NOT NULL
+)
+SELECT dept_id, name, salary FROM r WHERE rn = 1 ORDER BY dept_id;
+hint: Number the rows inside each department with `ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC, name)`.
+hint: Put that in a CTE, then keep `rn = 1`.
+
+=== sql duplicates-and-dedupe
+title: Keep the first signup per email
+level: Medium
+prompt: Delete duplicate signups, keeping only the earliest row (lowest `id`) for each email. The check shows what is left.
+check: SELECT id, email FROM signups ORDER BY id;
+starter:
+DELETE FROM signups WHERE email = 'mo@x.io';
+solution:
+DELETE FROM signups
+WHERE id NOT IN (SELECT MIN(id) FROM signups GROUP BY email);
+hint: `SELECT MIN(id) FROM signups GROUP BY email` gives the row to keep for each email.
+hint: Delete every row whose id is `NOT IN` that list.
+
+=== sql month-over-month-growth
+title: Month-over-month change
+level: Medium
+prompt: Return `month`, `amount` and the percent change from the previous month as `pct` (rounded to 1 decimal; NULL for the first month). Order by month.
+starter:
+SELECT month, amount FROM revenue ORDER BY month;
+solution:
+SELECT month, amount,
+  ROUND(100.0 * (amount - LAG(amount) OVER (ORDER BY month))
+        / LAG(amount) OVER (ORDER BY month), 1) AS pct
+FROM revenue
+ORDER BY month;
+hint: `LAG(amount) OVER (ORDER BY month)` is last month's amount.
+hint: Multiply by `100.0` (not `100`) so integer division doesn't round to 0.
+
+=== sql gaps-and-islands
+title: Login streaks
+level: Hard
+prompt: For each user, find each streak of consecutive login days: return `user_id`, `start_day`, `end_day` and `days`. Order by `user_id`, `start_day`.
+starter:
+SELECT user_id, day FROM logins ORDER BY user_id, day;
+solution:
+WITH g AS (
+  SELECT user_id, day,
+    julianday(day) - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) AS grp
+  FROM logins
+)
+SELECT user_id, MIN(day) AS start_day, MAX(day) AS end_day, COUNT(*) AS days
+FROM g
+GROUP BY user_id, grp
+ORDER BY user_id, start_day;
+hint: In a streak, date minus row number stays constant. Use `julianday(day) - ROW_NUMBER() OVER (...)` as a group key.
+
+=== sql data-quality-checks-in-sql
+title: One query, three data checks
+level: Medium
+prompt: Return one row with three counts: `missing_email` (customers with NULL email), `dup_ids` (customer ids that appear more than once) and `orphan_orders` (orders whose `customer_id` has no customer).
+starter:
+SELECT COUNT(*) AS missing_email FROM customers;
+solution:
+SELECT
+  (SELECT COUNT(*) FROM customers WHERE email IS NULL) AS missing_email,
+  (SELECT COUNT(*) FROM (SELECT id FROM customers GROUP BY id HAVING COUNT(*) > 1)) AS dup_ids,
+  (SELECT COUNT(*) FROM orders o WHERE NOT EXISTS
+     (SELECT 1 FROM customers c WHERE c.id = o.customer_id)) AS orphan_orders;
+hint: Each check is its own scalar subquery inside one `SELECT`.
+hint: Duplicates: `GROUP BY id HAVING COUNT(*) > 1`. Orphans: `NOT EXISTS`.
+
+=== sql incremental-loads-with-upsert
+title: Upsert only newer rows
+level: Hard
+prompt: Merge `staging` into `target`: insert new ids, and update an existing id only when the staging row's `updated_at` is newer. The check shows `target` afterwards.
+check: SELECT id, email, plan, updated_at FROM target ORDER BY id;
+starter:
+INSERT OR REPLACE INTO target SELECT * FROM staging;
+solution:
+INSERT INTO target (id, email, plan, updated_at)
+SELECT id, email, plan, updated_at FROM staging WHERE true
+ON CONFLICT(id) DO UPDATE SET
+  email = excluded.email, plan = excluded.plan, updated_at = excluded.updated_at
+WHERE excluded.updated_at > target.updated_at;
+hint: `INSERT ... ON CONFLICT(id) DO UPDATE SET ... WHERE excluded.updated_at > target.updated_at`
+hint: SQLite needs `WHERE true` after `SELECT ... FROM staging` before `ON CONFLICT`, to avoid a parsing ambiguity.
+
+=== sql sessionizing-events
+title: Count sessions per user
+level: Hard
+prompt: A new session starts when a user has been idle for more than 30 time units (or on their first event). Return `user_id` and the number of sessions as `sessions`, ordered by `user_id`.
+starter:
+SELECT user_id, COUNT(*) AS sessions FROM events GROUP BY user_id ORDER BY user_id;
+solution:
+WITH flagged AS (
+  SELECT user_id,
+    CASE WHEN ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) <= 30
+         THEN 0 ELSE 1 END AS new_session
+  FROM events
+)
+SELECT user_id, SUM(new_session) AS sessions
+FROM flagged GROUP BY user_id ORDER BY user_id;
+hint: Compare each event's `ts` with the previous one using `LAG`. The first event's `LAG` is NULL, so the `CASE` falls to `ELSE 1`.
+hint: Sum the new-session flags per user.
+
+=== sql slowly-changing-dimensions-in-sql
+title: Type 2 change: C1 moves to Mumbai
+level: Hard
+prompt: On 2026-01-01 customer `C1` moved to Mumbai. Close the current row (set `valid_to = '2026-01-01'`, `is_current = 0`) and insert a new current row with `customer_key` 3. The check shows the dimension afterwards.
+check: SELECT customer_key, customer_id, city, valid_from, valid_to, is_current FROM dim_customer ORDER BY customer_key;
+starter:
+UPDATE dim_customer SET city = 'Mumbai' WHERE customer_id = 'C1';
+solution:
+UPDATE dim_customer SET valid_to = '2026-01-01', is_current = 0
+WHERE customer_id = 'C1' AND is_current = 1;
+INSERT INTO dim_customer VALUES (3, 'C1', 'Mumbai', '2026-01-01', '9999-12-31', 1);
+hint: Type 2 keeps history: never overwrite the city. Close the old row, then insert a new one.
+
+=== sql star-schema-queries
+title: Revenue by category and month
+level: Medium
+prompt: Join the fact table to its dimensions and return `category`, `month` and total `revenue`, ordered by `category`, then `month`.
+starter:
+SELECT product_key, date_key, SUM(revenue) FROM fact_sales GROUP BY 1, 2;
+solution:
+SELECT p.category, d.month, SUM(f.revenue) AS revenue
+FROM fact_sales f
+JOIN dim_product p ON p.product_key = f.product_key
+JOIN dim_date d ON d.date_key = f.date_key
+GROUP BY p.category, d.month
+ORDER BY p.category, d.month;
+hint: Join `fact_sales` to `dim_product` and `dim_date` on their keys, then `GROUP BY` the two labels.

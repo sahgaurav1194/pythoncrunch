@@ -1,0 +1,4714 @@
+{
+ "applied-ml-engineer-21": {
+  "hints": [
+   "One small pipeline per column type: <code>make_pipeline(SimpleImputer(...), StandardScaler())</code> and <code>make_pipeline(SimpleImputer(strategy=&quot;constant&quot;, fill_value=&quot;unknown&quot;), OneHotEncoder(...))</code>.",
+   "<code>ColumnTransformer([(&quot;num&quot;, num, [&quot;age&quot;, &quot;income&quot;]), (&quot;cat&quot;, cat, [&quot;city&quot;])])</code>"
+  ],
+  "id": "iq:applied-ml-engineer-21",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Build <code>make_preprocessor()</code> returning a scikit-learn <code>ColumnTransformer</code> that, for <code>age</code> and <code>income</code>, fills missing values with the median and standard-scales them, and for <code>city</code>, fills missing values with <code>&quot;unknown&quot;</code> and one-hot encodes it (dense output, ignore unseen categories). Numeric columns come first.",
+  "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\n\ndf = pd.DataFrame({\"age\": [20, 30, None, 50], \"income\": [1.0, 2.0, 3.0, None],\n                   \"city\": [\"Pune\", None, \"Goa\", \"Pune\"]})\n\ndef make_preprocessor():\n    num = make_pipeline(SimpleImputer(strategy=\"median\"), StandardScaler())\n    cat = make_pipeline(SimpleImputer(strategy=\"constant\", fill_value=\"unknown\"),\n                        OneHotEncoder(handle_unknown=\"ignore\", sparse_output=False))\n    return ColumnTransformer([(\"num\", num, [\"age\", \"income\"]), (\"cat\", cat, [\"city\"])])",
+  "starter": "import numpy as np\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\n\ndf = pd.DataFrame({\"age\": [20, 30, None, 50], \"income\": [1.0, 2.0, 3.0, None],\n                   \"city\": [\"Pune\", None, \"Goa\", \"Pune\"]})\n\ndef make_preprocessor():\n    return ColumnTransformer([], remainder=\"passthrough\")",
+  "tests": [
+   {
+    "expect": "[[-1.1471, -1.4142, 0.0, 1.0, 0.0], [-0.2294, 0.0, 0.0, 0.0, 1.0], [-0.2294, 1.4142, 1.0, 0.0, 0.0], [1.6059, 0.0, 0.0, 1.0, 0.0]]",
+    "expr": "make_preprocessor().fit_transform(df).round(4)"
+   },
+   {
+    "expect": "[[-0.2294, 0.0, 0.0, 0.0, 0.0]]",
+    "expr": "p = make_preprocessor().fit(df); p.transform(pd.DataFrame({\"age\": [30], \"income\": [2.0], \"city\": [\"Delhi\"]})).round(4)"
+   }
+  ],
+  "title": "Preprocess mixed columns"
+ },
+ "applied-ml-engineer-26": {
+  "hints": [
+   "Inherit <code>BaseEstimator, TransformerMixin</code>; <code>__init__</code> only stores the parameters (that&#x27;s what <code>get_params</code> reads).",
+   "Learn in <code>fit</code> (attributes ending in <code>_</code>), <code>return self</code>; apply in <code>transform</code> with <code>np.clip</code>."
+  ],
+  "id": "iq:applied-ml-engineer-26",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>Clipper(lower_q=0.05, upper_q=0.95)</code>, a scikit-learn transformer that learns per-column quantiles in <code>fit</code> (stored as <code>low_</code> and <code>high_</code>) and clips values to them in <code>transform</code>. It must work inside a <code>Pipeline</code>.",
+  "solution": "import numpy as np\nfrom sklearn.base import BaseEstimator, TransformerMixin\n\nclass Clipper(BaseEstimator, TransformerMixin):\n    def __init__(self, lower_q=0.05, upper_q=0.95):\n        self.lower_q = lower_q\n        self.upper_q = upper_q\n\n    def fit(self, X, y=None):\n        X = np.asarray(X, float)\n        self.low_ = np.quantile(X, self.lower_q, axis=0)\n        self.high_ = np.quantile(X, self.upper_q, axis=0)\n        return self\n\n    def transform(self, X):\n        return np.clip(np.asarray(X, float), self.low_, self.high_)",
+  "starter": "import numpy as np\nfrom sklearn.base import BaseEstimator, TransformerMixin\n\nclass Clipper(BaseEstimator, TransformerMixin):\n    def __init__(self, lower_q=0.05, upper_q=0.95):\n        self.lower_q = lower_q\n        self.upper_q = upper_q\n\n    def transform(self, X):\n        return X",
+  "tests": [
+   {
+    "expect": "[[1.0, 10.0], [2.0, 20.0], [3.0, 30.0], [4.0, 40.0], [4.0, 40.0]]",
+    "expr": "X = np.array([[1, 10], [2, 20], [3, 30], [4, 40], [100, 50]])\nClipper(0.0, 0.75).fit_transform(X)"
+   },
+   {
+    "expect": "[[2.0, 20.0], [4.0, 40.0]]",
+    "expr": "X = np.array([[1, 10], [2, 20], [3, 30], [4, 40], [100, 50]])\nc = Clipper(0.25, 0.75).fit(X); (c.low_, c.high_)"
+   },
+   {
+    "expect": "[[-1.4142], [0.7071], [0.7071]]",
+    "expr": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nmake_pipeline(Clipper(0.0, 0.5), StandardScaler()).fit_transform([[1.0], [2.0], [9.0]]).round(4)"
+   },
+   {
+    "expect": "{'lower_q': 0.1, 'upper_q': 0.95}",
+    "expr": "Clipper(lower_q=0.1).get_params()"
+   }
+  ],
+  "title": "A custom transformer"
+ },
+ "applied-ml-engineer-33": {
+  "hints": [
+   "With duplicate starting points (two identical seeds), one cluster gets no points: re-seed it at the point farthest from its assigned centroid.",
+   "Stop when an assignment equals the previous one."
+  ],
+  "id": "iq:applied-ml-engineer-33",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>kmeans(X, k, iters=50)</code>: start from the first <code>k</code> points, assign by nearest centroid (lowest index wins ties), update to cluster means, and re-seed an EMPTY cluster with the point farthest from its current centroid. Stop early when labels stop changing. Raise <code>ValueError</code> if <code>k</code> is larger than the number of points. Return <code>(centroids, labels)</code>.",
+  "solution": "import numpy as np\n\ndef kmeans(X, k, iters=50):\n    X = np.asarray(X, float)\n    if k > len(X):\n        raise ValueError(\"k > number of points\")\n    C = X[:k].copy()\n    labels = None\n    for _ in range(iters):\n        d = ((X[:, None, :] - C[None]) ** 2).sum(axis=2)\n        new = d.argmin(axis=1)\n        if labels is not None and (new == labels).all():\n            break\n        labels = new\n        for j in range(k):\n            if (labels == j).any():\n                C[j] = X[labels == j].mean(axis=0)\n            else:\n                far = d[np.arange(len(X)), labels].argmax()\n                C[j] = X[far]\n    return C, labels",
+  "starter": "import numpy as np\n\ndef kmeans(X, k, iters=50):\n    X = np.asarray(X, float)\n    return X[:k].copy(), np.zeros(len(X), dtype=int)",
+  "tests": [
+   {
+    "expect": "[[[0.0, 0.5], [9.0, 8.5]], [0, 0, 1, 1]]",
+    "expr": "c, l = kmeans([[0, 0], [0, 1], [9, 9], [9, 8]], 2); (c, l)"
+   },
+   {
+    "expect": "[[[0.0], [5.5]], [0, 0, 1, 1]]",
+    "expr": "c, l = kmeans([[0.0], [0.0], [5.0], [6.0]], 2); (c, l)"
+   },
+   {
+    "expect": "'ValueError'",
+    "expr": "error_of(lambda: kmeans([[1, 2]], 2))"
+   }
+  ],
+  "title": "k-means with edge cases"
+ },
+ "applied-ml-engineer-34": {
+  "hints": [
+   "The gradient of mean log-loss is <code>X.T @ (p - y) / n</code> for the weights and <code>mean(p - y)</code> for the bias, where <code>p = sigmoid(X @ w + b)</code>."
+  ],
+  "id": "iq:applied-ml-engineer-34",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>train(X, y, lr=0.5, epochs=500)</code> for logistic regression with gradient descent on the mean log-loss (start from zeros; return <code>(w, b)</code>), and <code>predict_proba(X, w, b)</code>.",
+  "solution": "import numpy as np\n\ndef sigmoid(z):\n    return 1 / (1 + np.exp(-z))\n\ndef train(X, y, lr=0.5, epochs=500):\n    X, y = np.asarray(X, float), np.asarray(y, float)\n    w, b = np.zeros(X.shape[1]), 0.0\n    for _ in range(epochs):\n        p = sigmoid(X @ w + b)\n        w -= lr * X.T @ (p - y) / len(y)\n        b -= lr * (p - y).mean()\n    return w, b\n\ndef predict_proba(X, w, b):\n    return sigmoid(np.asarray(X, float) @ w + b)",
+  "starter": "import numpy as np\n\ndef sigmoid(z):\n    return 1 / (1 + np.exp(-z))\n\ndef train(X, y, lr=0.5, epochs=500):\n    return np.zeros(np.asarray(X).shape[1]), 0.0\n\ndef predict_proba(X, w, b):\n    return np.full(len(X), 0.5)",
+  "tests": [
+   {
+    "expect": "[[3.082, -5.157], -1.876]",
+    "expr": "X = [[0, 1], [1, 1], [2, 0], [3, 0]]; y = [0, 0, 1, 1]\nw, b = train(X, y); (w.round(3), round(b, 3))"
+   },
+   {
+    "expect": "[0, 0, 1, 1]",
+    "expr": "X = [[0, 1], [1, 1], [2, 0], [3, 0]]; y = [0, 0, 1, 1]\nw, b = train(X, y); (predict_proba(X, w, b) > 0.5).astype(int)"
+   }
+  ],
+  "title": "Logistic regression by hand"
+ },
+ "applied-ml-engineer-35": {
+  "hints": [
+   "Subtract the row max before <code>exp</code>, so huge logits don&#x27;t overflow; softmax doesn&#x27;t change.",
+   "The gradient is <code>(softmax - one_hot) / batch_size</code>."
+  ],
+  "id": "iq:applied-ml-engineer-35",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>softmax_ce(logits, y)</code> for a batch: return <code>(loss, grad)</code> where <code>loss</code> is the mean cross-entropy and <code>grad</code> is d(loss)/d(logits). Make it numerically stable for huge logits.",
+  "solution": "import numpy as np\n\ndef softmax_ce(logits, y):\n    z = np.asarray(logits, float)\n    z = z - z.max(axis=1, keepdims=True)\n    p = np.exp(z)\n    p /= p.sum(axis=1, keepdims=True)\n    n = len(y)\n    loss = -np.log(p[np.arange(n), y]).mean()\n    grad = p.copy()\n    grad[np.arange(n), y] -= 1\n    return loss, grad / n",
+  "starter": "import numpy as np\n\ndef softmax_ce(logits, y):\n    z = np.asarray(logits, float)\n    p = np.exp(z) / np.exp(z).sum(axis=1, keepdims=True)\n    return 0.0, p",
+  "tests": [
+   {
+    "expect": "[0.3069, [[-0.1705, 0.1212, 0.0493], [0.0556, -0.0893, 0.0337]]]",
+    "expr": "loss, g = softmax_ce([[2.0, 1.0, 0.1], [0.5, 2.5, 0.0]], [0, 1]); (round(loss, 4), g.round(4))"
+   },
+   {
+    "expect": "[-0.0, [[0.0, 0.0], [0.0, 0.0]]]",
+    "expr": "loss, g = softmax_ce([[1000.0, 0.0], [0.0, 1000.0]], [0, 1]); (round(loss, 4), g.round(4))"
+   }
+  ],
+  "title": "Softmax cross-entropy and its gradient"
+ },
+ "applied-ml-engineer-36": {
+  "hints": [
+   "Mask BEFORE softmax: set the scores above the diagonal to <code>-inf</code> (<code>np.tril</code> gives the allowed positions). <code>exp(-inf)</code> is 0.",
+   "Scale by <code>sqrt(d_k)</code> so the softmax doesn&#x27;t saturate as dimensions grow."
+  ],
+  "id": "iq:applied-ml-engineer-36",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>attention(X, Wq, Wk, Wv)</code> for one sequence <code>X</code> (T×d): Q, K, V projections, scores <code>QKᵀ/√d_k</code>, a causal mask so position t only sees positions ≤ t, a row-wise stable softmax, and the output <code>weights @ V</code>. Return <code>(out, weights)</code>.",
+  "solution": "import numpy as np\n\ndef attention(X, Wq, Wk, Wv):\n    X = np.asarray(X, float)\n    Q, K, V = X @ Wq, X @ Wk, X @ Wv\n    s = Q @ K.T / np.sqrt(K.shape[1])\n    T = len(X)\n    s = np.where(np.tril(np.ones((T, T), bool)), s, -np.inf)\n    s = s - s.max(axis=1, keepdims=True)\n    w = np.exp(s)\n    w /= w.sum(axis=1, keepdims=True)\n    return w @ V, w",
+  "starter": "import numpy as np\n\ndef attention(X, Wq, Wk, Wv):\n    X = np.asarray(X, float)\n    V = X @ Wv\n    return V, np.eye(len(X))",
+  "tests": [
+   {
+    "expect": "[[[1.0, 0.0], [0.3302, 0.6698], [0.7517, 0.7517]], [[1.0, 0.0, 0.0], [0.3302, 0.6698, 0.0], [0.2483, 0.2483, 0.5035]]]",
+    "expr": "X = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]); I = np.eye(2)\nout, w = attention(X, I, I, I); (out.round(4), w.round(4))"
+   },
+   {
+    "expect": "[[2.5, -0.5], [2.1226, -1.019]]",
+    "expr": "X = np.array([[1.0, 2.0], [3.0, -1.0]]); W = np.array([[0.5, -1.0], [1.0, 0.25]])\nout, w = attention(X, W, W.T, W); out.round(4)"
+   }
+  ],
+  "title": "Causal self-attention in NumPy"
+ },
+ "applied-ml-engineer-37": {
+  "hints": [
+   "Sort scores, give each its rank (1 = lowest), averaging ranks within a tie group.",
+   "AUC = (sum of positive ranks − n_pos(n_pos+1)/2) / (n_pos × n_neg)."
+  ],
+  "id": "iq:applied-ml-engineer-37",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>auc(y, scores)</code> in O(n log n) using ranks (the Mann-Whitney U statistic), averaging ranks for tied scores. It must handle 100,000 rows quickly.",
+  "solution": "import numpy as np\n\ndef auc(y, scores):\n    y, s = np.asarray(y), np.asarray(scores, float)\n    order = np.argsort(s, kind=\"mergesort\")\n    ranks = np.empty(len(s))\n    sorted_s = s[order]\n    i = 0\n    while i < len(s):\n        j = i\n        while j + 1 < len(s) and sorted_s[j + 1] == sorted_s[i]:\n            j += 1\n        ranks[order[i:j + 1]] = (i + j) / 2 + 1\n        i = j + 1\n    n_pos, n_neg = (y == 1).sum(), (y == 0).sum()\n    u = ranks[y == 1].sum() - n_pos * (n_pos + 1) / 2\n    return float(u / (n_pos * n_neg))",
+  "starter": "def auc(y, scores):\n    pos = [s for t, s in zip(y, scores) if t == 1]\n    neg = [s for t, s in zip(y, scores) if t == 0]\n    return sum((p > n) + 0.5 * (p == n) for p in pos for n in neg) / (len(pos) * len(neg))",
+  "tests": [
+   {
+    "expect": "0.75",
+    "expr": "auc([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8])"
+   },
+   {
+    "expect": "0.5",
+    "expr": "auc([1, 1, 0, 0], [0.5, 0.5, 0.5, 0.5])"
+   },
+   {
+    "expect": "0.583333333",
+    "expr": "auc([0, 1, 0, 1, 1], [1, 2, 2, 3, 0])"
+   },
+   {
+    "expect": "0.5488",
+    "expr": "y = [i % 2 for i in range(100000)]; s = [(i * 7919) % 100003 + (i % 2) * 5000 for i in range(100000)]; round(auc(y, s), 4)"
+   }
+  ],
+  "title": "ROC AUC with ranks"
+ },
+ "applied-ml-engineer-38": {
+  "hints": [
+   "Keep the k best seen so far in a min-heap; the smallest of them is <code>heap[0]</code>. A new score bigger than that replaces it (<code>heapreplace</code>).",
+   "Don&#x27;t build a list of the whole stream: in a real interview it has a billion items."
+  ],
+  "id": "iq:applied-ml-engineer-38",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>top_k(stream, k)</code> that returns the <code>k</code> largest scores from an iterable, largest first, using a min-heap of size <code>k</code> (O(n log k) time, O(k) memory).",
+  "solution": "import heapq\n\ndef top_k(stream, k):\n    heap = []\n    for x in stream:\n        if len(heap) < k:\n            heapq.heappush(heap, x)\n        elif x > heap[0]:\n            heapq.heapreplace(heap, x)\n    return sorted(heap, reverse=True)",
+  "starter": "def top_k(stream, k):\n    best = []\n    # keep at most k items here\n    return best",
+  "tests": [
+   {
+    "expect": "[9, 9, 7]",
+    "expr": "top_k(iter([5, 1, 9, 3, 7, 9]), 3)"
+   },
+   {
+    "expect": "[]",
+    "expr": "top_k(iter([]), 2)"
+   },
+   {
+    "expect": "[999999, 999995, 999991]",
+    "expr": "top_k((x * 37 % 1000003 for x in range(200000)), 3)"
+   },
+   {
+    "expect": "[299999, 299998]",
+    "expr": "top_k((i for i in range(300000)), 2)"
+   }
+  ],
+  "title": "Top k from a huge stream"
+ },
+ "applied-ml-engineer-39": {
+  "hints": [
+   "For each rating: <code>err = r - P[u] @ Q[i]</code>, then <code>P[u] += lr * (err * Q[i] - reg * P[u])</code> and the same for <code>Q[i]</code>.",
+   "Use the OLD <code>P[u]</code> when updating <code>Q[i]</code> (copy it first)."
+  ],
+  "id": "iq:applied-ml-engineer-39",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>factorize(ratings, n_users, n_items, k=2, lr=0.05, reg=0.02, epochs=300, seed=0)</code>. <code>ratings</code> is a list of <code>(user, item, rating)</code>. Initialise <code>P</code> (users×k) and <code>Q</code> (items×k) with <code>np.random.default_rng(seed).normal(0, 0.1, size)</code> (P first, then Q), loop over the ratings in the given order each epoch, and apply the SGD update with L2 regularisation. Return <code>(P, Q)</code>.",
+  "solution": "import numpy as np\n\ndef factorize(ratings, n_users, n_items, k=2, lr=0.05, reg=0.02, epochs=300, seed=0):\n    rng = np.random.default_rng(seed)\n    P = rng.normal(0, 0.1, (n_users, k))\n    Q = rng.normal(0, 0.1, (n_items, k))\n    for _ in range(epochs):\n        for u, i, r in ratings:\n            err = r - P[u] @ Q[i]\n            pu = P[u].copy()\n            P[u] += lr * (err * Q[i] - reg * P[u])\n            Q[i] += lr * (err * pu - reg * Q[i])\n    return P, Q",
+  "starter": "import numpy as np\n\ndef factorize(ratings, n_users, n_items, k=2, lr=0.05, reg=0.02, epochs=300, seed=0):\n    rng = np.random.default_rng(seed)\n    P = rng.normal(0, 0.1, (n_users, k))\n    Q = rng.normal(0, 0.1, (n_items, k))\n    return P, Q",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "R = [(0, 0, 5), (0, 1, 3), (1, 0, 4), (1, 2, 1), (2, 1, 2), (2, 2, 5)]\nP, Q = factorize(R, 3, 3)\nround(float(np.mean([(r - P[u] @ Q[i]) ** 2 for u, i, r in R])), 2) < 0.1"
+   },
+   {
+    "expect": "[[4.98, 2.98, 1.47], [3.97, 2.34, 1.0], [2.04, 1.99, 4.97]]",
+    "expr": "R = [(0, 0, 5), (0, 1, 3), (1, 0, 4), (1, 2, 1), (2, 1, 2), (2, 2, 5)]\nP, Q = factorize(R, 3, 3); (P @ Q.T).round(2)"
+   }
+  ],
+  "title": "Matrix factorisation with SGD"
+ },
+ "applied-ml-engineer-40": {
+  "hints": [
+   "Gini = 1 − Σ p². Weighted Gini = (n_left·gini_left + n_right·gini_right) / n.",
+   "Candidate thresholds are midpoints of consecutive values from <code>np.unique</code> (which is already sorted)."
+  ],
+  "id": "iq:applied-ml-engineer-40",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>best_split(X, y)</code> for classification with Gini impurity: try every feature and every threshold halfway between consecutive distinct sorted values (left = <code>x &lt;= t</code>). Return <code>(feature, threshold, weighted_gini)</code> of the best split (lowest weighted Gini; first found wins ties), or <code>None</code> if no split exists.",
+  "solution": "import numpy as np\n\ndef gini(y):\n    if len(y) == 0:\n        return 0.0\n    _, c = np.unique(y, return_counts=True)\n    p = c / len(y)\n    return 1 - (p ** 2).sum()\n\ndef best_split(X, y):\n    X, y = np.asarray(X, float), np.asarray(y)\n    best = None\n    for f in range(X.shape[1]):\n        vals = np.unique(X[:, f])\n        for t in (vals[:-1] + vals[1:]) / 2:\n            left = X[:, f] <= t\n            g = (left.sum() * gini(y[left]) + (~left).sum() * gini(y[~left])) / len(y)\n            if best is None or g < best[2] - 1e-12:\n                best = (f, float(t), round(float(g), 6))\n    return best",
+  "starter": "import numpy as np\n\ndef best_split(X, y):\n    return None",
+  "tests": [
+   {
+    "expect": "[0, 6.5, 0.0]",
+    "expr": "best_split([[2.0, 1], [3.0, 1], [10.0, 0], [11.0, 0]], [0, 0, 1, 1])"
+   },
+   {
+    "expect": "[1, 3.5, 0.0]",
+    "expr": "best_split([[1, 5], [2, 1], [3, 6], [4, 2]], [\"a\", \"b\", \"a\", \"b\"])"
+   },
+   {
+    "expect": "None",
+    "expr": "best_split([[1], [1]], [0, 1])"
+   }
+  ],
+  "title": "Best split for a tree node"
+ },
+ "applied-ml-engineer-41": {
+  "hints": [
+   "The penalty adds <code>2 * l2 * w</code> to the weight gradient (and nothing to the bias).",
+   "Batches: <code>for s in range(0, len(y), batch): xb, yb = X[s:s+batch], y[s:s+batch]</code>."
+  ],
+  "id": "iq:applied-ml-engineer-41",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>fit(X, y, lr=0.05, l2=0.1, epochs=200, batch=2)</code> for linear regression with an L2 penalty on <code>w</code> (not <code>b</code>): loss = mean squared error + <code>l2 * ||w||²</code>. Go through the rows in order in mini-batches of size <code>batch</code> (the last may be smaller), starting from zeros. Return <code>(w, b)</code>.",
+  "solution": "import numpy as np\n\ndef fit(X, y, lr=0.05, l2=0.1, epochs=200, batch=2):\n    X, y = np.asarray(X, float), np.asarray(y, float)\n    w, b = np.zeros(X.shape[1]), 0.0\n    for _ in range(epochs):\n        for s in range(0, len(y), batch):\n            xb, yb = X[s:s + batch], y[s:s + batch]\n            err = xb @ w + b - yb\n            w -= lr * (2 * xb.T @ err / len(yb) + 2 * l2 * w)\n            b -= lr * 2 * err.mean()\n    return w, b",
+  "starter": "import numpy as np\n\ndef fit(X, y, lr=0.05, l2=0.1, epochs=200, batch=2):\n    X = np.asarray(X, float)\n    return np.zeros(X.shape[1]), 0.0",
+  "tests": [
+   {
+    "expect": "[[1.773, 1.16], 0.424]",
+    "expr": "X = [[1, 2], [2, 0], [3, 1], [0, 1], [4, 3]]; y = [5, 4, 7, 1, 11]\nw, b = fit(X, y); (w.round(3), round(b, 3))"
+   },
+   {
+    "expect": "[[1.767, 1.145], 0.308]",
+    "expr": "X = [[1, 2], [2, 0], [3, 1], [0, 1], [4, 3]]; y = [5, 4, 7, 1, 11]\nw, b = fit(X, y, l2=0.0, epochs=400); (w.round(3), round(b, 3))"
+   }
+  ],
+  "title": "Mini-batch GD with L2"
+ },
+ "applied-ml-engineer-42": {
+  "hints": [
+   "Go through the classes in sorted order; for each, walk its indexes and drop them into folds <code>0, 1, 2, ...</code> cyclically.",
+   "Each fold then gets about the same share of every class."
+  ],
+  "id": "iq:applied-ml-engineer-42",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>stratified_folds(y, k)</code> that returns a list of <code>k</code> lists of indexes. Deal each class&#x27;s indexes (in their original order) round-robin to folds 0, 1, ..., k−1, continuing where the previous class stopped. Return each fold sorted.",
+  "solution": "def stratified_folds(y, k):\n    folds = [[] for _ in range(k)]\n    nxt = 0\n    for cls in sorted(set(y)):\n        for i, label in enumerate(y):\n            if label == cls:\n                folds[nxt].append(i)\n                nxt = (nxt + 1) % k\n    return [sorted(f) for f in folds]",
+  "starter": "def stratified_folds(y, k):\n    return [list(range(i, len(y), k)) for i in range(k)]",
+  "tests": [
+   {
+    "expect": "[[0, 2, 4], [1, 3, 5]]",
+    "expr": "stratified_folds([0, 0, 0, 0, 1, 1], 2)"
+   },
+   {
+    "expect": "[[0, 1], [2, 3], [4, 5]]",
+    "expr": "stratified_folds([\"b\", \"a\", \"b\", \"a\", \"a\", \"b\"], 3)"
+   },
+   {
+    "expect": "[1, 1, 1, 1]",
+    "expr": "y = [0] * 8 + [1] * 4\n[sum(y[i] for i in f) for f in stratified_folds(y, 4)]"
+   }
+  ],
+  "title": "Stratified k-fold by hand"
+ },
+ "applied-ml-engineer-49": {
+  "hints": [
+   "Sort by time first, then shift WITHIN each store: <code>df.groupby(&quot;store&quot;)[&quot;sales&quot;].shift(1)</code>.",
+   "Rolling must also be per store and shifted, so today&#x27;s sales never feed today&#x27;s feature: <code>transform(lambda s: s.shift(1).rolling(2).mean())</code>."
+  ],
+  "id": "iq:applied-ml-engineer-49",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "<code>df</code> has <code>store</code>, <code>day</code> and <code>sales</code>. Write <code>add_features(df)</code> that sorts by <code>store</code>, <code>day</code> and adds <code>lag1</code> (the store&#x27;s previous-day sales) and <code>roll2</code> (the mean of the store&#x27;s previous 2 days, using only past days; NaN where not enough history). Return the frame with a fresh 0..n−1 index.",
+  "solution": "import pandas as pd\n\ndf = pd.DataFrame({\"store\": [\"a\", \"b\", \"a\", \"a\", \"b\", \"a\"],\n                   \"day\": [1, 1, 2, 3, 2, 4],\n                   \"sales\": [10, 5, 12, 9, 7, 15]})\n\ndef add_features(df):\n    df = df.sort_values([\"store\", \"day\"]).reset_index(drop=True)\n    g = df.groupby(\"store\")[\"sales\"]\n    df[\"lag1\"] = g.shift(1)\n    df[\"roll2\"] = g.transform(lambda s: s.shift(1).rolling(2).mean())\n    return df",
+  "starter": "import pandas as pd\n\ndf = pd.DataFrame({\"store\": [\"a\", \"b\", \"a\", \"a\", \"b\", \"a\"],\n                   \"day\": [1, 1, 2, 3, 2, 4],\n                   \"sales\": [10, 5, 12, 9, 7, 15]})\n\ndef add_features(df):\n    df = df.copy()\n    df[\"lag1\"] = df[\"sales\"].shift(1)\n    df[\"roll2\"] = df[\"sales\"].rolling(2).mean()\n    return df",
+  "tests": [
+   {
+    "expect": "{'columns': ['store', 'day', 'sales', 'lag1', 'roll2'], 'rows': [['a', 1, 10, -1.0, -1.0], ['a', 2, 12, 10.0, -1.0], ['a', 3, 9, 12.0, 11.0], ['a', 4, 15, 9.0, 10.5], ['b', 1, 5, -1.0, -1.0], ['b', 2, 7, 5.0, -1.0]]}",
+    "expr": "add_features(df).fillna(-1)"
+   }
+  ],
+  "title": "Lag and rolling features without leakage"
+ },
+ "backend-engineer-39": {
+  "hints": [
+   "An <code>OrderedDict</code> remembers order: <code>move_to_end(key)</code> marks a use, <code>popitem(last=False)</code> removes the oldest.",
+   "In an interview you may be asked to build it from a dict plus a doubly linked list; the operations are the same."
+  ],
+  "id": "iq:backend-engineer-39",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write a class <code>LRUCache(capacity)</code> with <code>get(key)</code> (returns the value or -1) and <code>put(key, value)</code>. Both must be O(1). When full, <code>put</code> evicts the least recently used key; <code>get</code> and <code>put</code> both count as a use.",
+  "solution": "from collections import OrderedDict\n\nclass LRUCache:\n    def __init__(self, capacity):\n        self.cap = capacity\n        self.data = OrderedDict()\n\n    def get(self, key):\n        if key not in self.data:\n            return -1\n        self.data.move_to_end(key)\n        return self.data[key]\n\n    def put(self, key, value):\n        self.data[key] = value\n        self.data.move_to_end(key)\n        if len(self.data) > self.cap:\n            self.data.popitem(last=False)",
+  "starter": "class LRUCache:\n    def __init__(self, capacity):\n        self.data = {}\n\n    def get(self, key):\n        return self.data.get(key, -1)\n\n    def put(self, key, value):\n        self.data[key] = value",
+  "tests": [
+   {
+    "expect": "1",
+    "expr": "c = LRUCache(2); c.put(1, 1); c.put(2, 2); c.get(1)"
+   },
+   {
+    "expect": "[1, -1, 3]",
+    "expr": "c = LRUCache(2); c.put(1, 1); c.put(2, 2); c.get(1); c.put(3, 3); [c.get(1), c.get(2), c.get(3)]"
+   },
+   {
+    "expect": "[10, -1]",
+    "expr": "c = LRUCache(2); c.put(1, 1); c.put(2, 2); c.put(1, 10); c.put(3, 3); [c.get(1), c.get(2)]"
+   },
+   {
+    "expect": "[-1, 2]",
+    "expr": "c = LRUCache(1); c.put(1, 1); c.put(2, 2); [c.get(1), c.get(2)]"
+   }
+  ],
+  "title": "Build an LRU cache"
+ },
+ "backend-engineer-40": {
+  "hints": [
+   "Keep the free spot numbers of each size in a min-heap, so the lowest free number pops first, and a dict from plate to spot for <code>leave</code>."
+  ],
+  "id": "iq:backend-engineer-40",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>ParkingLot(small, large)</code>. <code>park(plate, size)</code> (<code>&quot;small&quot;</code> or <code>&quot;large&quot;</code>) returns the spot id like <code>&quot;S1&quot;</code>/<code>&quot;L2&quot;</code> or <code>None</code> when full; a small car may use a large spot if no small spot is free, a large car needs a large spot. Always take the lowest free number. <code>leave(plate)</code> frees the spot. <code>free()</code> returns <code>(free_small, free_large)</code>.",
+  "solution": "import heapq\n\nclass ParkingLot:\n    def __init__(self, small, large):\n        self.spots = {\"S\": list(range(1, small + 1)), \"L\": list(range(1, large + 1))}\n        self.where = {}\n\n    def park(self, plate, size):\n        kinds = [\"S\", \"L\"] if size == \"small\" else [\"L\"]\n        for k in kinds:\n            if self.spots[k]:\n                spot = k + str(heapq.heappop(self.spots[k]))\n                self.where[plate] = spot\n                return spot\n        return None\n\n    def leave(self, plate):\n        spot = self.where.pop(plate)\n        heapq.heappush(self.spots[spot[0]], int(spot[1:]))\n\n    def free(self):\n        return len(self.spots[\"S\"]), len(self.spots[\"L\"])",
+  "starter": "class ParkingLot:\n    def __init__(self, small, large):\n        self.small, self.large = small, large\n\n    def park(self, plate, size):\n        return None",
+  "tests": [
+   {
+    "expect": "['S1', 'L1', 'L2', None]",
+    "expr": "p = ParkingLot(1, 2); [p.park(\"a\", \"small\"), p.park(\"b\", \"small\"), p.park(\"c\", \"large\"), p.park(\"d\", \"large\")]"
+   },
+   {
+    "expect": "None",
+    "expr": "p = ParkingLot(1, 1); p.park(\"a\", \"large\"); p.park(\"b\", \"large\")"
+   },
+   {
+    "expect": "['S1', [0, 1]]",
+    "expr": "p = ParkingLot(2, 1); p.park(\"a\", \"small\"); p.park(\"b\", \"small\"); p.leave(\"a\"); [p.park(\"c\", \"small\"), p.free()]"
+   }
+  ],
+  "title": "A small parking lot"
+ },
+ "coding-interview-10": {
+  "hints": [
+   "Pre-order visits the node before its children, in-order between them, post-order after them.",
+   "Level order is BFS with a queue."
+  ],
+  "id": "iq:coding-interview-10",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "A tree node is a tuple <code>(value, left, right)</code> or <code>None</code>. Write <code>traversals(root)</code> returning a dict with the <code>pre</code>, <code>in</code>, <code>post</code> and <code>level</code> orders as lists of values.",
+  "solution": "from collections import deque\n\ndef traversals(root):\n    pre, ino, post = [], [], []\n    def dfs(n):\n        if n is None:\n            return\n        v, l, r = n\n        pre.append(v)\n        dfs(l)\n        ino.append(v)\n        dfs(r)\n        post.append(v)\n    dfs(root)\n    level, q = [], deque([root] if root else [])\n    while q:\n        v, l, r = q.popleft()\n        level.append(v)\n        q.extend(c for c in (l, r) if c)\n    return {\"pre\": pre, \"in\": ino, \"post\": post, \"level\": level}",
+  "starter": "def traversals(root):\n    return {\"pre\": [], \"in\": [], \"post\": [], \"level\": []}",
+  "tests": [
+   {
+    "expect": "{'pre': [1, 2, 4, 5, 3, 6], 'in': [4, 2, 5, 1, 3, 6], 'post': [4, 5, 2, 6, 3, 1], 'level': [1, 2, 3, 4, 5, 6]}",
+    "expr": "traversals((1, (2, (4, None, None), (5, None, None)), (3, None, (6, None, None))))"
+   },
+   {
+    "expect": "{'pre': [], 'in': [], 'post': [], 'level': []}",
+    "expr": "traversals(None)"
+   },
+   {
+    "expect": "{'pre': [7], 'in': [7], 'post': [7], 'level': [7]}",
+    "expr": "traversals((7, None, None))"
+   }
+  ],
+  "title": "Four traversals"
+ },
+ "coding-interview-11": {
+  "hints": [
+   "Checking only parent-child pairs misses a 6 deep in the LEFT subtree of 5.",
+   "Pass down the allowed range <code>(lo, hi)</code>: going left sets <code>hi = v</code>, going right sets <code>lo = v</code>."
+  ],
+  "id": "iq:coding-interview-11",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Nodes are <code>(value, left, right)</code> tuples or <code>None</code>. Write <code>is_bst(root)</code>: every value in a left subtree must be strictly smaller and every value in a right subtree strictly larger than the node.",
+  "solution": "def is_bst(root, lo=float(\"-inf\"), hi=float(\"inf\")):\n    if root is None:\n        return True\n    v, l, r = root\n    if not lo < v < hi:\n        return False\n    return is_bst(l, lo, v) and is_bst(r, v, hi)",
+  "starter": "def is_bst(root):\n    if root is None:\n        return True\n    v, l, r = root\n    if l and l[0] >= v:\n        return False\n    if r and r[0] <= v:\n        return False\n    return is_bst(l) and is_bst(r)",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "is_bst((5, (3, (1, None, None), (4, None, None)), (8, None, None)))"
+   },
+   {
+    "expect": "False",
+    "expr": "is_bst((5, (3, None, (6, None, None)), (8, None, None)))"
+   },
+   {
+    "expect": "False",
+    "expr": "is_bst((5, (5, None, None), None))"
+   },
+   {
+    "expect": "True",
+    "expr": "is_bst(None)"
+   }
+  ],
+  "title": "Validate a BST"
+ },
+ "coding-interview-12": {
+  "hints": [
+   "The longest path may not pass through the root (third test).",
+   "One DFS: each call returns its depth, and at each node you update <code>best = max(best, left + right)</code>."
+  ],
+  "id": "iq:coding-interview-12",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Nodes are <code>(value, left, right)</code> tuples or <code>None</code>. Write <code>diameter(root)</code>: the number of EDGES on the longest path between any two nodes.",
+  "solution": "def diameter(root):\n    best = 0\n    def depth(n):\n        nonlocal best\n        if n is None:\n            return 0\n        l, r = depth(n[1]), depth(n[2])\n        best = max(best, l + r)\n        return 1 + max(l, r)\n    depth(root)\n    return best",
+  "starter": "def diameter(root):\n    def depth(n):\n        if n is None:\n            return 0\n        return 1 + max(depth(n[1]), depth(n[2]))\n    if root is None:\n        return 0\n    return depth(root[1]) + depth(root[2])",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "diameter((1, (2, (4, None, None), (5, None, None)), (3, None, None)))"
+   },
+   {
+    "expect": "0",
+    "expr": "diameter(None)"
+   },
+   {
+    "expect": "4",
+    "expr": "diameter((1, (2, (3, (4, None, None), None), (5, None, (6, None, None))), None))"
+   }
+  ],
+  "title": "Diameter of a binary tree"
+ },
+ "coding-interview-13": {
+  "hints": [
+   "Each node is a dict of child letters. Store a counter of words passing through each node and an end-of-word flag."
+  ],
+  "id": "iq:coding-interview-13",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write a class <code>Trie</code> with <code>insert(word)</code>, <code>search(word)</code> (exact word inserted?) and <code>count_prefix(p)</code> (how many inserted words start with <code>p</code>).",
+  "solution": "class Trie:\n    def __init__(self):\n        self.root = {\"#\": 0, \"end\": False}\n\n    def insert(self, word):\n        node = self.root\n        node[\"#\"] += 1\n        for ch in word:\n            node = node.setdefault(ch, {\"#\": 0, \"end\": False})\n            node[\"#\"] += 1\n        node[\"end\"] = True\n\n    def _find(self, s):\n        node = self.root\n        for ch in s:\n            if ch not in node:\n                return None\n            node = node[ch]\n        return node\n\n    def search(self, word):\n        node = self._find(word)\n        return bool(node and node[\"end\"])\n\n    def count_prefix(self, p):\n        node = self._find(p)\n        return node[\"#\"] if node else 0",
+  "starter": "class Trie:\n    def __init__(self):\n        self.words = []\n\n    def insert(self, word):\n        self.words.append(word)",
+  "tests": [
+   {
+    "expect": "[True, False, 3, 1, 0]",
+    "expr": "t = Trie(); [t.insert(w) for w in [\"app\", \"apple\", \"apt\", \"bat\"]]; [t.search(\"app\"), t.search(\"ap\"), t.count_prefix(\"ap\"), t.count_prefix(\"b\"), t.count_prefix(\"c\")]"
+   },
+   {
+    "expect": "[True, 1, False]",
+    "expr": "t = Trie(); t.insert(\"a\"); [t.search(\"a\"), t.count_prefix(\"\"), t.search(\"\")]"
+   }
+  ],
+  "title": "A trie for prefixes"
+ },
+ "coding-interview-14": {
+  "hints": [
+   "Keep a min-heap of size k: its smallest item <code>heap[0]</code> is the bar a new value must beat."
+  ],
+  "id": "iq:coding-interview-14",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Write <code>k_largest(stream, k)</code> that returns the <code>k</code> largest values, largest first, keeping only <code>k</code> items in memory (a min-heap).",
+  "solution": "import heapq\n\ndef k_largest(stream, k):\n    heap = []\n    for x in stream:\n        if len(heap) < k:\n            heapq.heappush(heap, x)\n        elif x > heap[0]:\n            heapq.heapreplace(heap, x)\n    return sorted(heap, reverse=True)",
+  "starter": "def k_largest(stream, k):\n    return sorted(stream)[-k:]",
+  "tests": [
+   {
+    "expect": "[12, 11, 5]",
+    "expr": "k_largest(iter([3, 1, 5, 12, 2, 11]), 3)"
+   },
+   {
+    "expect": "[1]",
+    "expr": "k_largest(iter([1]), 3)"
+   },
+   {
+    "expect": "[994, 994]",
+    "expr": "k_largest((i * 7 % 1001 for i in range(100000)), 2)"
+   }
+  ],
+  "title": "k largest from a stream"
+ },
+ "coding-interview-15": {
+  "hints": [
+   "Push <code>(value, list_index, position)</code> for each list&#x27;s first item. Pop the smallest, then push the next item from the same list."
+  ],
+  "id": "iq:coding-interview-15",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>merge_k(lists)</code> that merges k sorted Python lists into one sorted list in O(N log k) using a heap of the current heads.",
+  "solution": "import heapq\n\ndef merge_k(lists):\n    heap = [(l[0], i, 0) for i, l in enumerate(lists) if l]\n    heapq.heapify(heap)\n    out = []\n    while heap:\n        v, i, j = heapq.heappop(heap)\n        out.append(v)\n        if j + 1 < len(lists[i]):\n            heapq.heappush(heap, (lists[i][j + 1], i, j + 1))\n    return out",
+  "starter": "def merge_k(lists):\n    out = []\n    for l in lists:\n        out += l\n    return out",
+  "tests": [
+   {
+    "expect": "[1, 1, 2, 3, 4, 4, 5, 6]",
+    "expr": "merge_k([[1, 4, 5], [1, 3, 4], [2, 6]])"
+   },
+   {
+    "expect": "[]",
+    "expr": "merge_k([])"
+   },
+   {
+    "expect": "[0]",
+    "expr": "merge_k([[], [0]])"
+   },
+   {
+    "expect": "[1, 2, 3, 5, 9, 10]",
+    "expr": "merge_k([[5], [1, 9], [2, 3, 10]])"
+   }
+  ],
+  "title": "Merge k sorted lists"
+ },
+ "coding-interview-16": {
+  "hints": [
+   "Merge: sort by start; extend the last merged interval when the next one starts before it ends.",
+   "Rooms: sort by start and keep a min-heap of end times; reuse a room if the earliest end is ≤ the new start."
+  ],
+  "id": "iq:coding-interview-16",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>merge(intervals)</code> that merges overlapping <code>[start, end]</code> intervals (touching ones merge too) and returns them sorted, and <code>rooms(meetings)</code> that returns how many rooms the meetings need (a meeting ending at t frees the room for one starting at t).",
+  "solution": "import heapq\n\ndef merge(intervals):\n    out = []\n    for s, e in sorted(intervals):\n        if out and s <= out[-1][1]:\n            out[-1][1] = max(out[-1][1], e)\n        else:\n            out.append([s, e])\n    return out\n\ndef rooms(meetings):\n    ends = []\n    for s, e in sorted(meetings):\n        if ends and ends[0] <= s:\n            heapq.heapreplace(ends, e)\n        else:\n            heapq.heappush(ends, e)\n    return len(ends)",
+  "starter": "def merge(intervals):\n    return sorted(intervals)\n\ndef rooms(meetings):\n    return len(meetings)",
+  "tests": [
+   {
+    "expect": "[[1, 6], [8, 10], [15, 18]]",
+    "expr": "merge([[1, 3], [2, 6], [8, 10], [15, 18]])"
+   },
+   {
+    "expect": "[[1, 5]]",
+    "expr": "merge([[1, 4], [4, 5]])"
+   },
+   {
+    "expect": "[[1, 10]]",
+    "expr": "merge([[5, 6], [1, 10]])"
+   },
+   {
+    "expect": "2",
+    "expr": "rooms([[0, 30], [5, 10], [15, 20]])"
+   },
+   {
+    "expect": "1",
+    "expr": "rooms([[7, 10], [2, 4]])"
+   },
+   {
+    "expect": "2",
+    "expr": "rooms([[1, 5], [5, 10], [5, 7]])"
+   }
+  ],
+  "title": "Merge intervals, count rooms"
+ },
+ "coding-interview-17": {
+  "hints": [
+   "BFS explores in rings of equal distance, so the first time you reach the goal is the shortest path (unweighted)."
+  ],
+  "id": "iq:coding-interview-17",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "In a grid of <code>&quot;.&quot;</code> (open) and <code>&quot;#&quot;</code> (wall), write <code>shortest(grid, start, goal)</code> returning the fewest up/down/left/right steps from <code>start</code> to <code>goal</code> (row, col tuples), or -1 if unreachable.",
+  "solution": "from collections import deque\n\ndef shortest(grid, start, goal):\n    R, C = len(grid), len(grid[0])\n    dist = {start: 0}\n    q = deque([start])\n    while q:\n        r, c = q.popleft()\n        if (r, c) == goal:\n            return dist[(r, c)]\n        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= nr < R and 0 <= nc < C and grid[nr][nc] == \".\" and (nr, nc) not in dist:\n                dist[(nr, nc)] = dist[(r, c)] + 1\n                q.append((nr, nc))\n    return -1",
+  "starter": "def shortest(grid, start, goal):\n    return abs(start[0] - goal[0]) + abs(start[1] - goal[1])",
+  "tests": [
+   {
+    "expect": "5",
+    "expr": "shortest([\"....\", \".##.\", \"....\"], (0, 0), (2, 3))"
+   },
+   {
+    "expect": "-1",
+    "expr": "shortest([\"..#\", \"###\", \"...\"], (0, 0), (2, 2))"
+   },
+   {
+    "expect": "6",
+    "expr": "shortest([\".#.\", \".#.\", \"...\"], (0, 0), (0, 2))"
+   },
+   {
+    "expect": "0",
+    "expr": "shortest([\".\"], (0, 0), (0, 0))"
+   }
+  ],
+  "title": "Fewest moves with BFS"
+ },
+ "coding-interview-18": {
+  "hints": [
+   "For each unvisited land cell: count one island, then flood-fill everything reachable from it."
+  ],
+  "id": "iq:coding-interview-18",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>islands(grid)</code> that counts groups of <code>&quot;1&quot;</code> cells connected up, down, left or right in a list of strings.",
+  "solution": "def islands(grid):\n    seen, count = set(), 0\n    R = len(grid)\n    C = len(grid[0]) if grid else 0\n    for r in range(R):\n        for c in range(C):\n            if grid[r][c] == \"1\" and (r, c) not in seen:\n                count += 1\n                stack = [(r, c)]\n                seen.add((r, c))\n                while stack:\n                    y, x = stack.pop()\n                    for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):\n                        if 0 <= ny < R and 0 <= nx < C and grid[ny][nx] == \"1\" and (ny, nx) not in seen:\n                            seen.add((ny, nx))\n                            stack.append((ny, nx))\n    return count",
+  "starter": "def islands(grid):\n    return sum(row.count(\"1\") for row in grid)",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "islands([\"11000\", \"11000\", \"00100\", \"00011\"])"
+   },
+   {
+    "expect": "1",
+    "expr": "islands([\"111\", \"010\", \"111\"])"
+   },
+   {
+    "expect": "0",
+    "expr": "islands([])"
+   },
+   {
+    "expect": "0",
+    "expr": "islands([\"0\"])"
+   }
+  ],
+  "title": "Count the islands"
+ },
+ "coding-interview-19": {
+  "hints": [
+   "Kahn&#x27;s algorithm: start with in-degree 0 courses; taking one lowers its dependants&#x27; in-degrees. A min-heap picks the smallest ready course.",
+   "If fewer than n courses come out, the rest are on a cycle."
+  ],
+  "id": "iq:coding-interview-19",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>order(n, prereqs)</code> for courses <code>0..n-1</code>, where <code>(a, b)</code> means b must come before a. Return a valid order, always taking the smallest available course next, or <code>[]</code> if there is a cycle.",
+  "solution": "import heapq\n\ndef order(n, prereqs):\n    graph = [[] for _ in range(n)]\n    indeg = [0] * n\n    for a, b in prereqs:\n        graph[b].append(a)\n        indeg[a] += 1\n    ready = [i for i in range(n) if indeg[i] == 0]\n    heapq.heapify(ready)\n    out = []\n    while ready:\n        u = heapq.heappop(ready)\n        out.append(u)\n        for v in graph[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                heapq.heappush(ready, v)\n    return out if len(out) == n else []",
+  "starter": "def order(n, prereqs):\n    return list(range(n))",
+  "tests": [
+   {
+    "expect": "[0, 1, 2, 3]",
+    "expr": "order(4, [(1, 0), (2, 0), (3, 1), (3, 2)])"
+   },
+   {
+    "expect": "[1, 0]",
+    "expr": "order(2, [(0, 1)])"
+   },
+   {
+    "expect": "[]",
+    "expr": "order(2, [(0, 1), (1, 0)])"
+   },
+   {
+    "expect": "[0, 1, 2]",
+    "expr": "order(3, [])"
+   }
+  ],
+  "title": "Course order (topological sort)"
+ },
+ "coding-interview-2": {
+  "hints": [
+   "Store each value&#x27;s index in a dict as you go, and look up the complement <code>target - n</code> before inserting <code>n</code>."
+  ],
+  "id": "iq:coding-interview-2",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Write <code>two_sum(nums, target)</code> returning the indexes <code>[i, j]</code> (i &lt; j) of the two numbers that add up to <code>target</code>, in O(n). Assume exactly one answer.",
+  "solution": "def two_sum(nums, target):\n    seen = {}\n    for j, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], j]\n        seen[n] = j",
+  "starter": "def two_sum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [j, i]",
+  "tests": [
+   {
+    "expect": "[0, 1]",
+    "expr": "two_sum([2, 7, 11, 15], 9)"
+   },
+   {
+    "expect": "[1, 2]",
+    "expr": "two_sum([3, 2, 4], 6)"
+   },
+   {
+    "expect": "[0, 1]",
+    "expr": "two_sum([3, 3], 6)"
+   },
+   {
+    "expect": "[199998, 199999]",
+    "expr": "two_sum(list(range(200000)), 399997)"
+   }
+  ],
+  "title": "Two Sum in one pass"
+ },
+ "coding-interview-20": {
+  "hints": [
+   "Pop the closest unsettled node from a heap; the first time a node is popped its distance is final (that&#x27;s why weights must be non-negative)."
+  ],
+  "id": "iq:coding-interview-20",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>dijkstra(n, edges, src)</code> for a directed graph with non-negative weights (<code>edges</code> = list of <code>(u, v, w)</code>). Return a list of distances from <code>src</code>, with <code>None</code> for unreachable nodes.",
+  "solution": "import heapq\n\ndef dijkstra(n, edges, src):\n    graph = [[] for _ in range(n)]\n    for u, v, w in edges:\n        graph[u].append((v, w))\n    dist = [None] * n\n    heap = [(0, src)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if dist[u] is not None:\n            continue\n        dist[u] = d\n        for v, w in graph[u]:\n            if dist[v] is None:\n                heapq.heappush(heap, (d + w, v))\n    return dist",
+  "starter": "def dijkstra(n, edges, src):\n    return [0] * n",
+  "tests": [
+   {
+    "expect": "[0, 3, 1, 4]",
+    "expr": "dijkstra(4, [(0, 1, 4), (0, 2, 1), (2, 1, 2), (1, 3, 1), (2, 3, 5)], 0)"
+   },
+   {
+    "expect": "[0, 2, None]",
+    "expr": "dijkstra(3, [(0, 1, 2)], 0)"
+   },
+   {
+    "expect": "[3, 0]",
+    "expr": "dijkstra(2, [(1, 0, 3)], 1)"
+   }
+  ],
+  "title": "Dijkstra's shortest paths"
+ },
+ "coding-interview-21": {
+  "hints": [
+   "Each person starts as their own root. <code>union</code> links two roots; it reduces the group count only when the roots differ.",
+   "Path compression in <code>find</code> (<code>parent[x] = parent[parent[x]]</code>) keeps trees flat."
+  ],
+  "id": "iq:coding-interview-21",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>count_groups(n, pairs)</code>: given <code>n</code> people and friendship pairs, return the number of friend groups, using union-find with path compression.",
+  "solution": "def count_groups(n, pairs):\n    parent = list(range(n))\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n    groups = n\n    for a, b in pairs:\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n            groups -= 1\n    return groups",
+  "starter": "def count_groups(n, pairs):\n    return n - len(pairs)",
+  "tests": [
+   {
+    "expect": "2",
+    "expr": "count_groups(5, [(0, 1), (1, 2), (3, 4)])"
+   },
+   {
+    "expect": "1",
+    "expr": "count_groups(3, [(0, 1), (1, 2), (0, 2)])"
+   },
+   {
+    "expect": "4",
+    "expr": "count_groups(4, [])"
+   },
+   {
+    "expect": "1",
+    "expr": "count_groups(100000, [(i, i + 1) for i in range(99999)])"
+   }
+  ],
+  "title": "Union-find"
+ },
+ "coding-interview-22": {
+  "hints": [
+   "State: the best total up to house i. Transition: <code>best[i] = max(best[i-1], best[i-2] + houses[i])</code>.",
+   "Alternating houses fails on <code>[2, 1, 1, 2]</code> (best is 4)."
+  ],
+  "id": "iq:coding-interview-22",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>rob(houses)</code>: the most money you can take from a row of houses without taking two adjacent ones. Define the state, the transition and the base case.",
+  "solution": "def rob(houses):\n    take, skip = 0, 0\n    for h in houses:\n        take, skip = skip + h, max(take, skip)\n    return max(take, skip)",
+  "starter": "def rob(houses):\n    return max(sum(houses[::2]), sum(houses[1::2]))",
+  "tests": [
+   {
+    "expect": "4",
+    "expr": "rob([1, 2, 3, 1])"
+   },
+   {
+    "expect": "12",
+    "expr": "rob([2, 7, 9, 3, 1])"
+   },
+   {
+    "expect": "4",
+    "expr": "rob([2, 1, 1, 2])"
+   },
+   {
+    "expect": "0",
+    "expr": "rob([])"
+   }
+  ],
+  "title": "House robber (a first DP)"
+ },
+ "coding-interview-23": {
+  "hints": [
+   "<code>dp[a] = 1 + min(dp[a - c])</code> over coins <code>c ≤ a</code>, with <code>dp[0] = 0</code>.",
+   "Greedy on <code>[1, 3, 4]</code> for 6 picks 4+1+1 (3 coins); the best is 3+3."
+  ],
+  "id": "iq:coding-interview-23",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>min_coins(coins, amount)</code>: the fewest coins (unlimited of each) that make <code>amount</code>, or -1 if impossible. Greedy (largest coin first) is not always right.",
+  "solution": "def min_coins(coins, amount):\n    INF = amount + 1\n    dp = [0] + [INF] * amount\n    for a in range(1, amount + 1):\n        for c in coins:\n            if c <= a and dp[a - c] + 1 < dp[a]:\n                dp[a] = dp[a - c] + 1\n    return dp[amount] if dp[amount] != INF else -1",
+  "starter": "def min_coins(coins, amount):\n    count = 0\n    for c in sorted(coins, reverse=True):\n        count += amount // c\n        amount %= c\n    return count if amount == 0 else -1",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "min_coins([1, 2, 5], 11)"
+   },
+   {
+    "expect": "2",
+    "expr": "min_coins([1, 3, 4], 6)"
+   },
+   {
+    "expect": "-1",
+    "expr": "min_coins([2], 3)"
+   },
+   {
+    "expect": "0",
+    "expr": "min_coins([1], 0)"
+   },
+   {
+    "expect": "20",
+    "expr": "min_coins([186, 419, 83, 408], 6249)"
+   }
+  ],
+  "title": "Coin change (fewest coins)"
+ },
+ "coding-interview-24": {
+  "hints": [
+   "<code>dp[i][j]</code> = distance between the first i letters of a and the first j of b. Same letter: <code>dp[i-1][j-1]</code>; otherwise 1 + min(delete, insert, replace).",
+   "Base cases: <code>dp[i][0] = i</code>, <code>dp[0][j] = j</code>. You only need the previous row."
+  ],
+  "id": "iq:coding-interview-24",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>edit_distance(a, b)</code>: the minimum number of single-character inserts, deletes or replacements turning <code>a</code> into <code>b</code>.",
+  "solution": "def edit_distance(a, b):\n    prev = list(range(len(b) + 1))\n    for i in range(1, len(a) + 1):\n        cur = [i] + [0] * len(b)\n        for j in range(1, len(b) + 1):\n            if a[i - 1] == b[j - 1]:\n                cur[j] = prev[j - 1]\n            else:\n                cur[j] = 1 + min(prev[j], cur[j - 1], prev[j - 1])\n        prev = cur\n    return prev[-1]",
+  "starter": "def edit_distance(a, b):\n    return abs(len(a) - len(b))",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "edit_distance(\"horse\", \"ros\")"
+   },
+   {
+    "expect": "5",
+    "expr": "edit_distance(\"intention\", \"execution\")"
+   },
+   {
+    "expect": "3",
+    "expr": "edit_distance(\"\", \"abc\")"
+   },
+   {
+    "expect": "0",
+    "expr": "edit_distance(\"same\", \"same\")"
+   }
+  ],
+  "title": "Edit distance"
+ },
+ "coding-interview-25": {
+  "hints": [
+   "The only difference is the capacity loop direction. Going DOWN means <code>dp[c - w]</code> still holds the value without this item (used at most once).",
+   "Going UP lets <code>dp[c - w]</code> already include this item, so it can be reused."
+  ],
+  "id": "iq:coding-interview-25",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>knap01(items, cap)</code> (each item at most once) and <code>knap_unbounded(items, cap)</code> (unlimited copies), where <code>items</code> is a list of <code>(weight, value)</code>. Both return the best total value, using a 1-D dp array.",
+  "solution": "def knap01(items, cap):\n    dp = [0] * (cap + 1)\n    for w, v in items:\n        for c in range(cap, w - 1, -1):\n            dp[c] = max(dp[c], dp[c - w] + v)\n    return dp[cap]\n\ndef knap_unbounded(items, cap):\n    dp = [0] * (cap + 1)\n    for w, v in items:\n        for c in range(w, cap + 1):\n            dp[c] = max(dp[c], dp[c - w] + v)\n    return dp[cap]",
+  "starter": "def knap01(items, cap):\n    dp = [0] * (cap + 1)\n    for w, v in items:\n        for c in range(w, cap + 1):\n            dp[c] = max(dp[c], dp[c - w] + v)\n    return dp[cap]\n\ndef knap_unbounded(items, cap):\n    return knap01(items, cap)",
+  "tests": [
+   {
+    "expect": "9",
+    "expr": "knap01([(1, 1), (3, 4), (4, 5), (5, 7)], 7)"
+   },
+   {
+    "expect": "9",
+    "expr": "knap_unbounded([(1, 1), (3, 4), (4, 5), (5, 7)], 7)"
+   },
+   {
+    "expect": "3",
+    "expr": "knap01([(2, 3)], 7)"
+   },
+   {
+    "expect": "9",
+    "expr": "knap_unbounded([(2, 3)], 7)"
+   }
+  ],
+  "title": "0/1 versus unbounded knapsack"
+ },
+ "coding-interview-26": {
+  "hints": [
+   "Choose a number, explore with the remaining target, then un-choose it (<code>path.pop()</code>).",
+   "Sorting lets you <code>break</code> as soon as a number is bigger than what&#x27;s left."
+  ],
+  "id": "iq:coding-interview-26",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>combos(nums, target)</code> returning every combination of distinct positive <code>nums</code> (each used at most once) that sums to <code>target</code>, each combination ascending, the list sorted. Prune branches that overshoot.",
+  "solution": "def combos(nums, target):\n    nums = sorted(nums)\n    out = []\n    def go(start, left, path):\n        if left == 0:\n            out.append(path[:])\n            return\n        for i in range(start, len(nums)):\n            if nums[i] > left:\n                break\n            path.append(nums[i])\n            go(i + 1, left - nums[i], path)\n            path.pop()\n    go(0, target, [])\n    return out",
+  "starter": "def combos(nums, target):\n    return [[n] for n in nums if n == target]",
+  "tests": [
+   {
+    "expect": "[[1, 2, 5], [1, 7], [2, 6]]",
+    "expr": "combos([10, 1, 2, 7, 6, 5], 8)"
+   },
+   {
+    "expect": "[[3, 5]]",
+    "expr": "combos([2, 3, 5], 8)"
+   },
+   {
+    "expect": "[]",
+    "expr": "combos([4], 3)"
+   },
+   {
+    "expect": "263",
+    "expr": "len(combos(list(range(1, 21)), 30))"
+   }
+  ],
+  "title": "All subsets that sum to a target"
+ },
+ "coding-interview-27": {
+  "hints": [
+   "Sorting by START fails on <code>[[0, 10], [1, 2], ...]</code>: the long meeting blocks the rest.",
+   "Exchange argument: the meeting that ends first leaves the most room, so picking it is never worse."
+  ],
+  "id": "iq:coding-interview-27",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>max_meetings(meetings)</code> that returns the largest number of non-overlapping <code>[start, end]</code> meetings you can attend (one ending at t and another starting at t is fine). Greedy by earliest END is optimal here.",
+  "solution": "def max_meetings(meetings):\n    count, last = 0, float(\"-inf\")\n    for s, e in sorted(meetings, key=lambda m: m[1]):\n        if s >= last:\n            count += 1\n            last = e\n    return count",
+  "starter": "def max_meetings(meetings):\n    count, last = 0, float(\"-inf\")\n    for s, e in sorted(meetings):\n        if s >= last:\n            count += 1\n            last = e\n    return count",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "max_meetings([[1, 4], [2, 3], [3, 5], [7, 8]])"
+   },
+   {
+    "expect": "3",
+    "expr": "max_meetings([[0, 10], [1, 2], [3, 4], [5, 6]])"
+   },
+   {
+    "expect": "0",
+    "expr": "max_meetings([])"
+   },
+   {
+    "expect": "3",
+    "expr": "max_meetings([[1, 2], [2, 3], [3, 4]])"
+   }
+  ],
+  "title": "When greedy works: interval scheduling"
+ },
+ "coding-interview-3": {
+  "hints": [
+   "Start at both ends. Too small? Move the left pointer right. Too big? Move the right pointer left."
+  ],
+  "id": "iq:coding-interview-3",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "<code>nums</code> is sorted ascending. Write <code>pair_sum(nums, target)</code> that returns the 1-based positions <code>[i, j]</code> (i &lt; j) of two numbers summing to <code>target</code>, using O(1) extra space. Assume one answer.",
+  "solution": "def pair_sum(nums, target):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:\n        s = nums[lo] + nums[hi]\n        if s == target:\n            return [lo + 1, hi + 1]\n        if s < target:\n            lo += 1\n        else:\n            hi -= 1",
+  "starter": "def pair_sum(nums, target):\n    return [1, 2]",
+  "tests": [
+   {
+    "expect": "[1, 2]",
+    "expr": "pair_sum([2, 7, 11, 15], 9)"
+   },
+   {
+    "expect": "[1, 3]",
+    "expr": "pair_sum([2, 3, 4], 6)"
+   },
+   {
+    "expect": "[1, 2]",
+    "expr": "pair_sum([-1, 0], -1)"
+   },
+   {
+    "expect": "[4, 5]",
+    "expr": "pair_sum([1, 2, 3, 4, 4, 9, 56, 90], 8)"
+   }
+  ],
+  "title": "Pair with a target sum in a sorted array"
+ },
+ "coding-interview-4": {
+  "hints": [
+   "Grow the window to the right; while it already reaches <code>k</code>, record its size and shrink it from the left."
+  ],
+  "id": "iq:coding-interview-4",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "All numbers are positive. Write <code>min_len(nums, k)</code> that returns the length of the shortest contiguous subarray whose sum is at least <code>k</code>, or 0 if none.",
+  "solution": "def min_len(nums, k):\n    best, total, left = 0, 0, 0\n    for right, x in enumerate(nums):\n        total += x\n        while total >= k:\n            size = right - left + 1\n            best = size if best == 0 else min(best, size)\n            total -= nums[left]\n            left += 1\n    return best",
+  "starter": "def min_len(nums, k):\n    return len(nums)",
+  "tests": [
+   {
+    "expect": "2",
+    "expr": "min_len([2, 3, 1, 2, 4, 3], 7)"
+   },
+   {
+    "expect": "1",
+    "expr": "min_len([1, 4, 4], 4)"
+   },
+   {
+    "expect": "0",
+    "expr": "min_len([1, 1, 1], 11)"
+   },
+   {
+    "expect": "1",
+    "expr": "min_len([5], 5)"
+   }
+  ],
+  "title": "Shortest subarray with sum at least k"
+ },
+ "coding-interview-5": {
+  "hints": [
+   "A subarray <code>(i, j]</code> sums to k when <code>prefix[j] - prefix[i] == k</code>. Count how many earlier prefixes equal <code>prefix - k</code>.",
+   "Start the map with <code>{0: 1}</code> for subarrays that begin at index 0."
+  ],
+  "id": "iq:coding-interview-5",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>count_subarrays(nums, k)</code> that counts contiguous subarrays summing to <code>k</code>. Numbers can be negative, so a sliding window does not work. O(n).",
+  "solution": "def count_subarrays(nums, k):\n    seen = {0: 1}\n    total = count = 0\n    for x in nums:\n        total += x\n        count += seen.get(total - k, 0)\n        seen[total] = seen.get(total, 0) + 1\n    return count",
+  "starter": "def count_subarrays(nums, k):\n    count, total, left = 0, 0, 0\n    for x in nums:\n        total += x\n        if total == k:\n            count += 1\n    return count",
+  "tests": [
+   {
+    "expect": "2",
+    "expr": "count_subarrays([1, 1, 1], 2)"
+   },
+   {
+    "expect": "2",
+    "expr": "count_subarrays([1, 2, 3], 3)"
+   },
+   {
+    "expect": "3",
+    "expr": "count_subarrays([1, -1, 0], 0)"
+   },
+   {
+    "expect": "4",
+    "expr": "count_subarrays([3, 4, 7, 2, -3, 1, 4, 2], 7)"
+   }
+  ],
+  "title": "Subarrays that sum to k"
+ },
+ "coding-interview-6": {
+  "hints": [
+   "If capacity C works, any bigger C works too (monotonic). Search between <code>max(weights)</code> and <code>sum(weights)</code>.",
+   "The check for one capacity is greedy: fill a day until the next package would overflow."
+  ],
+  "id": "iq:coding-interview-6",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Packages with weights <code>weights</code> must ship in order within <code>days</code> days. Write <code>min_capacity(weights, days)</code> returning the smallest ship capacity that makes it possible. Binary search over the capacity.",
+  "solution": "def min_capacity(weights, days):\n    def ok(cap):\n        need, load = 1, 0\n        for w in weights:\n            if load + w > cap:\n                need += 1\n                load = 0\n            load += w\n        return need <= days\n    lo, hi = max(weights), sum(weights)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if ok(mid):\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo",
+  "starter": "def min_capacity(weights, days):\n    return sum(weights)",
+  "tests": [
+   {
+    "expect": "15",
+    "expr": "min_capacity([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5)"
+   },
+   {
+    "expect": "6",
+    "expr": "min_capacity([3, 2, 2, 4, 1, 4], 3)"
+   },
+   {
+    "expect": "3",
+    "expr": "min_capacity([1, 2, 3, 1, 1], 4)"
+   },
+   {
+    "expect": "10",
+    "expr": "min_capacity([10], 1)"
+   }
+  ],
+  "title": "Binary search on the answer"
+ },
+ "coding-interview-7": {
+  "hints": [
+   "Keep a stack of indexes whose answer is not known yet, with temperatures decreasing. A warmer day pops (and answers) everything colder on top."
+  ],
+  "id": "iq:coding-interview-7",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>wait_days(temps)</code> that returns, for each day, how many days until a warmer temperature (0 if never). O(n) with a monotonic stack.",
+  "solution": "def wait_days(temps):\n    out = [0] * len(temps)\n    stack = []\n    for i, t in enumerate(temps):\n        while stack and temps[stack[-1]] < t:\n            j = stack.pop()\n            out[j] = i - j\n        stack.append(i)\n    return out",
+  "starter": "def wait_days(temps):\n    return [0] * len(temps)",
+  "tests": [
+   {
+    "expect": "[1, 1, 4, 2, 1, 1, 0, 0]",
+    "expr": "wait_days([73, 74, 75, 71, 69, 72, 76, 73])"
+   },
+   {
+    "expect": "[1, 1, 1, 0]",
+    "expr": "wait_days([30, 40, 50, 60])"
+   },
+   {
+    "expect": "[0, 0, 0]",
+    "expr": "wait_days([60, 50, 40])"
+   },
+   {
+    "expect": "[]",
+    "expr": "wait_days([])"
+   }
+  ],
+  "title": "Next warmer day"
+ },
+ "coding-interview-8": {
+  "hints": [
+   "Rotate left by <code>k - 1</code> so the k-th person is at the front, then <code>popleft()</code>.",
+   "<code>list.pop(0)</code> would shift every element: O(n) per removal."
+  ],
+  "id": "iq:coding-interview-8",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Write <code>last_survivor(n, k)</code>: n people stand in a circle numbered 1..n; counting starts at person 1 and every k-th person leaves. Return the number of the last person. Simulate it with <code>collections.deque</code> (rotate / popleft), which is O(1) at both ends.",
+  "solution": "from collections import deque\n\ndef last_survivor(n, k):\n    q = deque(range(1, n + 1))\n    while len(q) > 1:\n        q.rotate(-(k - 1))\n        q.popleft()\n    return q[0]",
+  "starter": "def last_survivor(n, k):\n    people = list(range(1, n + 1))\n    return people[-1]",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "last_survivor(5, 2)"
+   },
+   {
+    "expect": "4",
+    "expr": "last_survivor(7, 3)"
+   },
+   {
+    "expect": "1",
+    "expr": "last_survivor(1, 4)"
+   },
+   {
+    "expect": "1809",
+    "expr": "last_survivor(5000, 2)"
+   }
+  ],
+  "title": "A queue with deque"
+ },
+ "coding-interview-9": {
+  "hints": [
+   "Reverse with three pointers: point the current node back at <code>prev</code>, then step forward.",
+   "Floyd: <code>slow</code> moves 1, <code>fast</code> moves 2. If there&#x27;s a cycle they meet; otherwise <code>fast</code> hits the end."
+  ],
+  "id": "iq:coding-interview-9",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Using the <code>Node</code> class, write <code>reverse(head)</code> that reverses a list in place and returns the new head, and <code>has_cycle(head)</code> using Floyd&#x27;s fast and slow pointers (O(1) memory). Helpers <code>build</code> and <code>to_list</code> are given.",
+  "solution": "class Node:\n    def __init__(self, val, next=None):\n        self.val, self.next = val, next\n\ndef build(vals):\n    head = None\n    for v in reversed(vals):\n        head = Node(v, head)\n    return head\n\ndef to_list(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\n\ndef reverse(head):\n    prev = None\n    while head:\n        head.next, prev, head = prev, head, head.next\n    return prev\n\ndef has_cycle(head):\n    slow = fast = head\n    while fast and fast.next:\n        slow, fast = slow.next, fast.next.next\n        if slow is fast:\n            return True\n    return False",
+  "starter": "class Node:\n    def __init__(self, val, next=None):\n        self.val, self.next = val, next\n\ndef build(vals):\n    head = None\n    for v in reversed(vals):\n        head = Node(v, head)\n    return head\n\ndef to_list(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\n\ndef reverse(head):\n    return head\n\ndef has_cycle(head):\n    return False",
+  "tests": [
+   {
+    "expect": "[4, 3, 2, 1]",
+    "expr": "to_list(reverse(build([1, 2, 3, 4])))"
+   },
+   {
+    "expect": "[]",
+    "expr": "to_list(reverse(build([])))"
+   },
+   {
+    "expect": "False",
+    "expr": "has_cycle(build([1, 2, 3]))"
+   },
+   {
+    "expect": "True",
+    "expr": "h = build([1, 2, 3, 4]); h.next.next.next.next = h.next; has_cycle(h)"
+   },
+   {
+    "expect": "True",
+    "expr": "h = build([1]); h.next = h; has_cycle(h)"
+   }
+  ],
+  "title": "Reverse a linked list, find a cycle"
+ },
+ "data-analyst-14": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "dept_id",
+    "n"
+   ],
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ]
+  },
+  "hints": [
+   "Row filters (hire date) go in <code>WHERE</code>, before grouping. Group filters (headcount) go in <code>HAVING</code>."
+  ],
+  "id": "iq:data-analyst-14",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Among employees hired before 2023, return each <code>dept_id</code> (not NULL) with its headcount <code>n</code>, keeping only departments with at least 2 such employees. Order by <code>dept_id</code>.",
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "solution": "SELECT dept_id, COUNT(*) AS n\nFROM employees\nWHERE hired < '2023-01-01' AND dept_id IS NOT NULL\nGROUP BY dept_id\nHAVING COUNT(*) >= 2\nORDER BY dept_id;",
+  "starter": "SELECT dept_id, COUNT(*) AS n\nFROM employees\nGROUP BY dept_id\nORDER BY dept_id;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name"
+    ],
+    "more": 0,
+    "name": "departments",
+    "rows": [
+     [
+      1,
+      "Engineering"
+     ],
+     [
+      2,
+      "Sales"
+     ],
+     [
+      3,
+      "Support"
+     ],
+     [
+      4,
+      "Legal"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "name",
+     "dept_id",
+     "salary",
+     "manager_id",
+     "hired"
+    ],
+    "more": 0,
+    "name": "employees",
+    "rows": [
+     [
+      1,
+      "Asha",
+      1,
+      120000,
+      null,
+      "2019-03-01"
+     ],
+     [
+      2,
+      "Ben",
+      1,
+      95000,
+      1,
+      "2021-06-15"
+     ],
+     [
+      3,
+      "Chen",
+      2,
+      70000,
+      1,
+      "2020-01-10"
+     ],
+     [
+      4,
+      "Divya",
+      2,
+      82000,
+      3,
+      "2022-09-01"
+     ],
+     [
+      5,
+      "Eli",
+      1,
+      95000,
+      1,
+      "2023-02-20"
+     ],
+     [
+      6,
+      "Farah",
+      3,
+      58000,
+      3,
+      "2021-11-05"
+     ],
+     [
+      7,
+      "Gus",
+      null,
+      64000,
+      1,
+      "2024-04-01"
+     ]
+    ]
+   }
+  ],
+  "title": "Big departments only"
+ },
+ "data-analyst-15": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name"
+   ],
+   "rows": [
+    [
+     "Divya"
+    ],
+    [
+     "Eli"
+    ],
+    [
+     "Gus"
+    ]
+   ]
+  },
+  "hints": [
+   "Join the table to itself: <code>e</code> is the employee, <code>m</code> is the manager (<code>m.id = e.manager_id</code>)."
+  ],
+  "id": "iq:data-analyst-15",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Return the <code>name</code> of employees who earn more than their own manager. Order by name.",
+  "setup": "CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER, manager_id INTEGER);\nINSERT INTO employees VALUES (1,'Asha',120000,NULL),(2,'Ben',95000,1),(3,'Chen',70000,1),(4,'Divya',82000,3),(5,'Eli',130000,1),(6,'Farah',58000,3),(7,'Gus',75000,3);",
+  "solution": "SELECT e.name\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.salary > m.salary\nORDER BY e.name;",
+  "starter": "SELECT name FROM employees WHERE salary > 100000 ORDER BY name;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "salary",
+     "manager_id"
+    ],
+    "more": 0,
+    "name": "employees",
+    "rows": [
+     [
+      1,
+      "Asha",
+      120000,
+      null
+     ],
+     [
+      2,
+      "Ben",
+      95000,
+      1
+     ],
+     [
+      3,
+      "Chen",
+      70000,
+      1
+     ],
+     [
+      4,
+      "Divya",
+      82000,
+      3
+     ],
+     [
+      5,
+      "Eli",
+      130000,
+      1
+     ],
+     [
+      6,
+      "Farah",
+      58000,
+      3
+     ],
+     [
+      7,
+      "Gus",
+      75000,
+      3
+     ]
+    ]
+   }
+  ],
+  "title": "Paid more than their manager"
+ },
+ "data-analyst-16": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name",
+    "paid"
+   ],
+   "rows": [
+    [
+     "Ana",
+     2
+    ],
+    [
+     "Mei",
+     1
+    ],
+    [
+     "Raj",
+     1
+    ],
+    [
+     "Tom",
+     0
+    ]
+   ]
+  },
+  "hints": [
+   "A <code>WHERE</code> on the right table throws away the NULL rows the LEFT JOIN added, so it acts like an INNER JOIN.",
+   "Move the condition into the <code>ON</code> clause."
+  ],
+  "id": "iq:data-analyst-16",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Return every customer&#x27;s <code>name</code> and their number of PAID orders as <code>paid</code>, including customers with zero paid orders. Order by <code>name</code>.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT c.name, COUNT(o.id) AS paid\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'paid'\nGROUP BY c.id, c.name\nORDER BY c.name;",
+  "starter": "SELECT c.name, COUNT(o.id) AS paid\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nWHERE o.status = 'paid'\nGROUP BY c.id, c.name\nORDER BY c.name;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Keep customers with no paid orders"
+ },
+ "data-analyst-2": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name",
+    "orders"
+   ],
+   "rows": [
+    [
+     "Ana",
+     3
+    ],
+    [
+     "Mei",
+     1
+    ],
+    [
+     "Raj",
+     2
+    ],
+    [
+     "Tom",
+     0
+    ]
+   ]
+  },
+  "hints": [
+   "An INNER JOIN drops Tom, who has no orders. Use <code>LEFT JOIN</code>.",
+   "<code>COUNT(*)</code> counts the NULL-filled row as 1; <code>COUNT(o.id)</code> counts only real orders."
+  ],
+  "id": "iq:data-analyst-2",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Return every customer&#x27;s <code>name</code> and how many orders they placed as <code>orders</code>, including customers with none (0). Order by <code>name</code>.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT c.name, COUNT(o.id) AS orders\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nORDER BY c.name;",
+  "starter": "SELECT c.name, COUNT(*) AS orders\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nGROUP BY c.name\nORDER BY c.name;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Every customer and their order count"
+ },
+ "data-analyst-21": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "city"
+   ],
+   "rows": [
+    [
+     "Delhi"
+    ],
+    [
+     "Goa"
+    ],
+    [
+     "Pune"
+    ]
+   ]
+  },
+  "hints": [
+   "<code>UNION ALL</code> keeps every row; <code>UNION</code> removes duplicates (at the cost of a sort or hash)."
+  ],
+  "id": "iq:data-analyst-21",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Return each distinct city that appears in either <code>customers</code> or <code>stores</code>, ordered A-Z.",
+  "setup": "CREATE TABLE customers (id INTEGER, city TEXT);\nINSERT INTO customers VALUES (1,'Pune'),(2,'Delhi'),(3,'Pune');\nCREATE TABLE stores (id INTEGER, city TEXT);\nINSERT INTO stores VALUES (1,'Delhi'),(2,'Goa');",
+  "solution": "SELECT city FROM customers\nUNION\nSELECT city FROM stores\nORDER BY city;",
+  "starter": "SELECT city FROM customers\nUNION ALL\nSELECT city FROM stores\nORDER BY city;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Pune"
+     ],
+     [
+      2,
+      "Delhi"
+     ],
+     [
+      3,
+      "Pune"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "city"
+    ],
+    "more": 0,
+    "name": "stores",
+    "rows": [
+     [
+      1,
+      "Delhi"
+     ],
+     [
+      2,
+      "Goa"
+     ]
+    ]
+   }
+  ],
+  "title": "Cities from two tables"
+ },
+ "data-analyst-22": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name",
+    "salary"
+   ],
+   "rows": [
+    [
+     "Asha",
+     120000
+    ],
+    [
+     "Divya",
+     82000
+    ]
+   ]
+  },
+  "hints": [
+   "A correlated subquery refers to the outer row: <code>WHERE x.dept_id = e.dept_id</code>. It is re-evaluated per employee."
+  ],
+  "id": "iq:data-analyst-22",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Return the <code>name</code> and <code>salary</code> of employees who earn more than the average salary of their own department. Order by name.",
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "solution": "SELECT e.name, e.salary\nFROM employees e\nWHERE e.salary > (SELECT AVG(x.salary) FROM employees x WHERE x.dept_id = e.dept_id)\nORDER BY e.name;",
+  "starter": "SELECT name, salary FROM employees\nWHERE salary > (SELECT AVG(salary) FROM employees)\nORDER BY name;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name"
+    ],
+    "more": 0,
+    "name": "departments",
+    "rows": [
+     [
+      1,
+      "Engineering"
+     ],
+     [
+      2,
+      "Sales"
+     ],
+     [
+      3,
+      "Support"
+     ],
+     [
+      4,
+      "Legal"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "name",
+     "dept_id",
+     "salary",
+     "manager_id",
+     "hired"
+    ],
+    "more": 0,
+    "name": "employees",
+    "rows": [
+     [
+      1,
+      "Asha",
+      1,
+      120000,
+      null,
+      "2019-03-01"
+     ],
+     [
+      2,
+      "Ben",
+      1,
+      95000,
+      1,
+      "2021-06-15"
+     ],
+     [
+      3,
+      "Chen",
+      2,
+      70000,
+      1,
+      "2020-01-10"
+     ],
+     [
+      4,
+      "Divya",
+      2,
+      82000,
+      3,
+      "2022-09-01"
+     ],
+     [
+      5,
+      "Eli",
+      1,
+      95000,
+      1,
+      "2023-02-20"
+     ],
+     [
+      6,
+      "Farah",
+      3,
+      58000,
+      3,
+      "2021-11-05"
+     ],
+     [
+      7,
+      "Gus",
+      null,
+      64000,
+      1,
+      "2024-04-01"
+     ]
+    ]
+   }
+  ],
+  "title": "Above their department's average"
+ },
+ "data-analyst-24": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name",
+    "level"
+   ],
+   "rows": [
+    [
+     "Asha",
+     0
+    ],
+    [
+     "Ben",
+     1
+    ],
+    [
+     "Chen",
+     1
+    ],
+    [
+     "Eli",
+     1
+    ],
+    [
+     "Gus",
+     1
+    ],
+    [
+     "Divya",
+     2
+    ],
+    [
+     "Farah",
+     2
+    ]
+   ]
+  },
+  "hints": [
+   "Anchor: the row with <code>manager_id IS NULL</code> at level 0. Recursive step: join employees whose manager is in <code>chart</code>, with <code>level + 1</code>."
+  ],
+  "id": "iq:data-analyst-24",
+  "lang": "sql",
+  "level": "Hard",
+  "ordered": true,
+  "prompt": "With a recursive CTE, return every employee&#x27;s <code>name</code> and <code>level</code>: 0 for the boss (no manager), 1 for their direct reports, and so on. Order by <code>level</code>, then <code>name</code>.",
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "solution": "WITH RECURSIVE chart(id, name, level) AS (\n  SELECT id, name, 0 FROM employees WHERE manager_id IS NULL\n  UNION ALL\n  SELECT e.id, e.name, c.level + 1\n  FROM employees e JOIN chart c ON e.manager_id = c.id\n)\nSELECT name, level FROM chart ORDER BY level, name;",
+  "starter": "SELECT name, 0 AS level FROM employees ORDER BY level, name;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name"
+    ],
+    "more": 0,
+    "name": "departments",
+    "rows": [
+     [
+      1,
+      "Engineering"
+     ],
+     [
+      2,
+      "Sales"
+     ],
+     [
+      3,
+      "Support"
+     ],
+     [
+      4,
+      "Legal"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "name",
+     "dept_id",
+     "salary",
+     "manager_id",
+     "hired"
+    ],
+    "more": 0,
+    "name": "employees",
+    "rows": [
+     [
+      1,
+      "Asha",
+      1,
+      120000,
+      null,
+      "2019-03-01"
+     ],
+     [
+      2,
+      "Ben",
+      1,
+      95000,
+      1,
+      "2021-06-15"
+     ],
+     [
+      3,
+      "Chen",
+      2,
+      70000,
+      1,
+      "2020-01-10"
+     ],
+     [
+      4,
+      "Divya",
+      2,
+      82000,
+      3,
+      "2022-09-01"
+     ],
+     [
+      5,
+      "Eli",
+      1,
+      95000,
+      1,
+      "2023-02-20"
+     ],
+     [
+      6,
+      "Farah",
+      3,
+      58000,
+      3,
+      "2021-11-05"
+     ],
+     [
+      7,
+      "Gus",
+      null,
+      64000,
+      1,
+      "2024-04-01"
+     ]
+    ]
+   }
+  ],
+  "title": "Depth in the org chart"
+ },
+ "data-analyst-25": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name",
+    "revenue"
+   ],
+   "rows": [
+    [
+     "Ana",
+     370
+    ],
+    [
+     "Mei",
+     300
+    ],
+    [
+     "Raj",
+     80
+    ]
+   ]
+  },
+  "hints": [
+   "Filter to <code>status = &#x27;paid&#x27;</code>, join for the name, then <code>GROUP BY</code> the customer and <code>SUM(amount)</code>."
+  ],
+  "id": "iq:data-analyst-25",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Return each customer&#x27;s <code>name</code> and the total amount of their PAID orders as <code>revenue</code>, only for customers with paid orders, highest first.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT c.name, SUM(o.amount) AS revenue\nFROM orders o JOIN customers c ON c.id = o.customer_id\nWHERE o.status = 'paid'\nGROUP BY c.id, c.name\nORDER BY revenue DESC;",
+  "starter": "SELECT customer_id, amount FROM orders;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Revenue per customer"
+ },
+ "data-analyst-26": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "all_rows",
+    "with_amount",
+    "customers"
+   ],
+   "rows": [
+    [
+     6,
+     5,
+     3
+    ]
+   ]
+  },
+  "hints": [
+   "<code>COUNT(*)</code> counts rows, <code>COUNT(col)</code> skips NULLs, <code>COUNT(DISTINCT col)</code> counts unique non-NULL values."
+  ],
+  "id": "iq:data-analyst-26",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": false,
+  "prompt": "In one row, return the number of order rows <code>all_rows</code>, the number of orders with a known amount <code>with_amount</code>, and the number of different customers who ordered <code>customers</code>.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT COUNT(*) AS all_rows,\n       COUNT(amount) AS with_amount,\n       COUNT(DISTINCT customer_id) AS customers\nFROM orders;",
+  "starter": "SELECT COUNT(*) AS all_rows FROM orders;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Three kinds of COUNT"
+ },
+ "data-analyst-27": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "avg_known",
+    "avg_as_zero"
+   ],
+   "rows": [
+    [
+     158.0,
+     131.67
+    ]
+   ]
+  },
+  "hints": [
+   "Aggregates skip NULLs, so <code>AVG</code> divides by 5 here, not 6.",
+   "<code>COALESCE(amount, 0)</code> turns NULL into 0 so the row is counted."
+  ],
+  "id": "iq:data-analyst-27",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": false,
+  "prompt": "Return two averages of order <code>amount</code>: <code>avg_known</code> ignoring NULL amounts (the default), and <code>avg_as_zero</code> treating NULL as 0. Round both to 2 decimals.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT ROUND(AVG(amount), 2) AS avg_known,\n       ROUND(AVG(COALESCE(amount, 0)), 2) AS avg_as_zero\nFROM orders;",
+  "starter": "SELECT AVG(amount) AS avg_known, AVG(amount) AS avg_as_zero FROM orders;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Averages with NULLs"
+ },
+ "data-analyst-28": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "id",
+    "customer_id",
+    "amount",
+    "customer_total"
+   ],
+   "rows": [
+    [
+     101,
+     1,
+     250,
+     410
+    ],
+    [
+     102,
+     2,
+     80,
+     80
+    ],
+    [
+     103,
+     1,
+     40,
+     410
+    ],
+    [
+     104,
+     3,
+     300,
+     300
+    ],
+    [
+     105,
+     1,
+     120,
+     410
+    ]
+   ]
+  },
+  "hints": [
+   "<code>GROUP BY</code> returns one row per customer. A window <code>SUM(...) OVER (PARTITION BY customer_id)</code> adds the total to every row."
+  ],
+  "id": "iq:data-analyst-28",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "For every order with a known amount, return <code>id</code>, <code>customer_id</code>, <code>amount</code> and the customer&#x27;s total of known amounts as <code>customer_total</code>, without collapsing the rows. Order by <code>id</code>.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT id, customer_id, amount,\n  SUM(amount) OVER (PARTITION BY customer_id) AS customer_total\nFROM orders\nWHERE amount IS NOT NULL\nORDER BY id;",
+  "starter": "SELECT customer_id, SUM(amount) AS customer_total\nFROM orders GROUP BY customer_id;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Each order next to the customer's total"
+ },
+ "data-analyst-29": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "name",
+    "salary",
+    "rn",
+    "rnk",
+    "drnk"
+   ],
+   "rows": [
+    [
+     "Asha",
+     120000,
+     1,
+     1,
+     1
+    ],
+    [
+     "Ben",
+     95000,
+     2,
+     2,
+     2
+    ],
+    [
+     "Eli",
+     95000,
+     3,
+     2,
+     2
+    ],
+    [
+     "Divya",
+     82000,
+     4,
+     4,
+     3
+    ],
+    [
+     "Chen",
+     70000,
+     5,
+     5,
+     4
+    ],
+    [
+     "Gus",
+     64000,
+     6,
+     6,
+     5
+    ],
+    [
+     "Farah",
+     58000,
+     7,
+     7,
+     6
+    ]
+   ]
+  },
+  "hints": [
+   "Ben and Eli both earn 95000: watch how each function treats them and the row after them."
+  ],
+  "id": "iq:data-analyst-29",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "For every employee, return <code>name</code>, <code>salary</code>, and three rankings by salary (highest first): <code>rn</code> (ROW_NUMBER, ties broken by name), <code>rnk</code> (RANK) and <code>drnk</code> (DENSE_RANK). Order by <code>rn</code>.",
+  "setup": "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'Support'),(4,'Legal');\nCREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER REFERENCES departments(id), salary INTEGER, manager_id INTEGER, hired TEXT);\nINSERT INTO employees VALUES (1,'Asha',1,120000,NULL,'2019-03-01'),(2,'Ben',1,95000,1,'2021-06-15'),(3,'Chen',2,70000,1,'2020-01-10'),(4,'Divya',2,82000,3,'2022-09-01'),(5,'Eli',1,95000,1,'2023-02-20'),(6,'Farah',3,58000,3,'2021-11-05'),(7,'Gus',NULL,64000,1,'2024-04-01');",
+  "solution": "SELECT name, salary,\n  ROW_NUMBER() OVER (ORDER BY salary DESC, name) AS rn,\n  RANK() OVER (ORDER BY salary DESC) AS rnk,\n  DENSE_RANK() OVER (ORDER BY salary DESC) AS drnk\nFROM employees\nORDER BY rn;",
+  "starter": "SELECT name, salary,\n  ROW_NUMBER() OVER (ORDER BY salary DESC, name) AS rn\nFROM employees ORDER BY rn;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name"
+    ],
+    "more": 0,
+    "name": "departments",
+    "rows": [
+     [
+      1,
+      "Engineering"
+     ],
+     [
+      2,
+      "Sales"
+     ],
+     [
+      3,
+      "Support"
+     ],
+     [
+      4,
+      "Legal"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "name",
+     "dept_id",
+     "salary",
+     "manager_id",
+     "hired"
+    ],
+    "more": 0,
+    "name": "employees",
+    "rows": [
+     [
+      1,
+      "Asha",
+      1,
+      120000,
+      null,
+      "2019-03-01"
+     ],
+     [
+      2,
+      "Ben",
+      1,
+      95000,
+      1,
+      "2021-06-15"
+     ],
+     [
+      3,
+      "Chen",
+      2,
+      70000,
+      1,
+      "2020-01-10"
+     ],
+     [
+      4,
+      "Divya",
+      2,
+      82000,
+      3,
+      "2022-09-01"
+     ],
+     [
+      5,
+      "Eli",
+      1,
+      95000,
+      1,
+      "2023-02-20"
+     ],
+     [
+      6,
+      "Farah",
+      3,
+      58000,
+      3,
+      "2021-11-05"
+     ],
+     [
+      7,
+      "Gus",
+      null,
+      64000,
+      1,
+      "2024-04-01"
+     ]
+    ]
+   }
+  ],
+  "title": "ROW_NUMBER, RANK and DENSE_RANK side by side"
+ },
+ "data-analyst-30": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "category",
+    "name",
+    "sales"
+   ],
+   "rows": [
+    [
+     "Electronics",
+     "Cable",
+     900
+    ],
+    [
+     "Electronics",
+     "Charger",
+     450
+    ],
+    [
+     "Electronics",
+     "Keyboard",
+     300
+    ],
+    [
+     "Kitchen",
+     "Mug",
+     60
+    ],
+    [
+     "Stationery",
+     "Notebook",
+     800
+    ],
+    [
+     "Stationery",
+     "Pen",
+     500
+    ],
+    [
+     "Stationery",
+     "Eraser",
+     200
+    ]
+   ]
+  },
+  "hints": [
+   "<code>LIMIT</code> works on the whole result, not per group. Number rows per category with <code>ROW_NUMBER() OVER (PARTITION BY category ...)</code>.",
+   "Then keep <code>rn &lt;= 3</code> in an outer query."
+  ],
+  "id": "iq:data-analyst-30",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Return <code>category</code>, <code>name</code> and <code>sales</code> for the 3 best-selling products in each category (ties broken by name A-Z). Order by <code>category</code>, then <code>sales</code> high-to-low, then <code>name</code>.",
+  "setup": "CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, category TEXT, sales INTEGER);\nINSERT INTO products VALUES (1,'Pen','Stationery',500),(2,'Notebook','Stationery',800),(3,'Stapler','Stationery',120),(4,'Mouse','Electronics',300),(5,'Cable','Electronics',900),(6,'Keyboard','Electronics',300),(7,'Mug','Kitchen',60),(8,'Eraser','Stationery',200),(9,'Charger','Electronics',450);",
+  "solution": "WITH r AS (\n  SELECT category, name, sales,\n    ROW_NUMBER() OVER (PARTITION BY category ORDER BY sales DESC, name) AS rn\n  FROM products\n)\nSELECT category, name, sales FROM r\nWHERE rn <= 3\nORDER BY category, sales DESC, name;",
+  "starter": "SELECT category, name, sales FROM products\nORDER BY sales DESC LIMIT 3;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "category",
+     "sales"
+    ],
+    "more": 0,
+    "name": "products",
+    "rows": [
+     [
+      1,
+      "Pen",
+      "Stationery",
+      500
+     ],
+     [
+      2,
+      "Notebook",
+      "Stationery",
+      800
+     ],
+     [
+      3,
+      "Stapler",
+      "Stationery",
+      120
+     ],
+     [
+      4,
+      "Mouse",
+      "Electronics",
+      300
+     ],
+     [
+      5,
+      "Cable",
+      "Electronics",
+      900
+     ],
+     [
+      6,
+      "Keyboard",
+      "Electronics",
+      300
+     ],
+     [
+      7,
+      "Mug",
+      "Kitchen",
+      60
+     ],
+     [
+      8,
+      "Eraser",
+      "Stationery",
+      200
+     ],
+     [
+      9,
+      "Charger",
+      "Electronics",
+      450
+     ]
+    ]
+   }
+  ],
+  "title": "Top 3 products per category"
+ },
+ "data-analyst-31": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "email",
+    "n"
+   ],
+   "rows": [
+    [
+     "mo@x.io",
+     3
+    ]
+   ]
+  },
+  "hints": [
+   "Group by the column that should be unique, then keep groups with <code>HAVING COUNT(*) &gt; 1</code>."
+  ],
+  "id": "iq:data-analyst-31",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Return each <code>email</code> that appears more than once in <code>signups</code>, with how many times as <code>n</code>. Order by <code>n</code> high-to-low, then email.",
+  "setup": "CREATE TABLE signups (id INTEGER PRIMARY KEY, email TEXT, created TEXT);\nINSERT INTO signups VALUES (1,'mo@x.io','2026-03-01'),(2,'li@x.io','2026-03-02'),(3,'mo@x.io','2026-03-02'),(4,'ty@x.io','2026-03-03'),(5,'mo@x.io','2026-03-05');",
+  "solution": "SELECT email, COUNT(*) AS n\nFROM signups\nGROUP BY email\nHAVING COUNT(*) > 1\nORDER BY n DESC, email;",
+  "starter": "SELECT email, COUNT(*) AS n FROM signups GROUP BY email ORDER BY n DESC, email;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "email",
+     "created"
+    ],
+    "more": 0,
+    "name": "signups",
+    "rows": [
+     [
+      1,
+      "mo@x.io",
+      "2026-03-01"
+     ],
+     [
+      2,
+      "li@x.io",
+      "2026-03-02"
+     ],
+     [
+      3,
+      "mo@x.io",
+      "2026-03-02"
+     ],
+     [
+      4,
+      "ty@x.io",
+      "2026-03-03"
+     ],
+     [
+      5,
+      "mo@x.io",
+      "2026-03-05"
+     ]
+    ]
+   }
+  ],
+  "title": "Find the duplicated emails"
+ },
+ "data-analyst-32": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "month",
+    "amount",
+    "prev",
+    "diff"
+   ],
+   "rows": [
+    [
+     "2026-01",
+     1000,
+     null,
+     null
+    ],
+    [
+     "2026-02",
+     1200,
+     1000,
+     200
+    ],
+    [
+     "2026-03",
+     900,
+     1200,
+     -300
+    ],
+    [
+     "2026-04",
+     1350,
+     900,
+     450
+    ],
+    [
+     "2026-05",
+     1350,
+     1350,
+     0
+    ]
+   ]
+  },
+  "hints": [
+   "<code>LAG(amount) OVER (ORDER BY month)</code> gives the previous row&#x27;s amount; <code>LEAD</code> gives the next one."
+  ],
+  "id": "iq:data-analyst-32",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Return <code>month</code>, <code>amount</code>, last month&#x27;s amount as <code>prev</code> and the change <code>amount - prev</code> as <code>diff</code> (NULL for the first month). Order by month.",
+  "setup": "CREATE TABLE revenue (month TEXT, amount INTEGER);\nINSERT INTO revenue VALUES ('2026-01',1000),('2026-02',1200),('2026-03',900),('2026-04',1350),('2026-05',1350);",
+  "solution": "SELECT month, amount,\n  LAG(amount) OVER (ORDER BY month) AS prev,\n  amount - LAG(amount) OVER (ORDER BY month) AS diff\nFROM revenue\nORDER BY month;",
+  "starter": "SELECT month, amount FROM revenue ORDER BY month;",
+  "tables": [
+   {
+    "cols": [
+     "month",
+     "amount"
+    ],
+    "more": 0,
+    "name": "revenue",
+    "rows": [
+     [
+      "2026-01",
+      1000
+     ],
+     [
+      "2026-02",
+      1200
+     ],
+     [
+      "2026-03",
+      900
+     ],
+     [
+      "2026-04",
+      1350
+     ],
+     [
+      "2026-05",
+      1350
+     ]
+    ]
+   }
+  ],
+  "title": "Change versus last month"
+ },
+ "data-analyst-33": {
+  "check": "SELECT (SELECT type FROM sqlite_master WHERE name = 'paid_orders') AS kind, (SELECT GROUP_CONCAT(id) FROM (SELECT id FROM paid_orders ORDER BY amount DESC)) AS ids;",
+  "expected": {
+   "cols": [
+    "kind",
+    "ids"
+   ],
+   "rows": [
+    [
+     "view",
+     "104,101,105,102"
+    ]
+   ]
+  },
+  "hints": [
+   "<code>CREATE VIEW name AS SELECT ...</code> saves the query; selecting from the view runs it."
+  ],
+  "id": "iq:data-analyst-33",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Create a view <code>paid_orders</code> with the <code>id</code>, <code>customer_id</code> and <code>amount</code> of paid orders. Then select everything from the view ordered by <code>amount</code> high-to-low.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "CREATE VIEW paid_orders AS\n  SELECT id, customer_id, amount FROM orders WHERE status = 'paid';\nSELECT * FROM paid_orders ORDER BY amount DESC;",
+  "starter": "SELECT id, customer_id, amount FROM orders ORDER BY amount DESC;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Create and use a view"
+ },
+ "data-analyst-39": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "customer_id",
+    "paid",
+    "refunded",
+    "pending"
+   ],
+   "rows": [
+    [
+     1,
+     2,
+     1,
+     0
+    ],
+    [
+     2,
+     1,
+     0,
+     1
+    ],
+    [
+     3,
+     1,
+     0,
+     0
+    ]
+   ]
+  },
+  "hints": [
+   "Conditional aggregation: <code>SUM(CASE WHEN status = &#x27;paid&#x27; THEN 1 ELSE 0 END)</code> counts only the paid rows in each group."
+  ],
+  "id": "iq:data-analyst-39",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "For each customer that has orders, return <code>customer_id</code> and the number of <code>paid</code>, <code>refunded</code> and <code>pending</code> orders as three columns. Order by <code>customer_id</code>.",
+  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nINSERT INTO customers VALUES (1,'Ana','Pune'),(2,'Raj','Delhi'),(3,'Mei','Pune'),(4,'Tom',NULL);\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount INTEGER, status TEXT, ordered TEXT);\nINSERT INTO orders VALUES (101,1,250,'paid','2026-01-05'),(102,2,80,'paid','2026-01-09'),(103,1,40,'refunded','2026-02-02'),(104,3,300,'paid','2026-02-14'),(105,1,120,'paid','2026-03-01'),(106,2,NULL,'pending','2026-03-03');",
+  "solution": "SELECT customer_id,\n  SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,\n  SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded,\n  SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending\nFROM orders\nGROUP BY customer_id\nORDER BY customer_id;",
+  "starter": "SELECT customer_id, status, COUNT(*) FROM orders GROUP BY customer_id, status;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "city"
+    ],
+    "more": 0,
+    "name": "customers",
+    "rows": [
+     [
+      1,
+      "Ana",
+      "Pune"
+     ],
+     [
+      2,
+      "Raj",
+      "Delhi"
+     ],
+     [
+      3,
+      "Mei",
+      "Pune"
+     ],
+     [
+      4,
+      "Tom",
+      null
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "status",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      101,
+      1,
+      250,
+      "paid",
+      "2026-01-05"
+     ],
+     [
+      102,
+      2,
+      80,
+      "paid",
+      "2026-01-09"
+     ],
+     [
+      103,
+      1,
+      40,
+      "refunded",
+      "2026-02-02"
+     ],
+     [
+      104,
+      3,
+      300,
+      "paid",
+      "2026-02-14"
+     ],
+     [
+      105,
+      1,
+      120,
+      "paid",
+      "2026-03-01"
+     ],
+     [
+      106,
+      2,
+      null,
+      "pending",
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Pivot statuses with CASE"
+ },
+ "data-analyst-40": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "second"
+   ],
+   "rows": [
+    [
+     95000
+    ]
+   ]
+  },
+  "hints": [
+   "Asha and Chen tie at 120000, so <code>OFFSET 1</code> on all rows returns 120000 again. Think in distinct values.",
+   "The max of everything below the max is the second highest, and <code>MAX</code> of nothing is NULL."
+  ],
+  "id": "iq:data-analyst-40",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": false,
+  "prompt": "Return the second highest DISTINCT salary as <code>second</code> (NULL if it doesn&#x27;t exist).",
+  "setup": "CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER);\nINSERT INTO employees VALUES (1,'Asha',120000),(2,'Ben',95000),(3,'Chen',120000),(4,'Divya',82000),(5,'Eli',95000);",
+  "solution": "SELECT MAX(salary) AS second\nFROM employees\nWHERE salary < (SELECT MAX(salary) FROM employees);",
+  "starter": "SELECT salary AS second FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "salary"
+    ],
+    "more": 0,
+    "name": "employees",
+    "rows": [
+     [
+      1,
+      "Asha",
+      120000
+     ],
+     [
+      2,
+      "Ben",
+      95000
+     ],
+     [
+      3,
+      "Chen",
+      120000
+     ],
+     [
+      4,
+      "Divya",
+      82000
+     ],
+     [
+      5,
+      "Eli",
+      95000
+     ]
+    ]
+   }
+  ],
+  "title": "Second highest salary"
+ },
+ "data-analyst-41": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "day",
+    "sales",
+    "running",
+    "avg3"
+   ],
+   "rows": [
+    [
+     "2026-03-01",
+     10,
+     10,
+     10.0
+    ],
+    [
+     "2026-03-02",
+     20,
+     30,
+     15.0
+    ],
+    [
+     "2026-03-03",
+     30,
+     60,
+     20.0
+    ],
+    [
+     "2026-03-04",
+     10,
+     70,
+     20.0
+    ],
+    [
+     "2026-03-05",
+     50,
+     120,
+     30.0
+    ],
+    [
+     "2026-03-06",
+     40,
+     160,
+     33.3
+    ]
+   ]
+  },
+  "hints": [
+   "A window frame says which rows to include: <code>ROWS BETWEEN 2 PRECEDING AND CURRENT ROW</code>.",
+   "The first two days average over fewer rows; that&#x27;s expected."
+  ],
+  "id": "iq:data-analyst-41",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "For each day, return <code>day</code>, <code>sales</code>, the running total <code>running</code> and the average of the current and 2 previous days <code>avg3</code> (rounded to 1 decimal). Order by day.",
+  "setup": "CREATE TABLE daily (day TEXT, sales INTEGER);\nINSERT INTO daily VALUES ('2026-03-01',10),('2026-03-02',20),('2026-03-03',30),('2026-03-04',10),('2026-03-05',50),('2026-03-06',40);",
+  "solution": "SELECT day, sales,\n  SUM(sales) OVER (ORDER BY day ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,\n  ROUND(AVG(sales) OVER (ORDER BY day ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 1) AS avg3\nFROM daily\nORDER BY day;",
+  "starter": "SELECT day, sales, SUM(sales) OVER () AS running FROM daily ORDER BY day;",
+  "tables": [
+   {
+    "cols": [
+     "day",
+     "sales"
+    ],
+    "more": 0,
+    "name": "daily",
+    "rows": [
+     [
+      "2026-03-01",
+      10
+     ],
+     [
+      "2026-03-02",
+      20
+     ],
+     [
+      "2026-03-03",
+      30
+     ],
+     [
+      "2026-03-04",
+      10
+     ],
+     [
+      "2026-03-05",
+      50
+     ],
+     [
+      "2026-03-06",
+      40
+     ]
+    ]
+   }
+  ],
+  "title": "Running total and 3-day average"
+ },
+ "data-analyst-42": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "city",
+    "weekend",
+    "weekday"
+   ],
+   "rows": [
+    [
+     "Delhi",
+     0,
+     1850
+    ],
+    [
+     "Pune",
+     800,
+     200
+    ]
+   ]
+  },
+  "hints": [
+   "Join the fact table to <code>dim_store</code> (for the city) and <code>dim_date</code> (for <code>is_weekend</code>), then use conditional sums."
+  ],
+  "id": "iq:data-analyst-42",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Using the star schema, return each store <code>city</code> with weekend revenue <code>weekend</code> and weekday revenue <code>weekday</code>. Order by city.",
+  "setup": "CREATE TABLE dim_date (date_key INTEGER PRIMARY KEY, day TEXT, month TEXT, is_weekend INTEGER);\nINSERT INTO dim_date VALUES (20260301,'2026-03-01','2026-03',1),(20260302,'2026-03-02','2026-03',0),(20260401,'2026-04-01','2026-04',0);\nCREATE TABLE dim_product (product_key INTEGER PRIMARY KEY, name TEXT, category TEXT);\nINSERT INTO dim_product VALUES (1,'Pen','Stationery'),(2,'Notebook','Stationery'),(3,'Mouse','Electronics');\nCREATE TABLE dim_store (store_key INTEGER PRIMARY KEY, city TEXT);\nINSERT INTO dim_store VALUES (1,'Pune'),(2,'Delhi');\nCREATE TABLE fact_sales (date_key INTEGER, product_key INTEGER, store_key INTEGER, qty INTEGER, revenue INTEGER);\nINSERT INTO fact_sales VALUES (20260301,1,1,10,100),(20260301,3,1,1,700),(20260302,2,2,5,250),(20260302,1,2,20,200),(20260401,3,2,2,1400),(20260401,2,1,4,200);\n",
+  "solution": "SELECT s.city,\n  SUM(CASE WHEN d.is_weekend = 1 THEN f.revenue ELSE 0 END) AS weekend,\n  SUM(CASE WHEN d.is_weekend = 0 THEN f.revenue ELSE 0 END) AS weekday\nFROM fact_sales f\nJOIN dim_store s ON s.store_key = f.store_key\nJOIN dim_date d ON d.date_key = f.date_key\nGROUP BY s.city\nORDER BY s.city;",
+  "starter": "SELECT store_key, SUM(revenue) FROM fact_sales GROUP BY store_key;",
+  "tables": [
+   {
+    "cols": [
+     "date_key",
+     "day",
+     "month",
+     "is_weekend"
+    ],
+    "more": 0,
+    "name": "dim_date",
+    "rows": [
+     [
+      20260301,
+      "2026-03-01",
+      "2026-03",
+      1
+     ],
+     [
+      20260302,
+      "2026-03-02",
+      "2026-03",
+      0
+     ],
+     [
+      20260401,
+      "2026-04-01",
+      "2026-04",
+      0
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "product_key",
+     "name",
+     "category"
+    ],
+    "more": 0,
+    "name": "dim_product",
+    "rows": [
+     [
+      1,
+      "Pen",
+      "Stationery"
+     ],
+     [
+      2,
+      "Notebook",
+      "Stationery"
+     ],
+     [
+      3,
+      "Mouse",
+      "Electronics"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "store_key",
+     "city"
+    ],
+    "more": 0,
+    "name": "dim_store",
+    "rows": [
+     [
+      1,
+      "Pune"
+     ],
+     [
+      2,
+      "Delhi"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "date_key",
+     "product_key",
+     "store_key",
+     "qty",
+     "revenue"
+    ],
+    "more": 0,
+    "name": "fact_sales",
+    "rows": [
+     [
+      20260301,
+      1,
+      1,
+      10,
+      100
+     ],
+     [
+      20260301,
+      3,
+      1,
+      1,
+      700
+     ],
+     [
+      20260302,
+      2,
+      2,
+      5,
+      250
+     ],
+     [
+      20260302,
+      1,
+      2,
+      20,
+      200
+     ],
+     [
+      20260401,
+      3,
+      2,
+      2,
+      1400
+     ],
+     [
+      20260401,
+      2,
+      1,
+      4,
+      200
+     ]
+    ]
+   }
+  ],
+  "title": "Weekend versus weekday revenue"
+ },
+ "data-analyst-43": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "email"
+   ],
+   "rows": [
+    [
+     "ARUN@GMAIL.COM"
+    ],
+    [
+     "asha@gmail.com"
+    ]
+   ]
+  },
+  "hints": [
+   "<code>%</code> matches any run of characters. Anchor the end with <code>&#x27;%@gmail.com&#x27;</code> (no <code>%</code> after it).",
+   "SQLite&#x27;s <code>LIKE</code> ignores case for ASCII letters, so <code>&#x27;A%&#x27;</code> would also match <code>alex</code>. Use case-sensitive <code>GLOB &#x27;A*&#x27;</code> (or <code>substr(name, 1, 1) = &#x27;A&#x27;</code>)."
+  ],
+  "id": "iq:data-analyst-43",
+  "lang": "sql",
+  "level": "Easy",
+  "ordered": true,
+  "prompt": "Return the <code>email</code> of users whose email ends in <code>@gmail.com</code> (any letter case) and whose name starts with <code>A</code>. Order by email.",
+  "setup": "CREATE TABLE users (id INTEGER, name TEXT, email TEXT);\nINSERT INTO users VALUES (1,'Asha','asha@gmail.com'),(2,'Ben','ben@gmail.com'),(3,'Arun','ARUN@GMAIL.COM'),(4,'Amy','amy@gmail.co'),(5,'alex','alex@gmail.com');",
+  "solution": "SELECT email FROM users\nWHERE LOWER(email) LIKE '%@gmail.com'\n  AND name GLOB 'A*'\nORDER BY email;",
+  "starter": "SELECT email FROM users WHERE email LIKE '%gmail%' ORDER BY email;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "name",
+     "email"
+    ],
+    "more": 0,
+    "name": "users",
+    "rows": [
+     [
+      1,
+      "Asha",
+      "asha@gmail.com"
+     ],
+     [
+      2,
+      "Ben",
+      "ben@gmail.com"
+     ],
+     [
+      3,
+      "Arun",
+      "ARUN@GMAIL.COM"
+     ],
+     [
+      4,
+      "Amy",
+      "amy@gmail.co"
+     ],
+     [
+      5,
+      "alex",
+      "alex@gmail.com"
+     ]
+    ]
+   }
+  ],
+  "title": "Pattern matching"
+ },
+ "data-analyst-46": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "day",
+    "ma7"
+   ],
+   "rows": [
+    [
+     "2026-04-07",
+     137.9
+    ],
+    [
+     "2026-04-08",
+     142.1
+    ],
+    [
+     "2026-04-09",
+     145.0
+    ],
+    [
+     "2026-04-10",
+     155.0
+    ]
+   ]
+  },
+  "hints": [
+   "The frame is <code>ROWS BETWEEN 6 PRECEDING AND CURRENT ROW</code> (7 rows).",
+   "Number the rows too, and keep <code>n &gt;= 7</code> in an outer query; a window can&#x27;t be filtered in the same <code>WHERE</code>."
+  ],
+  "id": "iq:data-analyst-46",
+  "lang": "sql",
+  "level": "Medium",
+  "ordered": true,
+  "prompt": "Return <code>day</code> and the 7-day moving average of <code>visits</code> as <code>ma7</code> (rounded to 1 decimal), but only from the 7th day on, when a full week of data exists. Order by day.",
+  "setup": "CREATE TABLE traffic (day TEXT, visits INTEGER);\nINSERT INTO traffic VALUES ('2026-04-01',100),('2026-04-02',120),('2026-04-03',90),('2026-04-04',150),('2026-04-05',200),('2026-04-06',210),('2026-04-07',95),('2026-04-08',130),('2026-04-09',140),('2026-04-10',160);",
+  "solution": "WITH w AS (\n  SELECT day,\n    AVG(visits) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma,\n    ROW_NUMBER() OVER (ORDER BY day) AS n\n  FROM traffic\n)\nSELECT day, ROUND(ma, 1) AS ma7 FROM w WHERE n >= 7 ORDER BY day;",
+  "starter": "SELECT day, AVG(visits) OVER (ORDER BY day) AS ma7 FROM traffic ORDER BY day;",
+  "tables": [
+   {
+    "cols": [
+     "day",
+     "visits"
+    ],
+    "more": 0,
+    "name": "traffic",
+    "rows": [
+     [
+      "2026-04-01",
+      100
+     ],
+     [
+      "2026-04-02",
+      120
+     ],
+     [
+      "2026-04-03",
+      90
+     ],
+     [
+      "2026-04-04",
+      150
+     ],
+     [
+      "2026-04-05",
+      200
+     ],
+     [
+      "2026-04-06",
+      210
+     ],
+     [
+      "2026-04-07",
+      95
+     ],
+     [
+      "2026-04-08",
+      130
+     ],
+     [
+      "2026-04-09",
+      140
+     ],
+     [
+      "2026-04-10",
+      160
+     ]
+    ]
+   }
+  ],
+  "title": "7-day moving average"
+ },
+ "data-analyst-49": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "id",
+    "amount"
+   ],
+   "rows": [
+    [
+     5,
+     980.0
+    ]
+   ]
+  },
+  "hints": [
+   "Variance = mean of squares minus square of the mean. Comparing squared distances to <code>4 * var</code> avoids needing <code>SQRT</code>.",
+   "Don&#x27;t hard-code a threshold like 500: compute it from the data."
+  ],
+  "id": "iq:data-analyst-49",
+  "lang": "sql",
+  "level": "Hard",
+  "ordered": true,
+  "prompt": "Return the <code>id</code> and <code>amount</code> of payments more than 2 standard deviations from the mean amount (population standard deviation). Order by <code>id</code>.",
+  "setup": "CREATE TABLE payments (id INTEGER, amount REAL);\nINSERT INTO payments VALUES (1,100),(2,110),(3,95),(4,105),(5,980),(6,98),(7,102),(8,99),(9,101),(10,97);",
+  "solution": "WITH s AS (\n  SELECT AVG(amount) AS mu,\n         AVG(amount * amount) - AVG(amount) * AVG(amount) AS var\n  FROM payments\n)\nSELECT p.id, p.amount\nFROM payments p, s\nWHERE (p.amount - s.mu) * (p.amount - s.mu) > 4 * s.var\nORDER BY p.id;",
+  "starter": "-- compute the mean and variance first (a CTE helps)\nSELECT id, amount FROM payments ORDER BY id;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "amount"
+    ],
+    "more": 0,
+    "name": "payments",
+    "rows": [
+     [
+      1,
+      100.0
+     ],
+     [
+      2,
+      110.0
+     ],
+     [
+      3,
+      95.0
+     ],
+     [
+      4,
+      105.0
+     ],
+     [
+      5,
+      980.0
+     ],
+     [
+      6,
+      98.0
+     ],
+     [
+      7,
+      102.0
+     ],
+     [
+      8,
+      99.0
+     ],
+     [
+      9,
+      101.0
+     ],
+     [
+      10,
+      97.0
+     ]
+    ]
+   }
+  ],
+  "title": "Flag outliers"
+ },
+ "data-analyst-50": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "id",
+    "customer_id",
+    "prior_orders",
+    "prior_spend"
+   ],
+   "rows": [
+    [
+     1,
+     1,
+     0,
+     0
+    ],
+    [
+     2,
+     2,
+     0,
+     0
+    ],
+    [
+     3,
+     1,
+     1,
+     50
+    ],
+    [
+     4,
+     1,
+     2,
+     120
+    ],
+    [
+     5,
+     2,
+     1,
+     20
+    ]
+   ]
+  },
+  "hints": [
+   "A window over the whole partition includes FUTURE orders: that&#x27;s leakage.",
+   "End the frame one row before the current one: <code>ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING</code>."
+  ],
+  "id": "iq:data-analyst-50",
+  "lang": "sql",
+  "level": "Hard",
+  "ordered": true,
+  "prompt": "For each order, return <code>id</code>, <code>customer_id</code>, the number of that customer&#x27;s EARLIER orders <code>prior_orders</code>, and the sum of their earlier amounts <code>prior_spend</code> (0 when none). Use only rows before the current one in date order. Order by <code>id</code>.",
+  "setup": "CREATE TABLE orders (id INTEGER, customer_id INTEGER, amount INTEGER, ordered TEXT);\nINSERT INTO orders VALUES (1,1,50,'2026-01-01'),(2,2,20,'2026-01-02'),(3,1,70,'2026-01-05'),(4,1,10,'2026-01-09'),(5,2,40,'2026-01-10');",
+  "solution": "SELECT id, customer_id,\n  COUNT(*) OVER w AS prior_orders,\n  COALESCE(SUM(amount) OVER w, 0) AS prior_spend\nFROM orders\nWINDOW w AS (PARTITION BY customer_id ORDER BY ordered\n             ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)\nORDER BY id;",
+  "starter": "SELECT id, customer_id,\n  COUNT(*) OVER (PARTITION BY customer_id) AS prior_orders,\n  SUM(amount) OVER (PARTITION BY customer_id) AS prior_spend\nFROM orders ORDER BY id;",
+  "tables": [
+   {
+    "cols": [
+     "id",
+     "customer_id",
+     "amount",
+     "ordered"
+    ],
+    "more": 0,
+    "name": "orders",
+    "rows": [
+     [
+      1,
+      1,
+      50,
+      "2026-01-01"
+     ],
+     [
+      2,
+      2,
+      20,
+      "2026-01-02"
+     ],
+     [
+      3,
+      1,
+      70,
+      "2026-01-05"
+     ],
+     [
+      4,
+      1,
+      10,
+      "2026-01-09"
+     ],
+     [
+      5,
+      2,
+      40,
+      "2026-01-10"
+     ]
+    ]
+   }
+  ],
+  "title": "Features from the past only"
+ },
+ "data-engineer-29": {
+  "check": null,
+  "expected": {
+   "cols": [
+    "user_id",
+    "ts",
+    "session"
+   ],
+   "rows": [
+    [
+     "a",
+     0,
+     1
+    ],
+    [
+     "a",
+     10,
+     1
+    ],
+    [
+     "a",
+     25,
+     1
+    ],
+    [
+     "a",
+     70,
+     2
+    ],
+    [
+     "a",
+     95,
+     2
+    ],
+    [
+     "a",
+     140,
+     3
+    ],
+    [
+     "b",
+     5,
+     1
+    ],
+    [
+     "b",
+     50,
+     2
+    ],
+    [
+     "b",
+     60,
+     2
+    ]
+   ]
+  },
+  "hints": [
+   "Step 1: flag an event as a new session when the gap from the previous event (<code>LAG</code>) is over 30 or there is no previous event.",
+   "Step 2: a running <code>SUM</code> of the flags numbers the sessions."
+  ],
+  "id": "iq:data-engineer-29",
+  "lang": "sql",
+  "level": "Hard",
+  "ordered": true,
+  "prompt": "<code>ts</code> is minutes since midnight. A new session starts on a user&#x27;s first event or after more than 30 idle minutes. Return <code>user_id</code>, <code>ts</code> and <code>session</code> (1, 2, ... per user) for every event. Order by <code>user_id</code>, <code>ts</code>.",
+  "setup": "CREATE TABLE clicks (user_id TEXT, ts INTEGER);\nINSERT INTO clicks VALUES ('a',0),('a',10),('a',25),('a',70),('a',95),('a',140),('b',5),('b',50),('b',60);",
+  "solution": "WITH f AS (\n  SELECT user_id, ts,\n    CASE WHEN ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) <= 30\n         THEN 0 ELSE 1 END AS new_session\n  FROM clicks\n)\nSELECT user_id, ts,\n  SUM(new_session) OVER (PARTITION BY user_id ORDER BY ts) AS session\nFROM f\nORDER BY user_id, ts;",
+  "starter": "SELECT user_id, ts, 1 AS session FROM clicks ORDER BY user_id, ts;",
+  "tables": [
+   {
+    "cols": [
+     "user_id",
+     "ts"
+    ],
+    "more": 0,
+    "name": "clicks",
+    "rows": [
+     [
+      "a",
+      0
+     ],
+     [
+      "a",
+      10
+     ],
+     [
+      "a",
+      25
+     ],
+     [
+      "a",
+      70
+     ],
+     [
+      "a",
+      95
+     ],
+     [
+      "a",
+      140
+     ],
+     [
+      "b",
+      5
+     ],
+     [
+      "b",
+      50
+     ],
+     [
+      "b",
+      60
+     ]
+    ]
+   }
+  ],
+  "title": "Sessionize with a 30-minute timeout"
+ },
+ "data-engineer-30": {
+  "check": "SELECT sku, price, updated_at FROM prices ORDER BY sku;",
+  "expected": {
+   "cols": [
+    "sku",
+    "price",
+    "updated_at"
+   ],
+   "rows": [
+    [
+     "A",
+     120,
+     "2026-03-04"
+    ],
+    [
+     "B",
+     200,
+     "2026-03-05"
+    ],
+    [
+     "C",
+     300,
+     "2026-03-03"
+    ]
+   ]
+  },
+  "hints": [
+   "<code>INSERT OR REPLACE</code> overwrites B with an older update. Use <code>ON CONFLICT(sku) DO UPDATE ... WHERE excluded.updated_at &gt; prices.updated_at</code>.",
+   "In SQLite, write <code>WHERE true</code> after the <code>SELECT ... FROM updates</code> so <code>ON CONFLICT</code> parses."
+  ],
+  "id": "iq:data-engineer-30",
+  "lang": "sql",
+  "level": "Hard",
+  "ordered": true,
+  "prompt": "Apply <code>updates</code> to <code>prices</code>: insert new SKUs, and update an existing SKU only if the update&#x27;s <code>updated_at</code> is newer than the stored one. The check shows <code>prices</code> afterwards.",
+  "setup": "CREATE TABLE prices (sku TEXT PRIMARY KEY, price INTEGER, updated_at TEXT);\nINSERT INTO prices VALUES ('A',100,'2026-03-01'),('B',200,'2026-03-05');\nCREATE TABLE updates (sku TEXT, price INTEGER, updated_at TEXT);\nINSERT INTO updates VALUES ('A',120,'2026-03-04'),('B',150,'2026-03-02'),('C',300,'2026-03-03');",
+  "solution": "INSERT INTO prices (sku, price, updated_at)\nSELECT sku, price, updated_at FROM updates WHERE true\nON CONFLICT(sku) DO UPDATE SET\n  price = excluded.price, updated_at = excluded.updated_at\nWHERE excluded.updated_at > prices.updated_at;",
+  "starter": "INSERT OR REPLACE INTO prices SELECT sku, price, updated_at FROM updates;",
+  "tables": [
+   {
+    "cols": [
+     "sku",
+     "price",
+     "updated_at"
+    ],
+    "more": 0,
+    "name": "prices",
+    "rows": [
+     [
+      "A",
+      100,
+      "2026-03-01"
+     ],
+     [
+      "B",
+      200,
+      "2026-03-05"
+     ]
+    ]
+   },
+   {
+    "cols": [
+     "sku",
+     "price",
+     "updated_at"
+    ],
+    "more": 0,
+    "name": "updates",
+    "rows": [
+     [
+      "A",
+      120,
+      "2026-03-04"
+     ],
+     [
+      "B",
+      150,
+      "2026-03-02"
+     ],
+     [
+      "C",
+      300,
+      "2026-03-03"
+     ]
+    ]
+   }
+  ],
+  "title": "Upsert that never goes back in time"
+ },
+ "machine-learning-engineer-89": {
+  "hints": [
+   "Distances from every point to every centroid in one go: <code>((X[:, None, :] - centroids[None, :, :]) ** 2).sum(axis=2)</code> has shape (n, k); <code>argmin(axis=1)</code> gives the labels.",
+   "Update: <code>centroids[j] = X[labels == j].mean(axis=0)</code> for each cluster that has points."
+  ],
+  "id": "iq:machine-learning-engineer-89",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>kmeans(X, k, iters=20)</code> with NumPy. Start from the first <code>k</code> points as centroids; each round, assign every point to its nearest centroid, then move each centroid to the mean of its points (keep it where it is if it has none). Return <code>(centroids, labels)</code>.",
+  "solution": "import numpy as np\n\ndef kmeans(X, k, iters=20):\n    X = np.asarray(X, dtype=float)\n    centroids = X[:k].copy()\n    for _ in range(iters):\n        d = ((X[:, None, :] - centroids[None, :, :]) ** 2).sum(axis=2)\n        labels = d.argmin(axis=1)\n        for j in range(k):\n            if (labels == j).any():\n                centroids[j] = X[labels == j].mean(axis=0)\n    return centroids, labels",
+  "starter": "import numpy as np\n\ndef kmeans(X, k, iters=20):\n    X = np.asarray(X, dtype=float)\n    centroids = X[:k].copy()\n    labels = np.zeros(len(X), dtype=int)\n    return centroids, labels",
+  "tests": [
+   {
+    "expect": "[[[0.333, 0.333], [10.333, 10.333]], [0, 1, 0, 0, 1, 1]]",
+    "expr": "X = [[0, 0], [10, 10], [0, 1], [1, 0], [10, 11], [11, 10]]\nc, l = kmeans(X, 2); (c.round(3), l)"
+   },
+   {
+    "expect": "[[1.5], [10.0]]",
+    "expr": "X = [[1.0], [2.0], [9.0], [10.0], [11.0]]\nc, l = kmeans(X, 2); c.round(3)"
+   }
+  ],
+  "title": "k-means from scratch"
+ },
+ "machine-learning-engineer-90": {
+  "hints": [
+   "Compute all test-to-train distances at once, <code>argsort</code> each row, keep the first <code>k</code> indexes and count their labels.",
+   "Ties: among labels with the top count, return <code>min(...)</code>."
+  ],
+  "id": "iq:machine-learning-engineer-90",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>knn_predict(X_train, y_train, X_test, k)</code> with Euclidean distance and a majority vote. On a tie in votes, pick the smallest label. Return a list of predictions.",
+  "solution": "import numpy as np\nfrom collections import Counter\n\ndef knn_predict(X_train, y_train, X_test, k):\n    Xtr, Xte = np.asarray(X_train, float), np.asarray(X_test, float)\n    d = ((Xte[:, None, :] - Xtr[None, :, :]) ** 2).sum(axis=2)\n    out = []\n    for row in d:\n        idx = np.argsort(row, kind=\"stable\")[:k]\n        votes = Counter(y_train[i] for i in idx)\n        top = max(votes.values())\n        out.append(min(lbl for lbl, v in votes.items() if v == top))\n    return out",
+  "starter": "import numpy as np\n\ndef knn_predict(X_train, y_train, X_test, k):\n    return [y_train[0]] * len(X_test)",
+  "tests": [
+   {
+    "expect": "[0, 1]",
+    "expr": "knn_predict([[0, 0], [0, 1], [5, 5], [6, 5]], [0, 0, 1, 1], [[0.2, 0.3], [5.5, 5]], 3)"
+   },
+   {
+    "expect": "['a']",
+    "expr": "knn_predict([[0], [1], [2], [3]], [\"a\", \"a\", \"b\", \"b\"], [[1.5]], 2)"
+   },
+   {
+    "expect": "[1, 2]",
+    "expr": "knn_predict([[0], [10]], [1, 2], [[4], [6]], 1)"
+   }
+  ],
+  "title": "k-nearest neighbours"
+ },
+ "machine-learning-engineer-91": {
+  "hints": [
+   "Entropy = −Σ p·log2(p) over the label frequencies.",
+   "Weight each child&#x27;s entropy by its share of the rows."
+  ],
+  "id": "iq:machine-learning-engineer-91",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>entropy(labels)</code> (base 2) and <code>info_gain(labels, mask)</code>, where <code>mask</code> is a list of booleans sending each row left (True) or right (False). Information gain = parent entropy minus the size-weighted entropy of the two children.",
+  "solution": "import math\nfrom collections import Counter\n\ndef entropy(labels):\n    n = len(labels)\n    if n == 0:\n        return 0.0\n    return -sum(c / n * math.log2(c / n) for c in Counter(labels).values())\n\ndef info_gain(labels, mask):\n    left = [y for y, m in zip(labels, mask) if m]\n    right = [y for y, m in zip(labels, mask) if not m]\n    n = len(labels)\n    child = len(left) / n * entropy(left) + len(right) / n * entropy(right)\n    return entropy(labels) - child",
+  "starter": "import math\n\ndef entropy(labels):\n    return 0.0\n\ndef info_gain(labels, mask):\n    return 0.0",
+  "tests": [
+   {
+    "expect": "1.0",
+    "expr": "entropy([0, 0, 1, 1])"
+   },
+   {
+    "expect": "-0.0",
+    "expr": "entropy([\"a\", \"a\", \"a\"])"
+   },
+   {
+    "expect": "0.8113",
+    "expr": "round(entropy([0, 0, 0, 1]), 4)"
+   },
+   {
+    "expect": "1.0",
+    "expr": "info_gain([0, 0, 1, 1], [True, True, False, False])"
+   },
+   {
+    "expect": "0.0",
+    "expr": "info_gain([0, 1, 0, 1], [True, True, False, False])"
+   },
+   {
+    "expect": "0.4591",
+    "expr": "round(info_gain([0, 0, 0, 1, 1, 1], [True, True, True, True, False, False]), 4)"
+   }
+  ],
+  "title": "Information gain of a split"
+ },
+ "machine-learning-engineer-92": {
+  "hints": [
+   "Prediction <code>X @ w + b</code>; error <code>err = pred - y</code>. For MSE, the gradients are <code>2/n * X.T @ err</code> (for w) and <code>2/n * err.sum()</code> (for b).",
+   "Step against the gradient: <code>w -= lr * grad_w</code>."
+  ],
+  "id": "iq:machine-learning-engineer-92",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>fit(X, y, lr=0.1, epochs=2000)</code> that learns weights <code>w</code> and bias <code>b</code> minimising mean squared error with full-batch gradient descent, starting from zeros. Return <code>(w, b)</code>.",
+  "solution": "import numpy as np\n\ndef fit(X, y, lr=0.1, epochs=2000):\n    X, y = np.asarray(X, float), np.asarray(y, float)\n    n, d = X.shape\n    w, b = np.zeros(d), 0.0\n    for _ in range(epochs):\n        err = X @ w + b - y\n        w -= lr * 2 / n * (X.T @ err)\n        b -= lr * 2 / n * err.sum()\n    return w, b",
+  "starter": "import numpy as np\n\ndef fit(X, y, lr=0.1, epochs=2000):\n    X = np.asarray(X, float)\n    return np.zeros(X.shape[1]), 0.0",
+  "tests": [
+   {
+    "expect": "[[2.0], 1.0]",
+    "expr": "X = [[0], [1], [2], [3]]; y = [1, 3, 5, 7]\nw, b = fit(X, y); (w.round(3), round(b, 3))"
+   },
+   {
+    "expect": "[[3.0, -1.0], -0.0]",
+    "expr": "X = [[1, 0], [0, 1], [1, 1], [2, 1]]; y = [3, -1, 2, 5]\nw, b = fit(X, y, lr=0.05, epochs=5000); (w.round(3), round(b, 3))"
+   }
+  ],
+  "title": "Linear regression with gradient descent"
+ },
+ "machine-learning-engineer-93": {
+  "hints": [
+   "Compare every (positive, negative) pair: a win counts 1, a tie 0.5. AUC = wins / (positives × negatives).",
+   "Faster version for big data: sort by score and use ranks (Mann-Whitney U)."
+  ],
+  "id": "iq:machine-learning-engineer-93",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>auc(y_true, scores)</code>: the probability that a random positive gets a higher score than a random negative, counting ties as one half.",
+  "solution": "def auc(y_true, scores):\n    pos = [s for y, s in zip(y_true, scores) if y == 1]\n    neg = [s for y, s in zip(y_true, scores) if y == 0]\n    wins = 0.0\n    for p in pos:\n        for n in neg:\n            wins += 1.0 if p > n else 0.5 if p == n else 0.0\n    return wins / (len(pos) * len(neg))",
+  "starter": "def auc(y_true, scores):\n    return 0.5",
+  "tests": [
+   {
+    "expect": "0.75",
+    "expr": "auc([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8])"
+   },
+   {
+    "expect": "1.0",
+    "expr": "auc([1, 0], [0.9, 0.1])"
+   },
+   {
+    "expect": "0.0",
+    "expr": "auc([1, 0], [0.1, 0.9])"
+   },
+   {
+    "expect": "0.5",
+    "expr": "auc([1, 1, 0, 0], [0.5, 0.5, 0.5, 0.5])"
+   }
+  ],
+  "title": "ROC-AUC without sklearn"
+ },
+ "machine-learning-engineer-94": {
+  "hints": [
+   "Term frequency per document, document frequency per word across the corpus, then multiply.",
+   "A word in every document gets idf = ln(1) = 0."
+  ],
+  "id": "iq:machine-learning-engineer-94",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>tfidf(docs)</code> for a list of strings (split on spaces, lower-case). Return <code>(vocab, M)</code> where <code>vocab</code> is the sorted word list and <code>M[i][j]</code> = (count of word j in doc i / words in doc i) × ln(N / number of docs containing word j). Round to 4 decimals.",
+  "solution": "import math\n\ndef tfidf(docs):\n    toks = [d.lower().split() for d in docs]\n    vocab = sorted({w for t in toks for w in t})\n    n = len(docs)\n    df = {w: sum(w in t for t in toks) for w in vocab}\n    M = []\n    for t in toks:\n        M.append([round(t.count(w) / len(t) * math.log(n / df[w]), 4) for w in vocab])\n    return vocab, M",
+  "starter": "def tfidf(docs):\n    vocab = sorted({w for d in docs for w in d.lower().split()})\n    return vocab, []",
+  "tests": [
+   {
+    "expect": "[['cat', 'dog', 'ran', 'sat', 'the'], [[0.1352, 0.0, 0.0, 0.1352, 0.0], [0.0, 0.3662, 0.0, 0.1352, 0.0], [0.1352, 0.0, 0.3662, 0.0, 0.0]]]",
+    "expr": "tfidf([\"the cat sat\", \"the dog sat\", \"the cat ran\"])"
+   },
+   {
+    "expect": "[['a', 'b'], [[0.0, 0.0]]]",
+    "expr": "tfidf([\"a a b\"])"
+   }
+  ],
+  "title": "TF-IDF from scratch"
+ },
+ "python-developer-10": {
+  "hints": [
+   "Read <code>time.perf_counter()</code> before and after calling <code>func(*args, **kwargs)</code>, and store the difference on <code>wrapper</code>.",
+   "<code>@wraps(func)</code> on the wrapper copies the name and docstring."
+  ],
+  "id": "iq:python-developer-10",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write a decorator <code>timed</code> that runs the function, stores how long it took (in seconds, from <code>time.perf_counter</code>) in <code>wrapper.last_time</code>, and returns the function&#x27;s result unchanged. Keep the function&#x27;s name with <code>functools.wraps</code>.",
+  "solution": "import time\nfrom functools import wraps\n\ndef timed(func):\n    @wraps(func)\n    def wrapper(*args, **kwargs):\n        start = time.perf_counter()\n        try:\n            return func(*args, **kwargs)\n        finally:\n            wrapper.last_time = time.perf_counter() - start\n    wrapper.last_time = None\n    return wrapper",
+  "starter": "import time\n\ndef timed(func):\n    return func\n\n@timed\ndef add(a, b):\n    return a + b\n\nprint(add(2, 3), add.last_time)",
+  "tests": [
+   {
+    "expect": "5",
+    "expr": "@timed\ndef add(a, b): return a + b\nadd(2, 3)"
+   },
+   {
+    "expect": "True",
+    "expr": "@timed\ndef add(a, b): return a + b\nadd(2, b=3); isinstance(add.last_time, float) and add.last_time >= 0"
+   },
+   {
+    "expect": "['hello', 'Doc.']",
+    "expr": "@timed\ndef hello(): \"Doc.\"\n(hello.__name__, hello.__doc__)"
+   }
+  ],
+  "title": "A timing decorator"
+ },
+ "python-developer-14": {
+  "hints": [
+   "Subclass <code>ValueError</code>, call <code>super().__init__(...)</code> with the message, and set <code>self.field</code>."
+  ],
+  "id": "iq:python-developer-14",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Define <code>ValidationError(field, message)</code>, a subclass of <code>ValueError</code> that keeps <code>field</code> as an attribute and whose <code>str()</code> is <code>&quot;&lt;field&gt;: &lt;message&gt;&quot;</code>. Then write <code>check_age(age)</code> that raises it with field <code>&quot;age&quot;</code> for ages below 0 and returns the age otherwise.",
+  "solution": "class ValidationError(ValueError):\n    def __init__(self, field, message):\n        super().__init__(f\"{field}: {message}\")\n        self.field = field\n\ndef check_age(age):\n    if age < 0:\n        raise ValidationError(\"age\", \"must be 0 or more\")\n    return age",
+  "starter": "def check_age(age):\n    if age < 0:\n        raise ValueError(\"bad age\")\n    return age",
+  "tests": [
+   {
+    "expect": "30",
+    "expr": "check_age(30)"
+   },
+   {
+    "expect": "'ValidationError'",
+    "expr": "error_of(lambda: check_age(-1))"
+   },
+   {
+    "expect": "'email: missing'",
+    "expr": "str(ValidationError(\"email\", \"missing\"))"
+   },
+   {
+    "expect": "'x'",
+    "expr": "ValidationError(\"x\", \"y\").field"
+   },
+   {
+    "expect": "True",
+    "expr": "issubclass(ValidationError, ValueError)"
+   }
+  ],
+  "title": "A custom exception with data"
+ },
+ "python-developer-41": {
+  "hints": [
+   "<code>s.split()</code> with no argument splits on any whitespace and drops empty pieces.",
+   "<code>join</code> only accepts strings, so convert each item with <code>str()</code>."
+  ],
+  "id": "iq:python-developer-41",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Write <code>tidy(s)</code> that collapses every run of whitespace to one space and trims the ends, and <code>csv_row(items)</code> that joins any values with <code>&quot;, &quot;</code>. Use <code>split</code> and <code>join</code>.",
+  "solution": "def tidy(s):\n    return \" \".join(s.split())\n\ndef csv_row(items):\n    return \", \".join(str(x) for x in items)",
+  "starter": "def tidy(s):\n    return s.strip()\n\ndef csv_row(items):\n    return \", \".join(items)",
+  "tests": [
+   {
+    "expect": "'hello big world'",
+    "expr": "tidy(\"  hello   big \\n world \")"
+   },
+   {
+    "expect": "''",
+    "expr": "tidy(\"\")"
+   },
+   {
+    "expect": "'a, 1, 2.5, None'",
+    "expr": "csv_row([\"a\", 1, 2.5, None])"
+   },
+   {
+    "expect": "''",
+    "expr": "csv_row([])"
+   }
+  ],
+  "title": "Normalise whitespace"
+ },
+ "python-developer-42": {
+  "hints": [
+   "Keep only <code>c.isalnum()</code> characters and lower-case them.",
+   "Compare the cleaned sequence with its reverse <code>[::-1]</code>."
+  ],
+  "id": "iq:python-developer-42",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Write <code>is_palindrome(s)</code> that returns <code>True</code> when <code>s</code> reads the same forwards and backwards, ignoring case and anything that is not a letter or digit.",
+  "solution": "def is_palindrome(s):\n    clean = [c.lower() for c in s if c.isalnum()]\n    return clean == clean[::-1]",
+  "starter": "def is_palindrome(s):\n    # your code here\n    pass\n\nprint(is_palindrome(\"Racecar\"))",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "is_palindrome(\"Racecar\")"
+   },
+   {
+    "expect": "True",
+    "expr": "is_palindrome(\"A man, a plan, a canal: Panama!\")"
+   },
+   {
+    "expect": "False",
+    "expr": "is_palindrome(\"hello\")"
+   },
+   {
+    "expect": "True",
+    "expr": "is_palindrome(\"\")"
+   },
+   {
+    "expect": "True",
+    "expr": "is_palindrome(\"ab1ba\")"
+   },
+   {
+    "expect": "False",
+    "expr": "is_palindrome(\"ab12ba\")"
+   }
+  ],
+  "title": "Palindrome check"
+ },
+ "python-developer-47": {
+  "hints": [
+   "Arithmetic on an array applies to every element at once in C: <code>p * (1 + rate)</code>.",
+   "<code>np.round(x, 2)</code> and <code>np.minimum(x, 1000)</code> are vectorised too."
+  ],
+  "id": "iq:python-developer-47",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Rewrite <code>scale(prices, rate)</code> without a Python loop using NumPy: return <code>prices * (1 + rate)</code> rounded to 2 decimals, but cap every result at 1000. Return a NumPy array.",
+  "solution": "import numpy as np\n\ndef scale(prices, rate):\n    p = np.asarray(prices, dtype=float)\n    return np.minimum(np.round(p * (1 + rate), 2), 1000)",
+  "starter": "import numpy as np\n\ndef scale(prices, rate):\n    out = []\n    for p in prices:\n        out.append(p * (1 + rate))\n    return out",
+  "tests": [
+   {
+    "expect": "[110.0, 275.55, 1000.0]",
+    "expr": "scale([100, 250.5, 990], 0.1)"
+   },
+   {
+    "expect": "[]",
+    "expr": "scale([], 0.5)"
+   },
+   {
+    "expect": "'ndarray'",
+    "expr": "type(scale([1], 0)).__name__"
+   }
+  ],
+  "title": "Vectorise the loop"
+ },
+ "python-developer-49": {
+  "hints": [
+   "<code>loc</code> selects by label (<code>df.loc[&quot;Pune&quot;, &quot;pop&quot;]</code>); <code>iloc</code> selects by position (<code>df.iloc[0, 0]</code>).",
+   "A boolean Series works as a row selector: <code>df.loc[df[&quot;pop&quot;] &gt; 5]</code>."
+  ],
+  "id": "iq:python-developer-49",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Given a DataFrame indexed by city names, write <code>pick(df)</code> returning a tuple: (the <code>pop</code> value for the label <code>&quot;Pune&quot;</code> using <code>loc</code>, the <code>pop</code> value of the FIRST row using <code>iloc</code>, and the list of city labels whose <code>pop</code> is over 5 using a boolean mask with <code>loc</code>).",
+  "solution": "import pandas as pd\n\ndf = pd.DataFrame({\"pop\": [7, 3, 20]}, index=[\"Pune\", \"Goa\", \"Delhi\"])\n\ndef pick(df):\n    return (df.loc[\"Pune\", \"pop\"], df.iloc[0, 0], list(df.loc[df[\"pop\"] > 5].index))",
+  "starter": "import pandas as pd\n\ndf = pd.DataFrame({\"pop\": [7, 3, 20]}, index=[\"Pune\", \"Goa\", \"Delhi\"])\n\ndef pick(df):\n    return (df[\"pop\"][0], df[\"pop\"][0], [])",
+  "tests": [
+   {
+    "expect": "[7, 7, ['Pune', 'Delhi']]",
+    "expr": "pick(df)"
+   },
+   {
+    "expect": "[9, 1, ['Pune']]",
+    "expr": "pick(pd.DataFrame({\"pop\": [1, 9]}, index=[\"Goa\", \"Pune\"]))"
+   }
+  ],
+  "title": "loc versus iloc"
+ },
+ "python-developer-50": {
+  "hints": [
+   "<code>df.groupby(&quot;team&quot;, as_index=False).agg(total=(&quot;points&quot;, &quot;sum&quot;), players=(&quot;player&quot;, &quot;count&quot;))</code>",
+   "Then <code>.sort_values(&quot;total&quot;, ascending=False, ignore_index=True)</code>."
+  ],
+  "id": "iq:python-developer-50",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>summary(df)</code> that returns, per <code>team</code>, the total <code>points</code> and the number of players, as a DataFrame with columns <code>team</code>, <code>total</code>, <code>players</code>, sorted by <code>total</code> high-to-low. Use <code>groupby</code> with named aggregation (no <code>apply</code>).",
+  "solution": "import pandas as pd\n\ndf = pd.DataFrame({\"team\": [\"a\", \"b\", \"a\", \"c\", \"b\", \"a\"],\n                   \"player\": list(\"uvwxyz\"),\n                   \"points\": [10, 5, 7, 12, 3, 1]})\n\ndef summary(df):\n    out = (df.groupby(\"team\", as_index=False)\n             .agg(total=(\"points\", \"sum\"), players=(\"player\", \"count\")))\n    return out.sort_values(\"total\", ascending=False, ignore_index=True)",
+  "starter": "import pandas as pd\n\ndf = pd.DataFrame({\"team\": [\"a\", \"b\", \"a\", \"c\", \"b\", \"a\"],\n                   \"player\": list(\"uvwxyz\"),\n                   \"points\": [10, 5, 7, 12, 3, 1]})\n\ndef summary(df):\n    return df",
+  "tests": [
+   {
+    "expect": "{'columns': ['team', 'total', 'players'], 'rows': [['a', 18, 3], ['c', 12, 1], ['b', 8, 2]]}",
+    "expr": "summary(df)"
+   }
+  ],
+  "title": "Group and aggregate without apply"
+ },
+ "python-developer-53": {
+  "hints": [
+   "Keep the first <code>k</code> items. For item number <code>i</code> (0-based) after that, pick <code>j = rng.randint(0, i)</code>; if <code>j &lt; k</code>, replace <code>sample[j]</code>.",
+   "The last check runs it 3000 times: every item should be picked about 900 times."
+  ],
+  "id": "iq:python-developer-53",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>reservoir(stream, k, rng)</code> that returns <code>k</code> items chosen uniformly at random from an iterable of unknown length, in one pass and O(k) memory. Use <code>rng.randint</code> (a <code>random.Random</code>) for randomness. Return the list of <code>k</code> items (all of them if the stream is shorter).",
+  "solution": "import random\n\ndef reservoir(stream, k, rng):\n    sample = []\n    for i, x in enumerate(stream):\n        if i < k:\n            sample.append(x)\n        else:\n            j = rng.randint(0, i)\n            if j < k:\n                sample[j] = x\n    return sample",
+  "starter": "import random\n\ndef reservoir(stream, k, rng):\n    return list(stream)[:k]",
+  "tests": [
+   {
+    "expect": "5",
+    "expr": "len(reservoir(iter(range(1000)), 5, random.Random(1)))"
+   },
+   {
+    "expect": "5",
+    "expr": "len(set(reservoir(iter(range(1000)), 5, random.Random(2))))"
+   },
+   {
+    "expect": "[1, 2]",
+    "expr": "reservoir(iter([1, 2]), 5, random.Random(0))"
+   },
+   {
+    "expect": "True",
+    "expr": "from collections import Counter\nc = Counter()\nfor s in range(3000): c.update(reservoir(iter(range(10)), 3, random.Random(s)))\nall(700 < c[i] < 1100 for i in range(10))"
+   }
+  ],
+  "title": "Reservoir sampling"
+ },
+ "python-developer-54": {
+  "hints": [
+   "Scan every cell. When you find an unvisited 1, that&#x27;s a new island: flood-fill it (DFS with a stack or BFS with a deque) and mark every cell you reach.",
+   "Use a <code>seen</code> set instead of overwriting the grid. A stack avoids recursion limits on big grids."
+  ],
+  "id": "iq:python-developer-54",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>islands(grid)</code> that counts groups of 1s connected up, down, left or right in a list of lists of 0s and 1s. Don&#x27;t modify the caller&#x27;s grid.",
+  "solution": "def islands(grid):\n    rows, cols = len(grid), len(grid[0]) if grid else 0\n    seen = set()\n    count = 0\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == 1 and (r, c) not in seen:\n                count += 1\n                stack = [(r, c)]\n                seen.add((r, c))\n                while stack:\n                    y, x = stack.pop()\n                    for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):\n                        if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == 1 and (ny, nx) not in seen:\n                            seen.add((ny, nx))\n                            stack.append((ny, nx))\n    return count",
+  "starter": "def islands(grid):\n    return sum(sum(row) for row in grid)",
+  "tests": [
+   {
+    "expect": "2",
+    "expr": "islands([[1, 1, 0, 0], [1, 0, 0, 1], [0, 0, 1, 1], [0, 0, 0, 0]])"
+   },
+   {
+    "expect": "5",
+    "expr": "islands([[1, 0, 1], [0, 1, 0], [1, 0, 1]])"
+   },
+   {
+    "expect": "0",
+    "expr": "islands([])"
+   },
+   {
+    "expect": "0",
+    "expr": "islands([[0]])"
+   },
+   {
+    "expect": "[[1, 1], [1, 1]]",
+    "expr": "g = [[1, 1], [1, 1]]; islands(g); g"
+   },
+   {
+    "expect": "1",
+    "expr": "islands([[1] * 60 for _ in range(60)])"
+   }
+  ],
+  "title": "Count the islands"
+ },
+ "python-developer-55": {
+  "hints": [
+   "Sliding window: remember the last index of each character. When you see a repeat inside the window, move <code>start</code> just past it.",
+   "<code>&quot;abba&quot;</code> is the trap: only move <code>start</code> forward, never back."
+  ],
+  "id": "iq:python-developer-55",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>longest_unique(s)</code> that returns the length of the longest substring with no repeated characters, in O(n).",
+  "solution": "def longest_unique(s):\n    last, start, best = {}, 0, 0\n    for i, ch in enumerate(s):\n        if ch in last and last[ch] >= start:\n            start = last[ch] + 1\n        last[ch] = i\n        best = max(best, i - start + 1)\n    return best",
+  "starter": "def longest_unique(s):\n    return len(set(s))",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "longest_unique(\"abcabcbb\")"
+   },
+   {
+    "expect": "1",
+    "expr": "longest_unique(\"bbbbb\")"
+   },
+   {
+    "expect": "3",
+    "expr": "longest_unique(\"pwwkew\")"
+   },
+   {
+    "expect": "0",
+    "expr": "longest_unique(\"\")"
+   },
+   {
+    "expect": "2",
+    "expr": "longest_unique(\"abba\")"
+   },
+   {
+    "expect": "3",
+    "expr": "longest_unique(\"dvdf\")"
+   }
+  ],
+  "title": "Longest substring without repeats"
+ },
+ "python-developer-56": {
+  "hints": [
+   "Two pointers: walk <code>t</code> once and advance a pointer into <code>s</code> whenever the characters match."
+  ],
+  "id": "iq:python-developer-56",
+  "lang": "python",
+  "level": "Easy",
+  "prompt": "Write <code>is_subsequence(s, t)</code> that returns <code>True</code> if all characters of <code>s</code> appear in <code>t</code> in the same order (gaps allowed).",
+  "solution": "def is_subsequence(s, t):\n    i = 0\n    for ch in t:\n        if i < len(s) and s[i] == ch:\n            i += 1\n    return i == len(s)",
+  "starter": "def is_subsequence(s, t):\n    return s in t",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "is_subsequence(\"ace\", \"abcde\")"
+   },
+   {
+    "expect": "False",
+    "expr": "is_subsequence(\"aec\", \"abcde\")"
+   },
+   {
+    "expect": "True",
+    "expr": "is_subsequence(\"\", \"abc\")"
+   },
+   {
+    "expect": "False",
+    "expr": "is_subsequence(\"abc\", \"\")"
+   },
+   {
+    "expect": "False",
+    "expr": "is_subsequence(\"aaa\", \"aa\")"
+   }
+  ],
+  "title": "Is it a subsequence?"
+ },
+ "python-developer-57": {
+  "hints": [
+   "Boyer-Moore voting: keep a candidate and a counter. A matching number adds 1, any other subtracts 1; at 0, take the next number as the candidate."
+  ],
+  "id": "iq:python-developer-57",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>majority(nums)</code> that returns the element appearing more than <code>len(nums) // 2</code> times (assume it exists) in O(n) time and O(1) extra space.",
+  "solution": "def majority(nums):\n    cand, count = None, 0\n    for n in nums:\n        if count == 0:\n            cand = n\n        count += 1 if n == cand else -1\n    return cand",
+  "starter": "def majority(nums):\n    return nums[0]",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "majority([3, 2, 3])"
+   },
+   {
+    "expect": "2",
+    "expr": "majority([2, 2, 1, 1, 1, 2, 2])"
+   },
+   {
+    "expect": "7",
+    "expr": "majority([7])"
+   },
+   {
+    "expect": "5",
+    "expr": "majority([1, 5, 5])"
+   }
+  ],
+  "title": "Majority element"
+ },
+ "python-developer-58": {
+  "hints": [
+   "Kahn&#x27;s algorithm: repeatedly remove nodes with in-degree 0. If some nodes are never removed, they sit on a cycle.",
+   "Or DFS with three colours (unvisited, on the stack, finished): reaching a node that is on the stack means a cycle."
+  ],
+  "id": "iq:python-developer-58",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>has_cycle(n, edges)</code> for a directed graph with nodes <code>0..n-1</code> and a list of <code>(u, v)</code> edges. Return <code>True</code> if there is a cycle.",
+  "solution": "def has_cycle(n, edges):\n    graph = [[] for _ in range(n)]\n    indeg = [0] * n\n    for u, v in edges:\n        graph[u].append(v)\n        indeg[v] += 1\n    ready = [u for u in range(n) if indeg[u] == 0]\n    done = 0\n    while ready:\n        u = ready.pop()\n        done += 1\n        for v in graph[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                ready.append(v)\n    return done < n",
+  "starter": "def has_cycle(n, edges):\n    return len(edges) >= n",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "has_cycle(3, [(0, 1), (1, 2), (2, 0)])"
+   },
+   {
+    "expect": "False",
+    "expr": "has_cycle(3, [(0, 1), (1, 2), (0, 2)])"
+   },
+   {
+    "expect": "True",
+    "expr": "has_cycle(4, [(0, 1), (2, 3), (3, 2)])"
+   },
+   {
+    "expect": "True",
+    "expr": "has_cycle(2, [(1, 1)])"
+   },
+   {
+    "expect": "False",
+    "expr": "has_cycle(4, [(0, 1), (0, 2), (1, 3), (2, 3)])"
+   }
+  ],
+  "title": "Cycle in a directed graph"
+ },
+ "python-developer-59": {
+  "hints": [
+   "Dynamic programming over moves: keep the probability of being on each square, and spread each square&#x27;s probability to its 8 targets (÷ 8), dropping moves that leave the board.",
+   "After <code>k</code> rounds, sum the whole board. Recursion without memoisation is 8^k."
+  ],
+  "id": "iq:python-developer-59",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>knight_prob(n, k, r, c)</code>: a knight starts at row <code>r</code>, column <code>c</code> of an n×n board and makes <code>k</code> moves, each chosen uniformly from its 8 moves (it may leave the board, and then it stops). Return the probability it is still on the board.",
+  "solution": "def knight_prob(n, k, r, c):\n    moves = [(1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)]\n    p = [[0.0] * n for _ in range(n)]\n    p[r][c] = 1.0\n    for _ in range(k):\n        q = [[0.0] * n for _ in range(n)]\n        for i in range(n):\n            for j in range(n):\n                if p[i][j]:\n                    for di, dj in moves:\n                        y, x = i + di, j + dj\n                        if 0 <= y < n and 0 <= x < n:\n                            q[y][x] += p[i][j] / 8\n        p = q\n    return sum(map(sum, p))",
+  "starter": "def knight_prob(n, k, r, c):\n    return 1.0",
+  "tests": [
+   {
+    "expect": "0.0625",
+    "expr": "knight_prob(3, 2, 0, 0)"
+   },
+   {
+    "expect": "1.0",
+    "expr": "knight_prob(1, 0, 0, 0)"
+   },
+   {
+    "expect": "0.25",
+    "expr": "knight_prob(8, 1, 0, 0)"
+   },
+   {
+    "expect": "0.000281792",
+    "expr": "knight_prob(8, 30, 3, 3)"
+   }
+  ],
+  "title": "Knight on the board"
+ },
+ "python-developer-60": {
+  "hints": [
+   "Sort, then for each <code>i</code> use two pointers on the rest: move <code>lo</code> up if the sum is too small and <code>hi</code> down if too big."
+  ],
+  "id": "iq:python-developer-60",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>has_zero_triple(nums)</code> that returns <code>True</code> if three different positions hold numbers summing to 0. Aim for O(n²).",
+  "solution": "def has_zero_triple(nums):\n    a = sorted(nums)\n    for i in range(len(a) - 2):\n        lo, hi = i + 1, len(a) - 1\n        while lo < hi:\n            s = a[i] + a[lo] + a[hi]\n            if s == 0:\n                return True\n            if s < 0:\n                lo += 1\n            else:\n                hi -= 1\n    return False",
+  "starter": "def has_zero_triple(nums):\n    return 0 in nums",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "has_zero_triple([-1, 0, 1, 2, -1, -4])"
+   },
+   {
+    "expect": "False",
+    "expr": "has_zero_triple([0, 1, 1])"
+   },
+   {
+    "expect": "True",
+    "expr": "has_zero_triple([0, 0, 0])"
+   },
+   {
+    "expect": "False",
+    "expr": "has_zero_triple([0, 0])"
+   },
+   {
+    "expect": "True",
+    "expr": "has_zero_triple([5, -2, -3])"
+   },
+   {
+    "expect": "False",
+    "expr": "has_zero_triple(list(range(1, 1500)))"
+   }
+  ],
+  "title": "Any triple that sums to zero?"
+ }
+}

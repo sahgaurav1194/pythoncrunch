@@ -1,0 +1,610 @@
+# Interview questions (ML Engineer, Applied ML Engineer) with a Python editor. NumPy, pandas and
+# scikit-learn load in the browser through Pyodide.
+
+=== iq machine-learning-engineer-89
+title: k-means from scratch
+level: Hard
+prompt: Write `kmeans(X, k, iters=20)` with NumPy. Start from the first `k` points as centroids; each round, assign every point to its nearest centroid, then move each centroid to the mean of its points (keep it where it is if it has none). Return `(centroids, labels)`.
+starter:
+import numpy as np
+
+def kmeans(X, k, iters=20):
+    X = np.asarray(X, dtype=float)
+    centroids = X[:k].copy()
+    labels = np.zeros(len(X), dtype=int)
+    return centroids, labels
+solution:
+import numpy as np
+
+def kmeans(X, k, iters=20):
+    X = np.asarray(X, dtype=float)
+    centroids = X[:k].copy()
+    for _ in range(iters):
+        d = ((X[:, None, :] - centroids[None, :, :]) ** 2).sum(axis=2)
+        labels = d.argmin(axis=1)
+        for j in range(k):
+            if (labels == j).any():
+                centroids[j] = X[labels == j].mean(axis=0)
+    return centroids, labels
+tests:
+X = [[0, 0], [10, 10], [0, 1], [1, 0], [10, 11], [11, 10]]⏎c, l = kmeans(X, 2); (c.round(3), l)
+X = [[1.0], [2.0], [9.0], [10.0], [11.0]]⏎c, l = kmeans(X, 2); c.round(3)
+hint: Distances from every point to every centroid in one go: `((X[:, None, :] - centroids[None, :, :]) ** 2).sum(axis=2)` has shape (n, k); `argmin(axis=1)` gives the labels.
+hint: Update: `centroids[j] = X[labels == j].mean(axis=0)` for each cluster that has points.
+
+=== iq machine-learning-engineer-90
+title: k-nearest neighbours
+level: Medium
+prompt: Write `knn_predict(X_train, y_train, X_test, k)` with Euclidean distance and a majority vote. On a tie in votes, pick the smallest label. Return a list of predictions.
+starter:
+import numpy as np
+
+def knn_predict(X_train, y_train, X_test, k):
+    return [y_train[0]] * len(X_test)
+solution:
+import numpy as np
+from collections import Counter
+
+def knn_predict(X_train, y_train, X_test, k):
+    Xtr, Xte = np.asarray(X_train, float), np.asarray(X_test, float)
+    d = ((Xte[:, None, :] - Xtr[None, :, :]) ** 2).sum(axis=2)
+    out = []
+    for row in d:
+        idx = np.argsort(row, kind="stable")[:k]
+        votes = Counter(y_train[i] for i in idx)
+        top = max(votes.values())
+        out.append(min(lbl for lbl, v in votes.items() if v == top))
+    return out
+tests:
+knn_predict([[0, 0], [0, 1], [5, 5], [6, 5]], [0, 0, 1, 1], [[0.2, 0.3], [5.5, 5]], 3)
+knn_predict([[0], [1], [2], [3]], ["a", "a", "b", "b"], [[1.5]], 2)
+knn_predict([[0], [10]], [1, 2], [[4], [6]], 1)
+hint: Compute all test-to-train distances at once, `argsort` each row, keep the first `k` indexes and count their labels.
+hint: Ties: among labels with the top count, return `min(...)`.
+
+=== iq machine-learning-engineer-91
+title: Information gain of a split
+level: Medium
+prompt: Write `entropy(labels)` (base 2) and `info_gain(labels, mask)`, where `mask` is a list of booleans sending each row left (True) or right (False). Information gain = parent entropy minus the size-weighted entropy of the two children.
+starter:
+import math
+
+def entropy(labels):
+    return 0.0
+
+def info_gain(labels, mask):
+    return 0.0
+solution:
+import math
+from collections import Counter
+
+def entropy(labels):
+    n = len(labels)
+    if n == 0:
+        return 0.0
+    return -sum(c / n * math.log2(c / n) for c in Counter(labels).values())
+
+def info_gain(labels, mask):
+    left = [y for y, m in zip(labels, mask) if m]
+    right = [y for y, m in zip(labels, mask) if not m]
+    n = len(labels)
+    child = len(left) / n * entropy(left) + len(right) / n * entropy(right)
+    return entropy(labels) - child
+tests:
+entropy([0, 0, 1, 1])
+entropy(["a", "a", "a"])
+round(entropy([0, 0, 0, 1]), 4)
+info_gain([0, 0, 1, 1], [True, True, False, False])
+info_gain([0, 1, 0, 1], [True, True, False, False])
+round(info_gain([0, 0, 0, 1, 1, 1], [True, True, True, True, False, False]), 4)
+hint: Entropy = −Σ p·log2(p) over the label frequencies.
+hint: Weight each child's entropy by its share of the rows.
+
+=== iq machine-learning-engineer-92
+title: Linear regression with gradient descent
+level: Medium
+prompt: Write `fit(X, y, lr=0.1, epochs=2000)` that learns weights `w` and bias `b` minimising mean squared error with full-batch gradient descent, starting from zeros. Return `(w, b)`.
+starter:
+import numpy as np
+
+def fit(X, y, lr=0.1, epochs=2000):
+    X = np.asarray(X, float)
+    return np.zeros(X.shape[1]), 0.0
+solution:
+import numpy as np
+
+def fit(X, y, lr=0.1, epochs=2000):
+    X, y = np.asarray(X, float), np.asarray(y, float)
+    n, d = X.shape
+    w, b = np.zeros(d), 0.0
+    for _ in range(epochs):
+        err = X @ w + b - y
+        w -= lr * 2 / n * (X.T @ err)
+        b -= lr * 2 / n * err.sum()
+    return w, b
+tests:
+X = [[0], [1], [2], [3]]; y = [1, 3, 5, 7]⏎w, b = fit(X, y); (w.round(3), round(b, 3))
+X = [[1, 0], [0, 1], [1, 1], [2, 1]]; y = [3, -1, 2, 5]⏎w, b = fit(X, y, lr=0.05, epochs=5000); (w.round(3), round(b, 3))
+hint: Prediction `X @ w + b`; error `err = pred - y`. For MSE, the gradients are `2/n * X.T @ err` (for w) and `2/n * err.sum()` (for b).
+hint: Step against the gradient: `w -= lr * grad_w`.
+
+=== iq machine-learning-engineer-93
+title: ROC-AUC without sklearn
+level: Medium
+prompt: Write `auc(y_true, scores)`: the probability that a random positive gets a higher score than a random negative, counting ties as one half.
+starter:
+def auc(y_true, scores):
+    return 0.5
+solution:
+def auc(y_true, scores):
+    pos = [s for y, s in zip(y_true, scores) if y == 1]
+    neg = [s for y, s in zip(y_true, scores) if y == 0]
+    wins = 0.0
+    for p in pos:
+        for n in neg:
+            wins += 1.0 if p > n else 0.5 if p == n else 0.0
+    return wins / (len(pos) * len(neg))
+tests:
+auc([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8])
+auc([1, 0], [0.9, 0.1])
+auc([1, 0], [0.1, 0.9])
+auc([1, 1, 0, 0], [0.5, 0.5, 0.5, 0.5])
+hint: Compare every (positive, negative) pair: a win counts 1, a tie 0.5. AUC = wins / (positives × negatives).
+hint: Faster version for big data: sort by score and use ranks (Mann-Whitney U).
+
+=== iq machine-learning-engineer-94
+title: TF-IDF from scratch
+level: Medium
+prompt: Write `tfidf(docs)` for a list of strings (split on spaces, lower-case). Return `(vocab, M)` where `vocab` is the sorted word list and `M[i][j]` = (count of word j in doc i / words in doc i) × ln(N / number of docs containing word j). Round to 4 decimals.
+starter:
+def tfidf(docs):
+    vocab = sorted({w for d in docs for w in d.lower().split()})
+    return vocab, []
+solution:
+import math
+
+def tfidf(docs):
+    toks = [d.lower().split() for d in docs]
+    vocab = sorted({w for t in toks for w in t})
+    n = len(docs)
+    df = {w: sum(w in t for t in toks) for w in vocab}
+    M = []
+    for t in toks:
+        M.append([round(t.count(w) / len(t) * math.log(n / df[w]), 4) for w in vocab])
+    return vocab, M
+tests:
+tfidf(["the cat sat", "the dog sat", "the cat ran"])
+tfidf(["a a b"])
+hint: Term frequency per document, document frequency per word across the corpus, then multiply.
+hint: A word in every document gets idf = ln(1) = 0.
+
+=== iq applied-ml-engineer-21
+title: Preprocess mixed columns
+level: Medium
+prompt: Build `make_preprocessor()` returning a scikit-learn `ColumnTransformer` that, for `age` and `income`, fills missing values with the median and standard-scales them, and for `city`, fills missing values with `"unknown"` and one-hot encodes it (dense output, ignore unseen categories). Numeric columns come first.
+starter:
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+
+df = pd.DataFrame({"age": [20, 30, None, 50], "income": [1.0, 2.0, 3.0, None],
+                   "city": ["Pune", None, "Goa", "Pune"]})
+
+def make_preprocessor():
+    return ColumnTransformer([], remainder="passthrough")
+solution:
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import make_pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+
+df = pd.DataFrame({"age": [20, 30, None, 50], "income": [1.0, 2.0, 3.0, None],
+                   "city": ["Pune", None, "Goa", "Pune"]})
+
+def make_preprocessor():
+    num = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())
+    cat = make_pipeline(SimpleImputer(strategy="constant", fill_value="unknown"),
+                        OneHotEncoder(handle_unknown="ignore", sparse_output=False))
+    return ColumnTransformer([("num", num, ["age", "income"]), ("cat", cat, ["city"])])
+tests:
+make_preprocessor().fit_transform(df).round(4)
+p = make_preprocessor().fit(df); p.transform(pd.DataFrame({"age": [30], "income": [2.0], "city": ["Delhi"]})).round(4)
+hint: One small pipeline per column type: `make_pipeline(SimpleImputer(...), StandardScaler())` and `make_pipeline(SimpleImputer(strategy="constant", fill_value="unknown"), OneHotEncoder(...))`.
+hint: `ColumnTransformer([("num", num, ["age", "income"]), ("cat", cat, ["city"])])`
+
+=== iq applied-ml-engineer-26
+title: A custom transformer
+level: Medium
+prompt: Write `Clipper(lower_q=0.05, upper_q=0.95)`, a scikit-learn transformer that learns per-column quantiles in `fit` (stored as `low_` and `high_`) and clips values to them in `transform`. It must work inside a `Pipeline`.
+starter:
+import numpy as np
+from sklearn.base import BaseEstimator, TransformerMixin
+
+class Clipper(BaseEstimator, TransformerMixin):
+    def __init__(self, lower_q=0.05, upper_q=0.95):
+        self.lower_q = lower_q
+        self.upper_q = upper_q
+
+    def transform(self, X):
+        return X
+solution:
+import numpy as np
+from sklearn.base import BaseEstimator, TransformerMixin
+
+class Clipper(BaseEstimator, TransformerMixin):
+    def __init__(self, lower_q=0.05, upper_q=0.95):
+        self.lower_q = lower_q
+        self.upper_q = upper_q
+
+    def fit(self, X, y=None):
+        X = np.asarray(X, float)
+        self.low_ = np.quantile(X, self.lower_q, axis=0)
+        self.high_ = np.quantile(X, self.upper_q, axis=0)
+        return self
+
+    def transform(self, X):
+        return np.clip(np.asarray(X, float), self.low_, self.high_)
+tests:
+X = np.array([[1, 10], [2, 20], [3, 30], [4, 40], [100, 50]])⏎Clipper(0.0, 0.75).fit_transform(X)
+X = np.array([[1, 10], [2, 20], [3, 30], [4, 40], [100, 50]])⏎c = Clipper(0.25, 0.75).fit(X); (c.low_, c.high_)
+from sklearn.pipeline import make_pipeline⏎from sklearn.preprocessing import StandardScaler⏎make_pipeline(Clipper(0.0, 0.5), StandardScaler()).fit_transform([[1.0], [2.0], [9.0]]).round(4)
+Clipper(lower_q=0.1).get_params()
+hint: Inherit `BaseEstimator, TransformerMixin`; `__init__` only stores the parameters (that's what `get_params` reads).
+hint: Learn in `fit` (attributes ending in `_`), `return self`; apply in `transform` with `np.clip`.
+
+=== iq applied-ml-engineer-33
+title: k-means with edge cases
+level: Hard
+prompt: Write `kmeans(X, k, iters=50)`: start from the first `k` points, assign by nearest centroid (lowest index wins ties), update to cluster means, and re-seed an EMPTY cluster with the point farthest from its current centroid. Stop early when labels stop changing. Raise `ValueError` if `k` is larger than the number of points. Return `(centroids, labels)`.
+starter:
+import numpy as np
+
+def kmeans(X, k, iters=50):
+    X = np.asarray(X, float)
+    return X[:k].copy(), np.zeros(len(X), dtype=int)
+solution:
+import numpy as np
+
+def kmeans(X, k, iters=50):
+    X = np.asarray(X, float)
+    if k > len(X):
+        raise ValueError("k > number of points")
+    C = X[:k].copy()
+    labels = None
+    for _ in range(iters):
+        d = ((X[:, None, :] - C[None]) ** 2).sum(axis=2)
+        new = d.argmin(axis=1)
+        if labels is not None and (new == labels).all():
+            break
+        labels = new
+        for j in range(k):
+            if (labels == j).any():
+                C[j] = X[labels == j].mean(axis=0)
+            else:
+                far = d[np.arange(len(X)), labels].argmax()
+                C[j] = X[far]
+    return C, labels
+tests:
+c, l = kmeans([[0, 0], [0, 1], [9, 9], [9, 8]], 2); (c, l)
+c, l = kmeans([[0.0], [0.0], [5.0], [6.0]], 2); (c, l)
+error_of(lambda: kmeans([[1, 2]], 2))
+hint: With duplicate starting points (two identical seeds), one cluster gets no points: re-seed it at the point farthest from its assigned centroid.
+hint: Stop when an assignment equals the previous one.
+
+=== iq applied-ml-engineer-34
+title: Logistic regression by hand
+level: Medium
+prompt: Write `train(X, y, lr=0.5, epochs=500)` for logistic regression with gradient descent on the mean log-loss (start from zeros; return `(w, b)`), and `predict_proba(X, w, b)`.
+starter:
+import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def train(X, y, lr=0.5, epochs=500):
+    return np.zeros(np.asarray(X).shape[1]), 0.0
+
+def predict_proba(X, w, b):
+    return np.full(len(X), 0.5)
+solution:
+import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def train(X, y, lr=0.5, epochs=500):
+    X, y = np.asarray(X, float), np.asarray(y, float)
+    w, b = np.zeros(X.shape[1]), 0.0
+    for _ in range(epochs):
+        p = sigmoid(X @ w + b)
+        w -= lr * X.T @ (p - y) / len(y)
+        b -= lr * (p - y).mean()
+    return w, b
+
+def predict_proba(X, w, b):
+    return sigmoid(np.asarray(X, float) @ w + b)
+tests:
+X = [[0, 1], [1, 1], [2, 0], [3, 0]]; y = [0, 0, 1, 1]⏎w, b = train(X, y); (w.round(3), round(b, 3))
+X = [[0, 1], [1, 1], [2, 0], [3, 0]]; y = [0, 0, 1, 1]⏎w, b = train(X, y); (predict_proba(X, w, b) > 0.5).astype(int)
+hint: The gradient of mean log-loss is `X.T @ (p - y) / n` for the weights and `mean(p - y)` for the bias, where `p = sigmoid(X @ w + b)`.
+
+=== iq applied-ml-engineer-35
+title: Softmax cross-entropy and its gradient
+level: Hard
+prompt: Write `softmax_ce(logits, y)` for a batch: return `(loss, grad)` where `loss` is the mean cross-entropy and `grad` is d(loss)/d(logits). Make it numerically stable for huge logits.
+starter:
+import numpy as np
+
+def softmax_ce(logits, y):
+    z = np.asarray(logits, float)
+    p = np.exp(z) / np.exp(z).sum(axis=1, keepdims=True)
+    return 0.0, p
+solution:
+import numpy as np
+
+def softmax_ce(logits, y):
+    z = np.asarray(logits, float)
+    z = z - z.max(axis=1, keepdims=True)
+    p = np.exp(z)
+    p /= p.sum(axis=1, keepdims=True)
+    n = len(y)
+    loss = -np.log(p[np.arange(n), y]).mean()
+    grad = p.copy()
+    grad[np.arange(n), y] -= 1
+    return loss, grad / n
+tests:
+loss, g = softmax_ce([[2.0, 1.0, 0.1], [0.5, 2.5, 0.0]], [0, 1]); (round(loss, 4), g.round(4))
+loss, g = softmax_ce([[1000.0, 0.0], [0.0, 1000.0]], [0, 1]); (round(loss, 4), g.round(4))
+hint: Subtract the row max before `exp`, so huge logits don't overflow; softmax doesn't change.
+hint: The gradient is `(softmax - one_hot) / batch_size`.
+
+=== iq applied-ml-engineer-36
+title: Causal self-attention in NumPy
+level: Hard
+prompt: Write `attention(X, Wq, Wk, Wv)` for one sequence `X` (T×d): Q, K, V projections, scores `QKᵀ/√d_k`, a causal mask so position t only sees positions ≤ t, a row-wise stable softmax, and the output `weights @ V`. Return `(out, weights)`.
+starter:
+import numpy as np
+
+def attention(X, Wq, Wk, Wv):
+    X = np.asarray(X, float)
+    V = X @ Wv
+    return V, np.eye(len(X))
+solution:
+import numpy as np
+
+def attention(X, Wq, Wk, Wv):
+    X = np.asarray(X, float)
+    Q, K, V = X @ Wq, X @ Wk, X @ Wv
+    s = Q @ K.T / np.sqrt(K.shape[1])
+    T = len(X)
+    s = np.where(np.tril(np.ones((T, T), bool)), s, -np.inf)
+    s = s - s.max(axis=1, keepdims=True)
+    w = np.exp(s)
+    w /= w.sum(axis=1, keepdims=True)
+    return w @ V, w
+tests:
+X = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]); I = np.eye(2)⏎out, w = attention(X, I, I, I); (out.round(4), w.round(4))
+X = np.array([[1.0, 2.0], [3.0, -1.0]]); W = np.array([[0.5, -1.0], [1.0, 0.25]])⏎out, w = attention(X, W, W.T, W); out.round(4)
+hint: Mask BEFORE softmax: set the scores above the diagonal to `-inf` (`np.tril` gives the allowed positions). `exp(-inf)` is 0.
+hint: Scale by `sqrt(d_k)` so the softmax doesn't saturate as dimensions grow.
+
+=== iq applied-ml-engineer-37
+title: ROC AUC with ranks
+level: Hard
+prompt: Write `auc(y, scores)` in O(n log n) using ranks (the Mann-Whitney U statistic), averaging ranks for tied scores. It must handle 100,000 rows quickly.
+starter:
+def auc(y, scores):
+    pos = [s for t, s in zip(y, scores) if t == 1]
+    neg = [s for t, s in zip(y, scores) if t == 0]
+    return sum((p > n) + 0.5 * (p == n) for p in pos for n in neg) / (len(pos) * len(neg))
+solution:
+import numpy as np
+
+def auc(y, scores):
+    y, s = np.asarray(y), np.asarray(scores, float)
+    order = np.argsort(s, kind="mergesort")
+    ranks = np.empty(len(s))
+    sorted_s = s[order]
+    i = 0
+    while i < len(s):
+        j = i
+        while j + 1 < len(s) and sorted_s[j + 1] == sorted_s[i]:
+            j += 1
+        ranks[order[i:j + 1]] = (i + j) / 2 + 1
+        i = j + 1
+    n_pos, n_neg = (y == 1).sum(), (y == 0).sum()
+    u = ranks[y == 1].sum() - n_pos * (n_pos + 1) / 2
+    return float(u / (n_pos * n_neg))
+tests:
+auc([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8])
+auc([1, 1, 0, 0], [0.5, 0.5, 0.5, 0.5])
+auc([0, 1, 0, 1, 1], [1, 2, 2, 3, 0])
+y = [i % 2 for i in range(100000)]; s = [(i * 7919) % 100003 + (i % 2) * 5000 for i in range(100000)]; round(auc(y, s), 4)
+hint: Sort scores, give each its rank (1 = lowest), averaging ranks within a tie group.
+hint: AUC = (sum of positive ranks − n_pos(n_pos+1)/2) / (n_pos × n_neg).
+
+=== iq applied-ml-engineer-38
+title: Top k from a huge stream
+level: Medium
+prompt: Write `top_k(stream, k)` that returns the `k` largest scores from an iterable, largest first, using a min-heap of size `k` (O(n log k) time, O(k) memory).
+starter:
+def top_k(stream, k):
+    best = []
+    # keep at most k items here
+    return best
+solution:
+import heapq
+
+def top_k(stream, k):
+    heap = []
+    for x in stream:
+        if len(heap) < k:
+            heapq.heappush(heap, x)
+        elif x > heap[0]:
+            heapq.heapreplace(heap, x)
+    return sorted(heap, reverse=True)
+tests:
+top_k(iter([5, 1, 9, 3, 7, 9]), 3)
+top_k(iter([]), 2)
+top_k((x * 37 % 1000003 for x in range(200000)), 3)
+top_k((i for i in range(300000)), 2)
+hint: Keep the k best seen so far in a min-heap; the smallest of them is `heap[0]`. A new score bigger than that replaces it (`heapreplace`).
+hint: Don't build a list of the whole stream: in a real interview it has a billion items.
+
+=== iq applied-ml-engineer-39
+title: Matrix factorisation with SGD
+level: Hard
+prompt: Write `factorize(ratings, n_users, n_items, k=2, lr=0.05, reg=0.02, epochs=300, seed=0)`. `ratings` is a list of `(user, item, rating)`. Initialise `P` (users×k) and `Q` (items×k) with `np.random.default_rng(seed).normal(0, 0.1, size)` (P first, then Q), loop over the ratings in the given order each epoch, and apply the SGD update with L2 regularisation. Return `(P, Q)`.
+starter:
+import numpy as np
+
+def factorize(ratings, n_users, n_items, k=2, lr=0.05, reg=0.02, epochs=300, seed=0):
+    rng = np.random.default_rng(seed)
+    P = rng.normal(0, 0.1, (n_users, k))
+    Q = rng.normal(0, 0.1, (n_items, k))
+    return P, Q
+solution:
+import numpy as np
+
+def factorize(ratings, n_users, n_items, k=2, lr=0.05, reg=0.02, epochs=300, seed=0):
+    rng = np.random.default_rng(seed)
+    P = rng.normal(0, 0.1, (n_users, k))
+    Q = rng.normal(0, 0.1, (n_items, k))
+    for _ in range(epochs):
+        for u, i, r in ratings:
+            err = r - P[u] @ Q[i]
+            pu = P[u].copy()
+            P[u] += lr * (err * Q[i] - reg * P[u])
+            Q[i] += lr * (err * pu - reg * Q[i])
+    return P, Q
+tests:
+R = [(0, 0, 5), (0, 1, 3), (1, 0, 4), (1, 2, 1), (2, 1, 2), (2, 2, 5)]⏎P, Q = factorize(R, 3, 3)⏎round(float(np.mean([(r - P[u] @ Q[i]) ** 2 for u, i, r in R])), 2) < 0.1
+R = [(0, 0, 5), (0, 1, 3), (1, 0, 4), (1, 2, 1), (2, 1, 2), (2, 2, 5)]⏎P, Q = factorize(R, 3, 3); (P @ Q.T).round(2)
+hint: For each rating: `err = r - P[u] @ Q[i]`, then `P[u] += lr * (err * Q[i] - reg * P[u])` and the same for `Q[i]`.
+hint: Use the OLD `P[u]` when updating `Q[i]` (copy it first).
+
+=== iq applied-ml-engineer-40
+title: Best split for a tree node
+level: Hard
+prompt: Write `best_split(X, y)` for classification with Gini impurity: try every feature and every threshold halfway between consecutive distinct sorted values (left = `x <= t`). Return `(feature, threshold, weighted_gini)` of the best split (lowest weighted Gini; first found wins ties), or `None` if no split exists.
+starter:
+import numpy as np
+
+def best_split(X, y):
+    return None
+solution:
+import numpy as np
+
+def gini(y):
+    if len(y) == 0:
+        return 0.0
+    _, c = np.unique(y, return_counts=True)
+    p = c / len(y)
+    return 1 - (p ** 2).sum()
+
+def best_split(X, y):
+    X, y = np.asarray(X, float), np.asarray(y)
+    best = None
+    for f in range(X.shape[1]):
+        vals = np.unique(X[:, f])
+        for t in (vals[:-1] + vals[1:]) / 2:
+            left = X[:, f] <= t
+            g = (left.sum() * gini(y[left]) + (~left).sum() * gini(y[~left])) / len(y)
+            if best is None or g < best[2] - 1e-12:
+                best = (f, float(t), round(float(g), 6))
+    return best
+tests:
+best_split([[2.0, 1], [3.0, 1], [10.0, 0], [11.0, 0]], [0, 0, 1, 1])
+best_split([[1, 5], [2, 1], [3, 6], [4, 2]], ["a", "b", "a", "b"])
+best_split([[1], [1]], [0, 1])
+hint: Gini = 1 − Σ p². Weighted Gini = (n_left·gini_left + n_right·gini_right) / n.
+hint: Candidate thresholds are midpoints of consecutive values from `np.unique` (which is already sorted).
+
+=== iq applied-ml-engineer-41
+title: Mini-batch GD with L2
+level: Medium
+prompt: Write `fit(X, y, lr=0.05, l2=0.1, epochs=200, batch=2)` for linear regression with an L2 penalty on `w` (not `b`): loss = mean squared error + `l2 * ||w||²`. Go through the rows in order in mini-batches of size `batch` (the last may be smaller), starting from zeros. Return `(w, b)`.
+starter:
+import numpy as np
+
+def fit(X, y, lr=0.05, l2=0.1, epochs=200, batch=2):
+    X = np.asarray(X, float)
+    return np.zeros(X.shape[1]), 0.0
+solution:
+import numpy as np
+
+def fit(X, y, lr=0.05, l2=0.1, epochs=200, batch=2):
+    X, y = np.asarray(X, float), np.asarray(y, float)
+    w, b = np.zeros(X.shape[1]), 0.0
+    for _ in range(epochs):
+        for s in range(0, len(y), batch):
+            xb, yb = X[s:s + batch], y[s:s + batch]
+            err = xb @ w + b - yb
+            w -= lr * (2 * xb.T @ err / len(yb) + 2 * l2 * w)
+            b -= lr * 2 * err.mean()
+    return w, b
+tests:
+X = [[1, 2], [2, 0], [3, 1], [0, 1], [4, 3]]; y = [5, 4, 7, 1, 11]⏎w, b = fit(X, y); (w.round(3), round(b, 3))
+X = [[1, 2], [2, 0], [3, 1], [0, 1], [4, 3]]; y = [5, 4, 7, 1, 11]⏎w, b = fit(X, y, l2=0.0, epochs=400); (w.round(3), round(b, 3))
+hint: The penalty adds `2 * l2 * w` to the weight gradient (and nothing to the bias).
+hint: Batches: `for s in range(0, len(y), batch): xb, yb = X[s:s+batch], y[s:s+batch]`.
+
+=== iq applied-ml-engineer-42
+title: Stratified k-fold by hand
+level: Medium
+prompt: Write `stratified_folds(y, k)` that returns a list of `k` lists of indexes. Deal each class's indexes (in their original order) round-robin to folds 0, 1, ..., k−1, continuing where the previous class stopped. Return each fold sorted.
+starter:
+def stratified_folds(y, k):
+    return [list(range(i, len(y), k)) for i in range(k)]
+solution:
+def stratified_folds(y, k):
+    folds = [[] for _ in range(k)]
+    nxt = 0
+    for cls in sorted(set(y)):
+        for i, label in enumerate(y):
+            if label == cls:
+                folds[nxt].append(i)
+                nxt = (nxt + 1) % k
+    return [sorted(f) for f in folds]
+tests:
+stratified_folds([0, 0, 0, 0, 1, 1], 2)
+stratified_folds(["b", "a", "b", "a", "a", "b"], 3)
+y = [0] * 8 + [1] * 4⏎[sum(y[i] for i in f) for f in stratified_folds(y, 4)]
+hint: Go through the classes in sorted order; for each, walk its indexes and drop them into folds `0, 1, 2, ...` cyclically.
+hint: Each fold then gets about the same share of every class.
+
+=== iq applied-ml-engineer-49
+title: Lag and rolling features without leakage
+level: Medium
+prompt: `df` has `store`, `day` and `sales`. Write `add_features(df)` that sorts by `store`, `day` and adds `lag1` (the store's previous-day sales) and `roll2` (the mean of the store's previous 2 days, using only past days; NaN where not enough history). Return the frame with a fresh 0..n−1 index.
+starter:
+import pandas as pd
+
+df = pd.DataFrame({"store": ["a", "b", "a", "a", "b", "a"],
+                   "day": [1, 1, 2, 3, 2, 4],
+                   "sales": [10, 5, 12, 9, 7, 15]})
+
+def add_features(df):
+    df = df.copy()
+    df["lag1"] = df["sales"].shift(1)
+    df["roll2"] = df["sales"].rolling(2).mean()
+    return df
+solution:
+import pandas as pd
+
+df = pd.DataFrame({"store": ["a", "b", "a", "a", "b", "a"],
+                   "day": [1, 1, 2, 3, 2, 4],
+                   "sales": [10, 5, 12, 9, 7, 15]})
+
+def add_features(df):
+    df = df.sort_values(["store", "day"]).reset_index(drop=True)
+    g = df.groupby("store")["sales"]
+    df["lag1"] = g.shift(1)
+    df["roll2"] = g.transform(lambda s: s.shift(1).rolling(2).mean())
+    return df
+tests:
+add_features(df).fillna(-1)
+hint: Sort by time first, then shift WITHIN each store: `df.groupby("store")["sales"].shift(1)`.
+hint: Rolling must also be per store and shifted, so today's sales never feed today's feature: `transform(lambda s: s.shift(1).rolling(2).mean())`.

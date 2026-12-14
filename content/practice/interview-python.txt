@@ -1,0 +1,500 @@
+# Interview questions (Python Developer, Backend Engineer) with a Python editor.
+
+=== iq python-developer-10
+title: A timing decorator
+level: Medium
+prompt: Write a decorator `timed` that runs the function, stores how long it took (in seconds, from `time.perf_counter`) in `wrapper.last_time`, and returns the function's result unchanged. Keep the function's name with `functools.wraps`.
+starter:
+import time
+
+def timed(func):
+    return func
+
+@timed
+def add(a, b):
+    return a + b
+
+print(add(2, 3), add.last_time)
+solution:
+import time
+from functools import wraps
+
+def timed(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            wrapper.last_time = time.perf_counter() - start
+    wrapper.last_time = None
+    return wrapper
+tests:
+@timed⏎def add(a, b): return a + b⏎add(2, 3)
+@timed⏎def add(a, b): return a + b⏎add(2, b=3); isinstance(add.last_time, float) and add.last_time >= 0
+@timed⏎def hello(): "Doc."⏎(hello.__name__, hello.__doc__)
+hint: Read `time.perf_counter()` before and after calling `func(*args, **kwargs)`, and store the difference on `wrapper`.
+hint: `@wraps(func)` on the wrapper copies the name and docstring.
+
+=== iq python-developer-14
+title: A custom exception with data
+level: Easy
+prompt: Define `ValidationError(field, message)`, a subclass of `ValueError` that keeps `field` as an attribute and whose `str()` is `"<field>: <message>"`. Then write `check_age(age)` that raises it with field `"age"` for ages below 0 and returns the age otherwise.
+starter:
+def check_age(age):
+    if age < 0:
+        raise ValueError("bad age")
+    return age
+solution:
+class ValidationError(ValueError):
+    def __init__(self, field, message):
+        super().__init__(f"{field}: {message}")
+        self.field = field
+
+def check_age(age):
+    if age < 0:
+        raise ValidationError("age", "must be 0 or more")
+    return age
+tests:
+check_age(30)
+error_of(lambda: check_age(-1))
+str(ValidationError("email", "missing"))
+ValidationError("x", "y").field
+issubclass(ValidationError, ValueError)
+hint: Subclass `ValueError`, call `super().__init__(...)` with the message, and set `self.field`.
+
+=== iq python-developer-41
+title: Normalise whitespace
+level: Easy
+prompt: Write `tidy(s)` that collapses every run of whitespace to one space and trims the ends, and `csv_row(items)` that joins any values with `", "`. Use `split` and `join`.
+starter:
+def tidy(s):
+    return s.strip()
+
+def csv_row(items):
+    return ", ".join(items)
+solution:
+def tidy(s):
+    return " ".join(s.split())
+
+def csv_row(items):
+    return ", ".join(str(x) for x in items)
+tests:
+tidy("  hello   big \n world ")
+tidy("")
+csv_row(["a", 1, 2.5, None])
+csv_row([])
+hint: `s.split()` with no argument splits on any whitespace and drops empty pieces.
+hint: `join` only accepts strings, so convert each item with `str()`.
+
+=== iq python-developer-42
+title: Palindrome check
+level: Easy
+prompt: Write `is_palindrome(s)` that returns `True` when `s` reads the same forwards and backwards, ignoring case and anything that is not a letter or digit.
+starter:
+def is_palindrome(s):
+    # your code here
+    pass
+
+print(is_palindrome("Racecar"))
+solution:
+def is_palindrome(s):
+    clean = [c.lower() for c in s if c.isalnum()]
+    return clean == clean[::-1]
+tests:
+is_palindrome("Racecar")
+is_palindrome("A man, a plan, a canal: Panama!")
+is_palindrome("hello")
+is_palindrome("")
+is_palindrome("ab1ba")
+is_palindrome("ab12ba")
+hint: Keep only `c.isalnum()` characters and lower-case them.
+hint: Compare the cleaned sequence with its reverse `[::-1]`.
+
+=== iq python-developer-47
+title: Vectorise the loop
+level: Easy
+prompt: Rewrite `scale(prices, rate)` without a Python loop using NumPy: return `prices * (1 + rate)` rounded to 2 decimals, but cap every result at 1000. Return a NumPy array.
+starter:
+import numpy as np
+
+def scale(prices, rate):
+    out = []
+    for p in prices:
+        out.append(p * (1 + rate))
+    return out
+solution:
+import numpy as np
+
+def scale(prices, rate):
+    p = np.asarray(prices, dtype=float)
+    return np.minimum(np.round(p * (1 + rate), 2), 1000)
+tests:
+scale([100, 250.5, 990], 0.1)
+scale([], 0.5)
+type(scale([1], 0)).__name__
+hint: Arithmetic on an array applies to every element at once in C: `p * (1 + rate)`.
+hint: `np.round(x, 2)` and `np.minimum(x, 1000)` are vectorised too.
+
+=== iq python-developer-49
+title: loc versus iloc
+level: Easy
+prompt: Given a DataFrame indexed by city names, write `pick(df)` returning a tuple: (the `pop` value for the label `"Pune"` using `loc`, the `pop` value of the FIRST row using `iloc`, and the list of city labels whose `pop` is over 5 using a boolean mask with `loc`).
+starter:
+import pandas as pd
+
+df = pd.DataFrame({"pop": [7, 3, 20]}, index=["Pune", "Goa", "Delhi"])
+
+def pick(df):
+    return (df["pop"][0], df["pop"][0], [])
+solution:
+import pandas as pd
+
+df = pd.DataFrame({"pop": [7, 3, 20]}, index=["Pune", "Goa", "Delhi"])
+
+def pick(df):
+    return (df.loc["Pune", "pop"], df.iloc[0, 0], list(df.loc[df["pop"] > 5].index))
+tests:
+pick(df)
+pick(pd.DataFrame({"pop": [1, 9]}, index=["Goa", "Pune"]))
+hint: `loc` selects by label (`df.loc["Pune", "pop"]`); `iloc` selects by position (`df.iloc[0, 0]`).
+hint: A boolean Series works as a row selector: `df.loc[df["pop"] > 5]`.
+
+=== iq python-developer-50
+title: Group and aggregate without apply
+level: Medium
+prompt: Write `summary(df)` that returns, per `team`, the total `points` and the number of players, as a DataFrame with columns `team`, `total`, `players`, sorted by `total` high-to-low. Use `groupby` with named aggregation (no `apply`).
+starter:
+import pandas as pd
+
+df = pd.DataFrame({"team": ["a", "b", "a", "c", "b", "a"],
+                   "player": list("uvwxyz"),
+                   "points": [10, 5, 7, 12, 3, 1]})
+
+def summary(df):
+    return df
+solution:
+import pandas as pd
+
+df = pd.DataFrame({"team": ["a", "b", "a", "c", "b", "a"],
+                   "player": list("uvwxyz"),
+                   "points": [10, 5, 7, 12, 3, 1]})
+
+def summary(df):
+    out = (df.groupby("team", as_index=False)
+             .agg(total=("points", "sum"), players=("player", "count")))
+    return out.sort_values("total", ascending=False, ignore_index=True)
+tests:
+summary(df)
+hint: `df.groupby("team", as_index=False).agg(total=("points", "sum"), players=("player", "count"))`
+hint: Then `.sort_values("total", ascending=False, ignore_index=True)`.
+
+=== iq python-developer-53
+title: Reservoir sampling
+level: Hard
+prompt: Write `reservoir(stream, k, rng)` that returns `k` items chosen uniformly at random from an iterable of unknown length, in one pass and O(k) memory. Use `rng.randint` (a `random.Random`) for randomness. Return the list of `k` items (all of them if the stream is shorter).
+starter:
+import random
+
+def reservoir(stream, k, rng):
+    return list(stream)[:k]
+solution:
+import random
+
+def reservoir(stream, k, rng):
+    sample = []
+    for i, x in enumerate(stream):
+        if i < k:
+            sample.append(x)
+        else:
+            j = rng.randint(0, i)
+            if j < k:
+                sample[j] = x
+    return sample
+tests:
+len(reservoir(iter(range(1000)), 5, random.Random(1)))
+len(set(reservoir(iter(range(1000)), 5, random.Random(2))))
+reservoir(iter([1, 2]), 5, random.Random(0))
+from collections import Counter⏎c = Counter()⏎for s in range(3000): c.update(reservoir(iter(range(10)), 3, random.Random(s)))⏎all(700 < c[i] < 1100 for i in range(10))
+hint: Keep the first `k` items. For item number `i` (0-based) after that, pick `j = rng.randint(0, i)`; if `j < k`, replace `sample[j]`.
+hint: The last check runs it 3000 times: every item should be picked about 900 times.
+
+=== iq python-developer-54
+title: Count the islands
+level: Medium
+prompt: Write `islands(grid)` that counts groups of 1s connected up, down, left or right in a list of lists of 0s and 1s. Don't modify the caller's grid.
+starter:
+def islands(grid):
+    return sum(sum(row) for row in grid)
+solution:
+def islands(grid):
+    rows, cols = len(grid), len(grid[0]) if grid else 0
+    seen = set()
+    count = 0
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] == 1 and (r, c) not in seen:
+                count += 1
+                stack = [(r, c)]
+                seen.add((r, c))
+                while stack:
+                    y, x = stack.pop()
+                    for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                        if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == 1 and (ny, nx) not in seen:
+                            seen.add((ny, nx))
+                            stack.append((ny, nx))
+    return count
+tests:
+islands([[1, 1, 0, 0], [1, 0, 0, 1], [0, 0, 1, 1], [0, 0, 0, 0]])
+islands([[1, 0, 1], [0, 1, 0], [1, 0, 1]])
+islands([])
+islands([[0]])
+g = [[1, 1], [1, 1]]; islands(g); g
+islands([[1] * 60 for _ in range(60)])
+hint: Scan every cell. When you find an unvisited 1, that's a new island: flood-fill it (DFS with a stack or BFS with a deque) and mark every cell you reach.
+hint: Use a `seen` set instead of overwriting the grid. A stack avoids recursion limits on big grids.
+
+=== iq python-developer-55
+title: Longest substring without repeats
+level: Medium
+prompt: Write `longest_unique(s)` that returns the length of the longest substring with no repeated characters, in O(n).
+starter:
+def longest_unique(s):
+    return len(set(s))
+solution:
+def longest_unique(s):
+    last, start, best = {}, 0, 0
+    for i, ch in enumerate(s):
+        if ch in last and last[ch] >= start:
+            start = last[ch] + 1
+        last[ch] = i
+        best = max(best, i - start + 1)
+    return best
+tests:
+longest_unique("abcabcbb")
+longest_unique("bbbbb")
+longest_unique("pwwkew")
+longest_unique("")
+longest_unique("abba")
+longest_unique("dvdf")
+hint: Sliding window: remember the last index of each character. When you see a repeat inside the window, move `start` just past it.
+hint: `"abba"` is the trap: only move `start` forward, never back.
+
+=== iq python-developer-56
+title: Is it a subsequence?
+level: Easy
+prompt: Write `is_subsequence(s, t)` that returns `True` if all characters of `s` appear in `t` in the same order (gaps allowed).
+starter:
+def is_subsequence(s, t):
+    return s in t
+solution:
+def is_subsequence(s, t):
+    i = 0
+    for ch in t:
+        if i < len(s) and s[i] == ch:
+            i += 1
+    return i == len(s)
+tests:
+is_subsequence("ace", "abcde")
+is_subsequence("aec", "abcde")
+is_subsequence("", "abc")
+is_subsequence("abc", "")
+is_subsequence("aaa", "aa")
+hint: Two pointers: walk `t` once and advance a pointer into `s` whenever the characters match.
+
+=== iq python-developer-57
+title: Majority element
+level: Medium
+prompt: Write `majority(nums)` that returns the element appearing more than `len(nums) // 2` times (assume it exists) in O(n) time and O(1) extra space.
+starter:
+def majority(nums):
+    return nums[0]
+solution:
+def majority(nums):
+    cand, count = None, 0
+    for n in nums:
+        if count == 0:
+            cand = n
+        count += 1 if n == cand else -1
+    return cand
+tests:
+majority([3, 2, 3])
+majority([2, 2, 1, 1, 1, 2, 2])
+majority([7])
+majority([1, 5, 5])
+hint: Boyer-Moore voting: keep a candidate and a counter. A matching number adds 1, any other subtracts 1; at 0, take the next number as the candidate.
+
+=== iq python-developer-58
+title: Cycle in a directed graph
+level: Medium
+prompt: Write `has_cycle(n, edges)` for a directed graph with nodes `0..n-1` and a list of `(u, v)` edges. Return `True` if there is a cycle.
+starter:
+def has_cycle(n, edges):
+    return len(edges) >= n
+solution:
+def has_cycle(n, edges):
+    graph = [[] for _ in range(n)]
+    indeg = [0] * n
+    for u, v in edges:
+        graph[u].append(v)
+        indeg[v] += 1
+    ready = [u for u in range(n) if indeg[u] == 0]
+    done = 0
+    while ready:
+        u = ready.pop()
+        done += 1
+        for v in graph[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                ready.append(v)
+    return done < n
+tests:
+has_cycle(3, [(0, 1), (1, 2), (2, 0)])
+has_cycle(3, [(0, 1), (1, 2), (0, 2)])
+has_cycle(4, [(0, 1), (2, 3), (3, 2)])
+has_cycle(2, [(1, 1)])
+has_cycle(4, [(0, 1), (0, 2), (1, 3), (2, 3)])
+hint: Kahn's algorithm: repeatedly remove nodes with in-degree 0. If some nodes are never removed, they sit on a cycle.
+hint: Or DFS with three colours (unvisited, on the stack, finished): reaching a node that is on the stack means a cycle.
+
+=== iq python-developer-59
+title: Knight on the board
+level: Hard
+prompt: Write `knight_prob(n, k, r, c)`: a knight starts at row `r`, column `c` of an n×n board and makes `k` moves, each chosen uniformly from its 8 moves (it may leave the board, and then it stops). Return the probability it is still on the board.
+starter:
+def knight_prob(n, k, r, c):
+    return 1.0
+solution:
+def knight_prob(n, k, r, c):
+    moves = [(1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)]
+    p = [[0.0] * n for _ in range(n)]
+    p[r][c] = 1.0
+    for _ in range(k):
+        q = [[0.0] * n for _ in range(n)]
+        for i in range(n):
+            for j in range(n):
+                if p[i][j]:
+                    for di, dj in moves:
+                        y, x = i + di, j + dj
+                        if 0 <= y < n and 0 <= x < n:
+                            q[y][x] += p[i][j] / 8
+        p = q
+    return sum(map(sum, p))
+tests:
+knight_prob(3, 2, 0, 0)
+knight_prob(1, 0, 0, 0)
+knight_prob(8, 1, 0, 0)
+knight_prob(8, 30, 3, 3)
+hint: Dynamic programming over moves: keep the probability of being on each square, and spread each square's probability to its 8 targets (÷ 8), dropping moves that leave the board.
+hint: After `k` rounds, sum the whole board. Recursion without memoisation is 8^k.
+
+=== iq python-developer-60
+title: Any triple that sums to zero?
+level: Medium
+prompt: Write `has_zero_triple(nums)` that returns `True` if three different positions hold numbers summing to 0. Aim for O(n²).
+starter:
+def has_zero_triple(nums):
+    return 0 in nums
+solution:
+def has_zero_triple(nums):
+    a = sorted(nums)
+    for i in range(len(a) - 2):
+        lo, hi = i + 1, len(a) - 1
+        while lo < hi:
+            s = a[i] + a[lo] + a[hi]
+            if s == 0:
+                return True
+            if s < 0:
+                lo += 1
+            else:
+                hi -= 1
+    return False
+tests:
+has_zero_triple([-1, 0, 1, 2, -1, -4])
+has_zero_triple([0, 1, 1])
+has_zero_triple([0, 0, 0])
+has_zero_triple([0, 0])
+has_zero_triple([5, -2, -3])
+has_zero_triple(list(range(1, 1500)))
+hint: Sort, then for each `i` use two pointers on the rest: move `lo` up if the sum is too small and `hi` down if too big.
+
+=== iq backend-engineer-39
+title: Build an LRU cache
+level: Medium
+prompt: Write a class `LRUCache(capacity)` with `get(key)` (returns the value or -1) and `put(key, value)`. Both must be O(1). When full, `put` evicts the least recently used key; `get` and `put` both count as a use.
+starter:
+class LRUCache:
+    def __init__(self, capacity):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key, -1)
+
+    def put(self, key, value):
+        self.data[key] = value
+solution:
+from collections import OrderedDict
+
+class LRUCache:
+    def __init__(self, capacity):
+        self.cap = capacity
+        self.data = OrderedDict()
+
+    def get(self, key):
+        if key not in self.data:
+            return -1
+        self.data.move_to_end(key)
+        return self.data[key]
+
+    def put(self, key, value):
+        self.data[key] = value
+        self.data.move_to_end(key)
+        if len(self.data) > self.cap:
+            self.data.popitem(last=False)
+tests:
+c = LRUCache(2); c.put(1, 1); c.put(2, 2); c.get(1)
+c = LRUCache(2); c.put(1, 1); c.put(2, 2); c.get(1); c.put(3, 3); [c.get(1), c.get(2), c.get(3)]
+c = LRUCache(2); c.put(1, 1); c.put(2, 2); c.put(1, 10); c.put(3, 3); [c.get(1), c.get(2)]
+c = LRUCache(1); c.put(1, 1); c.put(2, 2); [c.get(1), c.get(2)]
+hint: An `OrderedDict` remembers order: `move_to_end(key)` marks a use, `popitem(last=False)` removes the oldest.
+hint: In an interview you may be asked to build it from a dict plus a doubly linked list; the operations are the same.
+
+=== iq backend-engineer-40
+title: A small parking lot
+level: Medium
+prompt: Write `ParkingLot(small, large)`. `park(plate, size)` (`"small"` or `"large"`) returns the spot id like `"S1"`/`"L2"` or `None` when full; a small car may use a large spot if no small spot is free, a large car needs a large spot. Always take the lowest free number. `leave(plate)` frees the spot. `free()` returns `(free_small, free_large)`.
+starter:
+class ParkingLot:
+    def __init__(self, small, large):
+        self.small, self.large = small, large
+
+    def park(self, plate, size):
+        return None
+solution:
+import heapq
+
+class ParkingLot:
+    def __init__(self, small, large):
+        self.spots = {"S": list(range(1, small + 1)), "L": list(range(1, large + 1))}
+        self.where = {}
+
+    def park(self, plate, size):
+        kinds = ["S", "L"] if size == "small" else ["L"]
+        for k in kinds:
+            if self.spots[k]:
+                spot = k + str(heapq.heappop(self.spots[k]))
+                self.where[plate] = spot
+                return spot
+        return None
+
+    def leave(self, plate):
+        spot = self.where.pop(plate)
+        heapq.heappush(self.spots[spot[0]], int(spot[1:]))
+
+    def free(self):
+        return len(self.spots["S"]), len(self.spots["L"])
+tests:
+p = ParkingLot(1, 2); [p.park("a", "small"), p.park("b", "small"), p.park("c", "large"), p.park("d", "large")]
+p = ParkingLot(1, 1); p.park("a", "large"); p.park("b", "large")
+p = ParkingLot(2, 1); p.park("a", "small"); p.park("b", "small"); p.leave("a"); [p.park("c", "small"), p.free()]
+hint: Keep the free spot numbers of each size in a min-heap, so the lowest free number pops first, and a dict from plate to spot for `leave`.
