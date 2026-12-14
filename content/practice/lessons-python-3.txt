@@ -1,0 +1,499 @@
+# Papa Python lesson exercises, parts 7, 9 and 10.
+
+=== python descriptors
+title: A positive-number descriptor
+level: Hard
+prompt: Write a descriptor class `Positive` so that `class Item: price = Positive()` stores each instance's own price and raises `ValueError` when it is set to 0 or less.
+starter:
+class Positive:
+    pass
+
+class Item:
+    price = Positive()
+
+i = Item()
+i.price = 5
+print(i.price)
+solution:
+class Positive:
+    def __set_name__(self, owner, name):
+        self.key = "_" + name
+
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        return getattr(obj, self.key)
+
+    def __set__(self, obj, value):
+        if value <= 0:
+            raise ValueError("must be positive")
+        setattr(obj, self.key, value)
+
+class Item:
+    price = Positive()
+tests:
+i = Item(); i.price = 5; i.price
+a = Item(); b = Item(); a.price = 1; b.price = 2; (a.price, b.price)
+error_of(lambda: setattr(Item(), "price", 0))
+hint: A data descriptor defines `__get__` and `__set__`; Python calls them when the attribute is read or assigned on an instance.
+hint: `__set_name__(self, owner, name)` tells the descriptor its attribute name, so it can store the value under `"_" + name` on the instance.
+
+=== python attribute-lookup
+title: A default for missing attributes
+level: Medium
+prompt: Write a class `Config(**values)` that stores the values as attributes, and returns `None` for any attribute that was never set, instead of raising.
+starter:
+class Config:
+    def __init__(self, **values):
+        self.__dict__.update(values)
+
+c = Config(debug=True)
+print(c.debug, c.port)
+solution:
+class Config:
+    def __init__(self, **values):
+        self.__dict__.update(values)
+
+    def __getattr__(self, name):
+        return None
+tests:
+c = Config(debug=True); (c.debug, c.port)
+Config().anything is None
+hint: `__getattr__` is called only after normal lookup fails, so set attributes still work as usual.
+
+=== python metaclasses
+title: Auto-register subclasses
+level: Medium
+prompt: Make every subclass of `Plugin` add itself to `Plugin.registry` (a dict name → class) when it is defined. Use `__init_subclass__`, the lightweight alternative to a metaclass.
+starter:
+class Plugin:
+    registry = {}
+
+class Csv(Plugin):
+    pass
+
+print(Plugin.registry)
+solution:
+class Plugin:
+    registry = {}
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        Plugin.registry[cls.__name__] = cls
+
+class Csv(Plugin):
+    pass
+tests:
+class Json(Plugin): pass⏎sorted(Plugin.registry)
+Plugin.registry["Csv"].__name__
+hint: `def __init_subclass__(cls, **kwargs)` on the base class runs every time a subclass is created.
+
+=== python big-o-of-list-operations
+title: Duplicates in linear time
+level: Easy
+prompt: Write `has_duplicates(items)` that returns `True` if any value appears twice. Make it O(n): it must handle 100,000 items fast.
+starter:
+def has_duplicates(items):
+    for i in range(len(items)):
+        if items[i] in items[i + 1:]:
+            return True
+    return False
+
+print(has_duplicates([1, 2, 1]))
+solution:
+def has_duplicates(items):
+    seen = set()
+    for x in items:
+        if x in seen:
+            return True
+        seen.add(x)
+    return False
+tests:
+has_duplicates([1, 2, 1])
+has_duplicates([])
+has_duplicates(list(range(100000)))
+has_duplicates(list(range(100000)) + [5])
+hint: `x in some_list` is O(n), making the loop O(n²). A set lookup is O(1) on average.
+
+=== python dict-and-set-internals
+title: Make objects work as dict keys
+level: Medium
+prompt: `Card(rank, suit)` objects with the same rank and suit should be equal and work as the same dict key / set member. Add `__eq__` and `__hash__`.
+starter:
+class Card:
+    def __init__(self, rank, suit):
+        self.rank, self.suit = rank, suit
+
+print(len({Card("A", "s"), Card("A", "s")}))
+solution:
+class Card:
+    def __init__(self, rank, suit):
+        self.rank, self.suit = rank, suit
+
+    def __eq__(self, other):
+        return isinstance(other, Card) and (self.rank, self.suit) == (other.rank, other.suit)
+
+    def __hash__(self):
+        return hash((self.rank, self.suit))
+tests:
+len({Card("A", "s"), Card("A", "s"), Card("K", "s")})
+{Card("Q", "h"): 1}[Card("Q", "h")]
+Card("A", "s") == Card("A", "h")
+hint: Equal objects must have equal hashes. Hash the same tuple you compare: `hash((self.rank, self.suit))`.
+
+=== python deque
+title: Keep the last n items
+level: Easy
+prompt: Write `last_n(items, n)` that returns a list of the last `n` items of any iterable (it may be huge or a generator), using `collections.deque`.
+starter:
+def last_n(items, n):
+    return list(items)
+
+print(last_n(range(10), 3))
+solution:
+from collections import deque
+
+def last_n(items, n):
+    return list(deque(items, maxlen=n))
+tests:
+last_n(range(10), 3)
+last_n("ab", 5)
+last_n((x * x for x in range(1000000)), 2)
+hint: `deque(iterable, maxlen=n)` drops old items from the left as new ones arrive.
+
+=== python heapq
+title: The k smallest
+level: Easy
+prompt: Write `k_smallest(nums, k)` returning the `k` smallest numbers in ascending order, using `heapq`.
+starter:
+import heapq
+
+def k_smallest(nums, k):
+    return nums[:k]
+
+print(k_smallest([5, 1, 9, 3, 7], 2))
+solution:
+import heapq
+
+def k_smallest(nums, k):
+    return heapq.nsmallest(k, nums)
+tests:
+k_smallest([5, 1, 9, 3, 7], 2)
+k_smallest([4, 4, 1], 3)
+k_smallest([], 2)
+hint: `heapq.nsmallest(k, nums)` is O(n log k). (Or push everything with `heapify` and pop k times.)
+
+=== python bisect
+title: Grade with bisect
+level: Easy
+prompt: Write `grade(score)` using `bisect` on the cut-offs `[50, 65, 80, 90]` and grades `"FDCBA"`: below 50 is F, 50-64 D, 65-79 C, 80-89 B, 90+ A.
+starter:
+import bisect
+
+def grade(score):
+    return "F"
+
+print(grade(85))
+solution:
+import bisect
+
+def grade(score):
+    return "FDCBA"[bisect.bisect_right([50, 65, 80, 90], score)]
+tests:
+[grade(s) for s in (0, 49, 50, 64, 65, 79, 80, 89, 90, 100)]
+hint: `bisect.bisect_right(cutoffs, score)` returns how many cut-offs are ≤ score: an index into `"FDCBA"`.
+
+=== python counter-and-defaultdict
+title: Group anagrams
+level: Medium
+prompt: Write `group_anagrams(words)` that returns a list of groups (lists) of words that are anagrams of each other. Keep words in input order inside a group, and groups in order of first appearance.
+starter:
+def group_anagrams(words):
+    return [words]
+
+print(group_anagrams(["eat", "tea", "tan", "ate", "nat", "bat"]))
+solution:
+from collections import defaultdict
+
+def group_anagrams(words):
+    groups = defaultdict(list)
+    for w in words:
+        groups["".join(sorted(w))].append(w)
+    return list(groups.values())
+tests:
+group_anagrams(["eat", "tea", "tan", "ate", "nat", "bat"])
+group_anagrams([])
+group_anagrams(["a"])
+hint: Anagrams have the same sorted letters: use `"".join(sorted(w))` as the key.
+hint: `defaultdict(list)` creates an empty list the first time a key is used.
+
+=== python sorting-timsort
+title: Sort records by several keys
+level: Easy
+prompt: Write `order(rows)` for `(name, dept, salary)` tuples: sort by `dept` A-Z, then salary high-to-low, then name A-Z. Return the names.
+starter:
+def order(rows):
+    return [r[0] for r in sorted(rows)]
+
+print(order([("bo", "it", 5), ("al", "hr", 7), ("cy", "it", 9)]))
+solution:
+def order(rows):
+    rows = sorted(rows, key=lambda r: (r[1], -r[2], r[0]))
+    return [r[0] for r in rows]
+tests:
+order([("bo", "it", 5), ("al", "hr", 7), ("cy", "it", 9)])
+order([("b", "x", 1), ("a", "x", 1)])
+order([])
+hint: A key that returns a tuple sorts by each part in turn; negate a number to reverse just that part.
+
+=== python string-building-with-join
+title: Build a CSV line fast
+level: Easy
+prompt: Write `to_csv(rows)` that turns a list of lists into CSV text: values joined by commas, rows joined by newlines (no trailing newline). Use `join`, not `+=` in a loop.
+starter:
+def to_csv(rows):
+    out = ""
+    for r in rows:
+        out += str(r)
+    return out
+
+print(to_csv([[1, 2], [3, 4]]))
+solution:
+def to_csv(rows):
+    return "\n".join(",".join(str(v) for v in r) for r in rows)
+tests:
+to_csv([[1, 2], [3, 4]])
+to_csv([])
+to_csv([["a"], ["b", "c", None]])
+hint: Inner `",".join(...)` for each row, outer `"\n".join(...)` for the rows. `join` needs strings, so `str(v)` each value.
+
+=== python two-pointers-sliding-window
+title: Best sum of k in a row
+level: Medium
+prompt: Write `max_window(nums, k)` that returns the largest sum of `k` consecutive numbers in O(n) with a sliding window.
+starter:
+def max_window(nums, k):
+    return sum(nums[:k])
+
+print(max_window([1, 4, 2, 10, 2, 3], 2))
+solution:
+def max_window(nums, k):
+    window = best = sum(nums[:k])
+    for i in range(k, len(nums)):
+        window += nums[i] - nums[i - k]
+        best = max(best, window)
+    return best
+tests:
+max_window([1, 4, 2, 10, 2, 3], 2)
+max_window([5], 1)
+max_window([-3, -1, -2], 2)
+max_window(list(range(100000)), 3)
+hint: Slide one step: add the number that enters and subtract the one that leaves.
+
+=== python space-vs-time-trade-offs
+title: Two Sum with a dict
+level: Easy
+prompt: Write `two_sum(nums, target)` that returns the indexes `[i, j]` (i < j) of the two numbers adding up to `target`, in one pass. Assume exactly one answer.
+starter:
+def two_sum(nums, target):
+    for i in range(len(nums)):
+        for j in range(len(nums)):
+            if nums[i] + nums[j] == target:
+                return [i, j]
+
+print(two_sum([2, 7, 11, 15], 9))
+solution:
+def two_sum(nums, target):
+    seen = {}
+    for j, n in enumerate(nums):
+        if target - n in seen:
+            return [seen[target - n], j]
+        seen[n] = j
+tests:
+two_sum([2, 7, 11, 15], 9)
+two_sum([3, 2, 4], 6)
+two_sum([3, 3], 6)
+hint: Spend memory to save time: remember each number's index in a dict, and look up `target - n`.
+hint: Check the dict before adding the current number, so a number isn't paired with itself.
+
+=== python eafp-vs-lbyl
+title: Ask forgiveness
+level: Easy
+prompt: Write `get_path(data, keys)` that walks nested dicts/lists with the given keys and returns the value, or `None` if any step is missing. Use try/except (EAFP), not checks.
+starter:
+def get_path(data, keys):
+    for k in keys:
+        data = data[k]
+    return data
+
+print(get_path({"a": [10, {"b": 2}]}, ["a", 1, "b"]))
+solution:
+def get_path(data, keys):
+    try:
+        for k in keys:
+            data = data[k]
+        return data
+    except (KeyError, IndexError, TypeError):
+        return None
+tests:
+get_path({"a": [10, {"b": 2}]}, ["a", 1, "b"])
+get_path({"a": [10]}, ["a", 5])
+get_path({"a": 1}, ["x"])
+get_path({"a": 1}, ["a", "b"])
+hint: Just try the lookups and catch `KeyError` (missing key), `IndexError` (bad index) and `TypeError` (indexing something that isn't a container).
+
+=== python unpacking-tricks
+title: Head, middle, tail
+level: Easy
+prompt: Write `ends(items)` that returns `(first, last, middle)` where `middle` is a list of everything in between, using star unpacking. Assume at least 2 items.
+starter:
+def ends(items):
+    return items[0], items[-1], items
+
+print(ends([1, 2, 3, 4]))
+solution:
+def ends(items):
+    first, *middle, last = items
+    return first, last, middle
+tests:
+ends([1, 2, 3, 4])
+ends("ab")
+ends((9, 8, 7))
+hint: `first, *middle, last = items` puts the leftovers in a list.
+
+=== python any-all-short-circuit
+title: Validate a password
+level: Easy
+prompt: Write `strong(pw)` that returns `True` when the password has at least 8 characters, at least one digit, at least one upper-case letter, and no spaces. Use `any`/`all`.
+starter:
+def strong(pw):
+    return len(pw) >= 8
+
+print(strong("abcdefgh"))
+solution:
+def strong(pw):
+    return (len(pw) >= 8
+            and any(c.isdigit() for c in pw)
+            and any(c.isupper() for c in pw)
+            and all(not c.isspace() for c in pw))
+tests:
+strong("abcdefgh")
+strong("Abcdefg1")
+strong("Abc efg1")
+strong("A1")
+strong("ABCDEFGH1")
+hint: `any(cond for c in pw)` is true if one character matches; `all(...)` needs every character to match.
+
+=== python walrus-operator
+title: Keep the computed value
+level: Easy
+prompt: Write `long_words(words, n)` that returns `(word, length)` pairs for words longer than `n`, computing `len(w)` only once per word with `:=`.
+starter:
+def long_words(words, n):
+    return [(w, len(w)) for w in words]
+
+print(long_words(["hi", "hello", "hey"], 2))
+solution:
+def long_words(words, n):
+    return [(w, k) for w in words if (k := len(w)) > n]
+tests:
+long_words(["hi", "hello", "hey"], 2)
+long_words([], 1)
+long_words(["abc"], 3)
+hint: Inside the `if`, `(k := len(w)) > n` stores the length in `k` and compares it.
+
+=== python match-statement
+title: A tiny command parser
+level: Medium
+prompt: Write `run(cmd)` with `match` on `cmd.split()`: `"go north"` → `"moving north"`, `"take <item>"` → `"took <item>"`, `"quit"` → `"bye"`, anything else → `"unknown"`.
+starter:
+def run(cmd):
+    return "unknown"
+
+print(run("go north"))
+solution:
+def run(cmd):
+    match cmd.split():
+        case ["go", direction]:
+            return f"moving {direction}"
+        case ["take", item]:
+            return f"took {item}"
+        case ["quit"]:
+            return "bye"
+        case _:
+            return "unknown"
+tests:
+run("go north")
+run("take lamp")
+run("quit")
+run("dance")
+run("go")
+hint: Sequence patterns like `case ["go", direction]:` match a list of exactly 2 items and bind the second.
+
+=== python type-hints-in-practice
+title: Annotate a function
+level: Easy
+prompt: Write `average(nums: list[float]) -> float | None` that returns the mean, or `None` for an empty list. The check also reads your annotations.
+starter:
+def average(nums):
+    return sum(nums) / len(nums)
+
+print(average([1, 2]))
+solution:
+def average(nums: list[float]) -> float | None:
+    if not nums:
+        return None
+    return sum(nums) / len(nums)
+tests:
+average([1, 2])
+average([])
+str(average.__annotations__["return"])
+str(average.__annotations__["nums"])
+hint: Hints go after the parameter (`nums: list[float]`) and after `->` for the return. `float | None` means "a float or None".
+
+=== python pytest-basics
+title: Write the tests
+level: Medium
+prompt: Write three pytest-style test functions for `slugify`: `test_lowercases`, `test_spaces_become_dashes` and `test_strips_ends`, each using `assert`. The check runs them against a correct and a broken `slugify`.
+starter:
+def slugify(text):
+    return "-".join(text.lower().split())
+
+def test_lowercases():
+    pass
+solution:
+def slugify(text):
+    return "-".join(text.lower().split())
+
+def test_lowercases():
+    assert slugify("Hello") == "hello"
+
+def test_spaces_become_dashes():
+    assert slugify("a b c") == "a-b-c"
+
+def test_strips_ends():
+    assert slugify("  hi  ") == "hi"
+tests:
+[f() for f in (test_lowercases, test_spaces_become_dashes, test_strips_ends)]
+slugify = lambda t: t.replace(" ", "-"); [error_of(f) for f in (test_lowercases, test_spaces_become_dashes, test_strips_ends)]
+hint: A pytest test is a function named `test_...` that uses plain `assert`.
+hint: Good tests fail when the code is broken: the second check swaps in a `slugify` that neither lowercases nor strips.
+
+=== python output-prediction-gotchas
+title: Predict, then fix
+level: Medium
+prompt: `build()` should return `[[0, 0, 0], [0, 0, 0]]` where each row is a separate list, but changing one cell changes both rows. Fix it.
+starter:
+def build():
+    return [[0] * 3] * 2
+
+g = build()
+g[0][0] = 1
+print(g)
+solution:
+def build():
+    return [[0] * 3 for _ in range(2)]
+tests:
+build()
+g = build(); g[0][0] = 1; g
+hint: `[row] * 2` repeats the SAME inner list twice. Build each row separately with a comprehension.

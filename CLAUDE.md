@@ -18,6 +18,10 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Pages: `src/pages/[course]/index.astro` (live course home, or coming-soon outline), `[course]/[slug].astro`; players `SqlPlayer.tsx`, `DiagramPlayer.tsx`, `CodePlayer.tsx` on top of `PlayerShell.tsx`. Set a course `status: 'live'` in `src/courses.ts` when its lessons ship.
 - Content must be original (no copying other course sites' lessons or diagrams).
 
+## Practice editors (in-browser SQL and Python, with answer checking)
+- `content/practice/*.txt` — one exercise per Papa Python lesson (`=== python <slug>`), Papa SQL lesson (`=== sql <slug>`, uses the lesson's tables) or coding interview question (`=== iq <role-slug>-<n>`). Format is documented at the top of `scripts/practice.py`. Python `tests` are expressions; expected values are recorded from the model solution into `content/_runs/practice.json` (`../venv/bin/python -I scripts/practice.py --record`, needs numpy/pandas/scikit-learn); SQL expected rows come from sqlite3 at build time. The build fails if the starter code already passes.
+- Output `src/generated/practice/{iq,python,sql}.json` (`npm run trace`). UI `src/components/Practice.tsx` (Run, Submit, hints, Show solution after a wrong submit, progress in localStorage `pc-practice:<id>`), runtimes in `src/lib/runners.ts`: sql.js (bundled) and Pyodide in `public/practice/py-worker.mjs` (jsDelivr CDN, 10 s run limit), which runs `public/practice/harness.py`, the same checker the build uses.
+
 ## Commands
 - `npm run trace` after editing any lesson. `npm run check` validates lessons, fails on stale generated files, then builds.
 - `npm run dev` for local preview. Deploy: Cloudflare Pages, build `npm run build`, output `dist`.

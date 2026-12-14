@@ -1,0 +1,859 @@
+# Papa Python lesson exercises, parts 4-6.
+
+=== python legb-scope
+title: Which x?
+level: Easy
+prompt: Without changing `show`, make `outer()` return `"enclosing"` by adding one line to `outer` so that `show` finds an enclosing `x` before the global one.
+starter:
+x = "global"
+
+def outer():
+    def show():
+        return x
+    return show()
+
+print(outer())
+solution:
+x = "global"
+
+def outer():
+    x = "enclosing"
+    def show():
+        return x
+    return show()
+tests:
+outer()
+x
+hint: LEGB: Local, Enclosing, Global, Built-in. A name assigned in `outer` is found before the global one.
+
+=== python global-and-nonlocal
+title: A counter that remembers
+level: Medium
+prompt: Write `make_counter()` that returns a function; each call to that function returns the next number, starting at 1. Each counter keeps its own count.
+starter:
+def make_counter():
+    count = 0
+    def step():
+        count += 1
+        return count
+    return step
+
+c = make_counter()
+print(c(), c())
+solution:
+def make_counter():
+    count = 0
+    def step():
+        nonlocal count
+        count += 1
+        return count
+    return step
+tests:
+c = make_counter(); [c(), c(), c()]
+a = make_counter(); b = make_counter(); a(); a(); b()
+hint: `count += 1` assigns, so Python treats `count` as local to `step`. Declare `nonlocal count` first.
+
+=== python closures
+title: Make a multiplier
+level: Easy
+prompt: Write `multiplier(n)` that returns a function which multiplies its argument by `n`.
+starter:
+def multiplier(n):
+    pass
+
+triple = multiplier(3)
+print(triple(5))
+solution:
+def multiplier(n):
+    def times(x):
+        return x * n
+    return times
+tests:
+multiplier(3)(5)
+multiplier(0)(9)
+double = multiplier(2); [double(1), double(10)]
+hint: Define an inner function that uses `n`, and return the function itself (no brackets).
+
+=== python late-binding-closures
+title: Fix the adders
+level: Medium
+prompt: `make_adders()` should return 3 functions that add 0, 1 and 2. Right now they all add 2. Fix it.
+starter:
+def make_adders():
+    return [lambda x: x + i for i in range(3)]
+
+print([f(10) for f in make_adders()])
+solution:
+def make_adders():
+    return [lambda x, i=i: x + i for i in range(3)]
+tests:
+[f(10) for f in make_adders()]
+make_adders()[0](0)
+hint: Closures look up `i` when called, after the loop ended with `i = 2`.
+hint: Bind the current value as a default: `lambda x, i=i: x + i`.
+
+=== python decorators-from-scratch
+title: Count the calls
+level: Medium
+prompt: Write a decorator `counted` that wraps a function and records how many times it was called in an attribute `calls` on the wrapper.
+starter:
+def counted(func):
+    return func
+
+@counted
+def hello():
+    return "hi"
+
+hello(); hello()
+print(hello.calls)
+solution:
+def counted(func):
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return func(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+tests:
+@counted⏎def f(x): return x * 2⏎f(1); f(2); f(3); f.calls
+@counted⏎def g(): return "ok"⏎g.calls
+@counted⏎def h(a, b=1): return a + b⏎h(1, b=5)
+hint: Inside `counted`, define `wrapper(*args, **kwargs)` that adds 1 to `wrapper.calls` and calls `func`.
+hint: Set `wrapper.calls = 0` before returning `wrapper`.
+
+=== python decorators-with-arguments
+title: Repeat n times
+level: Medium
+prompt: Write a decorator factory `repeat(n)` so that `@repeat(3)` makes a function run 3 times and return a list of the 3 results.
+starter:
+def repeat(n):
+    def deco(func):
+        return func
+    return deco
+
+@repeat(3)
+def hi():
+    return "hi"
+
+print(hi())
+solution:
+def repeat(n):
+    def deco(func):
+        def wrapper(*args, **kwargs):
+            return [func(*args, **kwargs) for _ in range(n)]
+        return wrapper
+    return deco
+tests:
+@repeat(3)⏎def hi(): return "hi"⏎hi()
+@repeat(2)⏎def add(a, b): return a + b⏎add(1, 2)
+@repeat(0)⏎def x(): return 1⏎x()
+hint: Three layers: `repeat(n)` returns a decorator, the decorator returns a wrapper, the wrapper calls `func` n times.
+
+=== python functools-wraps
+title: Keep the function's name
+level: Easy
+prompt: The decorator `shout` hides the wrapped function's name and docstring. Fix it with `functools.wraps`.
+starter:
+def shout(func):
+    def wrapper(*args):
+        return func(*args).upper()
+    return wrapper
+
+@shout
+def greet(name):
+    "Say hello."
+    return "hello " + name
+
+print(greet.__name__, greet("mo"))
+solution:
+from functools import wraps
+
+def shout(func):
+    @wraps(func)
+    def wrapper(*args):
+        return func(*args).upper()
+    return wrapper
+
+@shout
+def greet(name):
+    "Say hello."
+    return "hello " + name
+tests:
+greet("mo")
+greet.__name__
+greet.__doc__
+hint: Put `@wraps(func)` (from `functools`) on the inner `wrapper`.
+
+=== python lru-cache-memoization
+title: Count the ways up the stairs
+level: Medium
+prompt: Write `ways(n)`: the number of ways to climb `n` stairs taking 1 or 2 steps at a time. It must be fast for `n = 200`, so cache it.
+starter:
+def ways(n):
+    if n <= 1:
+        return 1
+    return ways(n - 1) + ways(n - 2)
+
+print(ways(10))
+solution:
+from functools import lru_cache
+
+@lru_cache(maxsize=None)
+def ways(n):
+    if n <= 1:
+        return 1
+    return ways(n - 1) + ways(n - 2)
+tests:
+ways(1)
+ways(5)
+ways(10)
+ways(200)
+hint: Without a cache the same sub-problems are solved again and again: about 2^n calls.
+hint: Add `@lru_cache(maxsize=None)` (or `@functools.cache`) above `def ways`.
+
+=== python functools-partial
+title: Pre-fill an argument
+level: Easy
+prompt: Using `functools.partial`, make `to_binary` from `int`-to-string conversion: `to_binary("101")` should return `5`. (Hint: `int("101", base=2)`.) Also make `square` from `pow` so `square(7)` is 49.
+starter:
+from functools import partial
+
+to_binary = int
+square = pow
+
+print(to_binary("101"))
+solution:
+from functools import partial
+
+to_binary = partial(int, base=2)
+square = partial(pow, exp=2)
+tests:
+to_binary("101")
+to_binary("1111")
+square(7)
+hint: `partial(func, arg=value)` returns a new function with that argument already filled in.
+
+=== python unbound-local-error
+title: Fix the UnboundLocalError
+level: Easy
+prompt: `bump()` should add 1 to the global `total` and return it, but it raises `UnboundLocalError`. Fix it.
+starter:
+total = 0
+
+def bump():
+    total = total + 1
+    return total
+
+print(bump())
+solution:
+total = 0
+
+def bump():
+    global total
+    total = total + 1
+    return total
+tests:
+bump(); bump()
+total
+hint: Because `bump` assigns to `total`, Python treats it as local in the whole function. Declare `global total`.
+
+=== python iterator-vs-iterable
+title: A countdown you can loop over
+level: Medium
+prompt: Write a class `Countdown(n)` that is iterable: `list(Countdown(3))` is `[3, 2, 1]`, and you can loop over the same object more than once.
+starter:
+class Countdown:
+    def __init__(self, n):
+        self.n = n
+
+print(list(Countdown(3)))
+solution:
+class Countdown:
+    def __init__(self, n):
+        self.n = n
+
+    def __iter__(self):
+        i = self.n
+        while i > 0:
+            yield i
+            i -= 1
+tests:
+list(Countdown(3))
+list(Countdown(0))
+c = Countdown(2); [list(c), list(c)]
+hint: An iterable has `__iter__`. Making `__iter__` a generator (with `yield`) gives a fresh iterator each time.
+
+=== python generators-and-yield
+title: Fibonacci generator
+level: Easy
+prompt: Write a generator `fib()` that yields 0, 1, 1, 2, 3, 5, ... forever, and `first(n)` that returns the first `n` values as a list.
+starter:
+def fib():
+    yield 0
+
+def first(n):
+    return []
+
+print(first(7))
+solution:
+def fib():
+    a, b = 0, 1
+    while True:
+        yield a
+        a, b = b, a + b
+
+def first(n):
+    g = fib()
+    return [next(g) for _ in range(n)]
+tests:
+first(7)
+first(0)
+first(15)[-1]
+hint: Keep two numbers `a, b`; yield `a`, then move on with `a, b = b, a + b`.
+hint: `next(g)` pulls one value from a generator.
+
+=== python generator-expressions
+title: Lazy sum of squares
+level: Easy
+prompt: Write `sum_squares(n)` that returns 1² + 2² + ... + n² using a generator expression (no list).
+starter:
+def sum_squares(n):
+    return 0
+
+print(sum_squares(3))
+solution:
+def sum_squares(n):
+    return sum(i * i for i in range(1, n + 1))
+tests:
+sum_squares(3)
+sum_squares(0)
+sum_squares(1000)
+hint: `sum(i * i for i in range(...))` feeds values one at a time, without building a list.
+
+=== python yield-from
+title: Walk a tree with yield from
+level: Medium
+prompt: Write a generator `walk(tree)` for nested lists that yields every non-list value in order, using `yield from` for the sub-lists.
+starter:
+def walk(tree):
+    for x in tree:
+        yield x
+
+print(list(walk([1, [2, [3]], 4])))
+solution:
+def walk(tree):
+    for x in tree:
+        if isinstance(x, list):
+            yield from walk(x)
+        else:
+            yield x
+tests:
+list(walk([1, [2, [3]], 4]))
+list(walk([]))
+list(walk([[["deep"]]]))
+hint: `yield from walk(x)` hands over every value the inner generator produces.
+
+=== python exhausted-iterators
+title: Use the data twice
+level: Easy
+prompt: `stats(values)` gets an iterator, and the second pass sees nothing. Fix it so it returns `(total, count)` correctly for any iterable.
+starter:
+def stats(values):
+    total = sum(values)
+    count = sum(1 for _ in values)
+    return total, count
+
+print(stats(iter([1, 2, 3])))
+solution:
+def stats(values):
+    values = list(values)
+    return sum(values), len(values)
+tests:
+stats(iter([1, 2, 3]))
+stats(x * 2 for x in range(4))
+stats([])
+hint: An iterator can only be walked once. Save it as a list first: `values = list(values)`.
+
+=== python itertools-tour
+title: All pairs and running products
+level: Easy
+prompt: Using `itertools`, write `pairs(items)` returning every unordered pair as a list of tuples, and `products(nums)` returning running products.
+starter:
+import itertools
+
+def pairs(items):
+    return []
+
+def products(nums):
+    return []
+
+print(pairs("abc"), products([1, 2, 3]))
+solution:
+import itertools
+import operator
+
+def pairs(items):
+    return list(itertools.combinations(items, 2))
+
+def products(nums):
+    return list(itertools.accumulate(nums, operator.mul))
+tests:
+pairs("abc")
+pairs([1])
+products([1, 2, 3, 4])
+products([])
+hint: `itertools.combinations(items, 2)` and `itertools.accumulate(nums, operator.mul)`.
+
+=== python context-managers
+title: Write a context manager class
+level: Medium
+prompt: Write a class `Tracker(log)` used as `with Tracker(log):` that appends `"enter"` to the list `log` on entry and `"exit"` on exit, even if the block raises. It must not swallow the error.
+starter:
+class Tracker:
+    def __init__(self, log):
+        self.log = log
+
+log = []
+with Tracker(log):
+    log.append("body")
+print(log)
+solution:
+class Tracker:
+    def __init__(self, log):
+        self.log = log
+
+    def __enter__(self):
+        self.log.append("enter")
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.log.append("exit")
+        return False
+tests:
+log = []⏎with Tracker(log): log.append("body")⏎log
+log = []; error_of(lambda: exec("with Tracker(log): 1/0", globals())); log
+error_of(lambda: exec("with Tracker([]): 1/0", globals()))
+hint: `with` calls `__enter__` before the block and `__exit__(exc_type, exc, tb)` after it, error or not.
+hint: Return `False` (or nothing) from `__exit__` so the error is not swallowed.
+
+=== python contextlib
+title: A context manager from a generator
+level: Medium
+prompt: Using `contextlib.contextmanager`, write `tag(name, out)` that appends `"<name>"` to the list `out` on entry and `"</name>"` on exit.
+starter:
+def tag(name, out):
+    out.append(f"<{name}>")
+
+out = []
+with tag("b", out):
+    out.append("bold")
+print(out)
+solution:
+from contextlib import contextmanager
+
+@contextmanager
+def tag(name, out):
+    out.append(f"<{name}>")
+    try:
+        yield
+    finally:
+        out.append(f"</{name}>")
+tests:
+out = []⏎with tag("b", out): out.append("bold")⏎out
+out = []⏎with tag("p", out):⏎    with tag("i", out): out.append("x")⏎out
+hint: Code before `yield` runs on entry; code after it runs on exit. Use `try/finally` so exit runs on errors too.
+
+=== python try-except-else-finally
+title: Parse numbers safely
+level: Easy
+prompt: Write `to_int(s, default=0)` that returns `int(s)`, or `default` when `s` can't be converted (a `ValueError` or `TypeError`).
+starter:
+def to_int(s, default=0):
+    return int(s)
+
+print(to_int("12"), to_int("x"))
+solution:
+def to_int(s, default=0):
+    try:
+        return int(s)
+    except (ValueError, TypeError):
+        return default
+tests:
+to_int("12")
+to_int("x")
+to_int(None, -1)
+to_int(" 7 ")
+hint: Catch only the errors you expect: `except (ValueError, TypeError):`.
+
+=== python custom-exceptions
+title: Your own exception
+level: Easy
+prompt: Define `InsufficientFunds`, a subclass of `ValueError`, and `withdraw(balance, amount)` that returns the new balance or raises `InsufficientFunds` when `amount` is more than `balance`.
+starter:
+def withdraw(balance, amount):
+    return balance - amount
+
+print(withdraw(100, 30))
+solution:
+class InsufficientFunds(ValueError):
+    pass
+
+def withdraw(balance, amount):
+    if amount > balance:
+        raise InsufficientFunds(f"need {amount}, have {balance}")
+    return balance - amount
+tests:
+withdraw(100, 30)
+error_of(lambda: withdraw(10, 30))
+issubclass(InsufficientFunds, ValueError)
+hint: `class InsufficientFunds(ValueError): pass` is a complete exception class.
+
+=== python classes-and-instances
+title: A bank account
+level: Easy
+prompt: Write a class `Account` with a `balance` set in `__init__` (default 0), a `deposit(amount)` method and a `withdraw(amount)` method that raises `ValueError` if there isn't enough money.
+starter:
+class Account:
+    pass
+
+a = Account(100)
+print(a)
+solution:
+class Account:
+    def __init__(self, balance=0):
+        self.balance = balance
+
+    def deposit(self, amount):
+        self.balance += amount
+
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise ValueError("insufficient funds")
+        self.balance -= amount
+tests:
+a = Account(100); a.deposit(50); a.balance
+a = Account(); a.deposit(5); a.withdraw(2); a.balance
+error_of(lambda: Account(10).withdraw(20))
+a = Account(1); b = Account(2); a.deposit(1); b.balance
+hint: Store state on `self` in `__init__`; methods read and change `self.balance`.
+
+=== python class-vs-instance-attributes
+title: Count the instances
+level: Easy
+prompt: Write a class `Dog` with a class attribute `count` that goes up by 1 every time a `Dog(name)` is created. Each dog has its own `name`.
+starter:
+class Dog:
+    def __init__(self, name):
+        self.name = name
+        self.count = 1
+
+Dog("rex"); Dog("fido")
+print(Dog.count)
+solution:
+class Dog:
+    count = 0
+
+    def __init__(self, name):
+        self.name = name
+        Dog.count += 1
+tests:
+Dog.count = 0; Dog("rex"); Dog("fido"); Dog.count
+Dog("a").name
+hint: Put `count = 0` in the class body (shared by all instances), and update it as `Dog.count += 1`.
+hint: `self.count = ...` would create a separate attribute on each dog.
+
+=== python inheritance-and-mro
+title: Shapes with an area
+level: Easy
+prompt: Write a base class `Shape` with `describe()` returning `f"{self.name} with area {self.area()}"`, and subclasses `Square(side)` and `Rect(w, h)` that set `name` and implement `area()`.
+starter:
+class Shape:
+    def describe(self):
+        return "shape"
+
+print(Shape().describe())
+solution:
+class Shape:
+    name = "shape"
+
+    def area(self):
+        return 0
+
+    def describe(self):
+        return f"{self.name} with area {self.area()}"
+
+class Square(Shape):
+    name = "square"
+
+    def __init__(self, side):
+        self.side = side
+
+    def area(self):
+        return self.side ** 2
+
+class Rect(Shape):
+    name = "rect"
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+    def area(self):
+        return self.w * self.h
+tests:
+Square(3).describe()
+Rect(2, 5).describe()
+isinstance(Square(1), Shape)
+hint: The base `describe` calls `self.area()`, which finds the subclass's method first (method resolution order).
+
+=== python super
+title: Extend the parent's __init__
+level: Easy
+prompt: `Manager` should take `name`, `salary` and `reports` (a list). Call the parent `__init__` with `super()` so `name` and `salary` are set, then store `reports`.
+starter:
+class Employee:
+    def __init__(self, name, salary):
+        self.name = name
+        self.salary = salary
+
+class Manager(Employee):
+    def __init__(self, name, salary, reports):
+        self.reports = reports
+
+m = Manager("Asha", 120, ["Ben"])
+print(m.reports)
+solution:
+class Employee:
+    def __init__(self, name, salary):
+        self.name = name
+        self.salary = salary
+
+class Manager(Employee):
+    def __init__(self, name, salary, reports):
+        super().__init__(name, salary)
+        self.reports = reports
+tests:
+m = Manager("Asha", 120, ["Ben"]); (m.name, m.salary, m.reports)
+isinstance(Manager("a", 1, []), Employee)
+hint: `super().__init__(name, salary)` runs the parent's setup on this object.
+
+=== python dunder-methods
+title: A vector that adds and prints
+level: Medium
+prompt: Write a class `Vec(x, y)` that supports `+` (add component-wise), `==`, `len()` (always 2) and a repr like `Vec(1, 2)`.
+starter:
+class Vec:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+print(Vec(1, 2) + Vec(3, 4))
+solution:
+class Vec:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+    def __add__(self, other):
+        return Vec(self.x + other.x, self.y + other.y)
+
+    def __eq__(self, other):
+        return isinstance(other, Vec) and (self.x, self.y) == (other.x, other.y)
+
+    def __len__(self):
+        return 2
+
+    def __repr__(self):
+        return f"Vec({self.x}, {self.y})"
+tests:
+repr(Vec(1, 2) + Vec(3, 4))
+Vec(1, 2) == Vec(1, 2)
+Vec(1, 2) == Vec(2, 1)
+len(Vec(0, 0))
+hint: `a + b` calls `a.__add__(b)`, `==` calls `__eq__`, `len()` calls `__len__`, and `repr()` calls `__repr__`.
+
+=== python properties
+title: Celsius and Fahrenheit
+level: Medium
+prompt: Write a class `Temp(celsius)` with a `fahrenheit` property computed from `celsius`, and a setter on `fahrenheit` that updates `celsius`. Setting `celsius` below -273.15 should raise `ValueError`.
+starter:
+class Temp:
+    def __init__(self, celsius):
+        self.celsius = celsius
+        self.fahrenheit = celsius * 9 / 5 + 32
+
+t = Temp(100)
+print(t.fahrenheit)
+solution:
+class Temp:
+    def __init__(self, celsius):
+        self.celsius = celsius
+
+    @property
+    def celsius(self):
+        return self._c
+
+    @celsius.setter
+    def celsius(self, value):
+        if value < -273.15:
+            raise ValueError("below absolute zero")
+        self._c = value
+
+    @property
+    def fahrenheit(self):
+        return self._c * 9 / 5 + 32
+
+    @fahrenheit.setter
+    def fahrenheit(self, value):
+        self.celsius = (value - 32) * 5 / 9
+tests:
+Temp(100).fahrenheit
+t = Temp(0); t.celsius = 10; t.fahrenheit
+t = Temp(0); t.fahrenheit = 212; t.celsius
+error_of(lambda: Temp(-300))
+hint: `@property` makes a method read like an attribute; `@name.setter` runs code when it is assigned.
+hint: Store the real value in `self._c` so the property and the attribute don't clash.
+
+=== python classmethod-vs-staticmethod
+title: An alternative constructor
+level: Medium
+prompt: Give `Date` a classmethod `from_string("2026-12-14")` that builds a `Date`, and a staticmethod `is_leap(year)`.
+starter:
+class Date:
+    def __init__(self, y, m, d):
+        self.y, self.m, self.d = y, m, d
+
+print(Date(2026, 12, 14).y)
+solution:
+class Date:
+    def __init__(self, y, m, d):
+        self.y, self.m, self.d = y, m, d
+
+    @classmethod
+    def from_string(cls, s):
+        y, m, d = map(int, s.split("-"))
+        return cls(y, m, d)
+
+    @staticmethod
+    def is_leap(year):
+        return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+tests:
+d = Date.from_string("2026-12-14"); (d.y, d.m, d.d)
+[Date.is_leap(y) for y in (2024, 1900, 2000, 2026)]
+class Sub(Date): pass⏎type(Sub.from_string("2000-01-02")).__name__
+hint: A classmethod gets the class as `cls`, so `return cls(...)` also works for subclasses.
+hint: A staticmethod gets neither `self` nor `cls`; it is a plain function kept in the class.
+
+=== python dataclasses
+title: A sortable point
+level: Easy
+prompt: Make `Point` a dataclass with `x: int` and `y: int = 0`, ordered (so points can be sorted by x, then y) and frozen (immutable).
+starter:
+class Point:
+    pass
+
+print(Point(1, 2))
+solution:
+from dataclasses import dataclass
+
+@dataclass(order=True, frozen=True)
+class Point:
+    x: int
+    y: int = 0
+tests:
+repr(Point(1, 2))
+Point(3) == Point(3, 0)
+[repr(p) for p in sorted([Point(2, 1), Point(1, 5), Point(1, 2)])]
+error_of(lambda: setattr(Point(1), "x", 5))
+hint: `@dataclass(order=True, frozen=True)` writes `__init__`, `__repr__`, `__eq__`, the comparisons and blocks assignment.
+
+=== python slots
+title: Lock down attributes with __slots__
+level: Easy
+prompt: Give `Pixel` `__slots__` so instances can only have `x`, `y` and `color`; setting any other attribute should raise `AttributeError`.
+starter:
+class Pixel:
+    def __init__(self, x, y, color):
+        self.x, self.y, self.color = x, y, color
+
+p = Pixel(1, 2, "red")
+p.size = 3
+print("no error")
+solution:
+class Pixel:
+    __slots__ = ("x", "y", "color")
+
+    def __init__(self, x, y, color):
+        self.x, self.y, self.color = x, y, color
+tests:
+p = Pixel(1, 2, "red"); p.color
+error_of(lambda: setattr(Pixel(1, 2, "red"), "size", 3))
+hasattr(Pixel(0, 0, "b"), "__dict__")
+hint: `__slots__ = ("x", "y", "color")` in the class body replaces the per-instance `__dict__`.
+
+=== python abcs-and-protocols
+title: An abstract base class
+level: Medium
+prompt: Make `Storage` an abstract base class with an abstract method `save(key, value)`. Then write `MemoryStorage` that implements it with a dict `data`. `Storage()` itself must not be creatable.
+starter:
+class Storage:
+    def save(self, key, value):
+        pass
+
+class MemoryStorage(Storage):
+    pass
+
+print(Storage())
+solution:
+from abc import ABC, abstractmethod
+
+class Storage(ABC):
+    @abstractmethod
+    def save(self, key, value):
+        ...
+
+class MemoryStorage(Storage):
+    def __init__(self):
+        self.data = {}
+
+    def save(self, key, value):
+        self.data[key] = value
+tests:
+error_of(lambda: Storage())
+m = MemoryStorage(); m.save("a", 1); m.data
+isinstance(MemoryStorage(), Storage)
+hint: Inherit from `ABC` and mark the method with `@abstractmethod`; Python then refuses to create the class until a subclass implements it.
+
+=== python solid-and-composition
+title: Compose instead of inherit
+level: Medium
+prompt: `Report` should not inherit from a formatter. Give it a `formatter` (any object with a `format(rows)` method) passed in `__init__`, and make `render(rows)` call it. Two formatters are provided.
+starter:
+class CsvFormatter:
+    def format(self, rows):
+        return "\n".join(",".join(map(str, r)) for r in rows)
+
+class UpperFormatter:
+    def format(self, rows):
+        return " | ".join(str(r).upper() for r in rows)
+
+class Report(CsvFormatter):
+    def render(self, rows):
+        return self.format(rows)
+
+print(Report().render([[1, 2]]))
+solution:
+class CsvFormatter:
+    def format(self, rows):
+        return "\n".join(",".join(map(str, r)) for r in rows)
+
+class UpperFormatter:
+    def format(self, rows):
+        return " | ".join(str(r).upper() for r in rows)
+
+class Report:
+    def __init__(self, formatter):
+        self.formatter = formatter
+
+    def render(self, rows):
+        return self.formatter.format(rows)
+tests:
+Report(CsvFormatter()).render([[1, 2], [3, 4]])
+Report(UpperFormatter()).render(["a", "b"])
+hint: Composition: store the collaborator (`self.formatter = formatter`) and delegate to it.

@@ -1,0 +1,472 @@
+# Interview questions (Data Analyst, Data Engineer) with a SQL editor.
+# @top-n-per-group = employees/departments; @and-or-not = customers/orders.
+
+=== iq data-analyst-2
+title: Every customer and their order count
+level: Easy
+prompt: Return every customer's `name` and how many orders they placed as `orders`, including customers with none (0). Order by `name`.
+setup: @and-or-not
+starter:
+SELECT c.name, COUNT(*) AS orders
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+GROUP BY c.name
+ORDER BY c.name;
+solution:
+SELECT c.name, COUNT(o.id) AS orders
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id
+GROUP BY c.id, c.name
+ORDER BY c.name;
+hint: An INNER JOIN drops Tom, who has no orders. Use `LEFT JOIN`.
+hint: `COUNT(*)` counts the NULL-filled row as 1; `COUNT(o.id)` counts only real orders.
+
+=== iq data-analyst-14
+title: Big departments only
+level: Easy
+prompt: Among employees hired before 2023, return each `dept_id` (not NULL) with its headcount `n`, keeping only departments with at least 2 such employees. Order by `dept_id`.
+setup: @top-n-per-group
+starter:
+SELECT dept_id, COUNT(*) AS n
+FROM employees
+GROUP BY dept_id
+ORDER BY dept_id;
+solution:
+SELECT dept_id, COUNT(*) AS n
+FROM employees
+WHERE hired < '2023-01-01' AND dept_id IS NOT NULL
+GROUP BY dept_id
+HAVING COUNT(*) >= 2
+ORDER BY dept_id;
+hint: Row filters (hire date) go in `WHERE`, before grouping. Group filters (headcount) go in `HAVING`.
+
+=== iq data-analyst-15
+title: Paid more than their manager
+level: Medium
+prompt: Return the `name` of employees who earn more than their own manager. Order by name.
+setup:
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER, manager_id INTEGER);
+INSERT INTO employees VALUES (1,'Asha',120000,NULL),(2,'Ben',95000,1),(3,'Chen',70000,1),(4,'Divya',82000,3),(5,'Eli',130000,1),(6,'Farah',58000,3),(7,'Gus',75000,3);
+starter:
+SELECT name FROM employees WHERE salary > 100000 ORDER BY name;
+solution:
+SELECT e.name
+FROM employees e
+JOIN employees m ON m.id = e.manager_id
+WHERE e.salary > m.salary
+ORDER BY e.name;
+hint: Join the table to itself: `e` is the employee, `m` is the manager (`m.id = e.manager_id`).
+
+=== iq data-analyst-16
+title: Keep customers with no paid orders
+level: Medium
+prompt: Return every customer's `name` and their number of PAID orders as `paid`, including customers with zero paid orders. Order by `name`.
+setup: @and-or-not
+starter:
+SELECT c.name, COUNT(o.id) AS paid
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id
+WHERE o.status = 'paid'
+GROUP BY c.id, c.name
+ORDER BY c.name;
+solution:
+SELECT c.name, COUNT(o.id) AS paid
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'paid'
+GROUP BY c.id, c.name
+ORDER BY c.name;
+hint: A `WHERE` on the right table throws away the NULL rows the LEFT JOIN added, so it acts like an INNER JOIN.
+hint: Move the condition into the `ON` clause.
+
+=== iq data-analyst-21
+title: Cities from two tables
+level: Easy
+prompt: Return each distinct city that appears in either `customers` or `stores`, ordered A-Z.
+setup:
+CREATE TABLE customers (id INTEGER, city TEXT);
+INSERT INTO customers VALUES (1,'Pune'),(2,'Delhi'),(3,'Pune');
+CREATE TABLE stores (id INTEGER, city TEXT);
+INSERT INTO stores VALUES (1,'Delhi'),(2,'Goa');
+starter:
+SELECT city FROM customers
+UNION ALL
+SELECT city FROM stores
+ORDER BY city;
+solution:
+SELECT city FROM customers
+UNION
+SELECT city FROM stores
+ORDER BY city;
+hint: `UNION ALL` keeps every row; `UNION` removes duplicates (at the cost of a sort or hash).
+
+=== iq data-analyst-22
+title: Above their department's average
+level: Medium
+prompt: Return the `name` and `salary` of employees who earn more than the average salary of their own department. Order by name.
+setup: @top-n-per-group
+starter:
+SELECT name, salary FROM employees
+WHERE salary > (SELECT AVG(salary) FROM employees)
+ORDER BY name;
+solution:
+SELECT e.name, e.salary
+FROM employees e
+WHERE e.salary > (SELECT AVG(x.salary) FROM employees x WHERE x.dept_id = e.dept_id)
+ORDER BY e.name;
+hint: A correlated subquery refers to the outer row: `WHERE x.dept_id = e.dept_id`. It is re-evaluated per employee.
+
+=== iq data-analyst-24
+title: Depth in the org chart
+level: Hard
+prompt: With a recursive CTE, return every employee's `name` and `level`: 0 for the boss (no manager), 1 for their direct reports, and so on. Order by `level`, then `name`.
+setup: @top-n-per-group
+starter:
+SELECT name, 0 AS level FROM employees ORDER BY level, name;
+solution:
+WITH RECURSIVE chart(id, name, level) AS (
+  SELECT id, name, 0 FROM employees WHERE manager_id IS NULL
+  UNION ALL
+  SELECT e.id, e.name, c.level + 1
+  FROM employees e JOIN chart c ON e.manager_id = c.id
+)
+SELECT name, level FROM chart ORDER BY level, name;
+hint: Anchor: the row with `manager_id IS NULL` at level 0. Recursive step: join employees whose manager is in `chart`, with `level + 1`.
+
+=== iq data-analyst-25
+title: Revenue per customer
+level: Easy
+prompt: Return each customer's `name` and the total amount of their PAID orders as `revenue`, only for customers with paid orders, highest first.
+setup: @and-or-not
+starter:
+SELECT customer_id, amount FROM orders;
+solution:
+SELECT c.name, SUM(o.amount) AS revenue
+FROM orders o JOIN customers c ON c.id = o.customer_id
+WHERE o.status = 'paid'
+GROUP BY c.id, c.name
+ORDER BY revenue DESC;
+hint: Filter to `status = 'paid'`, join for the name, then `GROUP BY` the customer and `SUM(amount)`.
+
+=== iq data-analyst-26
+title: Three kinds of COUNT
+level: Easy
+prompt: In one row, return the number of order rows `all_rows`, the number of orders with a known amount `with_amount`, and the number of different customers who ordered `customers`.
+setup: @and-or-not
+starter:
+SELECT COUNT(*) AS all_rows FROM orders;
+solution:
+SELECT COUNT(*) AS all_rows,
+       COUNT(amount) AS with_amount,
+       COUNT(DISTINCT customer_id) AS customers
+FROM orders;
+hint: `COUNT(*)` counts rows, `COUNT(col)` skips NULLs, `COUNT(DISTINCT col)` counts unique non-NULL values.
+
+=== iq data-analyst-27
+title: Averages with NULLs
+level: Medium
+prompt: Return two averages of order `amount`: `avg_known` ignoring NULL amounts (the default), and `avg_as_zero` treating NULL as 0. Round both to 2 decimals.
+setup: @and-or-not
+starter:
+SELECT AVG(amount) AS avg_known, AVG(amount) AS avg_as_zero FROM orders;
+solution:
+SELECT ROUND(AVG(amount), 2) AS avg_known,
+       ROUND(AVG(COALESCE(amount, 0)), 2) AS avg_as_zero
+FROM orders;
+hint: Aggregates skip NULLs, so `AVG` divides by 5 here, not 6.
+hint: `COALESCE(amount, 0)` turns NULL into 0 so the row is counted.
+
+=== iq data-analyst-28
+title: Each order next to the customer's total
+level: Medium
+prompt: For every order with a known amount, return `id`, `customer_id`, `amount` and the customer's total of known amounts as `customer_total`, without collapsing the rows. Order by `id`.
+setup: @and-or-not
+starter:
+SELECT customer_id, SUM(amount) AS customer_total
+FROM orders GROUP BY customer_id;
+solution:
+SELECT id, customer_id, amount,
+  SUM(amount) OVER (PARTITION BY customer_id) AS customer_total
+FROM orders
+WHERE amount IS NOT NULL
+ORDER BY id;
+hint: `GROUP BY` returns one row per customer. A window `SUM(...) OVER (PARTITION BY customer_id)` adds the total to every row.
+
+=== iq data-analyst-29
+title: ROW_NUMBER, RANK and DENSE_RANK side by side
+level: Medium
+prompt: For every employee, return `name`, `salary`, and three rankings by salary (highest first): `rn` (ROW_NUMBER, ties broken by name), `rnk` (RANK) and `drnk` (DENSE_RANK). Order by `rn`.
+setup: @top-n-per-group
+starter:
+SELECT name, salary,
+  ROW_NUMBER() OVER (ORDER BY salary DESC, name) AS rn
+FROM employees ORDER BY rn;
+solution:
+SELECT name, salary,
+  ROW_NUMBER() OVER (ORDER BY salary DESC, name) AS rn,
+  RANK() OVER (ORDER BY salary DESC) AS rnk,
+  DENSE_RANK() OVER (ORDER BY salary DESC) AS drnk
+FROM employees
+ORDER BY rn;
+hint: Ben and Eli both earn 95000: watch how each function treats them and the row after them.
+
+=== iq data-analyst-30
+title: Top 3 products per category
+level: Medium
+prompt: Return `category`, `name` and `sales` for the 3 best-selling products in each category (ties broken by name A-Z). Order by `category`, then `sales` high-to-low, then `name`.
+setup:
+CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, category TEXT, sales INTEGER);
+INSERT INTO products VALUES (1,'Pen','Stationery',500),(2,'Notebook','Stationery',800),(3,'Stapler','Stationery',120),(4,'Mouse','Electronics',300),(5,'Cable','Electronics',900),(6,'Keyboard','Electronics',300),(7,'Mug','Kitchen',60),(8,'Eraser','Stationery',200),(9,'Charger','Electronics',450);
+starter:
+SELECT category, name, sales FROM products
+ORDER BY sales DESC LIMIT 3;
+solution:
+WITH r AS (
+  SELECT category, name, sales,
+    ROW_NUMBER() OVER (PARTITION BY category ORDER BY sales DESC, name) AS rn
+  FROM products
+)
+SELECT category, name, sales FROM r
+WHERE rn <= 3
+ORDER BY category, sales DESC, name;
+hint: `LIMIT` works on the whole result, not per group. Number rows per category with `ROW_NUMBER() OVER (PARTITION BY category ...)`.
+hint: Then keep `rn <= 3` in an outer query.
+
+=== iq data-analyst-31
+title: Find the duplicated emails
+level: Easy
+prompt: Return each `email` that appears more than once in `signups`, with how many times as `n`. Order by `n` high-to-low, then email.
+setup: @duplicates-and-dedupe
+starter:
+SELECT email, COUNT(*) AS n FROM signups GROUP BY email ORDER BY n DESC, email;
+solution:
+SELECT email, COUNT(*) AS n
+FROM signups
+GROUP BY email
+HAVING COUNT(*) > 1
+ORDER BY n DESC, email;
+hint: Group by the column that should be unique, then keep groups with `HAVING COUNT(*) > 1`.
+
+=== iq data-analyst-32
+title: Change versus last month
+level: Medium
+prompt: Return `month`, `amount`, last month's amount as `prev` and the change `amount - prev` as `diff` (NULL for the first month). Order by month.
+setup: @month-over-month-growth
+starter:
+SELECT month, amount FROM revenue ORDER BY month;
+solution:
+SELECT month, amount,
+  LAG(amount) OVER (ORDER BY month) AS prev,
+  amount - LAG(amount) OVER (ORDER BY month) AS diff
+FROM revenue
+ORDER BY month;
+hint: `LAG(amount) OVER (ORDER BY month)` gives the previous row's amount; `LEAD` gives the next one.
+
+=== iq data-analyst-33
+title: Create and use a view
+level: Easy
+prompt: Create a view `paid_orders` with the `id`, `customer_id` and `amount` of paid orders. Then select everything from the view ordered by `amount` high-to-low.
+setup: @and-or-not
+starter:
+SELECT id, customer_id, amount FROM orders ORDER BY amount DESC;
+solution:
+CREATE VIEW paid_orders AS
+  SELECT id, customer_id, amount FROM orders WHERE status = 'paid';
+SELECT * FROM paid_orders ORDER BY amount DESC;
+check: SELECT (SELECT type FROM sqlite_master WHERE name = 'paid_orders') AS kind, (SELECT GROUP_CONCAT(id) FROM (SELECT id FROM paid_orders ORDER BY amount DESC)) AS ids;
+hint: `CREATE VIEW name AS SELECT ...` saves the query; selecting from the view runs it.
+
+=== iq data-analyst-39
+title: Pivot statuses with CASE
+level: Medium
+prompt: For each customer that has orders, return `customer_id` and the number of `paid`, `refunded` and `pending` orders as three columns. Order by `customer_id`.
+setup: @and-or-not
+starter:
+SELECT customer_id, status, COUNT(*) FROM orders GROUP BY customer_id, status;
+solution:
+SELECT customer_id,
+  SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,
+  SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded,
+  SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id;
+hint: Conditional aggregation: `SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END)` counts only the paid rows in each group.
+
+=== iq data-analyst-40
+title: Second highest salary
+level: Easy
+prompt: Return the second highest DISTINCT salary as `second` (NULL if it doesn't exist).
+setup:
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER);
+INSERT INTO employees VALUES (1,'Asha',120000),(2,'Ben',95000),(3,'Chen',120000),(4,'Divya',82000),(5,'Eli',95000);
+starter:
+SELECT salary AS second FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1;
+solution:
+SELECT MAX(salary) AS second
+FROM employees
+WHERE salary < (SELECT MAX(salary) FROM employees);
+hint: Asha and Chen tie at 120000, so `OFFSET 1` on all rows returns 120000 again. Think in distinct values.
+hint: The max of everything below the max is the second highest, and `MAX` of nothing is NULL.
+
+=== iq data-analyst-41
+title: Running total and 3-day average
+level: Medium
+prompt: For each day, return `day`, `sales`, the running total `running` and the average of the current and 2 previous days `avg3` (rounded to 1 decimal). Order by day.
+setup:
+CREATE TABLE daily (day TEXT, sales INTEGER);
+INSERT INTO daily VALUES ('2026-03-01',10),('2026-03-02',20),('2026-03-03',30),('2026-03-04',10),('2026-03-05',50),('2026-03-06',40);
+starter:
+SELECT day, sales, SUM(sales) OVER () AS running FROM daily ORDER BY day;
+solution:
+SELECT day, sales,
+  SUM(sales) OVER (ORDER BY day ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,
+  ROUND(AVG(sales) OVER (ORDER BY day ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 1) AS avg3
+FROM daily
+ORDER BY day;
+hint: A window frame says which rows to include: `ROWS BETWEEN 2 PRECEDING AND CURRENT ROW`.
+hint: The first two days average over fewer rows; that's expected.
+
+=== iq data-analyst-42
+title: Weekend versus weekday revenue
+level: Medium
+prompt: Using the star schema, return each store `city` with weekend revenue `weekend` and weekday revenue `weekday`. Order by city.
+setup: @star-schema-queries
+starter:
+SELECT store_key, SUM(revenue) FROM fact_sales GROUP BY store_key;
+solution:
+SELECT s.city,
+  SUM(CASE WHEN d.is_weekend = 1 THEN f.revenue ELSE 0 END) AS weekend,
+  SUM(CASE WHEN d.is_weekend = 0 THEN f.revenue ELSE 0 END) AS weekday
+FROM fact_sales f
+JOIN dim_store s ON s.store_key = f.store_key
+JOIN dim_date d ON d.date_key = f.date_key
+GROUP BY s.city
+ORDER BY s.city;
+hint: Join the fact table to `dim_store` (for the city) and `dim_date` (for `is_weekend`), then use conditional sums.
+
+=== iq data-analyst-43
+title: Pattern matching
+level: Easy
+prompt: Return the `email` of users whose email ends in `@gmail.com` (any letter case) and whose name starts with `A`. Order by email.
+setup:
+CREATE TABLE users (id INTEGER, name TEXT, email TEXT);
+INSERT INTO users VALUES (1,'Asha','asha@gmail.com'),(2,'Ben','ben@gmail.com'),(3,'Arun','ARUN@GMAIL.COM'),(4,'Amy','amy@gmail.co'),(5,'alex','alex@gmail.com');
+starter:
+SELECT email FROM users WHERE email LIKE '%gmail%' ORDER BY email;
+solution:
+SELECT email FROM users
+WHERE LOWER(email) LIKE '%@gmail.com'
+  AND name GLOB 'A*'
+ORDER BY email;
+hint: `%` matches any run of characters. Anchor the end with `'%@gmail.com'` (no `%` after it).
+hint: SQLite's `LIKE` ignores case for ASCII letters, so `'A%'` would also match `alex`. Use case-sensitive `GLOB 'A*'` (or `substr(name, 1, 1) = 'A'`).
+
+=== iq data-analyst-46
+title: 7-day moving average
+level: Medium
+prompt: Return `day` and the 7-day moving average of `visits` as `ma7` (rounded to 1 decimal), but only from the 7th day on, when a full week of data exists. Order by day.
+setup:
+CREATE TABLE traffic (day TEXT, visits INTEGER);
+INSERT INTO traffic VALUES ('2026-04-01',100),('2026-04-02',120),('2026-04-03',90),('2026-04-04',150),('2026-04-05',200),('2026-04-06',210),('2026-04-07',95),('2026-04-08',130),('2026-04-09',140),('2026-04-10',160);
+starter:
+SELECT day, AVG(visits) OVER (ORDER BY day) AS ma7 FROM traffic ORDER BY day;
+solution:
+WITH w AS (
+  SELECT day,
+    AVG(visits) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma,
+    ROW_NUMBER() OVER (ORDER BY day) AS n
+  FROM traffic
+)
+SELECT day, ROUND(ma, 1) AS ma7 FROM w WHERE n >= 7 ORDER BY day;
+hint: The frame is `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` (7 rows).
+hint: Number the rows too, and keep `n >= 7` in an outer query; a window can't be filtered in the same `WHERE`.
+
+=== iq data-analyst-49
+title: Flag outliers
+level: Hard
+prompt: Return the `id` and `amount` of payments more than 2 standard deviations from the mean amount (population standard deviation). Order by `id`.
+setup:
+CREATE TABLE payments (id INTEGER, amount REAL);
+INSERT INTO payments VALUES (1,100),(2,110),(3,95),(4,105),(5,980),(6,98),(7,102),(8,99),(9,101),(10,97);
+starter:
+-- compute the mean and variance first (a CTE helps)
+SELECT id, amount FROM payments ORDER BY id;
+solution:
+WITH s AS (
+  SELECT AVG(amount) AS mu,
+         AVG(amount * amount) - AVG(amount) * AVG(amount) AS var
+  FROM payments
+)
+SELECT p.id, p.amount
+FROM payments p, s
+WHERE (p.amount - s.mu) * (p.amount - s.mu) > 4 * s.var
+ORDER BY p.id;
+hint: Variance = mean of squares minus square of the mean. Comparing squared distances to `4 * var` avoids needing `SQRT`.
+hint: Don't hard-code a threshold like 500: compute it from the data.
+
+=== iq data-analyst-50
+title: Features from the past only
+level: Hard
+prompt: For each order, return `id`, `customer_id`, the number of that customer's EARLIER orders `prior_orders`, and the sum of their earlier amounts `prior_spend` (0 when none). Use only rows before the current one in date order. Order by `id`.
+setup:
+CREATE TABLE orders (id INTEGER, customer_id INTEGER, amount INTEGER, ordered TEXT);
+INSERT INTO orders VALUES (1,1,50,'2026-01-01'),(2,2,20,'2026-01-02'),(3,1,70,'2026-01-05'),(4,1,10,'2026-01-09'),(5,2,40,'2026-01-10');
+starter:
+SELECT id, customer_id,
+  COUNT(*) OVER (PARTITION BY customer_id) AS prior_orders,
+  SUM(amount) OVER (PARTITION BY customer_id) AS prior_spend
+FROM orders ORDER BY id;
+solution:
+SELECT id, customer_id,
+  COUNT(*) OVER w AS prior_orders,
+  COALESCE(SUM(amount) OVER w, 0) AS prior_spend
+FROM orders
+WINDOW w AS (PARTITION BY customer_id ORDER BY ordered
+             ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+ORDER BY id;
+hint: A window over the whole partition includes FUTURE orders: that's leakage.
+hint: End the frame one row before the current one: `ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING`.
+
+=== iq data-engineer-29
+title: Sessionize with a 30-minute timeout
+level: Hard
+prompt: `ts` is minutes since midnight. A new session starts on a user's first event or after more than 30 idle minutes. Return `user_id`, `ts` and `session` (1, 2, ... per user) for every event. Order by `user_id`, `ts`.
+setup:
+CREATE TABLE clicks (user_id TEXT, ts INTEGER);
+INSERT INTO clicks VALUES ('a',0),('a',10),('a',25),('a',70),('a',95),('a',140),('b',5),('b',50),('b',60);
+starter:
+SELECT user_id, ts, 1 AS session FROM clicks ORDER BY user_id, ts;
+solution:
+WITH f AS (
+  SELECT user_id, ts,
+    CASE WHEN ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) <= 30
+         THEN 0 ELSE 1 END AS new_session
+  FROM clicks
+)
+SELECT user_id, ts,
+  SUM(new_session) OVER (PARTITION BY user_id ORDER BY ts) AS session
+FROM f
+ORDER BY user_id, ts;
+hint: Step 1: flag an event as a new session when the gap from the previous event (`LAG`) is over 30 or there is no previous event.
+hint: Step 2: a running `SUM` of the flags numbers the sessions.
+
+=== iq data-engineer-30
+title: Upsert that never goes back in time
+level: Hard
+prompt: Apply `updates` to `prices`: insert new SKUs, and update an existing SKU only if the update's `updated_at` is newer than the stored one. The check shows `prices` afterwards.
+setup:
+CREATE TABLE prices (sku TEXT PRIMARY KEY, price INTEGER, updated_at TEXT);
+INSERT INTO prices VALUES ('A',100,'2026-03-01'),('B',200,'2026-03-05');
+CREATE TABLE updates (sku TEXT, price INTEGER, updated_at TEXT);
+INSERT INTO updates VALUES ('A',120,'2026-03-04'),('B',150,'2026-03-02'),('C',300,'2026-03-03');
+check: SELECT sku, price, updated_at FROM prices ORDER BY sku;
+starter:
+INSERT OR REPLACE INTO prices SELECT sku, price, updated_at FROM updates;
+solution:
+INSERT INTO prices (sku, price, updated_at)
+SELECT sku, price, updated_at FROM updates WHERE true
+ON CONFLICT(sku) DO UPDATE SET
+  price = excluded.price, updated_at = excluded.updated_at
+WHERE excluded.updated_at > prices.updated_at;
+hint: `INSERT OR REPLACE` overwrites B with an older update. Use `ON CONFLICT(sku) DO UPDATE ... WHERE excluded.updated_at > prices.updated_at`.
+hint: In SQLite, write `WHERE true` after the `SELECT ... FROM updates` so `ON CONFLICT` parses.
