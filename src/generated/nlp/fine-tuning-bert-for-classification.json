@@ -1,0 +1,253 @@
+{
+ "slug": "fine-tuning-bert-for-classification",
+ "part": 1,
+ "order": 3,
+ "title": "Fine-tuning BERT for classification",
+ "summary": "Add a classification head on top of an encoder and train end to end. A tiny BERT trains here in seconds to show the loop; real tasks start from a pretrained checkpoint.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A model with a head",
+   "code": "model = BertForSequenceClassification(cfg)\nout = model(**batch, labels=labels)\nprint(out.logits.shape)\nprint(round(out.loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Untrained: loss near ln(2) ≈ 0.69, a coin flip.",
+     "out": "torch.Size([8, 2])\n0.693\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['love it', 'great product', 'works great', 'really love this', 'terrible', 'awful product', 'broke fast', 'really awfu…",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "Tensor int64 [8]",
+       "v": "[1, 1, 1, 1, 0, 0, 0, 0]",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 1",
+       "ch": true
+      },
+      {
+       "n": "batch",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [8, 3], 'attention_mask': [8, 3]}",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 26,594 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(13, 32, pa…",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "SequenceClassifierOutput (2)",
+       "v": "SequenceClassifierOutput(loss=tensor(0.6927, grad_fn=<NllLossBackward0>), logits=tensor([[-0.0124,  0.0086],\n        [-…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model reads the sentence and a small extra layer (the head) outputs a score for each class.",
+    "interview": "The head is a linear layer on the pooled [CLS] output. Passing labels returns cross-entropy loss."
+   },
+   "takeaway": "ForSequenceClassification = encoder + linear head; labels give loss.",
+   "interview": {
+    "q": "What does the classification head in BERT read?",
+    "a": "The pooled representation of the [CLS] token, passed through a linear layer to class logits."
+   }
+  },
+  {
+   "title": "The training loop",
+   "code": "opt = torch.optim.AdamW(model.parameters(), lr=5e-3)\nmodel.train()\nfor step in range(30):\n    loss = model(**batch, labels=labels).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 10 == 0:\n        print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Loss falls as the encoder and head learn the task.",
+     "out": "0 0.693\n10 0.09\n20 0.005\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['love it', 'great product', 'works great', 'really love this', 'terrible', 'awful product', 'broke fast', 'really awfu…",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "Tensor int64 [8]",
+       "v": "[1, 1, 1, 1, 0, 0, 0, 0]",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 1",
+       "ch": true
+      },
+      {
+       "n": "batch",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [8, 3], 'attention_mask': [8, 3]}",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 26,594 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(13, 32, pa…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.005",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "29",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.001543",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Repeat: predict, measure the error, adjust the weights.",
+    "interview": "Real fine-tuning uses a pretrained checkpoint, lr around 2e-5, 2-4 epochs, warmup and a validation set (Trainer handles this)."
+   },
+   "takeaway": "Fine-tuning = normal training loop starting from pretrained weights.",
+   "interview": {
+    "q": "What learning rate is typical for fine-tuning BERT?",
+    "a": "Small, around 1e-5 to 5e-5 with warmup, so pretrained knowledge is not destroyed."
+   }
+  },
+  {
+   "title": "Predict",
+   "code": "model.eval()\nnew = tok([\"love this product\", \"awful\"], padding=True,\n          return_tensors=\"pt\")\nwith torch.no_grad():\n    probs = model(**new).logits.softmax(-1)\nprint(probs.round(decimals=2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Column 1 is the \"positive\" probability.",
+     "out": "tensor([[0., 1.],\n        [1., 0.]])\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['love it', 'great product', 'works great', 'really love this', 'terrible', 'awful product', 'broke fast', 'really awfu…",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "Tensor int64 [8]",
+       "v": "[1, 1, 1, 1, 0, 0, 0, 0]",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 1",
+       "ch": true
+      },
+      {
+       "n": "batch",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [8, 3], 'attention_mask': [8, 3]}",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 26,594 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(13, 32, pa…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.005",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.001796",
+       "ch": true
+      },
+      {
+       "n": "new",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 3], 'attention_mask': [2, 3]}",
+       "ch": true
+      },
+      {
+       "n": "probs",
+       "t": "Tensor float32 [2, 2]",
+       "v": "[[0.001287, 0.9987], [0.9987, 0.001342]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After training, the model gives a probability for each class.",
+    "interview": "Always switch to eval() (disables dropout) and no_grad() for inference."
+   },
+   "takeaway": "eval() + no_grad() for inference; softmax for probabilities.",
+   "interview": {
+    "q": "Feature extraction vs fine-tuning: what is the difference?",
+    "a": "Feature extraction freezes the encoder and trains only a head on its embeddings; fine-tuning updates all weights, usually more accurate but costlier."
+   }
+  }
+ ],
+ "kind": "code"
+}

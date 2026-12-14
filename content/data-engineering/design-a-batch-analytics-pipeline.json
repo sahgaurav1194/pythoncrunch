@@ -1,0 +1,284 @@
+{
+ "slug": "design-a-batch-analytics-pipeline",
+ "part": 7,
+ "order": 1,
+ "title": "Design a batch analytics pipeline",
+ "summary": "Interview walkthrough: daily revenue dashboards from an orders database and a payments API, with history, quality checks and backfills.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Clarify requirements",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 100,
+      "text": "Sources: Postgres orders, Stripe payments API",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 140,
+      "text": "Freshness: by 7 AM daily; history: 3 years",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 180,
+      "text": "Volume: 5M orders/day; users: finance + BI",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 220,
+      "text": "Must: correct revenue, audit trail",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Name the sources.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "Freshness and history needs.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "Volume and consumers; the non-negotiables.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Start by asking what data, how fresh, how much and for whom.",
+    "interview": "Write the requirements down; they justify every later choice (batch is fine for a 7 AM SLA; correctness and audit matter more than latency)."
+   },
+   "takeaway": "Clarify sources, freshness, volume, consumers and must-haves first.",
+   "interview": {
+    "q": "What would you clarify first for a revenue pipeline?",
+    "a": "Sources and their change patterns, freshness SLA, history and volume, consumers, and correctness needs like reconciliation with finance."
+   }
+  },
+  {
+   "title": "The design",
+   "scene": {
+    "els": [
+     {
+      "id": "pg",
+      "type": "box",
+      "label": "Postgres",
+      "x": 272,
+      "y": 110.0,
+      "tone": "blue"
+     },
+     {
+      "id": "st",
+      "type": "box",
+      "label": "Stripe API",
+      "x": 448,
+      "y": 110.0,
+      "tone": "blue"
+     },
+     {
+      "id": "cdc",
+      "type": "box",
+      "label": "CDC → bronze",
+      "x": 272,
+      "y": 210.0,
+      "tone": "lav"
+     },
+     {
+      "id": "ap",
+      "type": "box",
+      "label": "Airflow pull → bronze",
+      "x": 448,
+      "y": 210.0,
+      "tone": "lav"
+     },
+     {
+      "id": "sl",
+      "type": "box",
+      "label": "Silver",
+      "sub": "dedupe, types",
+      "x": 185,
+      "y": 310.0,
+      "tone": "sand"
+     },
+     {
+      "id": "gd",
+      "type": "box",
+      "label": "Gold",
+      "sub": "fct_revenue, dims",
+      "x": 360,
+      "y": 310.0,
+      "tone": "sand"
+     },
+     {
+      "id": "bi",
+      "type": "box",
+      "label": "BI",
+      "x": 535,
+      "y": 310.0,
+      "tone": "sand"
+     },
+     {
+      "type": "edge",
+      "from": "sl",
+      "to": "gd",
+      "id": "sl>gd"
+     },
+     {
+      "type": "edge",
+      "from": "gd",
+      "to": "bi",
+      "id": "gd>bi"
+     },
+     {
+      "type": "edge",
+      "from": "pg",
+      "to": "cdc",
+      "id": "pg>cdc"
+     },
+     {
+      "type": "edge",
+      "from": "st",
+      "to": "ap",
+      "id": "st>ap"
+     },
+     {
+      "type": "edge",
+      "from": "cdc",
+      "to": "sl",
+      "id": "cdc>sl"
+     },
+     {
+      "type": "edge",
+      "from": "ap",
+      "to": "sl",
+      "id": "ap>sl"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "CDC from Postgres and paginated API pulls land in bronze.",
+     "hot": [
+      "cdc",
+      "ap"
+     ]
+    },
+    {
+     "say": "Silver cleans and joins; gold holds the star schema.",
+     "hot": [
+      "sl",
+      "gd"
+     ]
+    },
+    {
+     "say": "BI reads gold by 7 AM.",
+     "hot": [
+      "bi"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Raw data lands first, gets cleaned, then becomes tidy tables for dashboards.",
+    "interview": "Airflow orchestrates daily runs by logical date; dbt models silver and gold with tests; dimensions use SCD2 where history matters (customer segment)."
+   },
+   "takeaway": "Bronze/silver/gold with CDC and API ingestion, Airflow + dbt, star schema in gold.",
+   "interview": {
+    "q": "How would you make the revenue numbers trustworthy?",
+    "a": "Reconcile totals with the source and finance system, add uniqueness and freshness tests, keep raw history for audits, and alert owners on anomalies."
+   }
+  },
+  {
+   "title": "Deep dives",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "chip",
+      "x": 360,
+      "y": 110,
+      "label": "Late payments",
+      "value": "3-day lookback",
+      "w": 280
+     },
+     {
+      "id": "b",
+      "type": "chip",
+      "x": 360,
+      "y": 180,
+      "label": "Logic change",
+      "value": "backfill by date",
+      "w": 280
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 360,
+      "y": 250,
+      "label": "Cost",
+      "value": "partition by date",
+      "w": 260
+     },
+     {
+      "id": "d",
+      "type": "chip",
+      "x": 360,
+      "y": 320,
+      "label": "Failure",
+      "value": "retry, alert, runbook",
+      "w": 300
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Late data: recompute a trailing window.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Backfills are reruns of idempotent date partitions.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Cost: partition and cluster; failures: retries and alerts.",
+     "hot": [
+      "c",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Finish by covering what can go wrong and how your design handles it.",
+    "interview": "Interviewers reward naming trade-offs: daily batch over streaming (cheaper, meets SLA), ELT over ETL (rebuildable), managed services over self-hosted (less ops)."
+   },
+   "takeaway": "Close with late data, backfills, cost and failure handling.",
+   "interview": {
+    "q": "Why not stream this pipeline?",
+    "a": "A 7 AM daily SLA does not need it; batch is cheaper, simpler and easier to reconcile and backfill, which matters more for finance data."
+   }
+  }
+ ]
+}

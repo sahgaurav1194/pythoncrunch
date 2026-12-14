@@ -1,0 +1,68 @@
+{
+ "slug": "modules-and-chainofthought",
+ "part": 0,
+ "order": 2,
+ "title": "Modules and ChainOfThought",
+ "summary": "DSPy modules wrap signatures with strategies: ChainOfThought adds a reasoning field, and your own dspy.Module composes several calls like a small program.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "ChainOfThought",
+   "code": "cot = dspy.ChainOfThought(\"question -> answer\")\nprint(list(cot.predict.signature.output_fields))\nlm = DummyLM({\"17 * 3\": {\"plan\": \"17*3 = 51\", \"answer\": \"51\"}})\ndspy.configure(lm=lm)\nr = cot(question=\"What is 17 * 3?\")\nprint(r.reasoning, \"|\", r.answer)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A reasoning field is added before the answer."
+    }
+   ],
+   "explain": {
+    "beginner": "ChainOfThought asks the model to write its reasoning first, then the answer.",
+    "interview": "Same signature, different strategy: swapping Predict for ChainOfThought (or ReAct for tools) changes behaviour without touching the rest of the program."
+   },
+   "takeaway": "ChainOfThought = same signature plus a reasoning field.",
+   "interview": {
+    "q": "When does chain-of-thought help?",
+    "a": "On multi-step tasks like maths, logic and planning; it costs extra tokens and latency, so measure whether it improves your metric."
+   }
+  },
+  {
+   "title": "A custom module",
+   "code": "class AnswerWithContext(dspy.Module):\n    def __init__(self, docs):\n        self.docs = docs\n        self.gen = dspy.Predict(\"context, question -> answer\")\n    def forward(self, question):\n        hits = [d for d in self.docs if question.split()[-1] in d]\n        return self.gen(context=hits, question=question)\nlm = DummyLM({\"refunds\": {\"answer\": \"5 days\"}})\ndspy.configure(lm=lm)\nrag = AnswerWithContext([\"refunds take 5 days\", \"shipping is free\"])\nprint(rag(question=\"how long do refunds\").answer)\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "forward() is plain Python around LM calls: a tiny RAG program."
+    }
+   ],
+   "explain": {
+    "beginner": "You build a program from steps, just like a PyTorch model is built from layers.",
+    "interview": "Modules are composable and every inner Predict is a parameter the optimizer can tune (instructions and demos)."
+   },
+   "takeaway": "dspy.Module + forward() composes LM calls into programs.",
+   "interview": {
+    "q": "How is a DSPy module similar to a PyTorch module?",
+    "a": "Both define sub-modules in __init__ and the computation in forward; DSPy optimizers tune the inner predictors' prompts like training tunes weights."
+   }
+  },
+  {
+   "title": "Typed outputs",
+   "code": "from typing import Literal\nclass Sentiment(dspy.Signature):\n    \"\"\"Classify review sentiment.\"\"\"\n    review: str = dspy.InputField()\n    label: Literal[\"pos\", \"neg\"] = dspy.OutputField()\n    confidence: float = dspy.OutputField()\nlm = DummyLM({\"loved\": {\"label\": \"pos\", \"confidence\": \"0.9\"}})\ndspy.configure(lm=lm)\nr = dspy.Predict(Sentiment)(review=\"I loved it\")\nprint(r.label, r.confidence, type(r.confidence).__name__)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "\"0.9\" from the LM was parsed into a float."
+    }
+   ],
+   "explain": {
+    "beginner": "Output fields can have types, and DSPy converts the model's text into them.",
+    "interview": "Literal restricts to allowed labels; parse failures raise, so you can retry or fall back."
+   },
+   "takeaway": "Typed outputs are parsed and validated automatically.",
+   "interview": {
+    "q": "What happens if the LM returns a value that does not fit the output type?",
+    "a": "The adapter fails to parse it and raises (or retries with a fallback adapter), so errors surface instead of silently passing bad data."
+   }
+  }
+ ],
+ "setup": "import logging, os\nos.environ[\"TQDM_DISABLE\"] = \"1\"\nlogging.disable(logging.CRITICAL)\nimport dspy\nfrom dspy.utils.dummies import DummyLM\n"
+}

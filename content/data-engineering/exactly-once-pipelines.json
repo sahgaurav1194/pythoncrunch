@@ -1,0 +1,235 @@
+{
+ "slug": "exactly-once-pipelines",
+ "part": 5,
+ "order": 4,
+ "title": "Exactly-once pipelines end to end",
+ "summary": "Exactly-once means every event affects the result once, even with retries and crashes. You get it from idempotent writes or transactions, not from the network.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Where duplicates come from",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "label": "Producer",
+      "x": 98,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Broker",
+      "x": 272,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Consumer",
+      "x": 448,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Database",
+      "x": 622,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "b",
+      "id": "p>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "id": "r1",
+      "type": "chip",
+      "x": 230,
+      "y": 320,
+      "label": "retry after timeout",
+      "value": "dupe in topic",
+      "w": 260
+     },
+     {
+      "id": "r2",
+      "type": "chip",
+      "x": 560,
+      "y": 320,
+      "label": "crash before commit",
+      "value": "dupe in DB",
+      "w": 260
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A producer retries a send that actually succeeded.",
+     "hot": [
+      "r1",
+      "p>b"
+     ]
+    },
+    {
+     "say": "A consumer writes to the DB but crashes before committing its offset.",
+     "hot": [
+      "r2",
+      "c>d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Retries and crashes cause the same event to be processed twice. That is the normal case, not a rare bug.",
+    "interview": "Networks give at-least-once at best. Exactly-once is built per hop: idempotent producers, transactional writes, and idempotent or transactional sinks."
+   },
+   "takeaway": "Retries make duplicates normal; design every hop to tolerate them.",
+   "interview": {
+    "q": "Is exactly-once delivery possible?",
+    "a": "Not at the network level, but exactly-once processing is: combine at-least-once delivery with idempotent or transactional writes so duplicates have no extra effect."
+   }
+  },
+  {
+   "title": "Idempotent sinks",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 120,
+      "text": "INSERT INTO payments (event_id, amount) VALUES (...)",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 160,
+      "text": "ON CONFLICT (event_id) DO NOTHING;",
+      "anchor": "start"
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 360,
+      "y": 270,
+      "label": "Same event twice",
+      "value": "1 row",
+      "w": 240
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Give every event a unique id.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "The sink ignores ids it has already seen.",
+     "hot": [
+      "k2",
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If every event has an id and the database refuses duplicates, processing twice does no harm.",
+    "interview": "Upserts by natural key, dedupe tables with TTL, or MERGE statements make sinks idempotent. Then at-least-once delivery gives exactly-once effects."
+   },
+   "takeaway": "Idempotent writes keyed by event id turn at-least-once into exactly-once effects.",
+   "interview": {
+    "q": "How do you make a consumer's database writes idempotent?",
+    "a": "Upsert by a unique event or business key, or record processed ids in the same transaction as the write."
+   }
+  },
+  {
+   "title": "Kafka transactions",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "label": "read from in-topic",
+      "x": 185,
+      "y": 200.0,
+      "tone": "sage"
+     },
+     {
+      "id": "w",
+      "type": "box",
+      "label": "write to out-topic",
+      "x": 360,
+      "y": 200.0,
+      "tone": "sage"
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "label": "commit offsets",
+      "sub": "in same txn",
+      "x": 535,
+      "y": 200.0,
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "w",
+      "id": "r>w"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "o",
+      "id": "w>o"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Kafka Streams and Flink can read, write and commit offsets in one transaction.",
+     "hot": [
+      "r",
+      "w",
+      "o"
+     ]
+    },
+    {
+     "say": "Readers with isolation.level=read_committed never see aborted writes.",
+     "hot": [
+      "o"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Kafka can bundle \"write results\" and \"mark input as done\" into one all-or-nothing step.",
+    "interview": "Kafka transactions cover Kafka-to-Kafka. For external systems you still need idempotent or two-phase-commit sinks."
+   },
+   "takeaway": "Kafka transactions make read-process-write atomic within Kafka.",
+   "interview": {
+    "q": "What does processing.guarantee=exactly_once_v2 do in Kafka Streams?",
+    "a": "It wraps consuming, producing results and committing offsets in a Kafka transaction, so each input affects outputs exactly once within Kafka."
+   }
+  }
+ ]
+}

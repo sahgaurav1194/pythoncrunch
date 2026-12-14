@@ -1,0 +1,70 @@
+{
+ "slug": "documents-and-nodes",
+ "part": 1,
+ "order": 1,
+ "title": "Documents and nodes",
+ "summary": "LlamaIndex loads data as Documents and splits them into Nodes (chunks) that keep metadata and relationships. Chunking choices drive RAG quality.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Documents with metadata",
+   "code": "doc = Document(text=policy, metadata={\"source\": \"policy.md\",\n                                      \"team\": \"support\"})\nprint(doc.metadata, len(doc.text))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Metadata travels with every chunk made from this document."
+    }
+   ],
+   "explain": {
+    "beginner": "A Document is your text plus labels like where it came from.",
+    "interview": "Readers (SimpleDirectoryReader, connectors on LlamaHub) create Documents; metadata enables filtering and citations."
+   },
+   "takeaway": "Documents carry text plus metadata for filters and citations.",
+   "interview": {
+    "q": "Why attach metadata to RAG documents?",
+    "a": "To filter retrieval (team, date, access level), show citations, and debug which sources answers came from."
+   }
+  },
+  {
+   "title": "Split into nodes",
+   "setup": "doc = Document(text=policy, metadata={\"source\": \"policy.md\"})\n",
+   "code": "splitter = SentenceSplitter(chunk_size=40, chunk_overlap=8)\nnodes = splitter.get_nodes_from_documents([doc])\nprint(len(nodes))\nfor n in nodes:\n    print(n.metadata[\"source\"], \"|\", n.text)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "2 chunks; overlap repeats a sentence. The warning is real: metadata counts toward each chunk's token budget."
+    }
+   ],
+   "explain": {
+    "beginner": "The splitter cuts the text into small chunks without breaking sentences.",
+    "interview": "chunk_size is in tokens. Small chunks retrieve precisely but lose context; overlap preserves continuity. Tune on a retrieval eval."
+   },
+   "takeaway": "SentenceSplitter makes token-sized chunks on sentence boundaries.",
+   "interview": {
+    "q": "How do you choose chunk size for RAG?",
+    "a": "Balance precision (small) against context (large), respect document structure, add some overlap, and tune using retrieval metrics on real questions."
+   }
+  },
+  {
+   "title": "Node relationships",
+   "setup": "doc = Document(text=policy, metadata={\"source\": \"policy.md\"})\nnodes = SentenceSplitter(chunk_size=40, chunk_overlap=8).get_nodes_from_documents([doc])\n",
+   "code": "a, b = nodes[0], nodes[1]\nprint(a.ref_doc_id == doc.doc_id, b.ref_doc_id == doc.doc_id)\nprint(a.next_node.node_id == b.node_id)\nprint(b.prev_node.node_id == a.node_id)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Nodes know their source document and neighbours."
+    }
+   ],
+   "explain": {
+    "beginner": "Each chunk remembers which document it came from and which chunks sit next to it.",
+    "interview": "Relationships enable tricks like fetching neighbouring chunks after retrieval (sentence-window / auto-merging retrieval) and deleting a document's nodes on update."
+   },
+   "takeaway": "Nodes link to their source document and neighbours.",
+   "interview": {
+    "q": "What is sentence-window retrieval?",
+    "a": "Retrieve small precise chunks, then expand each hit with its neighbouring sentences before sending context to the LLM."
+   }
+  }
+ ],
+ "setup": "import logging\nlogging.disable(logging.CRITICAL)\nfrom llama_index.core import Document\nfrom llama_index.core.node_parser import SentenceSplitter\npolicy = (\"Refunds are paid within 5 days to the original card. \"\n          \"Refunds over 500 dollars need manager approval. \"\n          \"Orders ship in 2 days. Express shipping costs 9 dollars. \"\n          \"Returns are accepted within 30 days with a receipt.\")\n"
+}

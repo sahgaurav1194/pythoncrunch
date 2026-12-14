@@ -1,0 +1,222 @@
+{
+ "slug": "retrievers-and-postprocessors",
+ "part": 1,
+ "order": 3,
+ "title": "Retrievers and postprocessors",
+ "summary": "Use the retriever on its own to inspect scores, filter by metadata, and drop weak matches with postprocessors before anything reaches the LLM.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Retrieve with scores",
+   "code": "ret = index.as_retriever(similarity_top_k=3)\nfor hit in ret.retrieve(\"refund to my card\"):\n    print(round(hit.score, 2), hit.node.metadata[\"src\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Scores are cosine similarities: look before you trust.",
+     "out": "0.95 refunds.md\n0.95 gift.md\n0.02 auth.md\n",
+     "vars": [
+      {
+       "n": "Settings",
+       "t": "_Settings",
+       "v": "_Settings(_llm=None, _embed_model=KeywordEmbedding(model_name='unknown', embed_batch_size=10, callb…",
+       "ch": true
+      },
+      {
+       "n": "VOC",
+       "t": "list (8)",
+       "v": "['refund', 'password', 'delivery', 'ship', 'money', 'login', 'late', 'card']",
+       "ch": true
+      },
+      {
+       "n": "docs",
+       "t": "list (4)",
+       "v": "[Document(id_='ae9b6fab-3de6-4bc9-a9ae-b10c65c8aaed', embedding=None, metadata={'src': 'refunds.md', 'team': 'billing'}…",
+       "ch": true
+      },
+      {
+       "n": "index",
+       "t": "VectorStoreIndex",
+       "v": "llama_index.VectorStoreIndex",
+       "ch": true
+      },
+      {
+       "n": "ret",
+       "t": "VectorIndexRetriever",
+       "v": "llama_index.VectorIndexRetriever",
+       "ch": true
+      },
+      {
+       "n": "hit",
+       "t": "NodeWithScore",
+       "v": "NodeWithScore(node=TextNode(id_='e176b07e-14cc-434c-9362-1e71026f242a', embedding=None, metadata={'…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The retriever returns the best chunks and a similarity score for each.",
+    "interview": "Debug RAG by looking at retrieval first; most bad answers are bad retrieval."
+   },
+   "takeaway": "Inspect retrieval scores before blaming the LLM.",
+   "interview": {
+    "q": "A RAG answer is wrong. What do you check first?",
+    "a": "Whether the right chunk was retrieved (and its rank and score); if not, fix chunking, embeddings, filters or add hybrid search and reranking."
+   }
+  },
+  {
+   "title": "Cut weak matches",
+   "code": "from llama_index.core.postprocessor import SimilarityPostprocessor\nret = index.as_retriever(similarity_top_k=3)\nhits = ret.retrieve(\"refund to my card\")\ncut = SimilarityPostprocessor(similarity_cutoff=0.3)\nkept = cut.postprocess_nodes(hits)\nprint(len(hits), \"→\", len(kept))\nprint([h.node.metadata[\"src\"] for h in kept])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Low-similarity chunks never reach the prompt.",
+     "out": "3 → 2\n['refunds.md', 'gift.md']\n",
+     "vars": [
+      {
+       "n": "Settings",
+       "t": "_Settings",
+       "v": "_Settings(_llm=None, _embed_model=KeywordEmbedding(model_name='unknown', embed_batch_size=10, callb…",
+       "ch": true
+      },
+      {
+       "n": "VOC",
+       "t": "list (8)",
+       "v": "['refund', 'password', 'delivery', 'ship', 'money', 'login', 'late', 'card']",
+       "ch": true
+      },
+      {
+       "n": "docs",
+       "t": "list (4)",
+       "v": "[Document(id_='614308ab-fca1-4462-ad2b-bd5cfcddfda3', embedding=None, metadata={'src': 'refunds.md', 'team': 'billing'}…",
+       "ch": true
+      },
+      {
+       "n": "index",
+       "t": "VectorStoreIndex",
+       "v": "llama_index.VectorStoreIndex",
+       "ch": true
+      },
+      {
+       "n": "ret",
+       "t": "VectorIndexRetriever",
+       "v": "llama_index.VectorIndexRetriever",
+       "ch": true
+      },
+      {
+       "n": "hits",
+       "t": "list (3)",
+       "v": "[NodeWithScore(node=TextNode(id_='d004efd7-2d8e-4e44-93d7-e6c4b1e81872', embedding=None, metadata={'src': 'refunds.md',…",
+       "ch": true
+      },
+      {
+       "n": "cut",
+       "t": "SimilarityPostprocessor",
+       "v": "SimilarityPostprocessor(callback_manager=<llama_index.core.callbacks.base.CallbackManager object>, …",
+       "ch": true
+      },
+      {
+       "n": "kept",
+       "t": "list (2)",
+       "v": "[NodeWithScore(node=TextNode(id_='d004efd7-2d8e-4e44-93d7-e6c4b1e81872', embedding=None, metadata={'src': 'refunds.md',…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Drop chunks that only weakly match, so the LLM is not distracted.",
+    "interview": "Postprocessors chain: similarity cutoff, keyword filters, rerankers (cross-encoders, LLM rerank), and PII masking."
+   },
+   "takeaway": "Postprocessors filter and rerank nodes before synthesis.",
+   "interview": {
+    "q": "Why add a reranker after vector retrieval?",
+    "a": "Vector search is fast but approximate; a cross-encoder reranker reads query and chunk together to reorder the top candidates more accurately."
+   }
+  },
+  {
+   "title": "Metadata filters",
+   "code": "from llama_index.core.vector_stores import (MetadataFilters,\n                                            ExactMatchFilter)\ntech = ExactMatchFilter(key=\"team\", value=\"tech\")\nf = MetadataFilters(filters=[tech])\nret = index.as_retriever(similarity_top_k=2, filters=f)\nprint([h.node.metadata[\"src\"] for h in ret.retrieve(\"card refund\")])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Only tech-team docs are searched, whatever the query.",
+     "out": "['auth.md']\n",
+     "vars": [
+      {
+       "n": "Settings",
+       "t": "_Settings",
+       "v": "_Settings(_llm=None, _embed_model=KeywordEmbedding(model_name='unknown', embed_batch_size=10, callb…",
+       "ch": true
+      },
+      {
+       "n": "VOC",
+       "t": "list (8)",
+       "v": "['refund', 'password', 'delivery', 'ship', 'money', 'login', 'late', 'card']",
+       "ch": true
+      },
+      {
+       "n": "docs",
+       "t": "list (4)",
+       "v": "[Document(id_='a881b8b0-bdd0-4066-bd5f-4444f11ae8d0', embedding=None, metadata={'src': 'refunds.md', 'team': 'billing'}…",
+       "ch": true
+      },
+      {
+       "n": "index",
+       "t": "VectorStoreIndex",
+       "v": "llama_index.VectorStoreIndex",
+       "ch": true
+      },
+      {
+       "n": "tech",
+       "t": "MetadataFilter",
+       "v": "MetadataFilter(key='team', value='tech', operator=<FilterOperator.EQ: '=='>)",
+       "ch": true
+      },
+      {
+       "n": "f",
+       "t": "MetadataFilters",
+       "v": "MetadataFilters(filters=[MetadataFilter(key='team', value='tech', operator=<FilterOperator.EQ: '=='…",
+       "ch": true
+      },
+      {
+       "n": "ret",
+       "t": "VectorIndexRetriever",
+       "v": "llama_index.VectorIndexRetriever",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Filters limit the search to documents with certain labels.",
+    "interview": "Use filters for multi-tenant data and access control: users must only retrieve documents they may see."
+   },
+   "takeaway": "Metadata filters scope retrieval (tenants, permissions, dates).",
+   "interview": {
+    "q": "How do you enforce document permissions in RAG?",
+    "a": "Store access labels as metadata and apply them as retrieval filters for each user, so unauthorised chunks are never retrieved."
+   }
+  }
+ ],
+ "kind": "code"
+}

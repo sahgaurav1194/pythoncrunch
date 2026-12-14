@@ -1,0 +1,68 @@
+{
+ "slug": "percentiles-and-outliers",
+ "part": 0,
+ "order": 3,
+ "title": "Percentiles and outliers",
+ "summary": "Percentiles describe a distribution's shape; boxplot fences (1.5 × IQR) and z-scores flag outliers, and p95/p99 describe tails like latency.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "p50, p95, p99",
+   "code": "p = np.percentile(latency, [50, 95, 99])\nprint(dict(zip([\"p50\", \"p95\", \"p99\"], p.round(1).tolist())))\nprint(\"mean\", latency.mean().round(1))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Half the requests take under about 32 ms, but 1 in 100 takes over 100 ms."
+    }
+   ],
+   "explain": {
+    "beginner": "The 95th percentile is the value that 95% of observations fall below. For speed, it tells you how slow the slow requests are.",
+    "interview": "SLOs use tail percentiles (p95, p99) because users notice the slow tail. Percentiles cannot be averaged across servers; merge histograms or sketches (t-digest) instead."
+   },
+   "takeaway": "Use p50 for typical and p95/p99 for tails; never average percentiles.",
+   "interview": {
+    "q": "Why can you not average p99 latency across servers?",
+    "a": "Percentiles are not additive; the overall p99 depends on the full combined distribution, so merge raw data or histograms instead."
+   }
+  },
+  {
+   "title": "Boxplot fences",
+   "code": "q1, q3 = np.percentile(latency, [25, 75])\niqr = q3 - q1\nhi = q3 + 1.5 * iqr\nprint(\"upper fence\", hi.round(1))\nprint(\"flagged\", (latency > hi).sum(), \"of\", latency.size)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Tukey's rule flags points beyond 1.5 IQR from the quartiles."
+    }
+   ],
+   "explain": {
+    "beginner": "A common rule calls a point an outlier if it is more than one and a half IQRs above the third quartile (or below the first).",
+    "interview": "For skewed data this flags many legitimate tail values. Outliers are a question for the domain: errors to fix, or rare but real events to keep?"
+   },
+   "takeaway": "Tukey fences flag points beyond 1.5 × IQR; investigate before removing.",
+   "interview": {
+    "q": "Should you always remove outliers?",
+    "a": "No; first find out if they are errors or real rare events. Fix errors, keep real events (fraud, outages), and use robust methods if needed."
+   }
+  },
+  {
+   "title": "z-scores",
+   "code": "z = (latency - latency.mean()) / latency.std()\nprint(\"|z| > 3:\", (np.abs(z) > 3).sum())\nlog_z = (np.log(latency) - np.log(latency).mean())\nlog_z = log_z / np.log(latency).std()\nprint(\"after log:\", (np.abs(log_z) > 3).sum())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "On the log scale the data is roughly normal and far fewer points look extreme."
+    }
+   ],
+   "explain": {
+    "beginner": "A z-score says how many standard deviations a value is from the mean. Big ones look unusual.",
+    "interview": "z-score rules assume roughly normal data; transform skewed data (log) first, or use robust z-scores with median and MAD."
+   },
+   "takeaway": "z-score outlier rules assume normal data; transform or use robust versions.",
+   "interview": {
+    "q": "Why might a z-score outlier rule misfire on latency data?",
+    "a": "Latency is right-skewed, so the mean and std are inflated and many normal slow requests look extreme; log-transform or use median/MAD."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nrng = np.random.default_rng(0)\nlatency = np.round(rng.lognormal(3.5, 0.5, 1000), 1)\n"
+}

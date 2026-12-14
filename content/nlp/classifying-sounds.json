@@ -1,0 +1,69 @@
+{
+ "slug": "classifying-sounds",
+ "part": 2,
+ "order": 4,
+ "title": "Classifying sounds",
+ "summary": "A simple audio classifier: extract MFCC statistics from each clip, then train a standard classifier. Here, synthetic whistles, hums and noise bursts stand in for real recordings.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Build a dataset",
+   "code": "names = [\"whistle\", \"hum\", \"noise\"]\ny = np.repeat([0, 1, 2], 30)\nX = np.stack([feats(clip(k)) for k in y])\nprint(X.shape, np.bincount(y))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "90 clips, 26 features each (13 means + 13 stds)."
+    }
+   ],
+   "explain": {
+    "beginner": "Each clip becomes a fixed-size list of features, ready for any classifier.",
+    "interview": "Split by recording session or speaker, not by clip, to avoid leakage when clips come from the same source."
+   },
+   "takeaway": "Clip → pooled MFCC vector → classifier.",
+   "interview": {
+    "q": "What leakage risk exists when splitting audio datasets?",
+    "a": "Clips cut from the same recording or speaker in both train and test inflate scores; split by source."
+   }
+  },
+  {
+   "title": "Train and evaluate",
+   "setup": "y = np.repeat([0, 1, 2], 30)\nX = np.stack([feats(clip(k)) for k in y])\nnames = [\"whistle\", \"hum\", \"noise\"]\n",
+   "code": "Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3,\n                                      stratify=y, random_state=0)\nclf = LogisticRegression(max_iter=2000).fit(Xtr, ytr)\nprint(\"accuracy:\", clf.score(Xte, yte))\nprint(names[clf.predict(feats(clip(1))[None])[0]])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Easy synthetic classes; real audio is much harder."
+    }
+   ],
+   "explain": {
+    "beginner": "A plain classifier separates the three sound types from their features.",
+    "interview": "For real data, CNNs on log-mel or pretrained audio embeddings (wav2vec 2.0, AST, CLAP) give big gains."
+   },
+   "takeaway": "Pooled MFCC + linear model is a quick audio baseline.",
+   "interview": {
+    "q": "How would you build a production sound classifier with little labelled data?",
+    "a": "Use a pretrained audio model (AST, wav2vec 2.0 or CLAP embeddings), fine-tune or train a light head, and augment with noise and time shifts."
+   }
+  },
+  {
+   "title": "SpecAugment-style masking",
+   "code": "M = np.ones((8, 20))\nrng2 = np.random.default_rng(1)\nf0 = rng2.integers(0, 6); M[f0:f0 + 2, :] = 0\nt0 = rng2.integers(0, 15); M[:, t0:t0 + 4] = 0\nfor row in M.astype(int):\n    print(\"\".join(\"█\" if v else \"·\" for v in row))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Hide random frequency bands and time spans during training."
+    }
+   ],
+   "explain": {
+    "beginner": "During training, blank out random strips of the spectrogram so the model cannot rely on any single part.",
+    "interview": "SpecAugment (frequency and time masking) is a cheap, strong regulariser for speech and audio models."
+   },
+   "takeaway": "SpecAugment masks frequency and time strips to regularise.",
+   "interview": {
+    "q": "What is SpecAugment?",
+    "a": "A data augmentation that masks random frequency bands and time spans of the spectrogram (plus optional time warping) during training."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport librosa\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nsr = 8_000\nrng = np.random.default_rng(0)\ndef clip(kind):\n    t = np.arange(sr // 2) / sr\n    f = rng.uniform(1500, 2500) if kind == 0 else rng.uniform(80, 200)\n    y = np.sin(2 * np.pi * f * t) if kind < 2 else rng.standard_normal(len(t))\n    return (y + 0.3 * rng.standard_normal(len(t))).astype(np.float32)\ndef feats(y):\n    m = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13, n_fft=256, hop_length=80)\n    return np.concatenate([m.mean(1), m.std(1)])\n"
+}

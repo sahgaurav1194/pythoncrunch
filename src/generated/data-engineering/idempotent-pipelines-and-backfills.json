@@ -1,0 +1,257 @@
+{
+ "slug": "idempotent-pipelines-and-backfills",
+ "part": 6,
+ "order": 2,
+ "title": "Idempotent pipelines and backfills",
+ "summary": "A pipeline run for a given date should produce the same output however many times it runs. That makes retries safe and backfills easy.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Append vs overwrite a partition",
+   "scene": {
+    "els": [
+     {
+      "id": "a1",
+      "type": "box",
+      "label": "Run 1",
+      "sub": "append day 5",
+      "x": 185,
+      "y": 140.0,
+      "tone": "red"
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "Retry",
+      "sub": "append again",
+      "x": 360,
+      "y": 140.0,
+      "tone": "red"
+     },
+     {
+      "id": "a3",
+      "type": "box",
+      "label": "Day 5 doubled",
+      "x": 535,
+      "y": 140.0,
+      "tone": "red"
+     },
+     {
+      "type": "edge",
+      "from": "a1",
+      "to": "a2",
+      "id": "a1>a2"
+     },
+     {
+      "type": "edge",
+      "from": "a2",
+      "to": "a3",
+      "id": "a2>a3"
+     },
+     {
+      "id": "o1",
+      "type": "box",
+      "label": "Run 1",
+      "sub": "write day 5",
+      "x": 185,
+      "y": 290.0,
+      "tone": "sage"
+     },
+     {
+      "id": "o2",
+      "type": "box",
+      "label": "Retry",
+      "sub": "overwrite day 5",
+      "x": 360,
+      "y": 290.0,
+      "tone": "sage"
+     },
+     {
+      "id": "o3",
+      "type": "box",
+      "label": "Day 5 correct",
+      "x": 535,
+      "y": 290.0,
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "o1",
+      "to": "o2",
+      "id": "o1>o2"
+     },
+     {
+      "type": "edge",
+      "from": "o2",
+      "to": "o3",
+      "id": "o2>o3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Appending on retry double counts.",
+     "hot": [
+      "a3"
+     ]
+    },
+    {
+     "say": "Overwriting the date partition gives the same result every time.",
+     "hot": [
+      "o3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If a job just adds rows, running it twice adds them twice. If it replaces that day's data, running it twice is harmless.",
+    "interview": "Patterns: INSERT OVERWRITE a partition, delete-then-insert in a transaction, or MERGE by key. Parameterize by the logical run date, never by now()."
+   },
+   "takeaway": "Overwrite the run's partition (or MERGE) so reruns are safe.",
+   "interview": {
+    "q": "How do you make a daily batch job idempotent?",
+    "a": "Parameterize it by the logical date, read only that date's inputs, and atomically overwrite that date's output partition or MERGE by key."
+   }
+  },
+  {
+   "title": "Backfill a month",
+   "scene": {
+    "els": [
+     {
+      "id": "d1",
+      "type": "box",
+      "label": "Dec 1",
+      "x": 98,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "Dec 2",
+      "x": 272,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "d3",
+      "type": "box",
+      "label": "...",
+      "x": 448,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "d4",
+      "type": "box",
+      "label": "Dec 31",
+      "x": 622,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 360,
+      "y": 320,
+      "label": "airflow dags backfill -s 12-01 -e 12-31",
+      "value": "31 runs",
+      "w": 470
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Logic changed? Rerun each past date as its own run.",
+     "hot": [
+      "c",
+      "d1",
+      "d2",
+      "d3",
+      "d4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A backfill reruns the pipeline for past dates, for example after fixing a bug.",
+    "interview": "Because each run depends only on its logical date, backfills are just many normal runs; control parallelism so you do not overload sources or the warehouse."
+   },
+   "takeaway": "Date-parameterized, idempotent runs turn backfills into ordinary reruns.",
+   "interview": {
+    "q": "Why should a pipeline not use the current time inside its logic?",
+    "a": "Reruns and backfills would compute different results from the original run; use the scheduler's logical date instead."
+   }
+  },
+  {
+   "title": "Late data",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "plot",
+      "x": 180,
+      "y": 90,
+      "w": 360,
+      "h": 220,
+      "label": "Events arriving for Dec 5",
+      "xr": [
+       0.0,
+       5.0
+      ],
+      "yr": [
+       0.0,
+       100.0
+      ],
+      "xlabel": "days after Dec 5",
+      "ylabel": "% arrived",
+      "curve": [
+       [
+        0,
+        80
+       ],
+       [
+        1,
+        95
+       ],
+       [
+        2,
+        98
+       ],
+       [
+        3,
+        99.5
+       ],
+       [
+        5,
+        100
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Most events arrive the same day, some days later.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Reprocess a trailing window (say the last 3 days) on every run.",
+     "hot": [
+      "p"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some data shows up late. A simple fix is to recompute the last few days each time.",
+    "interview": "Choose the lookback from observed lateness; for streaming use watermarks and allowed lateness; publish when numbers become final."
+   },
+   "takeaway": "Recompute a trailing window to absorb late-arriving data.",
+   "interview": {
+    "q": "How do you handle late data in a daily batch pipeline?",
+    "a": "Reprocess a lookback window sized from observed lateness on every run, keep the job idempotent, and mark periods final once late arrivals stop."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

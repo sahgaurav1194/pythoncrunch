@@ -1,0 +1,367 @@
+{
+ "slug": "kafka-consumers-in-code",
+ "part": 5,
+ "order": 2,
+ "title": "Kafka consumers in code",
+ "summary": "A consumer polls records in a loop and commits offsets to remember its place. When you commit decides at-least-once versus at-most-once.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The poll loop",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 70,
+      "text": "c = Consumer({\"bootstrap.servers\": \"broker:9092\",",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 102,
+      "text": "\"group.id\": \"billing\", \"enable.auto.commit\": False})",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 134,
+      "text": "c.subscribe([\"orders\"])",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 166,
+      "text": "while True:",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 198,
+      "text": "    msg = c.poll(1.0)",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k6",
+      "type": "text",
+      "x": 40,
+      "y": 230,
+      "text": "    if msg is None or msg.error(): continue",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k7",
+      "type": "text",
+      "x": 40,
+      "y": 262,
+      "text": "    handle(json.loads(msg.value()))",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k8",
+      "type": "text",
+      "x": 40,
+      "y": 294,
+      "text": "    c.commit(message=msg)",
+      "anchor": "start",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Consumers with the same group.id share the work.",
+     "hot": [
+      "k1",
+      "k2"
+     ],
+     "set": {
+      "k2": {
+       "hidden": false
+      }
+     }
+    },
+    {
+     "say": "Subscribe to topics; Kafka assigns partitions.",
+     "set": {
+      "k3": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "poll() fetches the next records and also keeps the consumer alive in the group.",
+     "set": {
+      "k4": {
+       "hidden": false
+      },
+      "k5": {
+       "hidden": false
+      },
+      "k6": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k4",
+      "k5",
+      "k6"
+     ]
+    },
+    {
+     "say": "Process the record.",
+     "set": {
+      "k7": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k7"
+     ]
+    },
+    {
+     "say": "Then commit the offset, so a crash re-reads at most this record.",
+     "set": {
+      "k8": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k8"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A consumer asks Kafka for new messages again and again, handles each one, then writes down how far it got (the offset).",
+    "interview": "Commit after processing = at-least-once (duplicates possible after a crash, so make handle() idempotent). Commit before processing = at-most-once (possible loss). Commit per batch for throughput."
+   },
+   "takeaway": "Process, then commit: at-least-once delivery. Make handlers idempotent.",
+   "interview": {
+    "q": "Why disable auto-commit?",
+    "a": "Auto-commit commits on a timer regardless of whether processing finished, so a crash can lose records or re-process them unpredictably; manual commits after processing give clear at-least-once semantics."
+   }
+  },
+  {
+   "title": "Groups and rebalances",
+   "scene": {
+    "els": [
+     {
+      "id": "p0",
+      "type": "box",
+      "label": "P0",
+      "x": 98,
+      "y": 110.0,
+      "tone": "sand"
+     },
+     {
+      "id": "p1",
+      "type": "box",
+      "label": "P1",
+      "x": 272,
+      "y": 110.0,
+      "tone": "sand"
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "label": "P2",
+      "x": 448,
+      "y": 110.0,
+      "tone": "sand"
+     },
+     {
+      "id": "p3",
+      "type": "box",
+      "label": "P3",
+      "x": 622,
+      "y": 110.0,
+      "tone": "sand"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "consumer A",
+      "x": 185,
+      "y": 290.0,
+      "tone": "lav"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "consumer B",
+      "x": 360,
+      "y": 290.0,
+      "tone": "lav"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "consumer C",
+      "x": 535,
+      "y": 290.0,
+      "tone": "lav",
+      "hidden": true
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "p0",
+      "id": "a>p0"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "p1",
+      "id": "a>p1"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "p2",
+      "id": "b>p2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "p3",
+      "id": "b>p3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each partition goes to exactly one consumer in the group.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "A new consumer joins: the group rebalances and moves partitions.",
+     "set": {
+      "c": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Partitions are split among the consumers in a group. Add consumers, and Kafka shares the partitions out again.",
+    "interview": "Max parallelism = number of partitions. Cooperative (incremental) rebalancing avoids stop-the-world pauses. Slow processing beyond max.poll.interval.ms gets a consumer kicked out."
+   },
+   "takeaway": "Parallelism is capped by partition count; rebalances move partitions between consumers.",
+   "interview": {
+    "q": "You add a fifth consumer to a 4-partition topic. What happens?",
+    "a": "One consumer sits idle: each partition is consumed by only one member of a group, so parallelism is capped at 4."
+   }
+  },
+  {
+   "title": "Lag is the health metric",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "plot",
+      "x": 180,
+      "y": 90,
+      "w": 360,
+      "h": 220,
+      "label": "Consumer lag (messages behind)",
+      "xr": [
+       0.0,
+       10.0
+      ],
+      "yr": [
+       0.0,
+       100.0
+      ],
+      "xlabel": "time",
+      "ylabel": "lag",
+      "curve": [
+       [
+        0,
+        5
+       ],
+       [
+        2,
+        6
+       ],
+       [
+        4,
+        8
+       ],
+       [
+        5,
+        30
+       ],
+       [
+        6,
+        55
+       ],
+       [
+        7,
+        70
+       ],
+       [
+        8,
+        40
+       ],
+       [
+        9,
+        15
+       ],
+       [
+        10,
+        8
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Lag is how far the consumer is behind the newest record.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "A rising lag means consumers cannot keep up: scale out or speed up handling.",
+     "hot": [
+      "p"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Lag counts unread messages. If it keeps growing, your consumers are too slow.",
+    "interview": "Alert on lag growth and age of oldest unconsumed record. Fixes: more partitions plus consumers, batch processing, async I/O, or moving slow work elsewhere."
+   },
+   "takeaway": "Watch consumer lag; growing lag means you cannot keep up.",
+   "interview": {
+    "q": "Consumer lag keeps growing. What do you check?",
+    "a": "Processing time per record, external calls blocking the loop, rebalancing storms, skewed partitions, then scale consumers up to the partition count or add partitions."
+   }
+  }
+ ]
+}

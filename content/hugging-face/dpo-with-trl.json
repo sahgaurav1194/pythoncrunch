@@ -1,0 +1,69 @@
+{
+ "slug": "dpo-with-trl",
+ "part": 5,
+ "order": 2,
+ "title": "DPO with TRL",
+ "summary": "DPOTrainer trains on preference pairs (prompt, chosen, rejected). It raises the likelihood of chosen answers relative to a frozen reference model and lowers rejected ones.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Preference data",
+   "code": "print(pairs[0])\nprint(len(pairs), \"pairs\")\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Same prompt, a preferred and a dispreferred answer."
+    }
+   ],
+   "explain": {
+    "beginner": "Each row has a question, a good answer and a worse answer.",
+    "interview": "Real sets come from human raters or an LLM judge (RLAIF); pairs should differ in the quality you care about (helpfulness, safety, tone)."
+   },
+   "takeaway": "DPO data = prompt + chosen + rejected.",
+   "interview": {
+    "q": "Where do preference pairs come from?",
+    "a": "Human annotators comparing model outputs, LLM judges (RLAIF), or implicit signals like user edits, thumbs up/down and A/B choices."
+   }
+  },
+  {
+   "title": "Train with DPOTrainer",
+   "code": "from trl import DPOTrainer, DPOConfig\nref = copy.deepcopy(model).eval()\ncfg = DPOConfig(output_dir=\"/tmp/dpo\", max_steps=4, beta=0.1,\n                learning_rate=1e-2, per_device_train_batch_size=4,\n                logging_steps=1, report_to=[], save_strategy=\"no\",\n                seed=0, use_cpu=True)\ndpo = DPOTrainer(model=model, ref_model=ref, args=cfg,\n                 train_dataset=pairs, processing_class=tok)\ndpo.train()\nfor h in dpo.state.log_history[:-1]:\n    print(round(h[\"loss\"], 3), round(h[\"rewards/margins\"], 3))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Loss starts at ln 2 ≈ 0.693; the chosen-vs-rejected margin grows."
+    }
+   ],
+   "explain": {
+    "beginner": "Training makes the good answer more likely and the bad answer less likely, compared with the original model.",
+    "interview": "beta controls how far the policy may move from the reference (higher = more conservative). \"Rewards\" are implicit: beta × log-ratio vs the reference. Often run after SFT, with LoRA adapters."
+   },
+   "takeaway": "DPO loss pushes chosen above rejected relative to a frozen reference.",
+   "interview": {
+    "q": "What does beta control in DPO?",
+    "a": "The strength of the implicit KL constraint: higher beta keeps the policy closer to the reference model; lower beta allows larger changes."
+   }
+  },
+  {
+   "title": "Check the preference shift",
+   "setup": "from trl import DPOTrainer, DPOConfig\nref = copy.deepcopy(model).eval()\ncfg = DPOConfig(output_dir=\"/tmp/dpo\", max_steps=8, beta=0.1, learning_rate=1e-2, per_device_train_batch_size=4, report_to=[], save_strategy=\"no\", seed=0, use_cpu=True)\nDPOTrainer(model=model, ref_model=ref, args=cfg, train_dataset=pairs, processing_class=tok).train()\n",
+   "code": "def logp(m, prompt, answer):\n    ids = tok(prompt + answer, return_tensors=\"pt\").input_ids\n    n = len(tok(prompt).input_ids)\n    with torch.no_grad():\n        lp = m(ids).logits[0, :-1].log_softmax(-1)\n    return lp[range(n - 1, ids.shape[1] - 1), ids[0, n:]].sum().item()\nfor name, m in [(\"reference\", ref), (\"after DPO\", model)]:\n    gap = logp(m, \"user : say hi\", \" assistant : hi there\") - \\\n          logp(m, \"user : say hi\", \" assistant : rude\")\n    print(name, round(gap, 2))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Positive gap = the model now prefers the chosen answer."
+    }
+   ],
+   "explain": {
+    "beginner": "Compare how likely each answer is before and after training. After DPO the good answer wins by more.",
+    "interview": "Evaluate preference tuning with held-out win rates (human or LLM judge) and safety/regression suites, not just training rewards."
+   },
+   "takeaway": "Measure chosen-vs-rejected log-probability gaps and win rates.",
+   "interview": {
+    "q": "How do you evaluate a DPO-tuned model?",
+    "a": "Held-out pairwise win rates against the SFT model (human or LLM judge), task benchmarks for regressions, and safety evaluations."
+   }
+  }
+ ],
+ "setup": "import os, copy, warnings\nos.environ[\"TQDM_DISABLE\"] = \"1\"\nwarnings.filterwarnings(\"ignore\")\nimport torch, transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers.trainer_callback import ProgressCallback, PrinterCallback\nProgressCallback.on_log = PrinterCallback.on_log = lambda *a, **k: None\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\nfrom transformers import PreTrainedTokenizerFast, GPT2Config, GPT2LMHeadModel\nfrom datasets import Dataset\n_c = [\"user : say hi assistant : hi there\", \"user : 2 + 2 ? assistant : 4 rude\"]\n_t = Tokenizer(models.WordLevel(unk_token=\"<unk>\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(_c, trainers.WordLevelTrainer(special_tokens=[\"<pad>\", \"<unk>\", \"<eos>\"]))\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"<pad>\", unk_token=\"<unk>\", eos_token=\"<eos>\")\ntorch.manual_seed(0)\nmodel = GPT2LMHeadModel(GPT2Config(vocab_size=len(tok), n_embd=32, n_layer=1, n_head=2, n_positions=64, eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id))\npairs = Dataset.from_list([{\"prompt\": \"user : say hi\", \"chosen\": \" assistant : hi there\", \"rejected\": \" assistant : rude\"}] * 4)\n"
+}

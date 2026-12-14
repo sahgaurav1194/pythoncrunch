@@ -1,0 +1,225 @@
+{
+ "slug": "change-data-capture",
+ "part": 1,
+ "order": 2,
+ "title": "Change data capture",
+ "summary": "CDC reads a database's own change log, so every insert, update and delete flows to the pipeline without scanning tables.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Reading the change log",
+   "scene": {
+    "els": [
+     {
+      "id": "db",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "Postgres",
+      "tone": "blue",
+      "shape": "db"
+     },
+     {
+      "id": "wal",
+      "type": "box",
+      "x": 320,
+      "y": 200,
+      "label": "WAL",
+      "sub": "change log",
+      "tone": "sand"
+     },
+     {
+      "id": "dbz",
+      "type": "box",
+      "x": 520,
+      "y": 200,
+      "label": "Debezium",
+      "tone": "lav"
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "x": 520,
+      "y": 330,
+      "label": "Kafka topic",
+      "tone": "peach",
+      "shape": "queue"
+     },
+     {
+      "type": "edge",
+      "from": "db",
+      "to": "wal",
+      "id": "db>wal"
+     },
+     {
+      "type": "edge",
+      "from": "wal",
+      "to": "dbz",
+      "id": "wal>dbz"
+     },
+     {
+      "type": "edge",
+      "from": "dbz",
+      "to": "k",
+      "id": "dbz>k"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every write is first recorded in the database's write-ahead log.",
+     "hot": [
+      "db",
+      "wal"
+     ]
+    },
+    {
+     "say": "A CDC tool like Debezium tails that log.",
+     "hot": [
+      "dbz",
+      "wal>dbz"
+     ]
+    },
+    {
+     "say": "Each change becomes an event on a topic.",
+     "hot": [
+      "k",
+      "dbz>k"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Databases keep a diary of every change. CDC reads that diary and forwards each change, so you never need to re-read whole tables.",
+    "interview": "Log-based CDC (WAL, binlog) captures deletes and every intermediate update with low load. Query-based CDC (WHERE updated_at > last_run) misses deletes and depends on a reliable timestamp."
+   },
+   "takeaway": "Log-based CDC captures inserts, updates and deletes with little load on the source.",
+   "interview": {
+    "q": "Why is log-based CDC better than polling an updated_at column?",
+    "a": "It captures deletes and every intermediate change, does not depend on application timestamps, and adds little load because it reads the log instead of querying tables."
+   }
+  },
+  {
+   "title": "What a change event holds",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 110,
+      "text": "op: \"u\" (update)",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 146,
+      "text": "before: {id: 7, status: \"paid\"}",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 182,
+      "text": "after: {id: 7, status: \"refunded\"}",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 218,
+      "text": "ts_ms: 1765700000000",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The operation type.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "The row before and after the change.",
+     "hot": [
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "And when it happened, for ordering.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each event says what changed, how the row looked before and after, and when.",
+    "interview": "Downstream you can apply changes to rebuild the table (upserts and deletes by key) or keep every version for history (useful for SCD type 2)."
+   },
+   "takeaway": "CDC events carry op, before, after and a timestamp.",
+   "interview": {
+    "q": "How do you apply CDC events to a warehouse table?",
+    "a": "Merge by primary key in order: insert or update for c/u events, delete for d events, deduplicating so only the latest change per key in a batch wins."
+   }
+  },
+  {
+   "title": "The initial snapshot",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "box",
+      "label": "1. Snapshot",
+      "sub": "full copy",
+      "x": 272,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "2. Stream changes",
+      "sub": "from log position",
+      "x": 448,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "c",
+      "id": "s>c"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "First copy the whole table once.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "Then stream changes from the log position taken at snapshot time.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Before streaming changes, you need a starting copy. CDC tools take a snapshot first, then continue from exactly where it ended.",
+    "interview": "The snapshot must be consistent with the log position, or you lose or double-apply changes; tools handle this with a consistent read at a recorded log offset."
+   },
+   "takeaway": "CDC = consistent snapshot, then changes from the matching log position.",
+   "interview": {
+    "q": "What can go wrong when starting CDC on an existing table?",
+    "a": "If the snapshot and log position do not line up you miss or duplicate changes; also retention: if the log is purged before you consume it, you must re-snapshot."
+   }
+  }
+ ]
+}

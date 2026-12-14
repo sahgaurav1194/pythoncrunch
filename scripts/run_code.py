@@ -19,12 +19,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 RUNS = CONTENT / "_runs"
-COURSES = ["scikit-learn", "pytorch", "keras", "hugging-face", "ml-coding", "langgraph", "pandas", "pyspark", "dsa"]
+COURSES = ["scikit-learn", "pytorch", "keras", "hugging-face", "ml-coding", "langgraph", "pandas", "pyspark", "dsa",
+           "statistics", "data-viz", "nlp", "ai-apps", "llm-frameworks"]
+FIGS = ROOT / "public" / "figs"  # matplotlib figures drawn by a frame, saved as SVG
 ENV = {"TF_CPP_MIN_LOG_LEVEL": "3", "CUDA_VISIBLE_DEVICES": "", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
        "HF_DATASETS_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false", "PYTHONHASHSEED": "0", "KERAS_BACKEND": "tensorflow",
        "TF_ENABLE_ONEDNN_OPTS": "0", "PYTHONWARNINGS": "ignore", "HF_HUB_DISABLE_PROGRESS_BARS": "1",
        "TRANSFORMERS_VERBOSITY": "error", "DATASETS_VERBOSITY": "error", "OMP_NUM_THREADS": "1",
-       "PYSPARK_PYTHON": sys.executable, "PYSPARK_DRIVER_PYTHON": sys.executable}
+       "PYSPARK_PYTHON": sys.executable, "PYSPARK_DRIVER_PYTHON": sys.executable, "MPLBACKEND": "Agg"}
 MAX_OUT_LINES = 24
 
 
@@ -76,6 +78,12 @@ def fmt_num(x):
 def fmt_array(a):
     """a: numpy array -> nested list text with short numbers, or None if too big."""
     import numpy as np
+    if a.dtype.kind == "c":
+        flat = [f"{z.real:.2g}{z.imag:+.2g}j" for z in a.reshape(-1)[:4].tolist()]
+        return "[" + ", ".join(flat) + (", …]" if a.size > 4 else "]")
+    if a.dtype.kind not in "biufc":
+        flat = a.reshape(-1)[:6].tolist()
+        return short(repr(flat if a.size <= 6 else flat + ["…"]), 120)
     if a.size > 24 or a.ndim > 3:
         flat = a.reshape(-1)[:6]
         return "[" + ", ".join(fmt_num(v) for v in flat.tolist()) + ", …]"
@@ -180,6 +188,25 @@ def summarize(v):
     return name, short(r if not r.startswith("<") else type(v).__module__.split(".")[0] + "." + name, 100)
 
 
+def figure_svg():
+    """SVG of the current matplotlib figure, or None. Deterministic: fixed ids, no date, text kept as text."""
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt is None or not plt.get_fignums():
+        return None
+    buf = io.StringIO()
+    plt.gcf().savefig(buf, format="svg", bbox_inches="tight", metadata={"Date": None, "Creator": None})
+    return buf.getvalue()
+
+
+def mpl_defaults():
+    try:
+        import matplotlib
+    except ImportError:
+        return
+    matplotlib.rcParams.update({"svg.hashsalt": "papacode", "svg.fonttype": "none", "figure.figsize": (6, 3.6),
+                                "font.family": "DejaVu Sans"})
+
+
 def run_lesson_child(path):
     for k, v in ENV.items():
         os.environ[k] = v
@@ -187,8 +214,13 @@ def run_lesson_child(path):
     warnings.filterwarnings("ignore")
     logging.disable(logging.WARNING)
     lesson = json.loads(Path(path).read_text())
+    mpl_defaults()
     rec = {"steps": []}
     for i, step in enumerate(lesson["steps"], 1):
+        if "matplotlib.pyplot" in sys.modules:
+            sys.modules["matplotlib.pyplot"].close("all")
+            mpl_defaults()
+        last_fig = None
         ns = {"__name__": "__main__"}
         seed_all()
         sink = io.StringIO()
@@ -231,7 +263,12 @@ def run_lesson_child(path):
                 ch = before.get(name) != s
                 before[name] = s
                 vars_.append({"n": name, "t": s[0], "v": s[1], "ch": ch})
-            frames.append({"out": text, "vars": vars_})
+            fr_rec = {"out": text, "vars": vars_}
+            svg = figure_svg()
+            if svg is not None and svg != last_fig:
+                fr_rec["fig"] = svg
+            last_fig = svg
+            frames.append(fr_rec)
             start = fr["to"]
         rec["steps"].append({"hash": step_hash(lesson, step), "frames": frames})
     return rec
@@ -276,7 +313,18 @@ def main():
             return
         rp = RUNS / p.parent.name / p.name
         rp.parent.mkdir(parents=True, exist_ok=True)
-        rp.write_text(json.dumps(json.loads(out), indent=1, ensure_ascii=False) + "\n")
+        rec = json.loads(out)
+        for old in (FIGS / p.parent.name).glob(f"{p.stem}--*.svg"):
+            old.unlink()
+        for i, st in enumerate(rec["steps"], 1):
+            for j, fr in enumerate(st["frames"], 1):
+                if "fig" in fr:
+                    h = hashlib.sha256(fr["fig"].encode()).hexdigest()[:8]
+                    name = f"{p.stem}--{i}-{j}-{h}.svg"
+                    (FIGS / p.parent.name).mkdir(parents=True, exist_ok=True)
+                    (FIGS / p.parent.name / name).write_text(fr["fig"])
+                    fr["fig"] = f"/figs/{p.parent.name}/{name}"
+        rp.write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n")
         print(f"ok   {p.parent.name}/{p.stem}")
     queue = list(todo)
     while queue or running:

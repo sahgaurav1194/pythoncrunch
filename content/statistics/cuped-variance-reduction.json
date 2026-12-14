@@ -1,0 +1,69 @@
+{
+ "slug": "cuped-variance-reduction",
+ "part": 3,
+ "order": 4,
+ "title": "CUPED variance reduction",
+ "summary": "CUPED uses each user's pre-experiment behaviour to remove predictable noise from the metric, shrinking variance and the sample size you need.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The adjustment",
+   "code": "theta = np.cov(pre, post)[0, 1] / np.var(pre, ddof=1)\nadj = post - theta * (pre - pre.mean())\nprint(\"theta:\", round(theta, 3))\nprint(\"variance before:\", post.var().round(1))\nprint(\"variance after: \", adj.var().round(1))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Subtracting the part of the metric predicted by last month cuts variance a lot."
+    }
+   ],
+   "explain": {
+    "beginner": "Heavy users spend a lot before and during the test. Removing the part you could predict from their past leaves less noise to hide the effect.",
+    "interview": "Y_cuped = Y - θ(X - mean X), θ = cov(X, Y)/var(X). Unbiased because X is measured before treatment. Variance falls by a factor (1 - ρ²)."
+   },
+   "takeaway": "CUPED subtracts θ × (pre-period metric - its mean) to cut variance.",
+   "interview": {
+    "q": "Why does CUPED not bias the treatment effect?",
+    "a": "The covariate is from before the experiment, so it is independent of assignment; subtracting a mean-zero term changes variance, not the expected difference."
+   }
+  },
+  {
+   "title": "Same test, more power",
+   "setup": "theta = np.cov(pre, post)[0, 1] / np.var(pre, ddof=1)\nadj = post - theta * (pre - pre.mean())\n",
+   "code": "for name, y in [(\"raw\", post), (\"cuped\", adj)]:\n    t = stats.ttest_ind(y[group == 1], y[group == 0])\n    d = y[group == 1].mean() - y[group == 0].mean()\n    print(f\"{name:5} diff {d:.2f}  p {t.pvalue:.2e}\")\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "The estimate barely moves; the p-value drops sharply."
+    }
+   ],
+   "explain": {
+    "beginner": "The measured effect stays about the same, but the test becomes much more confident.",
+    "interview": "Variance reduction of 50%+ is common, roughly halving required sample size or duration."
+   },
+   "takeaway": "CUPED keeps the estimate and boosts power.",
+   "interview": {
+    "q": "How does CUPED change required sample size?",
+    "a": "Required n scales with variance, so it falls by the same factor (1 - ρ²) where ρ is the correlation between pre and post metrics."
+   }
+  },
+  {
+   "title": "Correlation is what matters",
+   "code": "rho = np.corrcoef(pre, post)[0, 1]\nprint(\"rho:\", rho.round(3))\nprint(\"variance kept:\", (1 - rho**2).round(3))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The more the past predicts the future, the more CUPED helps."
+    }
+   ],
+   "explain": {
+    "beginner": "CUPED works best when past behaviour strongly predicts behaviour during the test.",
+    "interview": "New users have no pre-period: use 0 with an indicator or other covariates; regression adjustment generalises CUPED to many covariates."
+   },
+   "takeaway": "CUPED's gain is 1 - ρ²; it needs a predictive pre-period metric.",
+   "interview": {
+    "q": "What do you do with new users who have no pre-experiment data in CUPED?",
+    "a": "Fill the covariate with a constant plus an indicator, or use other pre-treatment covariates, via regression adjustment."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom scipy import stats\nrng = np.random.default_rng(4)\nn = 4000\npre = rng.gamma(2.0, 10, n)\ngroup = rng.integers(0, 2, n)\npost = 0.8 * pre + rng.normal(0, 6, n) + 1.0 * group\n"
+}

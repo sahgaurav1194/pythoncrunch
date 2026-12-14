@@ -1,0 +1,69 @@
+{
+ "slug": "forecasting-with-an-lstm",
+ "part": 5,
+ "order": 5,
+ "title": "Forecasting with an LSTM",
+ "summary": "Turn a series into sliding windows, train an LSTM to predict the next value, and compare it with a naive baseline on a time-ordered test split.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Windows and a time split",
+   "code": "X, y = windows(series, 30)\nprint(X.shape, y.shape)\nsplit = 300\nXtr, ytr, Xte, yte = X[:split], y[:split], X[split:], y[split:]\nprint(len(Xtr), \"train,\", len(Xte), \"test (the future)\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "370 windows of 30 past steps (1 feature) → next value."
+    }
+   ],
+   "explain": {
+    "beginner": "Each example is 30 past values; the answer is the value right after. The test set is the latest part of the series.",
+    "interview": "Split by time and fit any scaling on the training part only. Window length should cover the seasonality (period 25 here)."
+   },
+   "takeaway": "Sliding windows + a time-ordered split.",
+   "interview": {
+    "q": "Why should the test set be the most recent part of a time series?",
+    "a": "It mimics forecasting the unknown future; random splits leak future patterns into training."
+   }
+  },
+  {
+   "title": "The model",
+   "code": "class Forecaster(nn.Module):\n    def __init__(self, hidden=32):\n        super().__init__()\n        self.lstm = nn.LSTM(1, hidden, batch_first=True)\n        self.head = nn.Linear(hidden, 1)\n    def forward(self, x):\n        out, _ = self.lstm(x)\n        return self.head(out[:, -1]).squeeze(-1)\nmodel = Forecaster()\nprint(model(torch.zeros(4, 30, 1)).shape)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Read the sequence, use the last hidden state to predict one value."
+    }
+   ],
+   "explain": {
+    "beginner": "The LSTM reads the 30 values in order; a linear layer turns its final memory into a prediction.",
+    "interview": "batch_first=True gives (batch, time, features). Use out[:, -1] (last step) for one-step forecasts; for multi-horizon, output several values from the head."
+   },
+   "takeaway": "LSTM over the window, linear head on the last hidden state.",
+   "interview": {
+    "q": "How do you forecast several steps ahead with an LSTM?",
+    "a": "Either output all horizons from the head at once (direct) or feed predictions back one step at a time (recursive), which compounds errors."
+   }
+  },
+  {
+   "title": "Train and compare with naive",
+   "setup": "X, y = windows(series, 30)\nXtr, ytr, Xte, yte = X[:300], y[:300], X[300:], y[300:]\nclass Forecaster(nn.Module):\n    def __init__(self, hidden=32):\n        super().__init__()\n        self.lstm = nn.LSTM(1, hidden, batch_first=True)\n        self.head = nn.Linear(hidden, 1)\n    def forward(self, x):\n        out, _ = self.lstm(x)\n        return self.head(out[:, -1]).squeeze(-1)\nmodel = Forecaster()\n",
+   "code": "opt = torch.optim.Adam(model.parameters(), lr=0.01)\nfor epoch in range(150):\n    loss = nn.functional.mse_loss(model(Xtr), ytr)\n    opt.zero_grad(); loss.backward(); opt.step()\nwith torch.no_grad():\n    mae_lstm = (model(Xte) - yte).abs().mean().item()\nmae_naive = (Xte[:, -1, 0] - yte).abs().mean().item()\nprint(\"LSTM MAE \", round(mae_lstm, 3))\nprint(\"naive MAE\", round(mae_naive, 3))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Naive = \"tomorrow equals today\". The LSTM must beat it."
+    }
+   ],
+   "explain": {
+    "beginner": "After training, measure the error on the future part, and compare with simply repeating the last value.",
+    "interview": "Always report a naive (and seasonal-naive) baseline. Full-batch training is fine for tiny data; use DataLoaders, early stopping and multiple seeds for real work."
+   },
+   "takeaway": "Report the model's error next to a naive baseline.",
+   "interview": {
+    "q": "Your LSTM forecast has low error. How do you know it is good?",
+    "a": "Compare it with naive and seasonal-naive baselines on a time-ordered backtest; a model that does not clearly beat them adds no value."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport torch\nfrom torch import nn\ntorch.manual_seed(0)\nt = np.arange(400)\nseries = (np.sin(2 * np.pi * t / 25) + 0.002 * t\n          + np.random.default_rng(0).normal(0, 0.1, 400)).astype(\"float32\")\ndef windows(s, n):\n    X = np.stack([s[i:i + n] for i in range(len(s) - n)])\n    return torch.tensor(X[..., None]), torch.tensor(s[n:])\n"
+}

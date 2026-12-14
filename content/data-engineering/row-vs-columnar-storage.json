@@ -1,0 +1,235 @@
+{
+ "slug": "row-vs-columnar-storage",
+ "part": 2,
+ "order": 1,
+ "title": "Row vs columnar storage",
+ "summary": "Row stores keep each record together, great for transactions. Column stores keep each column together, great for analytics scans and compression. Parquet is the columnar file format.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The same table, two layouts",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "grid",
+      "x": 120,
+      "y": 110,
+      "label": "Row layout: one record at a time",
+      "cols": [
+       "id",
+       "country",
+       "amount"
+      ],
+      "values": [
+       [
+        1,
+        1,
+        40
+       ],
+       [
+        2,
+        2,
+        15
+       ],
+       [
+        3,
+        1,
+        22
+       ]
+      ]
+     },
+     {
+      "id": "c",
+      "type": "grid",
+      "x": 430,
+      "y": 110,
+      "label": "Column layout: one column at a time",
+      "rows": [
+       "id",
+       "country",
+       "amount"
+      ],
+      "values": [
+       [
+        1,
+        2,
+        3
+       ],
+       [
+        1,
+        2,
+        1
+       ],
+       [
+        40,
+        15,
+        22
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Row store: record 1, then record 2, then record 3.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Column store: all ids, then all countries, then all amounts.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A row store keeps each customer's data together. A column store keeps all values of one column together, like a spreadsheet saved column by column.",
+    "interview": "OLTP (Postgres, MySQL) is row-oriented for fast single-row reads and writes; OLAP (Snowflake, BigQuery, Parquet) is columnar so a query that touches 3 of 200 columns reads only those 3."
+   },
+   "takeaway": "Row stores suit transactions; column stores suit analytic scans.",
+   "interview": {
+    "q": "Why are analytical databases columnar?",
+    "a": "Queries read a few columns over many rows; columnar layout reads only those columns and compresses each well because values are similar."
+   }
+  },
+  {
+   "title": "Why columns compress",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 110,
+      "text": "country: US US US US IN IN IN IN IN",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 148,
+      "text": "dictionary: US=0, IN=1 → 0 0 0 0 1 1 1 1 1",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 186,
+      "text": "run-length: (0 ×4) (1 ×5)",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Similar values sit next to each other.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "Dictionary encoding replaces strings with small codes.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "Run-length encoding stores repeats as counts.",
+     "hot": [
+      "k3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "When one column is stored together, values repeat a lot, so they squeeze down very small.",
+    "interview": "Parquet uses dictionary, run-length and bit-packing encodings plus page compression (Snappy, Zstd). Smaller files mean less I/O, which is usually the bottleneck."
+   },
+   "takeaway": "Columns compress well through dictionary and run-length encoding.",
+   "interview": {
+    "q": "What makes Parquet efficient?",
+    "a": "Columnar layout, per-column encodings and compression, and row-group statistics (min/max) that let engines skip data, plus column pruning."
+   }
+  },
+  {
+   "title": "Skipping data with stats",
+   "scene": {
+    "els": [
+     {
+      "id": "g1",
+      "type": "box",
+      "label": "Row group 1",
+      "sub": "date Jan",
+      "x": 185,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "g2",
+      "type": "box",
+      "label": "Row group 2",
+      "sub": "date Feb",
+      "x": 360,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "g3",
+      "type": "box",
+      "label": "Row group 3",
+      "sub": "date Mar",
+      "x": 535,
+      "y": 200.0,
+      "tone": "sand"
+     },
+     {
+      "id": "q",
+      "type": "chip",
+      "x": 360,
+      "y": 320,
+      "label": "WHERE date = 'Feb'",
+      "value": "read 1 of 3",
+      "w": 330
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each row group stores min and max for every column.",
+     "hot": [
+      "g1",
+      "g2",
+      "g3"
+     ]
+    },
+    {
+     "say": "A filter on date reads only the matching group.",
+     "set": {
+      "g1": {
+       "dim": true
+      },
+      "g3": {
+       "dim": true
+      }
+     },
+     "hot": [
+      "q",
+      "g2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Parquet files keep little summaries for each chunk, so a query can skip chunks that cannot match.",
+    "interview": "This is predicate pushdown. Sorting or clustering data by common filter columns makes the min/max ranges tight and skipping effective."
+   },
+   "takeaway": "Row-group min/max stats let engines skip data (predicate pushdown).",
+   "interview": {
+    "q": "How can you make queries on Parquet files faster without changing the query?",
+    "a": "Sort or cluster by common filter columns, use sensible row-group and file sizes, and partition by low-cardinality filters so pruning and pushdown skip more data."
+   }
+  }
+ ]
+}

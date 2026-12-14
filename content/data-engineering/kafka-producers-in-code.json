@@ -1,0 +1,260 @@
+{
+ "slug": "kafka-producers-in-code",
+ "part": 5,
+ "order": 1,
+ "title": "Kafka producers in code",
+ "summary": "A Kafka producer sends records to a topic. The key picks the partition, and acks plus idempotence decide how safe each send is.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A producer, line by line",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 80,
+      "text": "from confluent_kafka import Producer",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 114,
+      "text": "p = Producer({\"bootstrap.servers\": \"broker:9092\",",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 148,
+      "text": "\"acks\": \"all\", \"enable.idempotence\": True})",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 182,
+      "text": "p.produce(\"orders\", key=\"user-42\", value=json.dumps(o))",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 216,
+      "text": "p.flush()",
+      "anchor": "start",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Import the client (confluent-kafka wraps the fast librdkafka C library).",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "Point it at the brokers.",
+     "set": {
+      "k2": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "acks=all waits for all in-sync replicas; idempotence stops duplicates on retry.",
+     "set": {
+      "k3": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "produce() is asynchronous: it queues the record in a local buffer.",
+     "set": {
+      "k4": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k4"
+     ]
+    },
+    {
+     "say": "flush() blocks until every queued record is acknowledged.",
+     "set": {
+      "k5": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k5"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A producer is a small client that sends messages to Kafka. You tell it where Kafka is, how careful to be, and then send key-value records.",
+    "interview": "produce() only enqueues; delivery happens in background batches. Use a delivery callback to log failures, and flush() on shutdown. acks=all plus enable.idempotence is the safe default for important data."
+   },
+   "takeaway": "produce() queues; flush() waits. Use acks=all with idempotence for data you cannot lose.",
+   "interview": {
+    "q": "What does acks=all mean?",
+    "a": "The leader only acknowledges a write after all in-sync replicas have it, so an acknowledged record survives a leader failure (with min.insync.replicas ≥ 2)."
+   }
+  },
+  {
+   "title": "The key picks the partition",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "Producer",
+      "tone": "lav"
+     },
+     {
+      "id": "t0",
+      "type": "box",
+      "x": 470,
+      "y": 90,
+      "label": "partition 0",
+      "tone": "sand"
+     },
+     {
+      "id": "t1",
+      "type": "box",
+      "x": 470,
+      "y": 200,
+      "label": "partition 1",
+      "tone": "sand"
+     },
+     {
+      "id": "t2",
+      "type": "box",
+      "x": 470,
+      "y": 310,
+      "label": "partition 2",
+      "tone": "sand"
+     },
+     {
+      "id": "h",
+      "type": "chip",
+      "x": 250,
+      "y": 330,
+      "label": "hash(user-42) % 3",
+      "value": "= 1",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "t1",
+      "id": "p>t1",
+      "label": "user-42"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Records with the same key always go to the same partition.",
+     "hot": [
+      "h",
+      "p>t1",
+      "t1"
+     ]
+    },
+    {
+     "say": "So all events for user-42 stay in order.",
+     "hot": [
+      "t1"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Kafka hashes the key to choose a partition. Same key, same partition, so the order for that key is kept.",
+    "interview": "Order is guaranteed only within a partition. Choose keys that need ordering (user id, order id). Hot keys skew load; null keys spread round-robin (sticky batching)."
+   },
+   "takeaway": "Same key → same partition → ordered events for that key.",
+   "interview": {
+    "q": "How do you keep all events for one order in sequence?",
+    "a": "Use the order id as the message key so they land in one partition, and keep idempotence on so retries do not reorder or duplicate."
+   }
+  },
+  {
+   "title": "Batching and throughput",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "chip",
+      "x": 360,
+      "y": 120,
+      "label": "linger.ms=10",
+      "value": "wait to fill batches",
+      "w": 320
+     },
+     {
+      "id": "b",
+      "type": "chip",
+      "x": 360,
+      "y": 200,
+      "label": "batch.size=64KB",
+      "value": "bigger batches",
+      "w": 290
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 360,
+      "y": 280,
+      "label": "compression=zstd",
+      "value": "fewer bytes",
+      "w": 290
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Wait a few ms so more records share a batch.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Bigger batches and compression raise throughput.",
+     "hot": [
+      "b",
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Sending many records together is much faster than one by one, at the cost of a tiny delay.",
+    "interview": "Throughput vs latency knobs: linger.ms, batch.size, compression.type. max.in.flight ≤ 5 with idempotence still preserves order."
+   },
+   "takeaway": "linger.ms, batch.size and compression trade a little latency for throughput.",
+   "interview": {
+    "q": "How do you raise producer throughput?",
+    "a": "Increase linger.ms and batch.size, enable compression, send asynchronously with callbacks, and add partitions if the topic is the bottleneck."
+   }
+  }
+ ]
+}

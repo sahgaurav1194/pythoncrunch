@@ -1,0 +1,162 @@
+{
+ "slug": "testing-an-api",
+ "part": 0,
+ "order": 7,
+ "title": "Testing an API",
+ "summary": "Test APIs in-process with TestClient and pytest: happy path, validation errors, auth failures, and a faked LLM dependency.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Test functions",
+   "code": "def fake_llm(text):\n    return text.upper()\napp.dependency_overrides[get_llm] = lambda: fake_llm\nclient = TestClient(app)\n\ndef test_ask_ok():\n    r = client.post(\"/ask\", json={\"text\": \"hi\"})\n    assert r.status_code == 200 and r.json() == {\"answer\": \"HI\"}\ndef test_ask_needs_text():\n    assert client.post(\"/ask\", json={}).status_code == 422\ntest_ask_ok(); test_ask_needs_text(); print(\"2 passed\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "pytest would discover test_* functions; here we call them.",
+     "out": "2 passed\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      },
+      {
+       "n": "client",
+       "t": "TestClient",
+       "v": "starlette.TestClient",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each test calls the API and checks the status code and response. A fake LLM keeps tests fast and free.",
+    "interview": "Test contracts, not implementation: status codes, schemas, error shapes. Fake external services through dependency overrides."
+   },
+   "takeaway": "Fake external services; assert status codes and response shapes.",
+   "interview": {
+    "q": "How do you test an endpoint that calls an LLM?",
+    "a": "Override the LLM dependency with a deterministic fake, and test success, validation errors and the LLM-failure path."
+   }
+  },
+  {
+   "title": "Testing the failure path",
+   "code": "def broken_llm(text):\n    raise TimeoutError(\"upstream slow\")\napp.dependency_overrides[get_llm] = lambda: broken_llm\nclient = TestClient(app, raise_server_exceptions=False)\nprint(client.post(\"/ask\", json={\"text\": \"hi\"}).status_code)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Unhandled errors become 500: add a handler that returns 503.",
+     "out": "500\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      },
+      {
+       "n": "client",
+       "t": "TestClient",
+       "v": "starlette.TestClient",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Also test what happens when the LLM fails, so users get a sensible error.",
+    "interview": "Map upstream timeouts to 503/504 with retry hints; never leak stack traces."
+   },
+   "takeaway": "Test the unhappy path: upstream failures should become clean errors.",
+   "interview": {
+    "q": "What status should your API return when an upstream LLM times out?",
+    "a": "503 Service Unavailable or 504 Gateway Timeout with a clear message, possibly Retry-After, rather than a raw 500."
+   }
+  },
+  {
+   "title": "Parametrized checks",
+   "code": "app.dependency_overrides[get_llm] = lambda: str.upper\nclient = TestClient(app)\ncases = [({\"text\": \"x\"}, 200), ({}, 422), ({\"text\": 5}, 422)]\nfor body, want in cases:\n    got = client.post(\"/ask\", json=body).status_code\n    print(body, got, \"ok\" if got == want else \"FAIL\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "@pytest.mark.parametrize turns this table into separate tests.",
+     "out": "{'text': 'x'} 200 ok\n{} 422 ok\n{'text': 5} 422 ok\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      },
+      {
+       "n": "client",
+       "t": "TestClient",
+       "v": "starlette.TestClient",
+       "ch": true
+      },
+      {
+       "n": "cases",
+       "t": "list (3)",
+       "v": "[({'text': 'x'}, 200), ({}, 422), ({'text': 5}, 422)]",
+       "ch": true
+      },
+      {
+       "n": "body",
+       "t": "dict (1)",
+       "v": "{'text': 5}",
+       "ch": true
+      },
+      {
+       "n": "want",
+       "t": "int",
+       "v": "422",
+       "ch": true
+      },
+      {
+       "n": "got",
+       "t": "int",
+       "v": "422",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A table of inputs and expected codes covers many cases with one test.",
+    "interview": "pytest.mark.parametrize gives each case its own pass/fail line."
+   },
+   "takeaway": "Table-driven tests cover many inputs cheaply.",
+   "interview": {
+    "q": "What does pytest.mark.parametrize do?",
+    "a": "Runs one test function for each set of arguments, reporting each case separately."
+   }
+  }
+ ],
+ "kind": "code"
+}

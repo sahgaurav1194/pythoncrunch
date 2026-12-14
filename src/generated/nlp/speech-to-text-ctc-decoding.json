@@ -1,0 +1,267 @@
+{
+ "slug": "speech-to-text-ctc-decoding",
+ "part": 2,
+ "order": 5,
+ "title": "Speech to text: CTC decoding",
+ "summary": "Speech models like wav2vec 2.0 output a probability over characters (plus a blank) for every audio frame. CTC decoding collapses repeats and drops blanks to get text.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Frame-level outputs",
+   "code": "print(P.shape)\nbest = P.argmax(1)\nprint(\"\".join(vocab[i] for i in best))\n",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "10 audio frames × 5 symbols (\"_\" is the CTC blank).",
+     "out": "(10, 5)\n",
+     "vars": [
+      {
+       "n": "vocab",
+       "t": "list (5)",
+       "v": "['_', 'c', 'a', 't', ' ']",
+       "ch": true
+      },
+      {
+       "n": "frames",
+       "t": "list (10)",
+       "v": "['c', 'c', '_', 'a', 'a', '_', '_', 't', 't', '_']",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "P",
+       "t": "ndarray float64 [10, 5]",
+       "v": "[0.05, 0.8, 0.05, 0.05, 0.05, 0.05, …]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "9",
+       "ch": true
+      },
+      {
+       "n": "ch",
+       "t": "str",
+       "v": "'_'",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2,
+      3
+     ],
+     "say": "Per-frame best guesses: repeats and blanks everywhere.",
+     "out": "cc_aa__tt_\n",
+     "vars": [
+      {
+       "n": "vocab",
+       "t": "list (5)",
+       "v": "['_', 'c', 'a', 't', ' ']",
+       "ch": false
+      },
+      {
+       "n": "frames",
+       "t": "list (10)",
+       "v": "['c', 'c', '_', 'a', 'a', '_', '_', 't', 't', '_']",
+       "ch": false
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": false
+      },
+      {
+       "n": "P",
+       "t": "ndarray float64 [10, 5]",
+       "v": "[0.05, 0.8, 0.05, 0.05, 0.05, 0.05, …]",
+       "ch": false
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "9",
+       "ch": false
+      },
+      {
+       "n": "ch",
+       "t": "str",
+       "v": "'_'",
+       "ch": false
+      },
+      {
+       "n": "best",
+       "t": "ndarray int64 [10]",
+       "v": "[1, 1, 0, 2, 2, 0, 0, 3, 3, 0]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model guesses a character for every small slice of audio, so letters repeat and blanks fill gaps.",
+    "interview": "CTC lets models train without frame-level alignments: it sums over all alignments that collapse to the target text."
+   },
+   "takeaway": "CTC models emit one symbol (or blank) per frame.",
+   "interview": {
+    "q": "Why does CTC need a blank symbol?",
+    "a": "To separate genuine repeated letters (like \"ll\") from one letter spanning several frames, and to represent frames with no new output."
+   }
+  },
+  {
+   "title": "Greedy decoding",
+   "code": "def ctc_greedy(ids, blank=0):\n    out, prev = [], None\n    for i in ids:\n        if i != prev and i != blank:\n            out.append(vocab[i])\n        prev = i\n    return \"\".join(out)\nprint(ctc_greedy(best))\nprint(ctc_greedy([1, 2, 0, 2, 3]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Blank between two a's keeps both: \"caat\".",
+     "out": "cat\ncaat\n",
+     "vars": [
+      {
+       "n": "vocab",
+       "t": "list (5)",
+       "v": "['_', 'c', 'a', 't', ' ']",
+       "ch": true
+      },
+      {
+       "n": "frames",
+       "t": "list (10)",
+       "v": "['c', 'c', '_', 'a', 'a', '_', '_', 't', 't', '_']",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "P",
+       "t": "ndarray float64 [10, 5]",
+       "v": "[0.05, 0.8, 0.05, 0.05, 0.05, 0.05, …]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "9",
+       "ch": true
+      },
+      {
+       "n": "ch",
+       "t": "str",
+       "v": "'_'",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "ndarray int64 [10]",
+       "v": "[1, 1, 0, 2, 2, 0, 0, 3, 3, 0]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Merge repeated letters, then remove blanks. What is left is the text.",
+    "interview": "Greedy decoding is fast; beam search with a language model (pyctcdecode, KenLM) fixes many spelling errors."
+   },
+   "takeaway": "Greedy CTC: collapse repeats, then drop blanks.",
+   "interview": {
+    "q": "How do you improve CTC output beyond greedy decoding?",
+    "a": "Beam search with a language model (shallow fusion) and hotword boosting for domain terms."
+   }
+  },
+  {
+   "title": "Word error rate",
+   "code": "def wer(ref, hyp):\n    r, h = ref.split(), hyp.split()\n    d = np.zeros((len(r) + 1, len(h) + 1), dtype=int)\n    d[:, 0], d[0, :] = range(len(r) + 1), range(len(h) + 1)\n    for i in range(1, len(r) + 1):\n        for j in range(1, len(h) + 1):\n            cost = r[i - 1] != h[j - 1]\n            d[i, j] = min(d[i-1, j] + 1, d[i, j-1] + 1,\n                          d[i-1, j-1] + cost)\n    return d[-1, -1] / len(r)\nprint(wer(\"book a cab to pune\", \"book cab to poona\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "One deletion + one substitution over 5 words = 0.4.",
+     "out": "0.4\n",
+     "vars": [
+      {
+       "n": "vocab",
+       "t": "list (5)",
+       "v": "['_', 'c', 'a', 't', ' ']",
+       "ch": true
+      },
+      {
+       "n": "frames",
+       "t": "list (10)",
+       "v": "['c', 'c', '_', 'a', 'a', '_', '_', 't', 't', '_']",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "P",
+       "t": "ndarray float64 [10, 5]",
+       "v": "[0.05, 0.8, 0.05, 0.05, 0.05, 0.05, …]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "9",
+       "ch": true
+      },
+      {
+       "n": "ch",
+       "t": "str",
+       "v": "'_'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Word error rate counts how many words were wrong, missing or extra, divided by the number of words said.",
+    "interview": "WER = (S + D + I) / N via edit distance; report per domain and accent, and normalise text (case, numbers) first. Whisper-style encoder-decoders skip CTC and generate text directly."
+   },
+   "takeaway": "WER = (substitutions + deletions + insertions) / reference words.",
+   "interview": {
+    "q": "How is word error rate computed?",
+    "a": "Edit distance between reference and hypothesis word sequences (substitutions + deletions + insertions) divided by the number of reference words."
+   }
+  }
+ ],
+ "kind": "code"
+}

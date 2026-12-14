@@ -1,0 +1,77 @@
+{
+ "slug": "sentence-embeddings-by-mean-pooling",
+ "part": 1,
+ "order": 1,
+ "title": "Sentence embeddings by mean pooling",
+ "summary": "An encoder gives one vector per token. Averaging them, ignoring padding via the attention mask, gives one vector per sentence: the idea behind sentence-transformers.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One vector per token",
+   "code": "batch = tok([\"refund my order\", \"reset my password now\"],\n            padding=True, return_tensors=\"pt\")\nprint(batch[\"attention_mask\"])\nwith torch.no_grad():\n    out = model(**batch).last_hidden_state\nprint(out.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The shorter sentence is padded; mask 0 marks padding."
+    },
+    {
+     "to": 6,
+     "say": "(sentences, tokens, hidden size): a vector for every token."
+    }
+   ],
+   "explain": {
+    "beginner": "The encoder outputs one vector for each token, including padding.",
+    "interview": "last_hidden_state is (batch, seq_len, hidden). A tiny untrained BERT here keeps it offline; real systems use trained models like all-MiniLM-L6-v2."
+   },
+   "takeaway": "Encoders output (batch, tokens, hidden) token vectors.",
+   "interview": {
+    "q": "What shape is BERT's last_hidden_state?",
+    "a": "(batch size, sequence length, hidden size), one contextual vector per token."
+   }
+  },
+  {
+   "title": "Masked mean pooling",
+   "setup": "batch = tok([\"refund my order\", \"reset my password now\"],\n            padding=True, return_tensors=\"pt\")\nwith torch.no_grad():\n    out = model(**batch).last_hidden_state\n",
+   "code": "mask = batch[\"attention_mask\"].unsqueeze(-1).float()\nsummed = (out * mask).sum(dim=1)\ncounts = mask.sum(dim=1)\nemb = summed / counts\nprint(emb.shape)\nemb = torch.nn.functional.normalize(emb, dim=1)\nprint(emb.norm(dim=1))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "One 16-number vector per sentence; padding was ignored."
+    },
+    {
+     "to": 7,
+     "say": "Normalising makes dot product equal cosine similarity."
+    }
+   ],
+   "explain": {
+    "beginner": "Average the token vectors, skipping padding, to get one vector per sentence.",
+    "interview": "Mean pooling beats taking [CLS] for untuned BERT; sentence-transformers fine-tunes with contrastive loss so pooled vectors are meaningful."
+   },
+   "takeaway": "Sentence vector = masked mean of token vectors, then normalise.",
+   "interview": {
+    "q": "Why mask padding when mean pooling?",
+    "a": "Padding vectors are not real words; including them would change the average depending on batch padding length."
+   }
+  },
+  {
+   "title": "Why the training matters",
+   "code": "pairs = [(\"refund my order\", \"my order is late\"),\n         (\"refund my order\", \"the cat sat on the mat\")]\ndef embed(s):\n    b = tok([s], return_tensors=\"pt\")\n    with torch.no_grad():\n        return model(**b).last_hidden_state.mean(1)[0]\nfor a, b in pairs:\n    sim = torch.cosine_similarity(embed(a), embed(b), 0)\n    print(round(sim.item(), 2))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Untrained weights: any ranking here is luck, not meaning."
+    }
+   ],
+   "explain": {
+    "beginner": "Pooling only gives good sentence vectors if the model was trained to make similar sentences close.",
+    "interview": "Bi-encoders (sentence-transformers) are trained on pairs with contrastive loss (MultipleNegativesRankingLoss); cross-encoders score pairs jointly and are better for reranking."
+   },
+   "takeaway": "Pooling works only with contrastively trained encoders.",
+   "interview": {
+    "q": "Bi-encoder vs cross-encoder?",
+    "a": "A bi-encoder embeds each text separately (fast, indexable, for retrieval); a cross-encoder reads both texts together (slower, more accurate, for reranking)."
+   }
+  }
+ ],
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers import BertConfig, BertModel, BertTokenizerFast\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\n_c = [\"the cat sat on the mat\", \"a dog ran in the park\", \"refund my order\",\n      \"my order is late\", \"reset my password\"]\n_t = Tokenizer(models.WordLevel(unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(_c, trainers.WordLevelTrainer(special_tokens=[\"[PAD]\", \"[UNK]\", \"[CLS]\", \"[SEP]\"]))\ntok = transformers.PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\")\ntorch.manual_seed(0)\nmodel = BertModel(BertConfig(vocab_size=len(tok), hidden_size=16, num_hidden_layers=1, num_attention_heads=2, intermediate_size=32)).eval()\n"
+}

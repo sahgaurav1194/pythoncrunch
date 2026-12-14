@@ -30,6 +30,13 @@ ROLES = [
      [("DV", "Devinterview-io / sql-interview-questions", "https://github.com/Devinterview-io/sql-interview-questions"),
       ("LZ", "learning-zone / sql-basics", "https://github.com/learning-zone/sql-basics"),
       ("BA", "bregman-arie / devops-exercises (databases)", "https://github.com/bregman-arie/devops-exercises/tree/master/topics/databases")]),
+    ("ds", "data-scientist", "Data Scientist", "statistics",
+     "Statistics, A/B tests, causal inference, regression and data visualization.",
+     [("PS", "Bruce, Bruce & Gedeck / Practical Statistics for Data Scientists, 2nd ed. (book)", "https://www.oreilly.com/library/view/practical-statistics-for/9781492072935/"),
+      ("IB", "Peng Shao / Inside the Machine Learning Interview (book)", "https://leanpub.com/insidethemachinelearninginterview")]),
+    ("de", "data-engineer", "Data Engineer", "data-engineering",
+     "Pipelines, warehousing and modelling, Kafka and streaming, lakes and table formats, NoSQL and data quality.",
+     [("FD", "Reis & Housley / Fundamentals of Data Engineering (book)", "https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/")]),
     ("sd", "backend-engineer", "Backend Engineer", "system-design",
      "System design: scaling, caching, databases, queues and classic design problems.",
      [("SP", "donnemartin / system-design-primer", "https://github.com/donnemartin/system-design-primer"),
@@ -61,6 +68,9 @@ ROLES = [
       ("HU", "Chip Huyen / AI Engineering (book)", "https://www.oreilly.com/library/view/ai-engineering/9781098166298/")]),
     ("dsa", "coding-interview", "Coding Interview (DSA)", "dsa",
      "Arrays, hashing, two pointers, trees, graphs, heaps, dynamic programming and backtracking.",
+     []),
+    ("pf", "behavioral-and-product", "Problem Framing & Behavioral", "problem-framing",
+     "Framing business problems, communication, STAR stories, responsible AI governance and engineering craft.",
      []),
 ]
 LEVEL = {"E": "Easy", "M": "Medium", "H": "Hard"}

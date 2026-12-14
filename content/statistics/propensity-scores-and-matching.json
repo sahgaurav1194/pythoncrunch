@@ -1,0 +1,69 @@
+{
+ "slug": "propensity-scores-and-matching",
+ "part": 4,
+ "order": 3,
+ "title": "Propensity scores and matching",
+ "summary": "A propensity score is each unit's probability of being treated given its features. Matching or weighting on it balances treated and untreated groups on observed confounders.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The naive gap is biased",
+   "code": "naive = df[df.t == 1].spend.mean() - df[df.t == 0].spend.mean()\nprint(\"naive difference:\", round(naive, 1))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Long-tenure users were more likely to get the perk and spend more anyway."
+    }
+   ],
+   "explain": {
+    "beginner": "Loyal customers got the perk more often, and loyal customers spend more anyway. The simple gap overstates the perk's effect (true effect: 10).",
+    "interview": "Selection bias: treatment assignment depends on a confounder (tenure)."
+   },
+   "takeaway": "When treatment depends on confounders, the raw gap is biased.",
+   "interview": {
+    "q": "Why is the naive treated-vs-untreated difference biased here?",
+    "a": "Treatment was more likely for long-tenure users, who spend more regardless; tenure confounds the comparison."
+   }
+  },
+  {
+   "title": "Estimate propensities",
+   "code": "lr = LogisticRegression().fit(df[[\"tenure\"]], df.t)\ndf[\"ps\"] = lr.predict_proba(df[[\"tenure\"]])[:, 1]\nprint(df.groupby(\"t\").ps.describe()[[\"mean\", \"min\", \"max\"]].round(2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Treated users have higher scores; overlap shows comparable users exist."
+    }
+   ],
+   "explain": {
+    "beginner": "Train a model to predict who got the perk from their features. That probability is the propensity score.",
+    "interview": "Check overlap (common support): units with scores near 0 or 1 have no comparable counterpart; trim them."
+   },
+   "takeaway": "Propensity = P(treated | features); check overlap.",
+   "interview": {
+    "q": "What is common support in propensity score methods?",
+    "a": "The range of propensity scores where both treated and untreated units exist; estimates outside it rely on extrapolation."
+   }
+  },
+  {
+   "title": "Inverse propensity weighting",
+   "setup": "lr = LogisticRegression().fit(df[[\"tenure\"]], df.t)\ndf[\"ps\"] = lr.predict_proba(df[[\"tenure\"]])[:, 1]\n",
+   "code": "w = np.where(df.t == 1, 1 / df.ps, 1 / (1 - df.ps))\nt1 = np.average(df.spend[df.t == 1], weights=w[df.t == 1])\nt0 = np.average(df.spend[df.t == 0], weights=w[df.t == 0])\nprint(\"IPW estimate:\", round(t1 - t0, 1))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Weighting balances tenure: the estimate lands near the true effect of 10."
+    }
+   ],
+   "explain": {
+    "beginner": "Give extra weight to people who got an unlikely treatment, so both groups look alike on tenure.",
+    "interview": "IPW estimates the average treatment effect; extreme weights add variance (clip or stabilise). Only observed confounders are handled; unobserved ones still bias results."
+   },
+   "takeaway": "IPW reweights units by 1/propensity to balance groups.",
+   "interview": {
+    "q": "What is the main limitation of propensity score methods?",
+    "a": "They only adjust for observed confounders; unmeasured confounding still biases the estimate."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import LogisticRegression\nrng = np.random.default_rng(0)\nn = 2000\ntenure = rng.uniform(0, 10, n)\ntreated = rng.random(n) < 1 / (1 + np.exp(-(tenure - 5) / 2))\nspend = 50 + 8 * tenure + 10 * treated + rng.normal(0, 5, n)\ndf = pd.DataFrame({\"tenure\": tenure, \"t\": treated.astype(int), \"spend\": spend})\n"
+}

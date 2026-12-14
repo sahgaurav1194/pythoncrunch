@@ -1,0 +1,379 @@
+{
+ "slug": "sessionizing-events",
+ "part": 9,
+ "order": 5,
+ "title": "Sessionizing events",
+ "summary": "Group a user's clickstream into sessions: a new session starts when the gap since the previous event exceeds a timeout (30 minutes). Window functions do it in three steps.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Gap since the previous event",
+   "sql": "SELECT user_id, ts, page,\n       ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap\nFROM events\nORDER BY user_id, ts;",
+   "explain": {
+    "beginner": "For each click, compute how many minutes passed since that user's previous click. (ts is in minutes.)",
+    "interview": "LAG over a per-user ordered window; the first event has NULL gap."
+   },
+   "takeaway": "LAG(ts) per user gives the gap since the last event.",
+   "interview": {
+    "q": "What does LAG do?",
+    "a": "Returns a value from a previous row in the window (by the ORDER BY), e.g. the previous event's timestamp for the same user."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "user_id",
+       "ts",
+       "page",
+       "gap"
+      ],
+      "rows": [
+       [
+        "u1",
+        0,
+        "home",
+        null
+       ],
+       [
+        "u1",
+        5,
+        "search",
+        5
+       ],
+       [
+        "u1",
+        12,
+        "item",
+        7
+       ],
+       [
+        "u1",
+        80,
+        "home",
+        68
+       ],
+       [
+        "u1",
+        95,
+        "cart",
+        15
+       ],
+       [
+        "u2",
+        3,
+        "home",
+        null
+       ],
+       [
+        "u2",
+        50,
+        "item",
+        47
+       ]
+      ],
+      "total": 7
+     },
+     "tables": [
+      {
+       "name": "events",
+       "cols": [
+        "user_id",
+        "ts",
+        "page"
+       ],
+       "rows": [
+        [
+         "u1",
+         0,
+         "home"
+        ],
+        [
+         "u1",
+         5,
+         "search"
+        ],
+        [
+         "u1",
+         12,
+         "item"
+        ],
+        [
+         "u1",
+         80,
+         "home"
+        ],
+        [
+         "u1",
+         95,
+         "cart"
+        ],
+        [
+         "u2",
+         3,
+         "home"
+        ],
+        [
+         "u2",
+         50,
+         "item"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Flag new sessions and number them",
+   "sql": "WITH g AS (\n  SELECT *, ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap\n  FROM events),\nf AS (\n  SELECT *, CASE WHEN gap IS NULL OR gap > 30 THEN 1 ELSE 0 END AS new_s\n  FROM g)\nSELECT user_id, ts, page,\n       SUM(new_s) OVER (PARTITION BY user_id ORDER BY ts) AS session_no\nFROM f ORDER BY user_id, ts;",
+   "explain": {
+    "beginner": "Mark a 1 whenever a session starts, then a running total of those marks numbers the sessions.",
+    "interview": "Running SUM of a start flag is the standard \"gaps and islands\" trick."
+   },
+   "takeaway": "Running sum of a new-session flag = session number.",
+   "interview": {
+    "q": "How do you sessionize clickstream data in SQL?",
+    "a": "Compute the gap with LAG, flag gaps over the timeout as new sessions, and take a running SUM of the flags per user as the session id."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "result": {
+      "cols": [
+       "user_id",
+       "ts",
+       "page",
+       "session_no"
+      ],
+      "rows": [
+       [
+        "u1",
+        0,
+        "home",
+        1
+       ],
+       [
+        "u1",
+        5,
+        "search",
+        1
+       ],
+       [
+        "u1",
+        12,
+        "item",
+        1
+       ],
+       [
+        "u1",
+        80,
+        "home",
+        2
+       ],
+       [
+        "u1",
+        95,
+        "cart",
+        2
+       ],
+       [
+        "u2",
+        3,
+        "home",
+        1
+       ],
+       [
+        "u2",
+        50,
+        "item",
+        2
+       ]
+      ],
+      "total": 7
+     },
+     "tables": [
+      {
+       "name": "events",
+       "cols": [
+        "user_id",
+        "ts",
+        "page"
+       ],
+       "rows": [
+        [
+         "u1",
+         0,
+         "home"
+        ],
+        [
+         "u1",
+         5,
+         "search"
+        ],
+        [
+         "u1",
+         12,
+         "item"
+        ],
+        [
+         "u1",
+         80,
+         "home"
+        ],
+        [
+         "u1",
+         95,
+         "cart"
+        ],
+        [
+         "u2",
+         3,
+         "home"
+        ],
+        [
+         "u2",
+         50,
+         "item"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Session metrics",
+   "sql": "WITH g AS (\n  SELECT *, ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap\n  FROM events),\ns AS (\n  SELECT *, SUM(CASE WHEN gap IS NULL OR gap > 30 THEN 1 ELSE 0 END)\n         OVER (PARTITION BY user_id ORDER BY ts) AS session_no\n  FROM g)\nSELECT user_id, session_no, COUNT(*) AS events,\n       MAX(ts) - MIN(ts) AS minutes\nFROM s GROUP BY user_id, session_no;",
+   "explain": {
+    "beginner": "Once each event has a session number, group by it to get events and duration per session.",
+    "interview": "Sessions feed engagement metrics (sessions per user, length, bounce rate). In streaming systems, session windows do this continuously."
+   },
+   "takeaway": "Group by (user, session) for session metrics.",
+   "interview": {
+    "q": "What is a session window in stream processing?",
+    "a": "A window per key that closes after a period of inactivity, so its length varies with user activity, unlike fixed tumbling windows."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "result": {
+      "cols": [
+       "user_id",
+       "session_no",
+       "events",
+       "minutes"
+      ],
+      "rows": [
+       [
+        "u1",
+        1,
+        3,
+        12
+       ],
+       [
+        "u1",
+        2,
+        2,
+        15
+       ],
+       [
+        "u2",
+        1,
+        1,
+        0
+       ],
+       [
+        "u2",
+        2,
+        1,
+        0
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "events",
+       "cols": [
+        "user_id",
+        "ts",
+        "page"
+       ],
+       "rows": [
+        [
+         "u1",
+         0,
+         "home"
+        ],
+        [
+         "u1",
+         5,
+         "search"
+        ],
+        [
+         "u1",
+         12,
+         "item"
+        ],
+        [
+         "u1",
+         80,
+         "home"
+        ],
+        [
+         "u1",
+         95,
+         "cart"
+        ],
+        [
+         "u2",
+         3,
+         "home"
+        ],
+        [
+         "u2",
+         50,
+         "item"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

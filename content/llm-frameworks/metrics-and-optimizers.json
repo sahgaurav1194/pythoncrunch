@@ -1,0 +1,70 @@
+{
+ "slug": "metrics-and-optimizers",
+ "part": 0,
+ "order": 3,
+ "title": "Metrics and optimizers",
+ "summary": "Give DSPy a metric and a few labelled examples, and an optimizer like BootstrapFewShot picks demonstrations (or MIPROv2 rewrites instructions) to raise the score.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A metric and an evaluation",
+   "code": "lm = DummyLM({r: {\"sentiment\": \"negative\" if \"bad\" in r or \"awful\" in r\n                  or \"waste\" in r else \"positive\"} for r, _ in data})\ndspy.configure(lm=lm)\nev = Evaluate(devset=train, metric=metric, display_progress=False)\nprint(ev(dspy.Predict(Classify)).score)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "The fake LM gets \"not bad at all\" wrong: 5 of 6 = 83.33%."
+    }
+   ],
+   "explain": {
+    "beginner": "A metric is a function that says whether one prediction is right. Evaluate runs it over a dataset.",
+    "interview": "Metrics can be exact match, F1, or an LLM judge returning a score. Without a metric and dev set there is nothing to optimise."
+   },
+   "takeaway": "Define a metric and a dev set before optimising anything.",
+   "interview": {
+    "q": "What do you need before running a DSPy optimizer?",
+    "a": "A program, a metric function, and a small labelled training/dev set (tens of examples is often enough)."
+   }
+  },
+  {
+   "title": "BootstrapFewShot",
+   "setup": "lm = DummyLM({r: {\"sentiment\": s} for r, s in data})\ndspy.configure(lm=lm)\n",
+   "code": "opt = dspy.BootstrapFewShot(metric=metric, max_bootstrapped_demos=2,\n                            max_labeled_demos=2)\ncompiled = opt.compile(dspy.Predict(Classify), trainset=train)\nprint(len(compiled.demos))\nprint([d.review for d in compiled.demos])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "The optimizer kept examples whose traces passed the metric."
+    }
+   ],
+   "explain": {
+    "beginner": "The optimizer runs the program on training examples and keeps the successful ones as examples inside the prompt.",
+    "interview": "BootstrapFewShot collects passing traces as demos; MIPROv2 also proposes and searches instructions; GEPA uses reflective prompt evolution. Compiled programs save with .save() and load with .load()."
+   },
+   "takeaway": "Optimizers tune demos and instructions against your metric.",
+   "interview": {
+    "q": "What does BootstrapFewShot do?",
+    "a": "Runs a teacher program over the trainset, keeps traces that pass the metric, and inserts them as few-shot demonstrations in the student's prompts."
+   }
+  },
+  {
+   "title": "Demos go into the prompt",
+   "setup": "lm = DummyLM({r: {\"sentiment\": s} for r, s in data})\ndspy.configure(lm=lm)\nopt = dspy.BootstrapFewShot(metric=metric, max_bootstrapped_demos=2, max_labeled_demos=2)\ncompiled = opt.compile(dspy.Predict(Classify), trainset=train)\n",
+   "code": "lm2 = DummyLM({\"meh\": {\"sentiment\": \"negative\"}})\ndspy.configure(lm=lm2)\ncompiled(review=\"meh\")\nroles = [m[\"role\"] for m in lm2.history[-1][\"messages\"]]\nprint(roles)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "system + (user, assistant) per demo + the real question."
+    }
+   ],
+   "explain": {
+    "beginner": "The chosen examples are sent as earlier turns of the conversation before the real question.",
+    "interview": "Optimised prompts are model-specific: re-compile when you switch models. Keep a held-out set to check the gain is real."
+   },
+   "takeaway": "Compiled demos become example turns in the prompt.",
+   "interview": {
+    "q": "Why re-run optimisation when changing the underlying LLM?",
+    "a": "The best instructions and demos depend on the model; a prompt tuned for one model can underperform on another."
+   }
+  }
+ ],
+ "setup": "import logging, os\nos.environ[\"TQDM_DISABLE\"] = \"1\"\nlogging.disable(logging.CRITICAL)\nimport dspy\nfrom dspy.utils.dummies import DummyLM\nfrom dspy.evaluate import Evaluate\nclass Classify(dspy.Signature):\n    \"\"\"Classify the sentiment of a review.\"\"\"\n    review: str = dspy.InputField()\n    sentiment: str = dspy.OutputField(desc=\"positive or negative\")\ndata = [(\"love it\", \"positive\"), (\"great buy\", \"positive\"),\n        (\"bad fit\", \"negative\"), (\"awful\", \"negative\"),\n        (\"not bad at all\", \"positive\"), (\"waste of money\", \"negative\")]\ntrain = [dspy.Example(review=r, sentiment=s).with_inputs(\"review\") for r, s in data]\ndef metric(ex, pred, trace=None):\n    return ex.sentiment == pred.sentiment\n"
+}

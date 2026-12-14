@@ -1,0 +1,70 @@
+{
+ "slug": "an-index-and-a-query-engine",
+ "part": 1,
+ "order": 2,
+ "title": "An index and a query engine",
+ "summary": "VectorStoreIndex embeds nodes; as_query_engine retrieves the top matches and asks the LLM to answer from them. Simple keyword embeddings and a fake LLM keep it offline.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Build the index",
+   "code": "index = VectorStoreIndex.from_documents(docs)\nprint(type(index).__name__, len(index.docstore.docs))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Every chunk was embedded and stored (in memory here)."
+    }
+   ],
+   "explain": {
+    "beginner": "The index turns every chunk into a vector and stores it so it can be searched.",
+    "interview": "Settings sets global embed_model and llm (OpenAI, Bedrock, local HF models in real use). Swap the default in-memory store for a vector DB (pgvector, Qdrant, Pinecone) via StorageContext."
+   },
+   "takeaway": "VectorStoreIndex embeds and stores nodes.",
+   "interview": {
+    "q": "How do you persist a LlamaIndex index?",
+    "a": "index.storage_context.persist(dir) and load_index_from_storage, or use an external vector store integration."
+   }
+  },
+  {
+   "title": "Ask a question",
+   "setup": "index = VectorStoreIndex.from_documents(docs)\n",
+   "code": "qe = index.as_query_engine(similarity_top_k=1)\nresp = qe.query(\"When will my refund money arrive?\")\nprint(resp.response)\nprint([n.node.metadata[\"src\"] for n in resp.source_nodes])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Retrieve → put chunks in a prompt template → LLM answers."
+    }
+   ],
+   "explain": {
+    "beginner": "The query engine finds the best chunk, puts it in a prompt, and the LLM answers from it.",
+    "interview": "source_nodes give citations; response modes (compact, refine, tree_summarize) control how many chunks go into how many LLM calls."
+   },
+   "takeaway": "Query engine = retriever + prompt template + LLM, with sources.",
+   "interview": {
+    "q": "What does a LlamaIndex query engine do?",
+    "a": "Retrieves relevant nodes, fills a QA prompt with them, calls the LLM to synthesise an answer, and returns it with source nodes."
+   }
+  },
+  {
+   "title": "The prompt template",
+   "setup": "index = VectorStoreIndex.from_documents(docs)\n",
+   "code": "qe = index.as_query_engine()\ntmpl = qe.get_prompts()[\"response_synthesizer:text_qa_template\"]\nprint(tmpl.get_template()[:180])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Context first, then the instruction to answer only from it."
+    }
+   ],
+   "explain": {
+    "beginner": "You can read (and change) the prompt the engine uses.",
+    "interview": "update_prompts lets you customise instructions, e.g. \"say you don't know\" or citation formats."
+   },
+   "takeaway": "Inspect and override prompts with get_prompts / update_prompts.",
+   "interview": {
+    "q": "How would you reduce hallucinations in a LlamaIndex RAG app?",
+    "a": "Tighten the QA prompt to answer only from context, set a similarity cutoff, return sources, and evaluate faithfulness."
+   }
+  }
+ ],
+ "setup": "import logging\nlogging.disable(logging.CRITICAL)\nfrom llama_index.core import Document, VectorStoreIndex, Settings\nfrom llama_index.core.embeddings import BaseEmbedding\nfrom llama_index.core.llms import CustomLLM, CompletionResponse, LLMMetadata\nfrom llama_index.core.llms.callbacks import llm_completion_callback\nVOC = [\"refund\", \"password\", \"delivery\", \"ship\", \"money\", \"login\", \"late\", \"card\"]\nclass KeywordEmbedding(BaseEmbedding):\n    def _vec(self, t):\n        return [float(t.lower().count(w)) + 0.01 for w in VOC]\n    def _get_text_embedding(self, t): return self._vec(t)\n    def _get_query_embedding(self, q): return self._vec(q)\n    async def _aget_query_embedding(self, q): return self._vec(q)\nclass QuoteLLM(CustomLLM):\n    @property\n    def metadata(self): return LLMMetadata(model_name=\"quote\")\n    @llm_completion_callback()\n    def complete(self, prompt, formatted=False, **kw):\n        ctx = prompt.split(\"---------------------\")[1].strip().splitlines()\n        return CompletionResponse(text=\"Per the docs: \" + ctx[-1])\n    @llm_completion_callback()\n    def stream_complete(self, prompt, formatted=False, **kw):\n        yield self.complete(prompt)\nSettings.embed_model = KeywordEmbedding()\nSettings.llm = QuoteLLM()\ndocs = [Document(text=\"Refunds go back to your card within 5 days.\", metadata={\"src\": \"refunds.md\"}),\n        Document(text=\"Reset your password from the login page.\", metadata={\"src\": \"auth.md\"}),\n        Document(text=\"Orders ship in 2 days; late delivery gets a coupon.\", metadata={\"src\": \"shipping.md\"})]\n"
+}

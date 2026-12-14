@@ -1,0 +1,69 @@
+{
+ "slug": "a-ticketing-tool-with-approval",
+ "part": 3,
+ "order": 4,
+ "title": "A ticketing tool with approval",
+ "summary": "An agent tool that writes to an enterprise system (like a ticketing API) needs a typed schema, least-privilege auth, an idempotency key and a human approval step for risky actions.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A typed tool",
+   "code": "class CreateTicket(BaseModel):\n    \"\"\"Open an incident ticket in the IT service desk.\"\"\"\n    title: str = Field(max_length=80)\n    priority: int = Field(ge=1, le=4, description=\"1 = critical\")\n    service: str\nprint(json.dumps(CreateTicket.model_json_schema()[\"properties\"],\n                 indent=None)[:200])\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "This schema is what the LLM sees as the tool definition."
+    }
+   ],
+   "explain": {
+    "beginner": "The tool's input is described by a typed model, which becomes the schema the agent fills in.",
+    "interview": "Tight schemas (enums, ranges, lengths) reduce bad tool calls; the docstring becomes the tool description."
+   },
+   "takeaway": "Define agent tools with typed, constrained schemas.",
+   "interview": {
+    "q": "How do you reduce invalid tool calls from an LLM agent?",
+    "a": "Use strict schemas with enums and ranges, clear descriptions, validate arguments before execution, and return helpful errors so the model can retry."
+   }
+  },
+  {
+   "title": "Human approval for risky calls",
+   "code": "def create_ticket(args: CreateTicket, approve) -> dict:\n    if args.priority == 1 and not approve(args):\n        return {\"status\": \"rejected by human\"}\n    key = str(uuid.uuid5(uuid.NAMESPACE_URL, args.model_dump_json()))\n    r = api.post(\"/incidents\", json=args.model_dump(),\n                 headers={\"Idempotency-Key\": key})\n    return r.json()\np1 = CreateTicket(title=\"Payments down\", priority=1, service=\"pay\")\nprint(create_ticket(p1, approve=lambda a: False))\nprint(create_ticket(p1, approve=lambda a: True))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "P1 pages people at night: a human must confirm."
+    }
+   ],
+   "explain": {
+    "beginner": "For serious tickets the agent pauses and asks a person before creating them.",
+    "interview": "Human-in-the-loop gates go on high-impact or irreversible actions; in LangGraph this is an interrupt. Log who approved what."
+   },
+   "takeaway": "Gate high-impact tool calls behind human approval.",
+   "interview": {
+    "q": "Which agent actions need human approval?",
+    "a": "Irreversible, costly or high-impact ones: payments, deletions, external messages, paging on-call, access changes."
+   }
+  },
+  {
+   "title": "Idempotency on retries",
+   "setup": "def create_ticket(args, approve=lambda a: True):\n    key = str(uuid.uuid5(uuid.NAMESPACE_URL, args.model_dump_json()))\n    return api.post(\"/incidents\", json=args.model_dump(),\n                    headers={\"Idempotency-Key\": key}).json()\n",
+   "code": "t = CreateTicket(title=\"VPN slow\", priority=3, service=\"vpn\")\nfirst = create_ticket(t)\nretry = create_ticket(t)\nprint(first[\"id\"], retry[\"id\"], len(created))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Same key → the server returns the same ticket, no duplicate."
+    }
+   ],
+   "explain": {
+    "beginner": "If the agent retries, the same key makes sure only one ticket exists.",
+    "interview": "Agents retry and loop; idempotency keys on write APIs prevent duplicate side effects. Pair with audit logs and scoped service-account tokens."
+   },
+   "takeaway": "Idempotency keys make retried writes safe.",
+   "interview": {
+    "q": "Why do agent tools that write data need idempotency keys?",
+    "a": "Agents and networks retry; a key lets the server recognise a repeated request and return the original result instead of creating duplicates."
+   }
+  }
+ ],
+ "setup": "import httpx, json, uuid\nfrom pydantic import BaseModel, Field\ncreated = {}\ndef handler(req):\n    key = req.headers[\"Idempotency-Key\"]\n    if key not in created:\n        created[key] = {\"id\": f\"INC-{100 + len(created)}\",\n                        **json.loads(req.content)}\n    return httpx.Response(201, json=created[key])\napi = httpx.Client(base_url=\"https://itsm.example.com\",\n                   transport=httpx.MockTransport(handler))\nclass CreateTicket(BaseModel):\n    title: str = Field(max_length=80)\n    priority: int = Field(ge=1, le=4)\n    service: str\n"
+}

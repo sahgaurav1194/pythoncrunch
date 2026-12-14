@@ -1,0 +1,68 @@
+{
+ "slug": "designing-an-a-b-test",
+ "part": 3,
+ "order": 1,
+ "title": "Designing an A/B test",
+ "summary": "An A/B test randomly splits users, measures a pre-chosen metric, and compares groups. Randomisation makes the groups alike, so the difference is caused by the change.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Randomise by user",
+   "code": "import hashlib\ndef bucket(user_id, salt=\"checkout-v2\"):\n    h = hashlib.sha256(f\"{salt}:{user_id}\".encode()).hexdigest()\n    return \"B\" if int(h, 16) % 100 < 50 else \"A\"\nprint([bucket(u) for u in range(10)])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Hashing the user id with a per-experiment salt gives a stable 50/50 split."
+    }
+   ],
+   "explain": {
+    "beginner": "Each user is assigned to A or B by a fixed rule that looks random, so the same user always sees the same version.",
+    "interview": "Randomise on the unit you analyse (user, not page view). Salting per experiment keeps assignments independent across experiments."
+   },
+   "takeaway": "Randomise by a stable unit (user id hash + experiment salt).",
+   "interview": {
+    "q": "Why randomise by user rather than by page view?",
+    "a": "So each user has a consistent experience and observations are independent at the analysis unit; per-view randomisation mixes exposures and breaks independence."
+   }
+  },
+  {
+   "title": "Analyse the result",
+   "code": "conv = np.array([1180, 1290])\nusers = np.array([12000, 12000])\nz, p = proportions_ztest(conv, users)\nprint(\"rates:\", (conv / users).round(4), \"p =\", round(p, 4))\nlo, hi = confint_proportions_2indep(conv[1], users[1],\n                                    conv[0], users[0])\nprint(f\"lift CI: [{lo:.4f}, {hi:.4f}]\")\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "B converts better; the interval for the difference excludes zero."
+    }
+   ],
+   "explain": {
+    "beginner": "Compare conversion rates with a test and give an interval for the difference.",
+    "interview": "Two-proportion z-test for rates; Welch t-test for means. Report absolute and relative lift with intervals."
+   },
+   "takeaway": "Two-proportion z-test plus a CI for the lift.",
+   "interview": {
+    "q": "How do you analyse a conversion-rate A/B test?",
+    "a": "Compute each group's rate, run a two-proportion z-test (or chi-square), and report the difference with a confidence interval."
+   }
+  },
+  {
+   "title": "Pitfalls checklist",
+   "code": "pitfalls = [\"novelty effect: run full weeks\",\n            \"network effects: randomise by cluster\",\n            \"ratio metrics: delta method\",\n            \"peeking: fix duration or use sequential tests\"]\nfor x in pitfalls:\n    print(\"-\", x)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Common ways experiments go wrong."
+    }
+   ],
+   "explain": {
+    "beginner": "Experiments have traps: users reacting just because something is new, users affecting each other, and checking results too often.",
+    "interview": "Ratio metrics (clicks per session) need the delta method or bootstrap because sessions per user vary. Marketplaces need cluster or switchback designs."
+   },
+   "takeaway": "Watch novelty, interference, ratio metrics and peeking.",
+   "interview": {
+    "q": "Why do marketplace experiments need special designs?",
+    "a": "Treatment and control share supply or demand, so changes in one group affect the other (interference); cluster, geo or switchback randomisation helps."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom scipy import stats\nfrom statsmodels.stats.proportion import proportions_ztest, confint_proportions_2indep\nrng = np.random.default_rng(11)\n"
+}

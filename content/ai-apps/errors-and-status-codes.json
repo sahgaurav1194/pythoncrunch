@@ -1,0 +1,68 @@
+{
+ "slug": "errors-and-status-codes",
+ "part": 0,
+ "order": 3,
+ "title": "Errors and status codes",
+ "summary": "Return the right HTTP status: 201 for created, 404 when something is missing, 400/422 for bad input, 401/403 for auth problems, 429 for rate limits, 5xx for server faults.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "404 with HTTPException",
+   "code": "app = FastAPI()\ndb = {1: \"Asha\"}\n\n@app.get(\"/users/{uid}\")\ndef get(uid: int):\n    if uid not in db:\n        raise HTTPException(status_code=404, detail=\"user not found\")\n    return {\"name\": db[uid]}\nc = TestClient(app)\nprint(c.get(\"/users/1\").json(), c.get(\"/users/7\").status_code)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Raising HTTPException stops the handler and sends the error."
+    }
+   ],
+   "explain": {
+    "beginner": "When something does not exist, raise an exception with status 404 and a message.",
+    "interview": "Raise rather than return error dicts, so status codes are right and middleware sees them."
+   },
+   "takeaway": "raise HTTPException(status_code, detail) for expected errors.",
+   "interview": {
+    "q": "Which status codes would you use for \"not found\", \"bad input\" and \"not allowed\"?",
+    "a": "404 for missing resources, 400 or 422 for invalid input, 401 when not authenticated and 403 when authenticated but not allowed."
+   }
+  },
+  {
+   "title": "201 Created",
+   "code": "app = FastAPI()\nitems = []\n\n@app.post(\"/items\", status_code=status.HTTP_201_CREATED)\ndef add(name: str):\n    items.append(name)\n    return {\"id\": len(items), \"name\": name}\nr = TestClient(app).post(\"/items?name=pen\")\nprint(r.status_code, r.json())\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Creating something returns 201, not 200."
+    }
+   ],
+   "explain": {
+    "beginner": "Successful creation uses status 201.",
+    "interview": "Correct codes let clients and gateways behave well: retries, caching and monitoring rely on them."
+   },
+   "takeaway": "Use 201 for creation; status codes are part of your contract.",
+   "interview": {
+    "q": "Which HTTP methods are idempotent?",
+    "a": "GET, PUT and DELETE (and HEAD, OPTIONS) are idempotent; POST is not, so retried POSTs need idempotency keys."
+   }
+  },
+  {
+   "title": "A custom exception handler",
+   "code": "from fastapi.responses import JSONResponse\nclass QuotaExceeded(Exception):\n    pass\napp = FastAPI()\n\n@app.exception_handler(QuotaExceeded)\ndef quota(request, exc):\n    return JSONResponse({\"error\": \"quota exceeded\"}, status_code=429,\n                        headers={\"Retry-After\": \"60\"})\n@app.get(\"/generate\")\ndef gen():\n    raise QuotaExceeded()\nr = TestClient(app).get(\"/generate\")\nprint(r.status_code, r.headers[\"retry-after\"], r.json())\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "The handler turned QuotaExceeded into a 429 with Retry-After."
+    }
+   ],
+   "explain": {
+    "beginner": "One handler turns your own error type into a consistent HTTP response everywhere.",
+    "interview": "Central handlers keep error formats uniform; 429 with Retry-After tells clients when to retry, which LLM APIs use heavily."
+   },
+   "takeaway": "Map domain errors to HTTP responses in one exception handler.",
+   "interview": {
+    "q": "What should a rate-limited API return?",
+    "a": "429 Too Many Requests with a Retry-After header so clients can back off correctly."
+   }
+  }
+ ],
+ "setup": "from fastapi import FastAPI, HTTPException, status\nfrom fastapi.testclient import TestClient\n"
+}

@@ -1,0 +1,310 @@
+{
+ "slug": "orchestration-with-airflow",
+ "part": 6,
+ "order": 1,
+ "title": "Orchestration with Airflow",
+ "summary": "An orchestrator runs pipeline tasks in dependency order on a schedule, with retries, alerts and backfills. Airflow describes pipelines as Python DAGs.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A DAG in code",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 70,
+      "text": "@dag(schedule=\"@daily\", start_date=datetime(2026, 1, 1), catchup=False)",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 102,
+      "text": "def daily_sales():",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 134,
+      "text": "    raw = extract()",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 166,
+      "text": "    clean = transform(raw)",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 198,
+      "text": "    load(clean)",
+      "anchor": "start",
+      "hidden": true
+     },
+     {
+      "id": "k6",
+      "type": "text",
+      "x": 40,
+      "y": 230,
+      "text": "daily_sales()",
+      "anchor": "start",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "@dag sets the schedule.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "Each @task function becomes a node.",
+     "set": {
+      "k2": {
+       "hidden": false
+      },
+      "k3": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "Passing outputs wires dependencies: extract → transform → load.",
+     "set": {
+      "k4": {
+       "hidden": false
+      },
+      "k5": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k4",
+      "k5"
+     ]
+    },
+    {
+     "say": "Calling the function registers the DAG.",
+     "set": {
+      "k6": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k6"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Airflow lets you write a pipeline as a Python function where each step is a task, and runs it every day in order.",
+    "interview": "TaskFlow API (@dag, @task) passes small values via XCom; large data should go through storage (S3 paths, tables). catchup controls whether missed past runs are executed."
+   },
+   "takeaway": "An Airflow DAG = tasks + dependencies + schedule, written in Python.",
+   "interview": {
+    "q": "How should tasks pass large data in Airflow?",
+    "a": "Write it to storage (object store or table) and pass the path or table name; XCom is meant for small metadata."
+   }
+  },
+  {
+   "title": "The DAG graph",
+   "scene": {
+    "els": [
+     {
+      "id": "e",
+      "type": "box",
+      "label": "extract",
+      "x": 98,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "transform",
+      "x": 272,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "l",
+      "type": "box",
+      "label": "load",
+      "x": 448,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "n",
+      "type": "box",
+      "label": "notify",
+      "x": 622,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "e",
+      "to": "t",
+      "id": "e>t"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "l",
+      "id": "t>l"
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "n",
+      "id": "l>n"
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 400,
+      "y": 330,
+      "label": "data quality check",
+      "tone": "yellow",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "q",
+      "id": "t>q"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "l",
+      "id": "q>l",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Tasks run when their upstream tasks succeed.",
+     "hot": [
+      "e",
+      "t"
+     ],
+     "set": {
+      "q>l": {
+       "hidden": false
+      }
+     }
+    },
+    {
+     "say": "Add a quality check that must pass before load.",
+     "hot": [
+      "q",
+      "t>q"
+     ]
+    },
+    {
+     "say": "Failures retry with backoff, then alert the owner.",
+     "hot": [
+      "l",
+      "n"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The graph shows which steps depend on which. A step starts only when the steps before it finish.",
+    "interview": "Set retries, retry_delay, SLAs and on_failure_callback. Tasks should be idempotent so retries and reruns are safe. Sensors or data-aware schedules (datasets/assets) trigger on upstream data."
+   },
+   "takeaway": "Tasks run in dependency order with retries; make each task idempotent.",
+   "interview": {
+    "q": "What makes an Airflow task safe to retry?",
+    "a": "Idempotence: it overwrites its own output partition (or uses MERGE) instead of appending, so running it twice gives the same result."
+   }
+  },
+  {
+   "title": "Other orchestrators",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 140,
+      "y": 120,
+      "label": "Rough fit",
+      "cols": [
+       "Airflow",
+       "Dagster",
+       "Prefect"
+      ],
+      "rows": [
+       "Ecosystem",
+       "Data-aware",
+       "Pythonic"
+      ],
+      "values": [
+       [
+        3,
+        2,
+        2
+       ],
+       [
+        2,
+        3,
+        2
+       ],
+       [
+        2,
+        2,
+        3
+       ]
+      ],
+      "fmt": "int"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Airflow: biggest ecosystem and operators.",
+     "hot": [
+      "g"
+     ]
+    },
+    {
+     "say": "Dagster: asset-centric with lineage built in; Prefect: plain-Python flows.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Several tools do the same job; Airflow is the most common in job postings.",
+    "interview": "Managed options: Amazon MWAA, Google Cloud Composer, Astronomer. Mention asset-based thinking: schedule on data arriving, not only on time."
+   },
+   "takeaway": "Airflow is the default; Dagster and Prefect add asset-centric and Pythonic styles.",
+   "interview": {
+    "q": "What is the difference between task-centric and asset-centric orchestration?",
+    "a": "Task-centric schedules steps; asset-centric models the tables or files produced, tracks their freshness and lineage, and materializes them when upstream assets change."
+   }
+  }
+ ],
+ "kind": "diagram"
+}
