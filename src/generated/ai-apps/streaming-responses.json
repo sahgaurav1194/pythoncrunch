@@ -1,0 +1,136 @@
+{
+ "slug": "streaming-responses",
+ "part": 0,
+ "order": 6,
+ "title": "Streaming responses",
+ "summary": "LLM apps stream tokens as they are generated. FastAPI's StreamingResponse sends chunks from a generator, often as Server-Sent Events.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Stream from a generator",
+   "code": "def fake_llm(prompt):\n    for word in [\"Papa\", \" says\", \" hello\", \"!\"]:\n        yield word\napp = FastAPI()\n\n@app.get(\"/chat\")\ndef chat(q: str):\n    return StreamingResponse(fake_llm(q), media_type=\"text/plain\")\nwith TestClient(app).stream(\"GET\", \"/chat?q=hi\") as r:\n    print(list(r.iter_text()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "The client receives pieces as they are produced.",
+     "out": "['Papa', ' says', ' hello', '!']\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "Response",
+       "v": "httpx2.Response",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of waiting for the full answer, the server sends words one at a time.",
+    "interview": "Streaming cuts time-to-first-token, which users perceive as speed. Generators can be sync or async."
+   },
+   "takeaway": "StreamingResponse sends a generator's chunks as they are ready.",
+   "interview": {
+    "q": "Why stream LLM responses?",
+    "a": "It lowers perceived latency (time to first token) and lets users read or cancel early."
+   }
+  },
+  {
+   "title": "Server-Sent Events format",
+   "code": "import json\ndef sse(prompt):\n    for tok in [\"Hi\", \" there\"]:\n        yield f\"data: {json.dumps({'token': tok})}\\n\\n\"\n    yield \"data: [DONE]\\n\\n\"\napp = FastAPI()\n\n@app.get(\"/sse\")\ndef stream():\n    return StreamingResponse(sse(\"x\"), media_type=\"text/event-stream\")\nprint(TestClient(app).get(\"/sse\").text)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Each event is a data: line and a blank line, ending with [DONE].",
+     "out": "data: {\"token\": \"Hi\"}\n\ndata: {\"token\": \" there\"}\n\ndata: [DONE]\n\n\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "SSE is a simple text format: each message is a \"data:\" line followed by a blank line.",
+    "interview": "Browsers read SSE with EventSource; LLM APIs use the same format. A final [DONE] marker tells clients to stop."
+   },
+   "takeaway": "SSE = \"data: ...\\n\\n\" chunks with media type text/event-stream.",
+   "interview": {
+    "q": "What is the difference between SSE and WebSockets?",
+    "a": "SSE is one-way server-to-client over plain HTTP, simple and proxy-friendly; WebSockets are two-way and need an upgrade, useful for interactive sessions."
+   }
+  },
+  {
+   "title": "Async streaming",
+   "code": "import asyncio\nasync def tokens():\n    for t in [\"a\", \"b\", \"c\"]:\n        await asyncio.sleep(0)\n        yield t\napp = FastAPI()\n\n@app.get(\"/a\")\nasync def a():\n    return StreamingResponse(tokens(), media_type=\"text/plain\")\nprint(TestClient(app).get(\"/a\").text)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Async generators let the server handle other requests while waiting.",
+     "out": "abc\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An async generator lets the server serve others while waiting for the next token.",
+    "interview": "Use async when awaiting network calls (LLM APIs); handle client disconnects to stop paying for unused tokens."
+   },
+   "takeaway": "Use async generators when streaming from async LLM clients.",
+   "interview": {
+    "q": "What should happen when a client disconnects mid-stream?",
+    "a": "The server should detect it (request.is_disconnected or cancellation) and stop generating to save compute and tokens."
+   }
+  }
+ ],
+ "kind": "code"
+}

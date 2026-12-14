@@ -1,0 +1,178 @@
+{
+ "slug": "calling-amazon-bedrock",
+ "part": 2,
+ "order": 2,
+ "title": "Calling Amazon Bedrock",
+ "summary": "Bedrock serves foundation models behind one AWS API. The Converse API takes a list of messages and returns the reply, stop reason and token usage.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One converse call",
+   "code": "stub = Stubber(br)\nstub.add_response(\"converse\", reply(\"Paris.\"))\nwith stub:\n    r = br.converse(\n        modelId=\"anthropic.claude-model-id\",\n        messages=[{\"role\": \"user\",\n                   \"content\": [{\"text\": \"Capital of France?\"}]}],\n        inferenceConfig={\"maxTokens\": 50, \"temperature\": 0})\nprint(r[\"output\"][\"message\"][\"content\"][0][\"text\"], r[\"stopReason\"])\nprint(r[\"usage\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Usage tells you tokens in and out: the cost drivers.",
+     "out": "Paris. end_turn\n{'inputTokens': 12, 'outputTokens': 6, 'totalTokens': 18}\n",
+     "vars": [
+      {
+       "n": "br",
+       "t": "BedrockRuntime",
+       "v": "botocore.BedrockRuntime",
+       "ch": true
+      },
+      {
+       "n": "stub",
+       "t": "Stubber",
+       "v": "botocore.Stubber",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "dict (4)",
+       "v": "{'output': {'message': {'role': 'assistant', 'content': [{'text': 'Paris.'}]}}, 'stopReason': 'end_turn', 'usage': {'in…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You send a list of messages and get the model's reply back, plus how many tokens were used.",
+    "interview": "Converse is model-agnostic (same shape across providers); log usage per request for cost tracking. Access is controlled by IAM and model access grants."
+   },
+   "takeaway": "bedrock-runtime converse: messages in, reply + stopReason + usage out.",
+   "interview": {
+    "q": "Why use Bedrock's Converse API instead of InvokeModel?",
+    "a": "Converse gives one request/response shape across model providers (messages, tool use, usage), while InvokeModel needs each provider's native JSON body."
+   }
+  },
+  {
+   "title": "System prompt and multi-turn",
+   "code": "stub = Stubber(br)\nstub.add_response(\"converse\", reply(\"It is 2,140 km away.\"))\nhistory = [\n    {\"role\": \"user\", \"content\": [{\"text\": \"I live in Pune.\"}]},\n    {\"role\": \"assistant\", \"content\": [{\"text\": \"Noted!\"}]},\n    {\"role\": \"user\", \"content\": [{\"text\": \"How far is Delhi?\"}]}]\nwith stub:\n    r = br.converse(modelId=\"m\", messages=history,\n                    system=[{\"text\": \"Answer in one sentence.\"}])\nprint(r[\"output\"][\"message\"][\"content\"][0][\"text\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "The reply uses the earlier turns: the model knew about Pune.",
+     "out": "It is 2,140 km away.\n",
+     "vars": [
+      {
+       "n": "br",
+       "t": "BedrockRuntime",
+       "v": "botocore.BedrockRuntime",
+       "ch": true
+      },
+      {
+       "n": "stub",
+       "t": "Stubber",
+       "v": "botocore.Stubber",
+       "ch": true
+      },
+      {
+       "n": "history",
+       "t": "list (3)",
+       "v": "[{'role': 'user', 'content': [{'text': 'I live in Pune.'}]}, {'role': 'assistant', 'content': [{'text': 'Noted!'}]}, {'…",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "dict (4)",
+       "v": "{'output': {'message': {'role': 'assistant', 'content': [{'text': 'It is 2,140 km away.'}]}}, 'stopReason': 'end_turn',…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The whole conversation is sent each time, along with a system instruction.",
+    "interview": "The API is stateless: you own the history. Trim or summarise it to stay within context and budget."
+   },
+   "takeaway": "Send the full history every call; the model keeps no state.",
+   "interview": {
+    "q": "Does an LLM API remember previous calls?",
+    "a": "No; chat APIs are stateless, so the client sends the conversation history (or a summary) with every request."
+   }
+  },
+  {
+   "title": "Handling throttling",
+   "code": "stub = Stubber(br)\nstub.add_client_error(\"converse\", \"ThrottlingException\",\n                      http_status_code=429)\nstub.add_response(\"converse\", reply(\"ok\"))\nmsg = [{\"role\": \"user\", \"content\": [{\"text\": \"hi\"}]}]\nwith stub:\n    for attempt in range(3):\n        try:\n            print(br.converse(modelId=\"m\", messages=msg)[\"stopReason\"])\n            break\n        except br.exceptions.ThrottlingException:\n            print(\"throttled, retry\", attempt + 1)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Production code adds exponential backoff with jitter.",
+     "out": "throttled, retry 1\nend_turn\n",
+     "vars": [
+      {
+       "n": "br",
+       "t": "BedrockRuntime",
+       "v": "botocore.BedrockRuntime",
+       "ch": true
+      },
+      {
+       "n": "stub",
+       "t": "Stubber",
+       "v": "botocore.Stubber",
+       "ch": true
+      },
+      {
+       "n": "msg",
+       "t": "list (1)",
+       "v": "[{'role': 'user', 'content': [{'text': 'hi'}]}]",
+       "ch": true
+      },
+      {
+       "n": "attempt",
+       "t": "int",
+       "v": "1",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If AWS says \"slow down\", wait and try again.",
+    "interview": "Configure botocore retries (Config(retries={\"mode\": \"adaptive\"})) or wrap calls with backoff; also consider provisioned throughput or cross-region inference for capacity."
+   },
+   "takeaway": "Retry ThrottlingException with backoff.",
+   "interview": {
+    "q": "How do you handle LLM API rate limits in production?",
+    "a": "Exponential backoff with jitter on 429/throttling, client-side rate limiting, queueing, and capacity options like provisioned throughput or fallbacks."
+   }
+  }
+ ],
+ "kind": "code"
+}

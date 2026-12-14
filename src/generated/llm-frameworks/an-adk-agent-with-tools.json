@@ -1,0 +1,156 @@
+{
+ "slug": "an-adk-agent-with-tools",
+ "part": 2,
+ "order": 1,
+ "title": "An ADK agent with tools",
+ "summary": "Google's Agent Development Kit (ADK) defines agents as LlmAgent objects with instructions and Python function tools, run by a Runner over a session. A scripted model keeps it offline.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Define a tool and an agent",
+   "code": "def get_weather(city: str) -> str:\n    \"\"\"Return today's weather for a city.\"\"\"\n    return {\"Pune\": \"31°C, sunny\"}.get(city, \"unknown\")\nagent = LlmAgent(name=\"weather_bot\", model=ScriptedLlm(),\n                 instruction=\"Answer weather questions using tools.\",\n                 tools=[get_weather])\nprint(agent.name, [t.__name__ for t in agent.tools])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "A plain function with type hints and a docstring becomes a tool.",
+     "out": "weather_bot ['get_weather']\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='weather_bot', description='', rerun_on_resume=False, wait_for_output=False, retry_co…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An ADK agent is a model plus instructions plus tools. Tools are ordinary Python functions.",
+    "interview": "ADK builds the tool schema from the signature and docstring. In real use model=\"gemini-...\" or a LiteLLM wrapper for other providers."
+   },
+   "takeaway": "LlmAgent = model + instruction + function tools.",
+   "interview": {
+    "q": "How does ADK turn a Python function into a tool?",
+    "a": "It reads the function name, type-hinted parameters and docstring to generate a function declaration the model can call."
+   }
+  },
+  {
+   "title": "Run it",
+   "code": "runner = InMemoryRunner(agent=agent, app_name=\"demo\")\nevents, sid = asyncio.run(ask(runner, \"Weather in Pune?\"))\nfor e in events:\n    print(e)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Model asks for the tool, ADK runs it, the model answers.",
+     "out": "weather_bot: call get_weather{'city': 'Pune'}\nweather_bot: result {'result': '31°C, sunny'}\nweather_bot: Answer: 31°C, sunny\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='weather_bot', description='', rerun_on_resume=False, wait_for_output=False, retry_co…",
+       "ch": true
+      },
+      {
+       "n": "runner",
+       "t": "InMemoryRunner",
+       "v": "google.InMemoryRunner",
+       "ch": true
+      },
+      {
+       "n": "events",
+       "t": "list (3)",
+       "v": "[\"weather_bot: call get_weather{'city': 'Pune'}\", \"weather_bot: result {'result': '31°C, sunny'}\", 'weather_bot: Answer…",
+       "ch": true
+      },
+      {
+       "n": "sid",
+       "t": "str",
+       "v": "'f954a869-61d1-4f3f-af7a-7962f6007cb5'",
+       "ch": true
+      },
+      {
+       "n": "e",
+       "t": "str",
+       "v": "'weather_bot: Answer: 31°C, sunny'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The runner handles the loop: the model requests a tool, ADK runs it and sends the result back, then the model answers.",
+    "interview": "Everything is an Event (user message, function call, function response, final text) stored in the session; this is your trace for debugging and evals."
+   },
+   "takeaway": "Runner drives the tool loop; every step is an Event.",
+   "interview": {
+    "q": "What is the role of the Runner in ADK?",
+    "a": "It executes an agent for a user session: calls the model, runs tools, appends events to the session, and streams events back."
+   }
+  },
+  {
+   "title": "Events are your trace",
+   "code": "async def count():\n    s = await runner.session_service.get_session(\n        app_name=\"demo\", user_id=\"u\", session_id=sid)\n    return [e.author for e in s.events]\nprint(asyncio.run(count()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "user, model call, tool result, model answer: 4 events saved.",
+     "out": "['user', 'weather_bot', 'weather_bot', 'weather_bot']\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='weather_bot', description='', rerun_on_resume=False, wait_for_output=False, retry_co…",
+       "ch": true
+      },
+      {
+       "n": "runner",
+       "t": "InMemoryRunner",
+       "v": "google.InMemoryRunner",
+       "ch": true
+      },
+      {
+       "n": "events",
+       "t": "list (3)",
+       "v": "[\"weather_bot: call get_weather{'city': 'Pune'}\", \"weather_bot: result {'result': '31°C, sunny'}\", 'weather_bot: Answer…",
+       "ch": true
+      },
+      {
+       "n": "sid",
+       "t": "str",
+       "v": "'aced26d5-75e9-492f-82cd-0db1d5ac6f43'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The session keeps every event, so you can see exactly what happened.",
+    "interview": "Swap InMemorySessionService for a database or Vertex AI session service in production; use the events for tracing and evaluation (adk eval)."
+   },
+   "takeaway": "Sessions store the full event history.",
+   "interview": {
+    "q": "How would you evaluate an ADK agent?",
+    "a": "Record expected tool trajectories and final responses for test prompts and compare them (ADK's eval tooling does this), plus trace review in production."
+   }
+  }
+ ],
+ "kind": "code"
+}

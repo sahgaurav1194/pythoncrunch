@@ -1,0 +1,68 @@
+{
+ "slug": "retrievers-and-postprocessors",
+ "part": 1,
+ "order": 3,
+ "title": "Retrievers and postprocessors",
+ "summary": "Use the retriever on its own to inspect scores, filter by metadata, and drop weak matches with postprocessors before anything reaches the LLM.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Retrieve with scores",
+   "code": "ret = index.as_retriever(similarity_top_k=3)\nfor hit in ret.retrieve(\"refund to my card\"):\n    print(round(hit.score, 2), hit.node.metadata[\"src\"])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Scores are cosine similarities: look before you trust."
+    }
+   ],
+   "explain": {
+    "beginner": "The retriever returns the best chunks and a similarity score for each.",
+    "interview": "Debug RAG by looking at retrieval first; most bad answers are bad retrieval."
+   },
+   "takeaway": "Inspect retrieval scores before blaming the LLM.",
+   "interview": {
+    "q": "A RAG answer is wrong. What do you check first?",
+    "a": "Whether the right chunk was retrieved (and its rank and score); if not, fix chunking, embeddings, filters or add hybrid search and reranking."
+   }
+  },
+  {
+   "title": "Cut weak matches",
+   "code": "from llama_index.core.postprocessor import SimilarityPostprocessor\nret = index.as_retriever(similarity_top_k=3)\nhits = ret.retrieve(\"refund to my card\")\ncut = SimilarityPostprocessor(similarity_cutoff=0.3)\nkept = cut.postprocess_nodes(hits)\nprint(len(hits), \"→\", len(kept))\nprint([h.node.metadata[\"src\"] for h in kept])\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Low-similarity chunks never reach the prompt."
+    }
+   ],
+   "explain": {
+    "beginner": "Drop chunks that only weakly match, so the LLM is not distracted.",
+    "interview": "Postprocessors chain: similarity cutoff, keyword filters, rerankers (cross-encoders, LLM rerank), and PII masking."
+   },
+   "takeaway": "Postprocessors filter and rerank nodes before synthesis.",
+   "interview": {
+    "q": "Why add a reranker after vector retrieval?",
+    "a": "Vector search is fast but approximate; a cross-encoder reranker reads query and chunk together to reorder the top candidates more accurately."
+   }
+  },
+  {
+   "title": "Metadata filters",
+   "code": "from llama_index.core.vector_stores import (MetadataFilters,\n                                            ExactMatchFilter)\ntech = ExactMatchFilter(key=\"team\", value=\"tech\")\nf = MetadataFilters(filters=[tech])\nret = index.as_retriever(similarity_top_k=2, filters=f)\nprint([h.node.metadata[\"src\"] for h in ret.retrieve(\"card refund\")])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Only tech-team docs are searched, whatever the query."
+    }
+   ],
+   "explain": {
+    "beginner": "Filters limit the search to documents with certain labels.",
+    "interview": "Use filters for multi-tenant data and access control: users must only retrieve documents they may see."
+   },
+   "takeaway": "Metadata filters scope retrieval (tenants, permissions, dates).",
+   "interview": {
+    "q": "How do you enforce document permissions in RAG?",
+    "a": "Store access labels as metadata and apply them as retrieval filters for each user, so unauthorised chunks are never retrieved."
+   }
+  }
+ ],
+ "setup": "import logging\nlogging.disable(logging.CRITICAL)\nfrom llama_index.core import Document, VectorStoreIndex, Settings\nfrom llama_index.core.embeddings import BaseEmbedding\nVOC = [\"refund\", \"password\", \"delivery\", \"ship\", \"money\", \"login\", \"late\", \"card\"]\nclass KeywordEmbedding(BaseEmbedding):\n    def _vec(self, t):\n        return [float(t.lower().count(w)) + 0.01 for w in VOC]\n    def _get_text_embedding(self, t): return self._vec(t)\n    def _get_query_embedding(self, q): return self._vec(q)\n    async def _aget_query_embedding(self, q): return self._vec(q)\nSettings.embed_model = KeywordEmbedding()\ndocs = [Document(text=\"Refunds go back to your card within 5 days.\", metadata={\"src\": \"refunds.md\", \"team\": \"billing\"}),\n        Document(text=\"Card refunds for gift cards are not allowed.\", metadata={\"src\": \"gift.md\", \"team\": \"billing\"}),\n        Document(text=\"Reset your password from the login page.\", metadata={\"src\": \"auth.md\", \"team\": \"tech\"}),\n        Document(text=\"Orders ship in 2 days; late delivery gets a coupon.\", metadata={\"src\": \"shipping.md\", \"team\": \"ops\"})]\nindex = VectorStoreIndex.from_documents(docs)\n"
+}

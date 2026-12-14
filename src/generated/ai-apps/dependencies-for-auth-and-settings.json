@@ -1,0 +1,144 @@
+{
+ "slug": "dependencies-for-auth-and-settings",
+ "part": 0,
+ "order": 4,
+ "title": "Dependencies for auth and settings",
+ "summary": "Depends() injects shared things into endpoints: the current user from a token, a database session, or settings. Tests can override them.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "An API key dependency",
+   "code": "KEYS = {\"k-123\": \"asha\"}\ndef current_user(x_api_key: str = Header()):\n    if x_api_key not in KEYS:\n        raise HTTPException(401, \"bad key\")\n    return KEYS[x_api_key]\napp = FastAPI()\n\n@app.get(\"/me\")\ndef me(user: str = Depends(current_user)):\n    return {\"user\": user}\nc = TestClient(app)\nprint(c.get(\"/me\", headers={\"X-API-Key\": \"k-123\"}).json())\nprint(c.get(\"/me\", headers={\"X-API-Key\": \"nope\"}).status_code)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "A valid key returns the user; a bad key gets 401.",
+     "out": "{'user': 'asha'}\n401\n",
+     "vars": [
+      {
+       "n": "KEYS",
+       "t": "dict (1)",
+       "v": "{'k-123': 'asha'}",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "TestClient",
+       "v": "starlette.TestClient",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A dependency is a small function FastAPI runs before your endpoint. Here it checks the key and hands back the user.",
+    "interview": "Header() reads x_api_key from the X-API-Key header. Dependencies compose and are cached per request; real apps validate OAuth2/JWT bearer tokens the same way."
+   },
+   "takeaway": "Depends() runs shared logic (auth, DB, settings) before the endpoint.",
+   "interview": {
+    "q": "How do you protect several endpoints with the same auth check in FastAPI?",
+    "a": "Write the check as a dependency and use Depends() on each route, a router, or the whole app."
+   }
+  },
+  {
+   "title": "Settings from the environment",
+   "code": "from pydantic_settings import BaseSettings\nclass Settings(BaseSettings):\n    model_name: str = \"small-v1\"\n    max_tokens: int = 256\ndef get_settings():\n    return Settings()\napp = FastAPI()\n\n@app.get(\"/config\")\ndef cfg(s: Settings = Depends(get_settings)):\n    return s.model_dump()\nprint(TestClient(app).get(\"/config\").json())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "BaseSettings reads MODEL_NAME, MAX_TOKENS from env vars if set.",
+     "out": "{'model_name': 'small-v1', 'max_tokens': 256}\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Settings come from environment variables, with defaults, and are injected like any dependency.",
+    "interview": "Twelve-factor config: no secrets in code. Cache get_settings with lru_cache in real apps."
+   },
+   "takeaway": "Read config from the environment with pydantic-settings.",
+   "interview": {
+    "q": "Where should API keys and model names live in a service?",
+    "a": "In environment variables or a secret manager, loaded through a settings object, never hard-coded in source."
+   }
+  },
+  {
+   "title": "Override in tests",
+   "code": "def current_user():\n    raise HTTPException(401)\napp = FastAPI()\n\n@app.get(\"/me\")\ndef me(user: str = Depends(current_user)):\n    return {\"user\": user}\napp.dependency_overrides[current_user] = lambda: \"test-user\"\nprint(TestClient(app).get(\"/me\").json())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Tests swap the real dependency for a fake one.",
+     "out": "{'user': 'test-user'}\n",
+     "vars": [
+      {
+       "n": "app",
+       "t": "FastAPI",
+       "v": "fastapi.FastAPI",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In tests you can replace a dependency, so you do not need real keys.",
+    "interview": "dependency_overrides is the standard way to fake auth, databases and LLM clients in FastAPI tests."
+   },
+   "takeaway": "dependency_overrides swaps dependencies in tests.",
+   "interview": {
+    "q": "How do you test an endpoint that needs authentication?",
+    "a": "Override the auth dependency with app.dependency_overrides to return a fake user."
+   }
+  }
+ ],
+ "kind": "code"
+}

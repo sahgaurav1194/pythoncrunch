@@ -1,0 +1,163 @@
+{
+ "slug": "sub-agents-and-workflows",
+ "part": 2,
+ "order": 3,
+ "title": "Sub-agents and workflows",
+ "summary": "ADK composes agents: SequentialAgent runs steps in order, ParallelAgent fans out, LoopAgent repeats, and an LlmAgent with sub_agents can delegate (transfer) to specialists.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "SequentialAgent",
+   "code": "pipeline = SequentialAgent(name=\"report\", sub_agents=[\n    step(\"research\", \"3 facts about churn\"),\n    step(\"draft\", \"Churn fell 1.2 points\"),\n    step(\"review\", \"Approved\")])\norder, state = asyncio.run(run(pipeline))\nprint(order)\nprint(state)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Each step ran in order and saved its output to state.",
+     "out": "['research', 'draft', 'review']\n{'research': '3 facts about churn', 'draft': 'Churn fell 1.2 points', 'review': 'Approved'}\n",
+     "vars": [
+      {
+       "n": "pipeline",
+       "t": "SequentialAgent",
+       "v": "SequentialAgent(name='report', description='', rerun_on_resume=False, wait_for_output=False, retry_…",
+       "ch": true
+      },
+      {
+       "n": "order",
+       "t": "list (3)",
+       "v": "['research', 'draft', 'review']",
+       "ch": true
+      },
+      {
+       "n": "state",
+       "t": "dict (3)",
+       "v": "{'research': '3 facts about churn', 'draft': 'Churn fell 1.2 points', 'review': 'Approved'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A sequential agent runs its sub-agents one after another, like an assembly line.",
+    "interview": "Workflow agents are deterministic (no LLM decides the order); use them when the steps are known, and LLM delegation when they are not."
+   },
+   "takeaway": "SequentialAgent runs sub-agents in a fixed order.",
+   "interview": {
+    "q": "When do you use a workflow agent instead of letting an LLM decide?",
+    "a": "When the steps are known and fixed; deterministic orchestration is cheaper, more predictable and easier to test."
+   }
+  },
+  {
+   "title": "ParallelAgent",
+   "code": "fan = ParallelAgent(name=\"fan\", sub_agents=[\n    step(\"web\", \"web says A\"), step(\"docs\", \"docs say B\")])\nflow = SequentialAgent(name=\"flow\", sub_agents=[\n    fan, step(\"merge\", \"A and B combined\")])\norder, state = asyncio.run(run(flow))\nprint(sorted(order[:2]), order[2])\nprint(sorted(state))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Two branches ran concurrently, then a merge step used both.",
+     "out": "['docs', 'web'] merge\n['docs', 'merge', 'web']\n",
+     "vars": [
+      {
+       "n": "fan",
+       "t": "ParallelAgent",
+       "v": "ParallelAgent(name='fan', description='', rerun_on_resume=False, wait_for_output=False, retry_confi…",
+       "ch": true
+      },
+      {
+       "n": "flow",
+       "t": "SequentialAgent",
+       "v": "SequentialAgent(name='flow', description='', rerun_on_resume=False, wait_for_output=False, retry_co…",
+       "ch": true
+      },
+      {
+       "n": "order",
+       "t": "list (3)",
+       "v": "['web', 'docs', 'merge']",
+       "ch": true
+      },
+      {
+       "n": "state",
+       "t": "dict (3)",
+       "v": "{'web': 'web says A', 'docs': 'docs say B', 'merge': 'A and B combined'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A parallel agent runs several sub-agents at the same time, then the next step combines their results.",
+    "interview": "Give parallel branches distinct output_keys to avoid state collisions; this is the fan-out / gather pattern."
+   },
+   "takeaway": "ParallelAgent fans out; a following step gathers.",
+   "interview": {
+    "q": "What should you watch for when running agents in parallel?",
+    "a": "Shared-state collisions (use distinct keys), rate limits and cost, and how the merge step handles a failed branch."
+   }
+  },
+  {
+   "title": "LLM delegation to sub-agents",
+   "code": "billing = LlmAgent(name=\"billing\", model=SayLlm(text=\"Refund issued\"),\n                   description=\"Handles refunds and invoices.\")\ntech = LlmAgent(name=\"tech\", model=SayLlm(text=\"Reset link sent\"),\n                description=\"Handles login problems.\")\nrouter = LlmAgent(name=\"router\", model=SayLlm(text=\"routing\"),\n                  instruction=\"Transfer to the right specialist.\",\n                  sub_agents=[billing, tech])\nprint([a.name for a in router.sub_agents])\nprint(billing.parent_agent.name)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "A real model would call transfer_to_agent based on descriptions.",
+     "out": "['billing', 'tech']\nrouter\n",
+     "vars": [
+      {
+       "n": "billing",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='billing', description='Handles refunds and invoices.', rerun_on_resume=False, wait_f…",
+       "ch": true
+      },
+      {
+       "n": "tech",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='tech', description='Handles login problems.', rerun_on_resume=False, wait_for_output…",
+       "ch": true
+      },
+      {
+       "n": "router",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='router', description='', rerun_on_resume=False, wait_for_output=False, retry_config=…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A router agent can hand the conversation to a specialist agent, using their descriptions to choose.",
+    "interview": "Descriptions are what the parent LLM uses to route, so write them like tool docs. ADK also supports agents as tools (AgentTool) and the A2A protocol for remote agents."
+   },
+   "takeaway": "sub_agents + descriptions enable LLM-driven delegation.",
+   "interview": {
+    "q": "Delegation (transfer) vs agent-as-tool: what is the difference?",
+    "a": "With transfer the sub-agent takes over the conversation; with AgentTool the parent calls the sub-agent like a function and keeps control."
+   }
+  }
+ ],
+ "kind": "code"
+}

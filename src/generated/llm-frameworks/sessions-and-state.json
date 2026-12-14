@@ -1,0 +1,127 @@
+{
+ "slug": "sessions-and-state",
+ "part": 2,
+ "order": 2,
+ "title": "Sessions and state",
+ "summary": "ADK sessions hold the conversation history and a state dict. Tools read and write state through ToolContext; output_key saves an agent's answer into state.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A tool that writes state",
+   "code": "def add_to_cart(item: str, tool_context: ToolContext) -> str:\n    \"\"\"Add an item to the user's cart.\"\"\"\n    cart = tool_context.state.get(\"cart\", [])\n    tool_context.state[\"cart\"] = cart + [item]\n    return f\"cart has {len(cart) + 1} item(s)\"\nagent = LlmAgent(name=\"shop\", model=ScriptedLlm(), tools=[add_to_cart])\ns = asyncio.run(run(InMemoryRunner(agent=agent, app_name=\"shop\"),\n                    [\"pen\", \"notebook\"]))\nprint(s.state)\nprint(len(s.events), \"events\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "State survives across turns of the same session.",
+     "out": "{'cart': ['pen', 'notebook']}\n8 events\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='shop', description='', rerun_on_resume=False, wait_for_output=False, retry_config=No…",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "Session",
+       "v": "Session(id='1d9ffa5b-f478-4d75-92f6-4ce29a0fb0b6', app_name='shop', user_id='u', state={'cart': ['p…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The tool saves the cart in the session's state, so the next turn still sees it.",
+    "interview": "ToolContext is injected by ADK (not shown to the model). State prefixes scope it: \"user:\" across sessions, \"app:\" across users, \"temp:\" for one turn."
+   },
+   "takeaway": "Tools read and write session state via ToolContext.",
+   "interview": {
+    "q": "What scopes does ADK session state support?",
+    "a": "Plain keys for the session, \"user:\" keys shared across a user's sessions, \"app:\" keys shared app-wide, and \"temp:\" keys for the current invocation only."
+   }
+  },
+  {
+   "title": "output_key",
+   "code": "agent = LlmAgent(name=\"greeter\", model=ScriptedLlm(),\n                 output_key=\"last_greeting\")\ns = asyncio.run(run(InMemoryRunner(agent=agent, app_name=\"g\"), [\"hi\"]))\nprint(s.state)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "The agent's final text was saved into state automatically.",
+     "out": "{'last_greeting': 'hello'}\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='greeter', description='', rerun_on_resume=False, wait_for_output=False, retry_config…",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "Session",
+       "v": "Session(id='c454586c-e0cc-473b-8b5d-ed59450f6c6b', app_name='g', user_id='u', state={'last_greeting…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "output_key stores the agent's answer in state under a name, so later steps can use it.",
+    "interview": "This is how agents pass results to each other in workflows; instructions can read state with {key} templating."
+   },
+   "takeaway": "output_key saves an agent's reply into session state.",
+   "interview": {
+    "q": "How do ADK agents share data in a workflow?",
+    "a": "Through session state: one agent writes with output_key or ToolContext.state, and later agents read it, e.g. via {key} in their instructions."
+   }
+  },
+  {
+   "title": "Instruction templating",
+   "code": "agent = LlmAgent(name=\"t\", model=ScriptedLlm(),\n                 instruction=\"Customer tier is {tier}. Be concise.\")\nprint(agent.instruction)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "At run time {tier} is filled from session state.",
+     "out": "Customer tier is {tier}. Be concise.\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='t', description='', rerun_on_resume=False, wait_for_output=False, retry_config=None,…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Curly braces in the instruction are filled in with values from state.",
+    "interview": "Keep secrets out of state that is templated into prompts; use {key?} for optional keys."
+   },
+   "takeaway": "{key} in instructions injects session state.",
+   "interview": {
+    "q": "How can an ADK agent's instruction depend on the user?",
+    "a": "Put user data in session state and reference it with {key} placeholders in the instruction, or provide an instruction function."
+   }
+  }
+ ],
+ "kind": "code"
+}

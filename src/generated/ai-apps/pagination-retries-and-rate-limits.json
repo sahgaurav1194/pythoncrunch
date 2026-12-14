@@ -1,0 +1,188 @@
+{
+ "slug": "pagination-retries-and-rate-limits",
+ "part": 3,
+ "order": 3,
+ "title": "Pagination, retries and rate limits",
+ "summary": "Enterprise APIs return data in pages, fail transiently and enforce rate limits. Robust clients follow cursors, retry with backoff and respect Retry-After.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Follow the cursor",
+   "code": "items, cursor = [], 0\nwhile cursor is not None:\n    r = c.get(\"/orders\", params={\"cursor\": cursor}).json()\n    items += r[\"items\"]\n    cursor = r[\"next\"]\nprint(items)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Keep asking for the next page until the API says there is none.",
+     "out": "[1, 2, 3, 4, 5, 6, 7]\n",
+     "vars": [
+      {
+       "n": "DATA",
+       "t": "list (7)",
+       "v": "[1, 2, 3, 4, 5, 6, 7]",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "dict (1)",
+       "v": "{'n': 8}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Client",
+       "v": "httpx.Client",
+       "ch": true
+      },
+      {
+       "n": "items",
+       "t": "list (7)",
+       "v": "[1, 2, 3, 4, 5, 6, 7]",
+       "ch": true
+      },
+      {
+       "n": "cursor",
+       "t": "NoneType",
+       "v": "None",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "dict (2)",
+       "v": "{'items': [7], 'next': None}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The API gives a few items at a time plus a pointer to the next page; loop until there is no next page.",
+    "interview": "Cursor pagination is stable under inserts; offset pagination can skip or repeat rows. Wrap the loop in a generator to stream pages."
+   },
+   "takeaway": "Loop on the next cursor until it is empty.",
+   "interview": {
+    "q": "Cursor vs offset pagination?",
+    "a": "Offset is simple but slow and inconsistent when data changes; cursors (opaque position tokens) are stable and efficient for large, changing datasets."
+   }
+  },
+  {
+   "title": "Retry with backoff and Retry-After",
+   "code": "def get_with_retry(path, params, tries=4, sleep=lambda s: None):\n    for attempt in range(tries):\n        r = c.get(path, params=params)\n        if r.status_code not in (429, 500, 502, 503):\n            return r\n        wait = float(r.headers.get(\"Retry-After\", 2 ** attempt))\n        print(f\"{r.status_code}, waiting {wait}s\")\n        sleep(wait)\n    r.raise_for_status()\nprint(get_with_retry(\"/orders\", {\"cursor\": 0}).json())\nprint(get_with_retry(\"/orders\", {\"cursor\": 0}).json()[\"items\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Second call hit a 429 and retried after Retry-After.",
+     "out": "{'items': [1, 2, 3], 'next': 3}\n429, waiting 1.0s\n[1, 2, 3]\n",
+     "vars": [
+      {
+       "n": "DATA",
+       "t": "list (7)",
+       "v": "[1, 2, 3, 4, 5, 6, 7]",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "dict (1)",
+       "v": "{'n': 3}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Client",
+       "v": "httpx.Client",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the server says \"too many requests\", wait as long as it asks, then try again.",
+    "interview": "Exponential backoff with jitter for 5xx; honour Retry-After for 429. Only retry idempotent requests (or use idempotency keys). Libraries: tenacity, httpx transports with retries."
+   },
+   "takeaway": "Retry transient errors with backoff; honour Retry-After.",
+   "interview": {
+    "q": "What is jitter and why add it to backoff?",
+    "a": "Random variation in wait times; it prevents many clients retrying in sync and overwhelming the server again."
+   }
+  },
+  {
+   "title": "A client-side rate limiter",
+   "code": "class TokenBucket:\n    def __init__(self, rate, burst):\n        self.rate, self.cap = rate, burst\n        self.tokens, self.t = burst, 0.0\n    def allow(self, now):\n        gained = (now - self.t) * self.rate\n        self.tokens, self.t = min(self.cap, self.tokens + gained), now\n        if self.tokens >= 1:\n            self.tokens -= 1\n            return True\n        return False\nb = TokenBucket(rate=2, burst=3)\nprint([b.allow(t) for t in [0, 0, 0, 0, 0.5, 1.0]])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "3 burst calls pass, the 4th waits; tokens refill at 2 per second.",
+     "out": "[True, True, True, False, True, True]\n",
+     "vars": [
+      {
+       "n": "DATA",
+       "t": "list (7)",
+       "v": "[1, 2, 3, 4, 5, 6, 7]",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "dict (1)",
+       "v": "{'n': 0}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Client",
+       "v": "httpx.Client",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "TokenBucket",
+       "v": "<__main__.TokenBucket object>",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A token bucket lets a burst through, then limits you to a steady rate.",
+    "interview": "Throttling yourself avoids 429s and bans; share limits across workers via Redis for distributed clients."
+   },
+   "takeaway": "Token buckets allow bursts but cap the average rate.",
+   "interview": {
+    "q": "How does a token bucket rate limiter work?",
+    "a": "Tokens refill at a fixed rate up to a capacity; each request spends one, so bursts up to capacity pass and the long-run rate is capped."
+   }
+  }
+ ],
+ "kind": "code"
+}
