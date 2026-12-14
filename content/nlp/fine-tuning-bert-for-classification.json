@@ -1,0 +1,70 @@
+{
+ "slug": "fine-tuning-bert-for-classification",
+ "part": 1,
+ "order": 3,
+ "title": "Fine-tuning BERT for classification",
+ "summary": "Add a classification head on top of an encoder and train end to end. A tiny BERT trains here in seconds to show the loop; real tasks start from a pretrained checkpoint.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A model with a head",
+   "code": "model = BertForSequenceClassification(cfg)\nout = model(**batch, labels=labels)\nprint(out.logits.shape)\nprint(round(out.loss.item(), 3))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Untrained: loss near ln(2) ≈ 0.69, a coin flip."
+    }
+   ],
+   "explain": {
+    "beginner": "The model reads the sentence and a small extra layer (the head) outputs a score for each class.",
+    "interview": "The head is a linear layer on the pooled [CLS] output. Passing labels returns cross-entropy loss."
+   },
+   "takeaway": "ForSequenceClassification = encoder + linear head; labels give loss.",
+   "interview": {
+    "q": "What does the classification head in BERT read?",
+    "a": "The pooled representation of the [CLS] token, passed through a linear layer to class logits."
+   }
+  },
+  {
+   "title": "The training loop",
+   "setup": "torch.manual_seed(0)\nmodel = BertForSequenceClassification(cfg)\n",
+   "code": "opt = torch.optim.AdamW(model.parameters(), lr=5e-3)\nmodel.train()\nfor step in range(30):\n    loss = model(**batch, labels=labels).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 10 == 0:\n        print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Loss falls as the encoder and head learn the task."
+    }
+   ],
+   "explain": {
+    "beginner": "Repeat: predict, measure the error, adjust the weights.",
+    "interview": "Real fine-tuning uses a pretrained checkpoint, lr around 2e-5, 2-4 epochs, warmup and a validation set (Trainer handles this)."
+   },
+   "takeaway": "Fine-tuning = normal training loop starting from pretrained weights.",
+   "interview": {
+    "q": "What learning rate is typical for fine-tuning BERT?",
+    "a": "Small, around 1e-5 to 5e-5 with warmup, so pretrained knowledge is not destroyed."
+   }
+  },
+  {
+   "title": "Predict",
+   "setup": "torch.manual_seed(0)\nmodel = BertForSequenceClassification(cfg)\nopt = torch.optim.AdamW(model.parameters(), lr=5e-3)\nfor _ in range(30):\n    loss = model(**batch, labels=labels).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n",
+   "code": "model.eval()\nnew = tok([\"love this product\", \"awful\"], padding=True,\n          return_tensors=\"pt\")\nwith torch.no_grad():\n    probs = model(**new).logits.softmax(-1)\nprint(probs.round(decimals=2))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Column 1 is the \"positive\" probability."
+    }
+   ],
+   "explain": {
+    "beginner": "After training, the model gives a probability for each class.",
+    "interview": "Always switch to eval() (disables dropout) and no_grad() for inference."
+   },
+   "takeaway": "eval() + no_grad() for inference; softmax for probabilities.",
+   "interview": {
+    "q": "Feature extraction vs fine-tuning: what is the difference?",
+    "a": "Feature extraction freezes the encoder and trains only a head on its embeddings; fine-tuning updates all weights, usually more accurate but costlier."
+   }
+  }
+ ],
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers import BertConfig, BertForSequenceClassification\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\ntexts = [\"love it\", \"great product\", \"works great\", \"really love this\",\n         \"terrible\", \"awful product\", \"broke fast\", \"really awful\"]\nlabels = torch.tensor([1, 1, 1, 1, 0, 0, 0, 0])\n_t = Tokenizer(models.WordLevel(unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(texts, trainers.WordLevelTrainer(special_tokens=[\"[PAD]\", \"[UNK]\"]))\ntok = transformers.PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\")\ntorch.manual_seed(0)\ncfg = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=1, num_attention_heads=2, intermediate_size=64, num_labels=2)\nbatch = tok(texts, padding=True, return_tensors=\"pt\")\n"
+}
