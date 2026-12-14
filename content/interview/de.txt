@@ -1,0 +1,136 @@
+=== 1
+A data engineer builds and operates the systems that move, store and serve data: ingestion, pipelines, warehouses and lakes, quality checks, orchestration and governance. A data scientist uses that data to analyse, experiment and build models. The DE's "customer" is analysts, scientists and ML systems who need trustworthy, timely data.
+@ data-engineering/what-a-data-engineer-does
+
+=== 2
+Data is generated in source systems, ingested (batch or streaming), stored (lake, warehouse, lakehouse), transformed (cleaning, modelling, aggregating) and served to analytics, ML and reverse ETL. Undercurrents run across all stages: security, data management and governance, DataOps, architecture, orchestration and software engineering.
+@ data-engineering/the-data-engineering-lifecycle
+
+=== 3
+ETL transforms data before loading it into the target; ELT loads raw data first and transforms inside the warehouse with SQL (dbt). Cloud warehouses with cheap storage and elastic compute favour ELT: raw data is kept, transformations are versioned and re-runnable. ETL still fits when data must be cleaned or masked (PII) before it lands, or targets cannot transform.
+@ data-engineering/etl-vs-elt
+
+=== 4
+Start from how fresh the data must be for the decision. Batch (hourly/daily) is simpler, cheaper and easier to backfill; streaming (Kafka, Flink) is for seconds-level needs like fraud scoring, real-time features or alerting. Many systems combine both: streaming for fresh signals, batch for corrections and history.
+@ data-engineering/batch-vs-streaming-ingestion
+
+=== 5
+Fact tables store measurable events at a declared grain (one row per order line) with foreign keys to dimensions and numeric measures. Dimension tables store descriptive attributes (customer, product, date) used to filter and group. The star shape keeps queries simple and fast, and dimensions are reused across facts.
+@ data-engineering/facts-dimensions-star-schemas
+
+=== 6
+Dimension attributes change over time (a customer moves city). Type 1 overwrites the value, losing history. Type 2 expires the current row (valid_to, is_current = 0) and inserts a new version with a new surrogate key, so old facts keep their original context and point-in-time reporting stays correct.
+@ sql/slowly-changing-dimensions-in-sql
+
+=== 7
+Design every run so running it twice gives the same result: write to deterministic partitions and overwrite them (insert overwrite by date), or MERGE/upsert by a key with "only if newer" conditions; avoid blind appends; make side effects keyed (idempotency keys). This makes retries and backfills safe.
+@ data-engineering/idempotent-pipelines-and-backfills
+
+=== 8
+Make the job parameterised by logical date and idempotent, then run it over the historical range in chunks (Airflow catchup or a backfill command), with limited concurrency to protect sources and the warehouse. Validate row counts and quality per partition, and communicate to downstream users while data is changing.
+@ data-engineering/idempotent-pipelines-and-backfills
+
+=== 9
+CDC captures row-level changes from a database's transaction log (e.g. Postgres WAL, MySQL binlog) using tools like Debezium, and publishes them as events, often to Kafka. Unlike timestamp-based extracts it catches deletes and every intermediate change with low load on the source, enabling near-real-time replication into lakes and warehouses.
+@ data-engineering/change-data-capture
+
+=== 10
+Messages may be delivered more than once, so "exactly-once" means each event's effect is applied once. It is achieved by combining replayable sources and checkpointed state (Flink, Kafka Streams) with transactional or idempotent sinks: Kafka transactions, idempotent producers, upserts by key, or two-phase commit. In practice teams often use at-least-once plus idempotent writes.
+@ data-engineering/exactly-once-pipelines
+
+=== 11
+A topic is split into partitions; order is guaranteed only within a partition. Messages with the same key go to the same partition, so per-key order holds (all events for one user). Consumers in a group each own partitions, so parallelism is capped by the partition count. Hot keys create skewed partitions.
+@ data-engineering/kafka-producers-in-code
+
+=== 12
+A consumer group shares a topic's partitions so each message is processed by one member; adding consumers (up to the partition count) scales throughput. The offset is the group's position in each partition; committing it after processing gives at-least-once delivery, committing before gives at-most-once.
+@ data-engineering/kafka-consumers-in-code
+
+=== 13
+Event time is when the event happened; processing time is when the system sees it. Windows by event time give correct results despite delays, but the system must know when a window is complete: a watermark says "no events older than T are expected", allowing windows to close, with allowed lateness for stragglers.
+@ data-engineering/flink-jobs-state-and-windows
+
+=== 14
+Row stores keep each record together, ideal for OLTP lookups and updates. Columnar stores (Parquet, BigQuery, Snowflake) keep each column together, so analytical queries read only the columns they need, compress very well (similar values together) and use vectorised execution. They are slower for single-row updates.
+@ data-engineering/row-vs-columnar-storage
+
+=== 15
+Partitioning lays files out by a column like date so queries can skip irrelevant data. Over-partitioning (by user id) or frequent small writes create many tiny files, which slow listing and reading and increase metadata overhead. Fix with coarser partitions, compaction jobs to target ~128 MB-1 GB files, and table formats that manage file layout.
+@ data-engineering/partitioning-file-sizes-compaction
+
+=== 16
+They add a metadata layer on top of Parquet files in object storage: ACID transactions with snapshot isolation, schema and partition evolution, time travel to earlier snapshots, efficient upserts/deletes (MERGE), and file-level statistics for pruning. This turns a data lake into a "lakehouse" with warehouse-like reliability.
+@ data-engineering/table-formats-iceberg-delta-hudi
+
+=== 17
+Bronze keeps raw ingested data as-is for replay; silver holds cleaned, deduplicated, conformed data with enforced schemas; gold contains business-level aggregates and models for analytics and ML features. Each layer is rebuildable from the previous one, which simplifies debugging and backfills.
+@ data-engineering/medallion-bronze-silver-gold
+
+=== 18
+Start from access patterns. Relational (Postgres) for joins, transactions and ad-hoc queries. Document (MongoDB) for nested, evolving records read as a unit. Key-value (Redis, DynamoDB) for very fast lookups by key, caches, sessions. Wide-column (Cassandra) for huge write volumes with queries known in advance by partition key. Prefer Postgres until a clear need appears.
+@ data-engineering/picking-a-database
+
+=== 19
+The partition key is hashed to decide which nodes store the row, so queries must provide it; the clustering key orders rows inside the partition, enabling range scans (latest readings first). Model one table per query pattern, keep partitions bounded (bucket by day), and avoid hot partitions.
+@ data-engineering/cassandra-partition-clustering-keys
+
+=== 20
+Embed related data that is read together and bounded in size (order with its line items). Reference when data is large, unbounded or shared across documents (users referenced from many posts). Design around the application's read patterns and keep documents under the size limit.
+@ data-engineering/modeling-for-mongodb
+
+=== 21
+Add automated tests at each stage: not-null and unique keys, accepted values and ranges, referential integrity, row-count and distribution checks, freshness. Run them in the pipeline (dbt tests, Great Expectations) and block or quarantine on critical failures. Agree data contracts with producers so schema changes are versioned and announced.
+@ data-engineering/data-quality-tests-and-contracts
+
+=== 22
+Lineage tracks how data flows from sources through transformations to reports and models. It enables impact analysis before changes, faster debugging of bad numbers, compliance (where PII flows), and trust in metrics. Catalogs (DataHub, Unity Catalog) combine lineage with ownership, documentation and access control.
+@ data-engineering/lineage-catalogs-governance
+
+=== 23
+A DAG declares tasks and dependencies; the scheduler runs each DAG run for a logical date (data interval). Good DAGs have small idempotent tasks parameterised by the logical date, retries with backoff, sensible timeouts and SLAs, no heavy processing in the scheduler (push work to warehouses/Spark), and alerts on failure.
+@ data-engineering/orchestration-with-airflow
+
+=== 24
+Extract from source systems (CDC or daily extracts) into raw object storage; load into the warehouse (bronze), clean and conform (silver), model a star schema with fact_sales and dimensions (gold) using dbt; run quality tests; orchestrate with Airflow on a schedule with retries and alerts; serve dashboards from gold tables. Make every step idempotent and partitioned by date for backfills.
+@ data-engineering/design-a-batch-analytics-pipeline
+
+=== 25
+Transactions flow into Kafka; a stream processor (Flink) computes windowed features per card/user (counts, sums, distinct merchants in 1h) with event-time windows; features are written to an online store (Redis/DynamoDB) for millisecond lookups at scoring time and to an offline store for training with point-in-time correct joins. Monitor freshness and parity between online and offline features.
+@ data-engineering/design-a-real-time-feature-pipeline
+
+=== 26
+Entity resolution finds records across or within sources that refer to the same entity (customer, company) despite typos, formats and missing fields. Steps: standardise, block candidate pairs to avoid n² comparisons, score pairs with similarity features or a model, cluster matches, and create a golden record with survivorship rules.
+@ data-engineering/entity-resolution
+
+=== 27
+A data lake stores raw files of any type cheaply in object storage, flexible but easy to turn into a swamp. A warehouse stores structured, modelled data optimised for SQL analytics with strong governance. A lakehouse adds table formats (Iceberg, Delta) and engines on the lake to get warehouse features (ACID, schema, performance) on open files.
+@ data-engineering/object-storage-and-data-lakes
+
+=== 28
+Data sits in cloud storage while compute (Snowflake virtual warehouses, BigQuery slots) scales independently. Teams get isolated compute so heavy ELT does not slow dashboards, pay for compute only when used, and scale storage cheaply. Cost control then depends on partitioning/clustering, pruning, and right-sizing compute.
+@ data-engineering/cloud-warehouses-snowflake-bigquery
+
+=== 29
+```sql
+WITH g AS (
+  SELECT *, ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap
+  FROM events),
+f AS (
+  SELECT *, CASE WHEN gap IS NULL OR gap > 30 THEN 1 ELSE 0 END AS new_s
+  FROM g)
+SELECT *, SUM(new_s) OVER (PARTITION BY user_id ORDER BY ts) AS session_no
+FROM f;
+```
+The running sum of "new session" flags numbers each user's sessions.
+@ sql/sessionizing-events
+
+=== 30
+```sql
+INSERT INTO target (id, plan, updated_at)
+SELECT id, plan, updated_at FROM staging
+ON CONFLICT (id) DO UPDATE SET
+  plan = excluded.plan, updated_at = excluded.updated_at
+WHERE excluded.updated_at > target.updated_at;
+```
+The WHERE guard keeps replays and out-of-order loads from overwriting newer rows. Warehouses use MERGE INTO with the same condition.
+@ sql/incremental-loads-with-upsert
