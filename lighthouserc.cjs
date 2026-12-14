@@ -19,6 +19,7 @@ module.exports = {
         '/sql/quiz/3/',
         '/paths/machine-learning-engineer/',
         '/interview-questions/mock/',
+        '/python/visualize/',
       ],
       settings: { chromeFlags: '--no-sandbox --headless=new' },
     },

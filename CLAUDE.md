@@ -23,6 +23,7 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Output `src/generated/practice/{iq,python,sql}.json` (`npm run trace`). UI `src/components/Practice.tsx` (Run, Submit, hints, Show solution after a wrong submit, progress in localStorage `pc-practice:<id>`), runtimes in `src/lib/runners.ts`: sql.js (bundled) and Pyodide in `public/practice/py-worker.mjs` (jsDelivr CDN, 10 s run limit), which runs `public/practice/harness.py`, the same checker the build uses.
 
 ## Growth pages and progress
+- Visualizer `/python/visualize/` (`src/pages/python/visualize.astro`, `Visualizer.tsx`, `src/lib/visualize.ts`): learners paste Python and step through it in the lesson view. The tracer is `public/visualize/tracer.py`, shared with `scripts/trace.py` (keep it stdlib-only) and run in Pyodide by `public/visualize/viz-worker.mjs` (60 lines, 1,000 steps, 10 s, capped output and big containers). Share links are `#code=<base64url>`; every Python lesson step links there with "Edit and run this code".
 - Each interview question has its own page `/interview-questions/<role>/<question-slug>/` (`src/pages/interview-questions/[role]/[q].astro`; slugs from the question text in `src/lib/interview.ts`, so rewording a question changes its URL).
 - Cheat sheet per live course at `/<course>/cheat-sheet/` (`src/lib/sheets.ts`: every lesson's takeaways by part, print CSS).
 - "X vs Y" pages at `/compare/<slug>/`, authored in `src/lib/compare.ts` (original text; link the lessons that animate it).

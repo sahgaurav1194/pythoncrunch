@@ -19,7 +19,7 @@ function useStored<T extends string>(key: string, ok: (v: string) => boolean, fa
   return [v, (x: T) => { setV(x); try { localStorage.setItem(key, x); } catch {} }];
 }
 
-export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, delay = 1400 }: {
+export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, delay = 1400, bare = false }: {
   steps: S[];
   frames: (s: S) => number;
   /** Draws the canvas. `guess` is non-null while the frame's new output is hidden: show it in place of that output. */
@@ -27,6 +27,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   /** True when frame `f` of step `s` prints or returns something worth predicting. */
   reveal?: (s: S, f: number) => boolean;
   delay?: number;
+  /** One step with no lesson around it (the visualizer): no step list, level toggle, share, cards or progress tracking. */
+  bare?: boolean;
 }) {
   const [stepIdx, setStepIdx] = useState(0);
   const [frameIdx, setFrameIdx] = useState(0);
@@ -72,10 +74,10 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     setPlaying(true);
   };
 
-  useEffect(visitLesson, []);
-  useEffect(() => { if (stepIdx === steps.length - 1) finishLesson(); }, [stepIdx]);
+  useEffect(() => { if (!bare) visitLesson(); }, []);
+  useEffect(() => { if (!bare && stepIdx === steps.length - 1) finishLesson(); }, [stepIdx]);
   useEffect(() => {
-    if (!atEnd || cheered.current) return;
+    if (bare || !atEnd || cheered.current) return;
     cheered.current = true;
     import('../lib/confetti').then((m) => m.confetti());
   }, [atEnd]);
@@ -145,8 +147,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   ) : null;
 
   return (
-    <div className={`player${focus ? ' focus' : ''}`}>
-      <nav className="steps" aria-label="Steps">
+    <div className={`player${focus ? ' focus' : ''}${bare ? ' bare' : ''}`}>
+      {!bare && <nav className="steps" aria-label="Steps">
         <div className="steps-title">IN THIS LESSON</div>
         <ol ref={stepList}>
           {steps.map((s, i) => (
@@ -157,31 +159,31 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             </li>
           ))}
         </ol>
-      </nav>
+      </nav>}
       <section className="stage">
         <header className="stage-head">
           <div>
-            <div className="kicker">STEP {stepIdx + 1} / {steps.length}</div>
+            {!bare && <div className="kicker">STEP {stepIdx + 1} / {steps.length}</div>}
             <h2>{step.title}</h2>
           </div>
           <div className="stage-tools">
-            <div className="mode" role="group" aria-label="Explanation level">
+            {!bare && <div className="mode" role="group" aria-label="Explanation level">
               {(['beginner', 'interview'] as Mode[]).map((m) => (
                 <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
                   {m === 'beginner' ? 'Beginner' : 'Interview prep'}
                 </button>
               ))}
-            </div>
-            <button type="button" className="share-btn" onClick={shareStep} disabled={sharing} title="Save or share an image of this step">
+            </div>}
+            {!bare && <button type="button" className="share-btn" onClick={shareStep} disabled={sharing} title="Save or share an image of this step">
               {sharing ? '…' : '📷 Share'}
-            </button>
+            </button>}
             <button type="button" className="focus-btn" aria-pressed={focus} onClick={() => setFocus(!focus)} title="Focus view (Esc to close)">
               {focus ? '✕ Close' : '⤢ Focus'}
             </button>
           </div>
         </header>
         <div className="step-anim" key={stepIdx}>
-          <p className="explain"><Inline text={step.explain[mode]} /></p>
+          {step.explain[mode] && <p className="explain"><Inline text={step.explain[mode]} /></p>}
           <div className="canvas-wrap" ref={canvasRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {render(step, f, guess)}
           </div>
@@ -216,14 +218,14 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <span className="count">{pos + 1}/{total}</span>
           </div>
         </div>
-        <div className="cards">
+        {!bare && <div className="cards">
           <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={step.takeaway} /></p></div>
           <div className="card interview">
             <h3>INTERVIEW ANGLE</h3>
             <p className="q"><Inline text={step.interview.q} /></p>
             <p><Inline text={step.interview.a} /></p>
           </div>
-        </div>
+        </div>}
       </section>
     </div>
   );
