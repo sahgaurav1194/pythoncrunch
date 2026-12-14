@@ -1,0 +1,201 @@
+{
+ "slug": "sft-with-trl",
+ "part": 5,
+ "order": 1,
+ "title": "SFT with TRL",
+ "summary": "TRL's SFTTrainer fine-tunes a causal language model on chat conversations: it applies the chat template, tokenizes, and trains on next-token prediction. A tiny GPT-2 keeps it offline.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Conversational data and the chat template",
+   "code": "ds = Dataset.from_list([chat(\"capital of france ?\", \"paris\"),\n                        chat(\"2 + 2 ?\", \"4\")])\nprint(ds[0][\"messages\"])\ntext = tok.apply_chat_template(ds[0][\"messages\"], tokenize=False)\nprint(text)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "The template flattens roles into the exact text the model trains on.",
+     "out": "[{'role': 'user', 'content': 'capital of france ?'}, {'role': 'assistant', 'content': 'paris'}]\nuser : capital of france ? assistant : paris \n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 17",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 15,360 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(17, 32) (wpe): Embedding(64, 32) (drop): Dropout(p=0.1, inp…",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "2 rows · messages",
+       "ch": true
+      },
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'user : capital of france ? assistant : paris '",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Training data is a list of conversations. The chat template turns each one into a single formatted string.",
+    "interview": "SFTTrainer accepts \"messages\" (conversational), \"prompt/completion\" or plain \"text\" datasets. Always use the same chat template at training and inference."
+   },
+   "takeaway": "SFT data = conversations rendered with the model's chat template.",
+   "interview": {
+    "q": "What dataset formats does TRL's SFTTrainer accept?",
+    "a": "Plain text, prompt-completion pairs, or conversational \"messages\" lists, which it renders with the tokenizer's chat template."
+   }
+  },
+  {
+   "title": "Train with SFTTrainer",
+   "code": "from trl import SFTTrainer, SFTConfig\ncfg = SFTConfig(output_dir=\"/tmp/sft\", max_steps=6, learning_rate=1e-2,\n                per_device_train_batch_size=4, logging_steps=1,\n                report_to=[], save_strategy=\"no\", seed=0, use_cpu=True)\ntrainer = SFTTrainer(model=model, args=cfg, train_dataset=ds,\n                     processing_class=tok)\ntrainer.train()\nlosses = [h[\"loss\"] for h in trainer.state.log_history if \"loss\" in h]\nprint([round(l, 2) for l in losses])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Next-token loss falls as the model learns the conversations.",
+     "out": "[2.51, 2.16, 1.99, 1.87, 1.75, 1.68]\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 17",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 15,360 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(17, 32) (wpe): Embedding(64, 32) (drop): Dropout(p=0.1, inp…",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "8 rows · messages",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "SFTConfig",
+       "v": "SFTConfig(output_dir='/tmp/sft', per_device_train_batch_size=4, num_train_epochs=3.0, max_steps=6, …",
+       "ch": true
+      },
+      {
+       "n": "trainer",
+       "t": "SFTTrainer",
+       "v": "trl.SFTTrainer",
+       "ch": true
+      },
+      {
+       "n": "losses",
+       "t": "list (6)",
+       "v": "[2.5133750438690186, 2.159120559692383, 1.9859576225280762, 1.873883605003357, 1.7508692741394043, 1.6771266460418701]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The trainer handles batching and the training loop. Loss going down means the model is learning the answers.",
+    "interview": "Real runs: a pretrained base model, LoRA/QLoRA via peft_config, packing to fill sequences, assistant_only_loss to mask prompts, and an eval set."
+   },
+   "takeaway": "SFTTrainer = Trainer + chat formatting for language-model fine-tuning.",
+   "interview": {
+    "q": "How do you fine-tune a 7B model on one GPU?",
+    "a": "Use QLoRA: load the base model in 4-bit, train small LoRA adapters (peft_config in SFTTrainer), with gradient checkpointing and modest sequence lengths."
+   }
+  },
+  {
+   "title": "Generate with the tuned model",
+   "code": "msgs = [{\"role\": \"user\", \"content\": \"capital of france ?\"}]\nids = tok.apply_chat_template(msgs, add_generation_prompt=True,\n                              return_tensors=\"pt\", return_dict=True)\nout = model.generate(**ids, max_new_tokens=1, do_sample=False)\nprint(tok.decode(out[0][ids[\"input_ids\"].shape[1]:]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "add_generation_prompt ends the prompt with \"assistant :\".",
+     "out": "paris\n",
+     "vars": [
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 17",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 15,360 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(17, 32) (wpe): Embedding(64, 32) (drop): Dropout(p=0.1, inp…",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "Dataset",
+       "v": "8 rows · messages",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "SFTConfig",
+       "v": "SFTConfig(output_dir='/tmp/sft', per_device_train_batch_size=8, num_train_epochs=3.0, max_steps=40,…",
+       "ch": true
+      },
+      {
+       "n": "msgs",
+       "t": "list (1)",
+       "v": "[{'role': 'user', 'content': 'capital of france ?'}]",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 8], 'attention_mask': [1, 8]}",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Tensor int64 [1, 9]",
+       "v": "[[5, 3, 11, 13, 12, 7, 4, 3, 14]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To use the model, format the question with the same template, add the assistant marker, and let it generate.",
+    "interview": "add_generation_prompt=True appends the assistant header so the model answers rather than continuing the user turn."
+   },
+   "takeaway": "At inference, use the same template with add_generation_prompt=True.",
+   "interview": {
+    "q": "What does add_generation_prompt do?",
+    "a": "It appends the assistant turn header to the formatted conversation so the model generates the assistant's reply."
+   }
+  }
+ ],
+ "kind": "code"
+}

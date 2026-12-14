@@ -1,0 +1,69 @@
+{
+ "slug": "tensorboard",
+ "part": 2,
+ "order": 5,
+ "title": "TensorBoard",
+ "summary": "TensorBoard plots training metrics, graphs and histograms from log files. Keras writes them with one callback; custom loops write with tf.summary.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The TensorBoard callback",
+   "code": "model = keras.Sequential([keras.Input((4,)),\n                          layers.Dense(16, activation=\"relu\"),\n                          layers.Dense(1, activation=\"sigmoid\")])\nmodel.compile(\"adam\", \"binary_crossentropy\", metrics=[\"accuracy\"])\ntb = keras.callbacks.TensorBoard(log_dir=logdir, histogram_freq=1)\nmodel.fit(X, y, epochs=5, validation_split=0.2, callbacks=[tb],\n          verbose=0)\nprint(sorted(os.listdir(logdir)))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "One folder for training curves, one for validation."
+    }
+   ],
+   "explain": {
+    "beginner": "Add the TensorBoard callback to fit() and Keras writes logs you can open as charts.",
+    "interview": "Run `tensorboard --logdir logs` (or %tensorboard in notebooks). Use one subfolder per run (e.g. logs/lr0.01) to compare runs side by side. histogram_freq logs weight histograms."
+   },
+   "takeaway": "keras.callbacks.TensorBoard(log_dir) logs curves per epoch.",
+   "interview": {
+    "q": "How do you compare several training runs in TensorBoard?",
+    "a": "Write each run to its own subdirectory of a common log dir and point TensorBoard at the parent; runs appear as separate, overlayable curves."
+   }
+  },
+  {
+   "title": "What was logged",
+   "setup": "model = keras.Sequential([keras.Input((4,)), layers.Dense(16, activation=\"relu\"), layers.Dense(1, activation=\"sigmoid\")])\nmodel.compile(\"adam\", \"binary_crossentropy\", metrics=[\"accuracy\"])\nmodel.fit(X, y, epochs=5, validation_split=0.2, verbose=0, callbacks=[keras.callbacks.TensorBoard(log_dir=logdir)])\n",
+   "code": "print(scalars(os.path.join(logdir, \"train\"), \"epoch_loss\"))\nprint(scalars(os.path.join(logdir, \"validation\"), \"epoch_loss\"))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "The same numbers TensorBoard draws as loss curves."
+    }
+   ],
+   "explain": {
+    "beginner": "The logs hold the loss for every epoch, for training and validation.",
+    "interview": "Watching train vs validation curves live is how you spot overfitting, divergence or a bad learning rate early."
+   },
+   "takeaway": "Train vs validation curves reveal over- and underfitting.",
+   "interview": {
+    "q": "Validation loss rises while training loss falls. What do you do?",
+    "a": "It is overfitting: use early stopping, regularisation (dropout, weight decay), more data or augmentation, or a smaller model."
+   }
+  },
+  {
+   "title": "Custom scalars with tf.summary",
+   "code": "writer = tf.summary.create_file_writer(os.path.join(logdir, \"custom\"))\nwith writer.as_default():\n    for step in range(3):\n        lr = 0.1 * 0.5 ** step\n        tf.summary.scalar(\"learning_rate\", lr, step=step)\nwriter.flush()\nprint(scalars(os.path.join(logdir, \"custom\"), \"learning_rate\"))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Log anything: learning rate, gradient norms, eval scores."
+    }
+   ],
+   "explain": {
+    "beginner": "In your own training loops, write any number you want to watch with tf.summary.scalar.",
+    "interview": "PyTorch has the same idea (torch.utils.tensorboard.SummaryWriter). Teams often use MLflow or Weights & Biases for experiment tracking across many runs."
+   },
+   "takeaway": "tf.summary.scalar logs custom metrics from any loop.",
+   "interview": {
+    "q": "TensorBoard vs MLflow: what is each for?",
+    "a": "TensorBoard visualises training curves and model internals for runs; MLflow tracks experiments, parameters, artifacts and model versions in a registry across a team."
+   }
+  }
+ ],
+ "setup": "import os, tempfile\nimport numpy as np\nimport tensorflow as tf\nimport keras\nfrom keras import layers\nfrom tensorboard.backend.event_processing.event_accumulator import EventAccumulator\nkeras.utils.set_random_seed(0)\nX = np.random.default_rng(0).normal(size=(400, 4)).astype(\"float32\")\ny = (X[:, 0] + X[:, 1] > 0).astype(\"int32\")\nlogdir = tempfile.mkdtemp()\ndef scalars(path, tag):\n    ea = EventAccumulator(path, size_guidance={\"tensors\": 0}).Reload()\n    return [round(float(tf.make_ndarray(e.tensor_proto)), 3) for e in ea.Tensors(tag)]\n"
+}

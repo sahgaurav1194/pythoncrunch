@@ -1,0 +1,69 @@
+{
+ "slug": "q-learning-from-scratch",
+ "part": 5,
+ "order": 1,
+ "title": "Q-learning from scratch",
+ "summary": "Tabular Q-learning in NumPy: a robot in a 6-cell corridor learns to walk to the goal using an ε-greedy policy and the temporal-difference update.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The environment",
+   "code": "s = 0\nfor a in [1, 1, 0, 1]:\n    s2, r, done = step(s, a)\n    print(f\"{s} --{ACTIONS[a]}--> {s2}  reward={r}  done={done}\")\n    s = s2\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Cell 5 is the goal (+1); every other move costs a little."
+    }
+   ],
+   "explain": {
+    "beginner": "The robot starts at cell 0. Moving costs a tiny bit; reaching cell 5 gives a reward.",
+    "interview": "A small step cost encourages short paths. An environment exposes reset/step like Gymnasium's API."
+   },
+   "takeaway": "Environment = step(state, action) → next state, reward, done.",
+   "interview": {
+    "q": "What does a reinforcement learning environment return on each step?",
+    "a": "The next state (observation), a reward, and whether the episode has ended (plus info in Gymnasium)."
+   }
+  },
+  {
+   "title": "ε-greedy and the update",
+   "code": "Q = np.zeros((N_STATES, 2))\nrng = np.random.default_rng(0)\ndef act(s, eps):\n    if rng.random() < eps or Q[s, 0] == Q[s, 1]:\n        return int(rng.integers(2))\n    return int(Q[s].argmax())\ns, a = 4, 1\ns2, r, done = step(s, a)\nalpha, gamma = 0.5, 0.9\nQ[s, a] += alpha * (r + gamma * Q[s2].max() * (not done) - Q[s, a])\nprint(Q[4])\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Moving right from 4 reached the goal: Q[4, right] jumps to 0.5."
+    }
+   ],
+   "explain": {
+    "beginner": "Sometimes explore randomly, otherwise pick the best-known action. After each move, nudge the score towards reward plus future value.",
+    "interview": "No bootstrap from terminal states. Ties are broken randomly so early learning is not biased to one action."
+   },
+   "takeaway": "ε-greedy acts; Q += α(r + γ·max Q(s') − Q).",
+   "interview": {
+    "q": "Why do we stop bootstrapping at terminal states?",
+    "a": "There is no future after the episode ends, so the target is just the reward."
+   }
+  },
+  {
+   "title": "Train and read the policy",
+   "setup": "Q = np.zeros((N_STATES, 2))\nrng = np.random.default_rng(0)\ndef act(s, eps):\n    if rng.random() < eps or Q[s, 0] == Q[s, 1]:\n        return int(rng.integers(2))\n    return int(Q[s].argmax())\n",
+   "code": "for episode in range(200):\n    s, done, eps = 0, False, max(0.05, 1 - episode / 100)\n    while not done:\n        a = act(s, eps)\n        s2, r, done = step(s, a)\n        target = r + 0.9 * Q[s2].max() * (not done)\n        Q[s, a] += 0.5 * (target - Q[s, a])\n        s = s2\nprint(Q.round(2))\nprint([ACTIONS[a][0] for a in Q[:-1].argmax(1)])\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Learned policy: go right from every cell."
+    }
+   ],
+   "explain": {
+    "beginner": "After many episodes the table says \"right\" is best everywhere, so the robot walks straight to the goal.",
+    "interview": "Values decay by γ per step from the goal (1, 0.9, 0.81...) minus step costs. ε decays from exploring to exploiting. DQN replaces the table with a neural network."
+   },
+   "takeaway": "Q-values decay by γ with distance from the reward.",
+   "interview": {
+    "q": "What does the learned Q-table encode?",
+    "a": "The expected discounted return of each action in each state; the greedy policy picks the highest value per state."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nN_STATES, ACTIONS = 6, [\"left\", \"right\"]\ndef step(s, a):\n    s2 = max(0, min(N_STATES - 1, s + (1 if a == 1 else -1)))\n    reward = 1.0 if s2 == N_STATES - 1 else -0.01\n    return s2, reward, s2 == N_STATES - 1\n"
+}

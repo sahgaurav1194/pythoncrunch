@@ -1,0 +1,246 @@
+{
+ "slug": "incremental-loads-with-upsert",
+ "part": 9,
+ "order": 3,
+ "title": "Incremental loads with upsert",
+ "summary": "Instead of reloading everything, load only new or changed rows since the last run and merge them into the target with an upsert (MERGE / INSERT ... ON CONFLICT).",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Pick rows past the watermark",
+   "sql": "SELECT s.*\nFROM staging s, watermark w\nWHERE w.name = 'users' AND s.updated_at > w.value;",
+   "explain": {
+    "beginner": "The watermark remembers how far the last load got. Only rows updated after it are new work.",
+    "interview": "High-watermark on updated_at is the simplest incremental strategy; CDC (change data capture) from the database log is more robust (catches deletes)."
+   },
+   "takeaway": "Load only rows newer than the stored watermark.",
+   "interview": {
+    "q": "What are the risks of watermark-based incremental loads?",
+    "a": "Missing late or clock-skewed updates and hard deletes; mitigate with a lookback window, CDC, and idempotent merges."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "email",
+       "plan",
+       "updated_at"
+      ],
+      "rows": [
+       [
+        2,
+        "b@x.io",
+        "team",
+        "2026-03-05"
+       ],
+       [
+        3,
+        "c@x.io",
+        "free",
+        "2026-03-05"
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "staging",
+       "cols": [
+        "id",
+        "email",
+        "plan",
+        "updated_at"
+       ],
+       "rows": [
+        [
+         2,
+         "b@x.io",
+         "team",
+         "2026-03-05"
+        ],
+        [
+         3,
+         "c@x.io",
+         "free",
+         "2026-03-05"
+        ],
+        [
+         1,
+         "a@x.io",
+         "free",
+         "2026-02-01"
+        ]
+       ]
+      },
+      {
+       "name": "watermark",
+       "cols": [
+        "name",
+        "value"
+       ],
+       "rows": [
+        [
+         "users",
+         "2026-03-02"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Upsert into the target",
+   "sql": "INSERT INTO target (id, email, plan, updated_at)\nSELECT id, email, plan, updated_at FROM staging\nWHERE updated_at > (SELECT value FROM watermark WHERE name = 'users')\nON CONFLICT (id) DO UPDATE SET\n  plan = excluded.plan,\n  updated_at = excluded.updated_at\nWHERE excluded.updated_at > target.updated_at;",
+   "explain": {
+    "beginner": "New ids are inserted; existing ids are updated. The old stale row for id 1 is ignored.",
+    "interview": "The extra WHERE keeps the merge idempotent and order-safe: re-running the load or replaying older rows never overwrites newer data. In warehouses use MERGE INTO."
+   },
+   "takeaway": "Upsert = insert new keys, update existing ones, only if newer.",
+   "interview": {
+    "q": "Why must pipeline loads be idempotent?",
+    "a": "Jobs get retried and backfilled; an idempotent load gives the same result when run twice, avoiding duplicates and overwrites."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "target",
+       "cols": [
+        "id",
+        "email",
+        "plan",
+        "updated_at"
+       ],
+       "rows": [
+        [
+         1,
+         "a@x.io",
+         "free",
+         "2026-03-01"
+        ],
+        [
+         2,
+         "b@x.io",
+         "team",
+         "2026-03-05"
+        ],
+        [
+         3,
+         "c@x.io",
+         "free",
+         "2026-03-05"
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "target": [
+       1,
+       2
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Advance the watermark",
+   "sql": "UPDATE watermark\nSET value = (SELECT MAX(updated_at) FROM target)\nWHERE name = 'users';\nSELECT * FROM watermark;",
+   "explain": {
+    "beginner": "After a successful load, move the watermark forward so the next run starts from here.",
+    "interview": "Update the watermark in the same transaction as the load (or after it commits), never before, or a failure loses data."
+   },
+   "takeaway": "Advance the watermark only after the load commits.",
+   "interview": {
+    "q": "Why update the watermark only after the load succeeds?",
+    "a": "If the watermark moves first and the load fails, those rows are skipped forever; updating after (or atomically) guarantees at-least-once with idempotent merges."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "watermark",
+       "cols": [
+        "name",
+        "value"
+       ],
+       "rows": [
+        [
+         "users",
+         "2026-03-05"
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "watermark": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4
+     ],
+     "result": {
+      "cols": [
+       "name",
+       "value"
+      ],
+      "rows": [
+       [
+        "users",
+        "2026-03-05"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "watermark",
+       "cols": [
+        "name",
+        "value"
+       ],
+       "rows": [
+        [
+         "users",
+         "2026-03-05"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

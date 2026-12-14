@@ -1,0 +1,62 @@
+{
+ "slug": "slowly-changing-dimensions-in-sql",
+ "part": 9,
+ "order": 2,
+ "title": "Slowly changing dimensions in SQL",
+ "summary": "When a customer moves city, do old sales stay in the old city? SCD Type 1 overwrites; Type 2 adds a new row with validity dates so history stays correct.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Type 2: close the old row",
+   "sql": "UPDATE dim_customer\nSET valid_to = '2026-02-28', is_current = 0\nWHERE customer_id = 'C1' AND is_current = 1;\nINSERT INTO dim_customer (customer_id, city, valid_from, valid_to, is_current)\nVALUES ('C1', 'Mumbai', '2026-03-01', '9999-12-31', 1);",
+   "show": [
+    "dim_customer"
+   ],
+   "explain": {
+    "beginner": "Instead of overwriting customer C1's city, end the old row and add a new one. Both versions are kept.",
+    "interview": "SCD2 columns: surrogate key, natural key, valid_from, valid_to, is_current. New facts point to the new surrogate key; old facts keep the old one."
+   },
+   "takeaway": "SCD2 = expire the current row, insert a new version.",
+   "interview": {
+    "q": "What is the difference between SCD Type 1 and Type 2?",
+    "a": "Type 1 overwrites the attribute (no history); Type 2 inserts a new versioned row with validity dates, preserving history for past facts."
+   }
+  },
+  {
+   "title": "Old facts keep old context",
+   "setup": "UPDATE dim_customer SET valid_to='2026-02-28', is_current=0 WHERE customer_id='C1';\nINSERT INTO dim_customer (customer_id, city, valid_from, valid_to, is_current) VALUES ('C1','Mumbai','2026-03-01','9999-12-31',1);\nINSERT INTO fact_orders VALUES (103,3,900,'2026-03-05');\n",
+   "sql": "SELECT f.order_id, f.order_date, c.customer_id, c.city, f.amount\nFROM fact_orders f\nJOIN dim_customer c ON c.customer_key = f.customer_key\nORDER BY f.order_id;",
+   "show": [
+    "fact_orders",
+    "dim_customer"
+   ],
+   "explain": {
+    "beginner": "The 2025 order still shows Pune; the 2026 order shows Mumbai. History is accurate.",
+    "interview": "Joining on the surrogate key gives \"as it was\" reporting. For \"as it is now\", join through the natural key to the current row."
+   },
+   "takeaway": "Surrogate keys give point-in-time correct joins.",
+   "interview": {
+    "q": "How do you report revenue by a customer's current city with SCD2?",
+    "a": "Join facts to the dimension, then to the current row via the natural key (is_current = 1) and group by that row's city."
+   }
+  },
+  {
+   "title": "Point-in-time lookup",
+   "setup": "UPDATE dim_customer SET valid_to='2026-02-28', is_current=0 WHERE customer_id='C1';\nINSERT INTO dim_customer (customer_id, city, valid_from, valid_to, is_current) VALUES ('C1','Mumbai','2026-03-01','9999-12-31',1);\n",
+   "sql": "SELECT customer_id, city\nFROM dim_customer\nWHERE customer_id = 'C1'\n  AND '2025-12-15' BETWEEN valid_from AND valid_to;",
+   "show": [
+    "dim_customer"
+   ],
+   "explain": {
+    "beginner": "To ask \"where did C1 live on 15 Dec 2025?\", find the row whose date range covers that day.",
+    "interview": "Validity ranges must not overlap; use a far-future valid_to (or NULL) for current rows. dbt snapshots automate SCD2."
+   },
+   "takeaway": "Point-in-time = date BETWEEN valid_from AND valid_to.",
+   "interview": {
+    "q": "How do you load late-arriving facts into an SCD2 model?",
+    "a": "Look up the dimension version valid on the fact's event date (BETWEEN valid_from and valid_to), not the current version."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE dim_customer (customer_key INTEGER PRIMARY KEY, customer_id TEXT, city TEXT, valid_from TEXT, valid_to TEXT, is_current INTEGER);\nINSERT INTO dim_customer VALUES (1,'C1','Pune','2025-01-01','9999-12-31',1),(2,'C2','Delhi','2025-01-01','9999-12-31',1);\nCREATE TABLE fact_orders (order_id INTEGER, customer_key INTEGER, amount INTEGER, order_date TEXT);\nINSERT INTO fact_orders VALUES (101,1,500,'2025-06-01'),(102,2,300,'2025-07-01');\n"
+}

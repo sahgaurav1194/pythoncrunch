@@ -1,0 +1,60 @@
+{
+ "slug": "data-quality-checks-in-sql",
+ "part": 9,
+ "order": 4,
+ "title": "Data quality checks in SQL",
+ "summary": "Pipelines should test data before publishing it: no NULL keys, unique ids, valid values, referential integrity and fresh data. Each check is a query that should return zero rows.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Not null and unique",
+   "sql": "SELECT 'null email' AS check_name, COUNT(*) AS failures\nFROM customers WHERE email IS NULL\nUNION ALL\nSELECT 'duplicate id', COUNT(*) FROM (\n  SELECT id FROM customers GROUP BY id HAVING COUNT(*) > 1);",
+   "show": [
+    "customers"
+   ],
+   "explain": {
+    "beginner": "Each check counts bad rows. Zero means the test passes.",
+    "interview": "These mirror dbt's not_null and unique tests. Fail the pipeline (or quarantine rows) when a critical check fails."
+   },
+   "takeaway": "A data test is a query whose failures should be zero.",
+   "interview": {
+    "q": "What basic data quality tests would you put on a table?",
+    "a": "Not-null and unique keys, accepted values, ranges, referential integrity, row-count changes and freshness."
+   }
+  },
+  {
+   "title": "Accepted values and ranges",
+   "sql": "SELECT 'bad country' AS check_name, COUNT(*) AS failures\nFROM customers WHERE country NOT IN ('IN', 'US', 'UK')\nUNION ALL\nSELECT 'negative amount', COUNT(*) FROM orders WHERE amount < 0;",
+   "show": [
+    "customers",
+    "orders"
+   ],
+   "explain": {
+    "beginner": "Values must come from an allowed list and fall in a sensible range.",
+    "interview": "Encode business rules as tests; failures often reveal upstream bugs (a refund sent as a negative order)."
+   },
+   "takeaway": "Test allowed values and ranges from business rules.",
+   "interview": {
+    "q": "A metric suddenly drops 40% overnight. What do you check?",
+    "a": "Data quality first: row counts, freshness, nulls, duplicates and schema changes in upstream tables, before assuming real behaviour changed."
+   }
+  },
+  {
+   "title": "Referential integrity and freshness",
+   "sql": "SELECT 'orphan order' AS check_name, COUNT(*) AS failures\nFROM orders o LEFT JOIN customers c ON c.id = o.customer_id\nWHERE c.id IS NULL\nUNION ALL\nSELECT 'stale (no orders today)',\n       CASE WHEN MAX(created) < '2026-03-05' THEN 1 ELSE 0 END\nFROM orders;",
+   "show": [
+    "orders"
+   ],
+   "explain": {
+    "beginner": "Every order must point to a real customer, and the newest data must be recent.",
+    "interview": "Orphans come from late-arriving dimensions or deletes; freshness checks catch silent pipeline stalls. Tools: dbt tests, Great Expectations, Soda."
+   },
+   "takeaway": "Check foreign keys and freshness, not just columns.",
+   "interview": {
+    "q": "How do you handle late-arriving dimension rows that leave orphan facts?",
+    "a": "Load facts with an \"unknown\" placeholder key and update them later, or hold the facts until the dimension arrives, and alert on orphan counts."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE customers (id INTEGER, email TEXT, country TEXT);\nINSERT INTO customers VALUES (1,'a@x.io','IN'),(2,NULL,'IN'),(3,'c@x.io','XX'),(3,'c2@x.io','US');\nCREATE TABLE orders (id INTEGER, customer_id INTEGER, amount INTEGER, created TEXT);\nINSERT INTO orders VALUES (10,1,500,'2026-03-05'),(11,9,200,'2026-03-05'),(12,2,-40,'2026-03-04');\n"
+}

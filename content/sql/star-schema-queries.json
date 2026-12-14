@@ -1,0 +1,60 @@
+{
+ "slug": "star-schema-queries",
+ "part": 9,
+ "order": 1,
+ "title": "Star schema queries",
+ "summary": "A star schema keeps measurements in a fact table and descriptions in dimension tables. Analytics queries join the fact to its dimensions, filter, and group.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The fact table",
+   "sql": "SELECT * FROM fact_sales;",
+   "show": [
+    "fact_sales",
+    "dim_product"
+   ],
+   "explain": {
+    "beginner": "The fact table stores one row per sale: which day, product and store (as keys) and the numbers (quantity, revenue).",
+    "interview": "Grain = what one fact row means (here: product × store × day). Facts are narrow and long; dimensions are wide and short. Keys are surrogate integers."
+   },
+   "takeaway": "Facts hold numbers at a declared grain; dimensions hold descriptions.",
+   "interview": {
+    "q": "What is the grain of a fact table?",
+    "a": "The precise meaning of one row, e.g. one line item per order, or one product per store per day; declare it before adding columns."
+   }
+  },
+  {
+   "title": "Join to dimensions and group",
+   "sql": "SELECT p.category, s.city, SUM(f.revenue) AS revenue\nFROM fact_sales f\nJOIN dim_product p ON p.product_key = f.product_key\nJOIN dim_store s ON s.store_key = f.store_key\nGROUP BY p.category, s.city\nORDER BY revenue DESC;",
+   "show": [
+    "fact_sales"
+   ],
+   "explain": {
+    "beginner": "Join each sale to its product and store to get names, then add up revenue per group.",
+    "interview": "The classic star query: fact JOIN dims, WHERE on dim attributes, GROUP BY dim attributes, aggregate facts. Columnar warehouses make these fast."
+   },
+   "takeaway": "Star query = fact join dimensions, filter and group by attributes.",
+   "interview": {
+    "q": "Why do analysts like star schemas?",
+    "a": "Queries are simple and consistent (one fact, a few joins), dimensions are reusable across facts, and warehouses optimise these joins well."
+   }
+  },
+  {
+   "title": "Filter on a date dimension",
+   "sql": "SELECT d.month, SUM(f.qty) AS units,\n       SUM(CASE WHEN d.is_weekend = 1 THEN f.revenue ELSE 0 END) AS weekend_rev\nFROM fact_sales f\nJOIN dim_date d ON d.date_key = f.date_key\nGROUP BY d.month\nORDER BY d.month;",
+   "show": [
+    "dim_date"
+   ],
+   "explain": {
+    "beginner": "A date table already knows the month and whether a day is a weekend, so you just join and group.",
+    "interview": "A date dimension holds calendar attributes (fiscal periods, holidays, weekends) once, instead of recomputing them in every query."
+   },
+   "takeaway": "Use a date dimension for calendar logic.",
+   "interview": {
+    "q": "Why have a date dimension instead of using the timestamp directly?",
+    "a": "It stores precomputed attributes like fiscal quarter, holidays and weekends consistently, so every query and dashboard agrees."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE dim_date (date_key INTEGER PRIMARY KEY, day TEXT, month TEXT, is_weekend INTEGER);\nINSERT INTO dim_date VALUES (20260301,'2026-03-01','2026-03',1),(20260302,'2026-03-02','2026-03',0),(20260401,'2026-04-01','2026-04',0);\nCREATE TABLE dim_product (product_key INTEGER PRIMARY KEY, name TEXT, category TEXT);\nINSERT INTO dim_product VALUES (1,'Pen','Stationery'),(2,'Notebook','Stationery'),(3,'Mouse','Electronics');\nCREATE TABLE dim_store (store_key INTEGER PRIMARY KEY, city TEXT);\nINSERT INTO dim_store VALUES (1,'Pune'),(2,'Delhi');\nCREATE TABLE fact_sales (date_key INTEGER, product_key INTEGER, store_key INTEGER, qty INTEGER, revenue INTEGER);\nINSERT INTO fact_sales VALUES (20260301,1,1,10,100),(20260301,3,1,1,700),(20260302,2,2,5,250),(20260302,1,2,20,200),(20260401,3,2,2,1400),(20260401,2,1,4,200);\n"
+}

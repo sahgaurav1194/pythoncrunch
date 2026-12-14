@@ -1,0 +1,70 @@
+{
+ "slug": "sft-with-trl",
+ "part": 5,
+ "order": 1,
+ "title": "SFT with TRL",
+ "summary": "TRL's SFTTrainer fine-tunes a causal language model on chat conversations: it applies the chat template, tokenizes, and trains on next-token prediction. A tiny GPT-2 keeps it offline.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Conversational data and the chat template",
+   "code": "ds = Dataset.from_list([chat(\"capital of france ?\", \"paris\"),\n                        chat(\"2 + 2 ?\", \"4\")])\nprint(ds[0][\"messages\"])\ntext = tok.apply_chat_template(ds[0][\"messages\"], tokenize=False)\nprint(text)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "The template flattens roles into the exact text the model trains on."
+    }
+   ],
+   "explain": {
+    "beginner": "Training data is a list of conversations. The chat template turns each one into a single formatted string.",
+    "interview": "SFTTrainer accepts \"messages\" (conversational), \"prompt/completion\" or plain \"text\" datasets. Always use the same chat template at training and inference."
+   },
+   "takeaway": "SFT data = conversations rendered with the model's chat template.",
+   "interview": {
+    "q": "What dataset formats does TRL's SFTTrainer accept?",
+    "a": "Plain text, prompt-completion pairs, or conversational \"messages\" lists, which it renders with the tokenizer's chat template."
+   }
+  },
+  {
+   "title": "Train with SFTTrainer",
+   "setup": "ds = Dataset.from_list([chat(\"capital of france ?\", \"paris\"), chat(\"2 + 2 ?\", \"4\")] * 4)\n",
+   "code": "from trl import SFTTrainer, SFTConfig\ncfg = SFTConfig(output_dir=\"/tmp/sft\", max_steps=6, learning_rate=1e-2,\n                per_device_train_batch_size=4, logging_steps=1,\n                report_to=[], save_strategy=\"no\", seed=0, use_cpu=True)\ntrainer = SFTTrainer(model=model, args=cfg, train_dataset=ds,\n                     processing_class=tok)\ntrainer.train()\nlosses = [h[\"loss\"] for h in trainer.state.log_history if \"loss\" in h]\nprint([round(l, 2) for l in losses])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Next-token loss falls as the model learns the conversations."
+    }
+   ],
+   "explain": {
+    "beginner": "The trainer handles batching and the training loop. Loss going down means the model is learning the answers.",
+    "interview": "Real runs: a pretrained base model, LoRA/QLoRA via peft_config, packing to fill sequences, assistant_only_loss to mask prompts, and an eval set."
+   },
+   "takeaway": "SFTTrainer = Trainer + chat formatting for language-model fine-tuning.",
+   "interview": {
+    "q": "How do you fine-tune a 7B model on one GPU?",
+    "a": "Use QLoRA: load the base model in 4-bit, train small LoRA adapters (peft_config in SFTTrainer), with gradient checkpointing and modest sequence lengths."
+   }
+  },
+  {
+   "title": "Generate with the tuned model",
+   "setup": "from trl import SFTTrainer, SFTConfig\nds = Dataset.from_list([chat(\"capital of france ?\", \"paris\"), chat(\"2 + 2 ?\", \"4\")] * 4)\ncfg = SFTConfig(output_dir=\"/tmp/sft\", max_steps=40, learning_rate=1e-2, per_device_train_batch_size=8, report_to=[], save_strategy=\"no\", seed=0, use_cpu=True)\nSFTTrainer(model=model, args=cfg, train_dataset=ds, processing_class=tok).train()\n",
+   "code": "msgs = [{\"role\": \"user\", \"content\": \"capital of france ?\"}]\nids = tok.apply_chat_template(msgs, add_generation_prompt=True,\n                              return_tensors=\"pt\", return_dict=True)\nout = model.generate(**ids, max_new_tokens=1, do_sample=False)\nprint(tok.decode(out[0][ids[\"input_ids\"].shape[1]:]))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "add_generation_prompt ends the prompt with \"assistant :\"."
+    }
+   ],
+   "explain": {
+    "beginner": "To use the model, format the question with the same template, add the assistant marker, and let it generate.",
+    "interview": "add_generation_prompt=True appends the assistant header so the model answers rather than continuing the user turn."
+   },
+   "takeaway": "At inference, use the same template with add_generation_prompt=True.",
+   "interview": {
+    "q": "What does add_generation_prompt do?",
+    "a": "It appends the assistant turn header to the formatted conversation so the model generates the assistant's reply."
+   }
+  }
+ ],
+ "setup": "import os, copy, warnings\nos.environ[\"TQDM_DISABLE\"] = \"1\"\nwarnings.filterwarnings(\"ignore\")\nimport torch, transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers.trainer_callback import ProgressCallback, PrinterCallback\nProgressCallback.on_log = PrinterCallback.on_log = lambda *a, **k: None\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\nfrom transformers import PreTrainedTokenizerFast, GPT2Config, GPT2LMHeadModel\nfrom datasets import Dataset\n_c = [\"user : capital of france ? assistant : paris\", \"user : 2 + 2 ? assistant : 4\", \"user : say hi assistant : hi there\"]\n_t = Tokenizer(models.WordLevel(unk_token=\"<unk>\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(_c, trainers.WordLevelTrainer(special_tokens=[\"<pad>\", \"<unk>\", \"<eos>\"]))\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"<pad>\", unk_token=\"<unk>\", eos_token=\"<eos>\")\ntok.chat_template = \"{% for m in messages %}{{ m['role'] }} : {{ m['content'] }} {% endfor %}{% if add_generation_prompt %}assistant :{% endif %}\"\ntorch.manual_seed(0)\nmodel = GPT2LMHeadModel(GPT2Config(vocab_size=len(tok), n_embd=32, n_layer=1, n_head=2, n_positions=64, eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id))\ndef chat(q, a):\n    return {\"messages\": [{\"role\": \"user\", \"content\": q}, {\"role\": \"assistant\", \"content\": a}]}\n"
+}

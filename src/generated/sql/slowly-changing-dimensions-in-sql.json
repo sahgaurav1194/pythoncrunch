@@ -1,0 +1,326 @@
+{
+ "slug": "slowly-changing-dimensions-in-sql",
+ "part": 9,
+ "order": 2,
+ "title": "Slowly changing dimensions in SQL",
+ "summary": "When a customer moves city, do old sales stay in the old city? SCD Type 1 overwrites; Type 2 adds a new row with validity dates so history stays correct.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Type 2: close the old row",
+   "sql": "UPDATE dim_customer\nSET valid_to = '2026-02-28', is_current = 0\nWHERE customer_id = 'C1' AND is_current = 1;\nINSERT INTO dim_customer (customer_id, city, valid_from, valid_to, is_current)\nVALUES ('C1', 'Mumbai', '2026-03-01', '9999-12-31', 1);",
+   "explain": {
+    "beginner": "Instead of overwriting customer C1's city, end the old row and add a new one. Both versions are kept.",
+    "interview": "SCD2 columns: surrogate key, natural key, valid_from, valid_to, is_current. New facts point to the new surrogate key; old facts keep the old one."
+   },
+   "takeaway": "SCD2 = expire the current row, insert a new version.",
+   "interview": {
+    "q": "What is the difference between SCD Type 1 and Type 2?",
+    "a": "Type 1 overwrites the attribute (no history); Type 2 inserts a new versioned row with validity dates, preserving history for past facts."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "dim_customer",
+       "cols": [
+        "customer_key",
+        "customer_id",
+        "city",
+        "valid_from",
+        "valid_to",
+        "is_current"
+       ],
+       "rows": [
+        [
+         1,
+         "C1",
+         "Pune",
+         "2025-01-01",
+         "2026-02-28",
+         0
+        ],
+        [
+         2,
+         "C2",
+         "Delhi",
+         "2025-01-01",
+         "9999-12-31",
+         1
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "dim_customer": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4,
+      5
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "dim_customer",
+       "cols": [
+        "customer_key",
+        "customer_id",
+        "city",
+        "valid_from",
+        "valid_to",
+        "is_current"
+       ],
+       "rows": [
+        [
+         1,
+         "C1",
+         "Pune",
+         "2025-01-01",
+         "2026-02-28",
+         0
+        ],
+        [
+         2,
+         "C2",
+         "Delhi",
+         "2025-01-01",
+         "9999-12-31",
+         1
+        ],
+        [
+         3,
+         "C1",
+         "Mumbai",
+         "2026-03-01",
+         "9999-12-31",
+         1
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "dim_customer": [
+       2
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "title": "Old facts keep old context",
+   "sql": "SELECT f.order_id, f.order_date, c.customer_id, c.city, f.amount\nFROM fact_orders f\nJOIN dim_customer c ON c.customer_key = f.customer_key\nORDER BY f.order_id;",
+   "explain": {
+    "beginner": "The 2025 order still shows Pune; the 2026 order shows Mumbai. History is accurate.",
+    "interview": "Joining on the surrogate key gives \"as it was\" reporting. For \"as it is now\", join through the natural key to the current row."
+   },
+   "takeaway": "Surrogate keys give point-in-time correct joins.",
+   "interview": {
+    "q": "How do you report revenue by a customer's current city with SCD2?",
+    "a": "Join facts to the dimension, then to the current row via the natural key (is_current = 1) and group by that row's city."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "order_id",
+       "order_date",
+       "customer_id",
+       "city",
+       "amount"
+      ],
+      "rows": [
+       [
+        101,
+        "2025-06-01",
+        "C1",
+        "Pune",
+        500
+       ],
+       [
+        102,
+        "2025-07-01",
+        "C2",
+        "Delhi",
+        300
+       ],
+       [
+        103,
+        "2026-03-05",
+        "C1",
+        "Mumbai",
+        900
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "dim_customer",
+       "cols": [
+        "customer_key",
+        "customer_id",
+        "city",
+        "valid_from",
+        "valid_to",
+        "is_current"
+       ],
+       "rows": [
+        [
+         1,
+         "C1",
+         "Pune",
+         "2025-01-01",
+         "2026-02-28",
+         0
+        ],
+        [
+         2,
+         "C2",
+         "Delhi",
+         "2025-01-01",
+         "9999-12-31",
+         1
+        ],
+        [
+         3,
+         "C1",
+         "Mumbai",
+         "2026-03-01",
+         "9999-12-31",
+         1
+        ]
+       ]
+      },
+      {
+       "name": "fact_orders",
+       "cols": [
+        "order_id",
+        "customer_key",
+        "amount",
+        "order_date"
+       ],
+       "rows": [
+        [
+         101,
+         1,
+         500,
+         "2025-06-01"
+        ],
+        [
+         102,
+         2,
+         300,
+         "2025-07-01"
+        ],
+        [
+         103,
+         3,
+         900,
+         "2026-03-05"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Point-in-time lookup",
+   "sql": "SELECT customer_id, city\nFROM dim_customer\nWHERE customer_id = 'C1'\n  AND '2025-12-15' BETWEEN valid_from AND valid_to;",
+   "explain": {
+    "beginner": "To ask \"where did C1 live on 15 Dec 2025?\", find the row whose date range covers that day.",
+    "interview": "Validity ranges must not overlap; use a far-future valid_to (or NULL) for current rows. dbt snapshots automate SCD2."
+   },
+   "takeaway": "Point-in-time = date BETWEEN valid_from AND valid_to.",
+   "interview": {
+    "q": "How do you load late-arriving facts into an SCD2 model?",
+    "a": "Look up the dimension version valid on the fact's event date (BETWEEN valid_from and valid_to), not the current version."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "customer_id",
+       "city"
+      ],
+      "rows": [
+       [
+        "C1",
+        "Pune"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "dim_customer",
+       "cols": [
+        "customer_key",
+        "customer_id",
+        "city",
+        "valid_from",
+        "valid_to",
+        "is_current"
+       ],
+       "rows": [
+        [
+         1,
+         "C1",
+         "Pune",
+         "2025-01-01",
+         "2026-02-28",
+         0
+        ],
+        [
+         2,
+         "C2",
+         "Delhi",
+         "2025-01-01",
+         "9999-12-31",
+         1
+        ],
+        [
+         3,
+         "C1",
+         "Mumbai",
+         "2026-03-01",
+         "9999-12-31",
+         1
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}
