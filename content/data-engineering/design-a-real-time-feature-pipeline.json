@@ -1,0 +1,260 @@
+{
+ "slug": "design-a-real-time-feature-pipeline",
+ "part": 7,
+ "order": 2,
+ "title": "Design a real-time feature pipeline",
+ "summary": "Interview walkthrough: features like \"transactions in the last 10 minutes\" for a fraud model that must answer in under 100 ms.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Requirements",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 360,
+      "y": 110,
+      "text": "Feature: txn count + amount per card, last 10 min"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 360,
+      "y": 150,
+      "text": "Latency: model call < 100 ms total"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 360,
+      "y": 190,
+      "text": "Scale: 20k events/s at peak"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 360,
+      "y": 230,
+      "text": "Same features for training (no skew)"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The features and window.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "Latency and scale.",
+     "hot": [
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "And training/serving consistency.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Fraud checks need fresh numbers about a card within milliseconds.",
+    "interview": "The hard parts: fresh windows at scale, low-latency reads, and identical feature logic in training and serving (avoiding training-serving skew)."
+   },
+   "takeaway": "Real-time features need freshness, low-latency reads and training-serving consistency.",
+   "interview": {
+    "q": "What is training-serving skew?",
+    "a": "Features computed differently (or with different data freshness) in training than in production, so the model sees different inputs live than it learned from."
+   }
+  },
+  {
+   "title": "The design",
+   "scene": {
+    "els": [
+     {
+      "id": "app",
+      "type": "box",
+      "label": "Payments app",
+      "x": 272,
+      "y": 110.0,
+      "tone": "blue"
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "label": "Kafka",
+      "sub": "txn events",
+      "x": 448,
+      "y": 110.0,
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "k",
+      "id": "app>k"
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Flink",
+      "sub": "sliding windows per card",
+      "x": 272,
+      "y": 230.0,
+      "tone": "lav"
+     },
+     {
+      "id": "os",
+      "type": "box",
+      "label": "Online store",
+      "sub": "Redis",
+      "x": 448,
+      "y": 230.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "f",
+      "to": "os",
+      "id": "f>os"
+     },
+     {
+      "id": "off",
+      "type": "box",
+      "label": "Offline store",
+      "sub": "lakehouse",
+      "x": 272,
+      "y": 350.0,
+      "tone": "sand"
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Fraud model API",
+      "x": 448,
+      "y": 350.0,
+      "tone": "sand"
+     },
+     {
+      "type": "edge",
+      "from": "k",
+      "to": "f",
+      "id": "k>f"
+     },
+     {
+      "type": "edge",
+      "from": "f",
+      "to": "off",
+      "id": "f>off"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "os",
+      "id": "m>os",
+      "label": "lookup"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Transactions stream into Kafka, keyed by card.",
+     "hot": [
+      "app",
+      "k"
+     ]
+    },
+    {
+     "say": "Flink keeps per-card windows and writes fresh values to Redis.",
+     "hot": [
+      "f",
+      "os"
+     ]
+    },
+    {
+     "say": "The same features land offline for training; the model reads Redis at request time.",
+     "hot": [
+      "off",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A stream processor keeps running totals per card and saves them in a fast store that the fraud model reads instantly.",
+    "interview": "A feature store (Feast, Tecton, Databricks) manages both stores from one definition. Point-in-time joins build training sets without leakage."
+   },
+   "takeaway": "Kafka → Flink → online store for serving, plus offline store for training, from one feature definition.",
+   "interview": {
+    "q": "How do you build training data for streaming features without leakage?",
+    "a": "Log feature values or recompute them offline, then use point-in-time joins so each label only sees feature values from before its event time."
+   }
+  },
+  {
+   "title": "Deep dives",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "chip",
+      "x": 360,
+      "y": 110,
+      "label": "Hot cards",
+      "value": "skewed keys",
+      "w": 240
+     },
+     {
+      "id": "b",
+      "type": "chip",
+      "x": 360,
+      "y": 180,
+      "label": "Late events",
+      "value": "watermarks",
+      "w": 250
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 360,
+      "y": 250,
+      "label": "Store down",
+      "value": "default features",
+      "w": 280
+     },
+     {
+      "id": "d",
+      "type": "chip",
+      "x": 360,
+      "y": 320,
+      "label": "Drift",
+      "value": "monitor feature stats",
+      "w": 290
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Skew, late events, outages and drift.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Cover the edge cases: very busy cards, late events, outages and changing behaviour.",
+    "interview": "Fall back to safe defaults with a flag when the online store times out; monitor freshness and distributions of each feature."
+   },
+   "takeaway": "Plan for skew, lateness, store outages and drift.",
+   "interview": {
+    "q": "The online feature store times out. What should the fraud API do?",
+    "a": "Use fallback default values or a simpler rules path within the latency budget, flag the decision as degraded, and alert, rather than blocking payments."
+   }
+  }
+ ]
+}

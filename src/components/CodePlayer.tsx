@@ -10,6 +10,8 @@ function Panes({ step, f }: { step: CodeStep; f: number }) {
   const done = Math.max(...frame.lines);
   const a = frame.lines[0], b = frame.lines[frame.lines.length - 1];
   const before = step.frames.slice(0, f).map((x) => x.out).join('');
+  // the latest chart drawn so far in this step (matplotlib/seaborn lessons)
+  const figAt = step.frames.slice(0, f + 1).map((x, k) => [x.fig, k] as const).filter(([x]) => x).pop();
   return (
     <div className="panes code-panes">
       <div className="pane">
@@ -37,6 +39,10 @@ function Panes({ step, f }: { step: CodeStep; f: number }) {
         </pre>
       </div>
       <div className="pane">
+        {figAt && <>
+          <div className="pane-title">PLOT</div>
+          <img className={`fig${figAt[1] === f ? ' new' : ''}`} src={figAt[0]} alt={`Chart drawn by line ${a}`} loading="lazy" />
+        </>}
         <div className="pane-title">VARIABLES: NAME → TYPE, SHAPE, VALUE</div>
         {frame.vars.length === 0 && <p className="empty">(nothing yet)</p>}
         <ul className="vars">

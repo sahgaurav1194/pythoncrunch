@@ -27,7 +27,9 @@ OUT = ROOT / "src" / "generated"
 KINDS = {"sql": "sql", "system-design": "diagram", "machine-learning": "diagram", "generative-ai": "diagram",
          "scikit-learn": "code", "pytorch": "code", "keras": "code", "hugging-face": "code", "ml-coding": "code",
          "ai-agents": "diagram", "llmops": "diagram", "mlops": "diagram",
-         "langgraph": "code", "pandas": "code", "pyspark": "code", "dsa": "code"}
+         "langgraph": "code", "pandas": "code", "pyspark": "code", "dsa": "code",
+         "statistics": "code", "data-viz": "code", "nlp": "code", "ai-apps": "code", "llm-frameworks": "code",
+         "data-engineering": "diagram", "problem-framing": "diagram", "responsible-ai": "diagram", "dev-tools": "diagram"}
 RUNS = CONTENT / "_runs"
 MAX_CODE_LINES = 14
 MAX_LINES = 12
@@ -209,8 +211,10 @@ def build_code_step(lesson, step, need, i, rec):
         return
     out, start = [], 0
     for f, r in zip(frames, got["frames"]):
+        if "fig" in r:
+            need((ROOT / "public" / r["fig"].lstrip("/")).exists(), f"step {i}: figure file {r['fig']} missing")
         out.append({"lines": list(range(start + 1, f["to"] + 1)), "say": f["say"], "out": r["out"], "vars": r["vars"],
-                    **({"error": True} if f.get("error") else {})})
+                    **({"error": True} if f.get("error") else {}), **({"fig": r["fig"]} if "fig" in r else {})})
         start = f["to"]
     step["frames"] = out
 

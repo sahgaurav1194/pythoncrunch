@@ -1,0 +1,246 @@
+{
+ "slug": "flink-jobs-state-and-windows",
+ "part": 5,
+ "order": 3,
+ "title": "Flink jobs: state and windows",
+ "summary": "Apache Flink processes streams with keyed state, event-time windows and checkpoints, so counts survive failures and late events land in the right window.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A windowed count in Flink SQL",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 360,
+      "y": 90,
+      "text": "SELECT user_id, window_start, COUNT(*) AS clicks"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 360,
+      "y": 124,
+      "text": "FROM TABLE(TUMBLE(TABLE clicks,",
+      "hidden": true
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 360,
+      "y": 158,
+      "text": "DESCRIPTOR(event_time), INTERVAL '1' MINUTE))",
+      "hidden": true
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 360,
+      "y": 192,
+      "text": "GROUP BY user_id, window_start, window_end;",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Count clicks per user...",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "...in one-minute tumbling windows by event time.",
+     "set": {
+      "k2": {
+       "hidden": false
+      },
+      "k3": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "Each window emits once the watermark passes its end.",
+     "set": {
+      "k4": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "This Flink query counts each user's clicks per minute as the clicks stream in.",
+    "interview": "Event time uses timestamps in the data, not arrival time. Watermarks (event_time - allowed lateness) tell Flink when a window is complete. The DataStream API gives the same with keyBy().window().aggregate()."
+   },
+   "takeaway": "Flink windows group events by event time; watermarks decide when a window is done.",
+   "interview": {
+    "q": "What is a watermark?",
+    "a": "A marker that says \"no more events older than time T are expected\", letting the engine close event-time windows while tolerating some lateness."
+   }
+  },
+  {
+   "title": "Keyed state",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "clicks stream",
+      "tone": "peach",
+      "shape": "queue"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 470,
+      "y": 100,
+      "label": "task 1",
+      "sub": "state: u1=3, u4=1",
+      "tone": "lav",
+      "w": 190
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 470,
+      "y": 300,
+      "label": "task 2",
+      "sub": "state: u2=7",
+      "tone": "lav",
+      "w": 190
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "a",
+      "id": "s>a",
+      "label": "keyBy(user)"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "b",
+      "id": "s>b"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "keyBy routes every user's events to one task.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "Each task keeps local state per key, like a running count.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Flink sends each user's events to the same worker, which keeps a small memory of counts for those users.",
+    "interview": "State lives in RocksDB or heap state backends, scoped by key, with TTL to expire old keys. Large state is normal (gigabytes per task)."
+   },
+   "takeaway": "keyBy partitions the stream; each task keeps state for its keys.",
+   "interview": {
+    "q": "Where does Flink keep state for millions of users?",
+    "a": "In a keyed state backend such as embedded RocksDB on each task, with periodic checkpoints to durable storage and TTL to drop stale keys."
+   }
+  },
+  {
+   "title": "Checkpoints",
+   "scene": {
+    "els": [
+     {
+      "id": "src",
+      "type": "box",
+      "label": "Kafka offsets",
+      "x": 185,
+      "y": 160.0,
+      "tone": "lav"
+     },
+     {
+      "id": "op",
+      "type": "box",
+      "label": "Operator state",
+      "x": 360,
+      "y": 160.0,
+      "tone": "lav"
+     },
+     {
+      "id": "sk",
+      "type": "box",
+      "label": "Sink transaction",
+      "x": 535,
+      "y": 160.0,
+      "tone": "lav"
+     },
+     {
+      "id": "cp",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "Checkpoint n",
+      "sub": "to S3",
+      "tone": "sand",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "src",
+      "to": "cp",
+      "id": "src>cp"
+     },
+     {
+      "type": "edge",
+      "from": "op",
+      "to": "cp",
+      "id": "op>cp"
+     },
+     {
+      "type": "edge",
+      "from": "sk",
+      "to": "cp",
+      "id": "sk>cp"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Periodically Flink snapshots offsets, state and pending sink writes together.",
+     "hot": [
+      "cp"
+     ]
+    },
+    {
+     "say": "After a crash it restores the last checkpoint and replays from those offsets.",
+     "hot": [
+      "src"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Flink saves its progress regularly. After a crash it goes back to the last save point and continues as if nothing happened.",
+    "interview": "Checkpoint barriers flow through the graph (Chandy-Lamport style). With replayable sources and transactional sinks (two-phase commit to Kafka), results are exactly-once."
+   },
+   "takeaway": "Checkpoints snapshot offsets and state together, enabling exactly-once recovery.",
+   "interview": {
+    "q": "How does Flink provide exactly-once results?",
+    "a": "Consistent checkpoints of source offsets and operator state, replayable sources, and transactional or idempotent sinks committed when the checkpoint completes."
+   }
+  }
+ ]
+}
