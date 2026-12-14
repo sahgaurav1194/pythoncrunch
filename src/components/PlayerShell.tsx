@@ -38,6 +38,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const [focus, setFocus] = useState(false);
   const cheered = useRef(false);
   const stepList = useRef<HTMLOListElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
   const speed = +speedS, predict = predictS === 'on';
 
   const step = steps[stepIdx];
@@ -120,6 +122,21 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) dx < 0 ? next() : prev();
   };
 
+  // "Share this step": the image code (src/lib/shareStep.ts) loads only on click
+  const shareStep = async () => {
+    if (!canvasRef.current || sharing) return;
+    setSharing(true); setPlaying(false);
+    try {
+      const m = await import('../lib/shareStep');
+      const parts = location.pathname.split('/').filter(Boolean);
+      const course = document.querySelector('.brand b')?.textContent?.trim() || 'PapaCode';
+      await m.share(canvasRef.current, {
+        course, lesson: document.querySelector('h1')?.textContent?.trim() || document.title, step: step.title, n: String(stepIdx + 1),
+        takeaway: step.takeaway, url: `https://papacode.dev/${parts.slice(0, 2).join('/')}/`,
+      });
+    } finally { setSharing(false); }
+  };
+
   const guess = hidden ? (
     <div className="guess" role="status">
       <span><b>Predict:</b> what will this show? Think first.</span>
@@ -155,6 +172,9 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
                 </button>
               ))}
             </div>
+            <button type="button" className="share-btn" onClick={shareStep} disabled={sharing} title="Save or share an image of this step">
+              {sharing ? '…' : '📷 Share'}
+            </button>
             <button type="button" className="focus-btn" aria-pressed={focus} onClick={() => setFocus(!focus)} title="Focus view (Esc to close)">
               {focus ? '✕ Close' : '⤢ Focus'}
             </button>
@@ -162,7 +182,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
         </header>
         <div className="step-anim" key={stepIdx}>
           <p className="explain"><Inline text={step.explain[mode]} /></p>
-          <div className="canvas-wrap" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <div className="canvas-wrap" ref={canvasRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {render(step, f, guess)}
           </div>
         </div>

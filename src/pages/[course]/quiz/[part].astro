@@ -1,0 +1,68 @@
+---
+// End-of-part quiz: up to 10 A-D questions from the part's lessons. Best score per part is kept in
+// localStorage 'pc-quiz' ({ '<course>/<part>': { best, n } }) and shown on the course home.
+import Base from '../../../layouts/Base.astro';
+import Mcq from '../../../components/Mcq.astro';
+import { type Course } from '../../../courses';
+import { sheetCourses } from '../../../lib/sheets';
+import { partQuizzes, type PartQuiz } from '../../../lib/quiz';
+import { SITE_NAME } from '../../../site';
+
+export function getStaticPaths() {
+  return sheetCourses().flatMap((c) => {
+    const all = partQuizzes(c);
+    return all.filter((p) => p.qs.length >= 3).map((p, i, xs) => ({ params: { course: c.key, part: String(p.part) }, props: { c, p, next: xs[i + 1] } }));
+  });
+}
+const { c, p, next } = Astro.props as { c: Course; p: PartQuiz; next?: PartQuiz };
+const title = `${c.subject} quiz: Part ${p.part}, ${p.title} | ${SITE_NAME}`;
+const description = `${p.qs.length} quick multiple-choice questions to check what you learned in ${c.name} Part ${p.part}: ${p.title}.`;
+---
+<Base title={title} description={description} image={`/og/${c.key}.png`} course={c.key}>
+  <section class="iq quiz" style={`--card:${c.color}`} data-key={`${c.key}/${p.part}`} data-n={p.qs.length}>
+    <nav class="iq-crumbs"><a href={`/${c.key}/`}>← {c.name}</a></nav>
+    <header class="iq-head">
+      <h1>Part {p.part} quiz: {p.title}</h1>
+      <p>{p.qs.length} questions from this part's lessons. Pick A, B, C or D and press <b>Submit</b>. Score 80% or more to pass the part. Your best score is saved only in this browser.</p>
+      <div class="iq-bar"><span class="pill iq-score" id="quiz-score" role="status" aria-live="polite">0 / {p.qs.length} answered</span></div>
+    </header>
+    <ol class="iq-list">
+      {p.qs.map((q, i) => (
+        <li class="iq-item">
+          <div class="iq-q"><span class="iq-n">{i + 1}</span><span class="quiz-from">From <a href={q.from.href}>{q.from.title}</a></span></div>
+          <Mcq id={`${p.part}-${i}`} q={q.q} options={q.options} correct={q.correct} />
+        </li>
+      ))}
+    </ol>
+    <div class="quiz-end" id="quiz-end" hidden>
+      <p class="quiz-big" id="quiz-big"></p>
+      <div class="pills">
+        <button type="button" class="iq-btn" id="quiz-again">Try again</button>
+        {next ? <a class="pill" href={`/${c.key}/quiz/${next.part}/`}>Next: Part {next.part} quiz →</a> : <a class="pill" href={`/${c.key}/#certificate`}>Get your certificate →</a>}
+        <a class="pill" href={`/${c.key}/`}>Back to {c.name}</a>
+      </div>
+    </div>
+  </section>
+  <script>
+    import { wire, mark, store, cheer } from '../../../lib/mcq';
+    const root = document.querySelector<HTMLElement>('.quiz')!;
+    const key = root.dataset.key!, n = Number(root.dataset.n);
+    const forms = [...root.querySelectorAll<HTMLFormElement>('.iq-quiz')];
+    const score = document.getElementById('quiz-score')!, end = document.getElementById('quiz-end')!;
+    let answered = 0, right = 0;
+    const update = () => {
+      score.textContent = `${right} / ${answered} correct · ${n - answered} to go`;
+      if (answered < n) { end.hidden = true; return; }
+      const pct = Math.round((right / n) * 100), pass = pct >= 80;
+      const all = store.get<Record<string, { best: number; n: number }>>('pc-quiz', {});
+      if (!all[key] || all[key].best < right) { all[key] = { best: right, n }; store.set('pc-quiz', all); }
+      document.getElementById('quiz-big')!.textContent = pass ? `🎉 ${right} / ${n} (${pct}%). Part passed!` : `${right} / ${n} (${pct}%). Re-watch the lessons you missed and try again.`;
+      end.hidden = false;
+      if (pass) cheer();
+    };
+    forms.forEach((f) => wire(f, (_, ok) => { answered++; if (ok) right++; update(); }));
+    document.getElementById('quiz-again')!.addEventListener('click', () => {
+      forms.forEach((f) => mark(f, null)); answered = right = 0; update(); scrollTo({ top: 0 });
+    });
+  </script>
+</Base>

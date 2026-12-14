@@ -1,0 +1,75 @@
+---
+// One 30-day plan. "Start" stores today's date in localStorage 'pc-paths' ({ slug: 'YYYY-MM-DD' }) so the page can
+// point at "today"; finished lessons come from 'pc-progress' (src/lib/progress.ts).
+import Base from '../../layouts/Base.astro';
+import { course } from '../../courses';
+import { PATHS, plan, type PathDef } from '../../lib/paths';
+import { SITE_NAME, abs } from '../../site';
+
+export function getStaticPaths() { return PATHS.map((p) => ({ params: { path: p.slug }, props: { p } })); }
+const { p } = Astro.props as { p: PathDef };
+const days = plan(p);
+const n = days.reduce((a, d) => a + d.lessons.length, 0);
+const avg = Math.round(days.reduce((a, d) => a + d.minutes, 0) / days.length);
+const title = `${p.title}: a free 30-day learning path | ${SITE_NAME}`;
+const description = `${p.blurb} ${n} short animated lessons over 30 days, about ${avg} minutes a day.`;
+const jsonLd = { '@context': 'https://schema.org', '@type': 'ItemList', name: `${p.title} 30-day path`, url: abs(`/paths/${p.slug}/`),
+  itemListElement: p.items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: course(it.key).name, url: abs(`/${it.key}/`) })) };
+---
+<Base title={title} description={description} jsonLd={jsonLd} home>
+  <section class="iq path" data-slug={p.slug}>
+    <nav class="iq-crumbs"><a href="/paths/">← All paths</a></nav>
+    <header class="iq-head" style="--card:var(--yellow-soft)">
+      <h1>{p.title} in 30 days</h1>
+      <p>{p.blurb} {n} lessons, about {avg} minutes a day: {p.items.map((it) => course(it.key).name).join(', ')}.</p>
+      <div class="pbar big" id="path-bar"><i></i></div>
+      <div class="iq-bar">
+        <span class="pill" id="path-status" role="status">0 of {n} lessons done</span>
+        <button type="button" class="iq-btn" id="path-start">Start today</button>
+        <a class="pill" id="path-today" href="#day-1">Jump to today →</a>
+      </div>
+    </header>
+    <ol class="path-days">
+      {days.map((d) => (
+        <li class="path-day" id={`day-${d.day}`} data-keys={d.lessons.map((l) => l.key).join(' ')}>
+          <div class="path-day-head"><b>Day {d.day}</b><span class="pill">{d.minutes} min</span><span class="path-tick" aria-hidden="true"></span></div>
+          <ul class="lesson-list">
+            {d.lessons.map((l) => <li><a href={l.href}><span class="n">{l.course}</span><span><strong>{l.title}</strong><em>{l.minutes} min</em></span></a></li>)}
+          </ul>
+        </li>
+      ))}
+    </ol>
+  </section>
+  <script>
+    const root = document.querySelector<HTMLElement>('.path')!, slug = root.dataset.slug!;
+    let done: Record<string, 1> = {}, starts: Record<string, string> = {};
+    try { done = JSON.parse(localStorage.getItem('pc-progress') || '{}').done || {}; starts = JSON.parse(localStorage.getItem('pc-paths') || '{}'); } catch {}
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const days = [...root.querySelectorAll<HTMLElement>('.path-day')];
+    let all = 0, got = 0;
+    days.forEach((d) => {
+      const ks = d.dataset.keys!.split(' ').filter(Boolean), k = ks.filter((x) => done[x]).length;
+      all += ks.length; got += k;
+      d.classList.toggle('done', ks.length > 0 && k === ks.length);
+      d.querySelector('.path-tick')!.textContent = k === ks.length ? '✓ done' : k ? `${k}/${ks.length}` : '';
+    });
+    (document.querySelector('#path-bar i') as HTMLElement).style.width = `${(got / all) * 100}%`;
+    document.getElementById('path-status')!.textContent = `${got} of ${all} lessons done`;
+    const btn = document.getElementById('path-start')!, today = document.getElementById('path-today') as HTMLAnchorElement;
+    const show = () => {
+      const s = starts[slug];
+      today.hidden = !s; btn.textContent = s ? 'Restart from today' : 'Start today';
+      if (!s) return;
+      const n = Math.floor((new Date(iso(new Date())).getTime() - new Date(s).getTime()) / 864e5) + 1;
+      const day = Math.min(Math.max(n, 1), days.length);
+      days.forEach((d, i) => d.classList.toggle('today', i + 1 === day));
+      today.href = `#day-${day}`; today.textContent = `Today is day ${day} →`;
+    };
+    btn.addEventListener('click', () => {
+      starts[slug] = iso(new Date());
+      try { localStorage.setItem('pc-paths', JSON.stringify(starts)); } catch {}
+      show(); location.hash = 'day-1';
+    });
+    show();
+  </script>
+</Base>

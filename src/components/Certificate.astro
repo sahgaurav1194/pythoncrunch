@@ -1,0 +1,38 @@
+---
+// Course certificate box on a course home. Unlocks when every lesson is marked done in localStorage
+// 'pc-progress'; the image is drawn in the browser by src/lib/certificate.ts, loaded only on click.
+import type { Course } from '../courses';
+interface Props { c: Course; total: number }
+const { c, total } = Astro.props;
+---
+<div class="box cert" id="certificate" data-course={c.key} data-total={total} data-name={c.name}>
+  <h2 class="label">CERTIFICATE</h2>
+  <p class="cert-lock">Finish all {total} lessons to unlock a free {c.name} certificate you can add to LinkedIn. <span class="cert-left"></span></p>
+  <form class="cert-form" hidden>
+    <p>🎓 You finished every lesson. Make your certificate:</p>
+    <label class="sr" for={`cert-name-${c.key}`}>Your name</label>
+    <input id={`cert-name-${c.key}`} class="iq-input" name="name" maxlength="60" placeholder="Your full name" required autocomplete="name" />
+    <button type="submit" class="iq-btn">Make my certificate</button>
+  </form>
+  <div class="cert-out" hidden></div>
+</div>
+<script>
+  for (const box of document.querySelectorAll<HTMLElement>('.cert')) {
+    const key = box.dataset.course!, total = Number(box.dataset.total);
+    let done = 0;
+    try { done = Object.keys(JSON.parse(localStorage.getItem('pc-progress') || '{}').done || {}).filter((k) => k.startsWith(key + '/')).length; } catch {}
+    const form = box.querySelector<HTMLFormElement>('.cert-form')!;
+    if (done < total) { box.querySelector('.cert-left')!.textContent = `${total - done} to go.`; continue; }
+    box.querySelector<HTMLElement>('.cert-lock')!.hidden = true;
+    form.hidden = false;
+    const input = form.querySelector('input')!;
+    try { input.value = localStorage.getItem('pc-name') || ''; } catch {}
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = input.value.trim(); if (!name) return;
+      try { localStorage.setItem('pc-name', name); } catch {}
+      const { makeCertificate } = await import('../lib/certificate');
+      makeCertificate(box.querySelector<HTMLElement>('.cert-out')!, { name, course: box.dataset.name!, key });
+    });
+  }
+</script>
