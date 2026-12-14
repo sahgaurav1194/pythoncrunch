@@ -1,0 +1,82 @@
+{
+ "slug": "validating-llm-output-with-retries",
+ "part": 0,
+ "order": 4,
+ "title": "Validating LLM output with retries",
+ "summary": "When the model's JSON fails validation, send the errors back and ask again, up to a limit. This is the pattern behind libraries like Instructor.",
+ "minutes": 6,
+ "setup": "from pydantic import BaseModel, Field, ValidationError\nclass FakeLLM:\n    \"\"\"Stands in for a real model: returns scripted replies in order.\"\"\"\n    def __init__(self, replies):\n        self.replies, self.calls = list(replies), 0\n    def __call__(self, prompt):\n        self.calls += 1\n        return self.replies.pop(0)\n",
+ "steps": [
+  {
+   "title": "The retry loop",
+   "code": "class Ticket(BaseModel):\n    priority: int = Field(ge=1, le=3)\n    team: str\n\ndef extract(llm, text, tries=3):\n    prompt = f\"Return JSON for: {text}\"\n    for _ in range(tries):\n        out = llm(prompt)\n        try:\n            return Ticket.model_validate_json(out)\n        except ValidationError as e:\n            prompt += f\"\\nFix these errors: {e.errors()[0]['msg']}\"\n    raise RuntimeError(\"gave up\")\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The shape we need."
+    },
+    {
+     "to": 13,
+     "say": "Try, validate; on failure add the error to the prompt and try again, up to a fixed number of tries."
+    }
+   ],
+   "explain": {
+    "beginner": "Ask for JSON, check it, and if it is wrong, tell the model exactly what was wrong and ask again.",
+    "interview": "Feeding back the specific validation message is what makes retries converge. Cap retries and log failures; repeated failures mean the prompt or schema needs work."
+   },
+   "takeaway": "Validate, feed the errors back, retry a few times.",
+   "interview": {
+    "q": "How do you handle an LLM returning invalid JSON?",
+    "a": "Validate with a schema, and on failure re-prompt with the exact errors (re-asking), capped at a few attempts; also use native structured-output modes where available to reduce failures."
+   }
+  },
+  {
+   "title": "Watch it recover",
+   "setup": "class Ticket(BaseModel):\n    priority: int = Field(ge=1, le=3)\n    team: str\ndef extract(llm, text, tries=3):\n    prompt = f\"Return JSON for: {text}\"\n    for _ in range(tries):\n        out = llm(prompt)\n        try:\n            return Ticket.model_validate_json(out)\n        except ValidationError as e:\n            prompt += f\"\\nFix these errors: {e.errors()[0]['msg']}\"\n    raise RuntimeError(\"gave up\")\n",
+   "code": "llm = FakeLLM(['{\"priority\": 5, \"team\": \"infra\"}',\n               '{\"priority\": 1, \"team\": \"infra\"}'])\nt = extract(llm, \"Prod DB is down!\")\nprint(t)\nprint(\"model calls:\", llm.calls)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "A fake model: the first reply breaks the 1-3 rule, the second is fine."
+    },
+    {
+     "to": 4,
+     "say": "The first try fails validation; the retry passes."
+    },
+    {
+     "to": 5,
+     "say": "It took two calls."
+    }
+   ],
+   "explain": {
+    "beginner": "The first answer had priority 5, which is not allowed. After seeing the error, the second answer is valid.",
+    "interview": "In production also use provider structured outputs (JSON-schema constrained decoding) so most calls pass first time; keep validation as the safety net for semantic rules the decoder cannot enforce."
+   },
+   "takeaway": "Errors fed back let the model fix itself.",
+   "interview": {
+    "q": "If you use constrained decoding, do you still need validation?",
+    "a": "Yes: constrained decoding guarantees the JSON shape, but not business rules (ranges, cross-field consistency, factual checks), so keep Pydantic validation and retries for those."
+   }
+  },
+  {
+   "title": "Native structured output",
+   "code": "schema = {\"type\": \"json_schema\",\n          \"schema\": Ticket.model_json_schema()}\nprint(schema[\"schema\"][\"properties\"][\"priority\"])\nprint(schema[\"schema\"][\"required\"])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Many APIs accept the schema directly and constrain the output to it."
+    }
+   ],
+   "setup": "class Ticket(BaseModel):\n    priority: int = Field(ge=1, le=3)\n    team: str\n",
+   "explain": {
+    "beginner": "Newer model APIs can be given the schema and will only produce JSON that fits it, so the shape is always right.",
+    "interview": "Constrained decoding masks invalid tokens at each step. Provider names vary (response_format json_schema, output_format/strict tool use); LangChain wraps them in with_structured_output."
+   },
+   "takeaway": "Pass the schema to the API to constrain the output shape.",
+   "interview": {
+    "q": "What is constrained decoding?",
+    "a": "Restricting the model's next-token choices at each step to those that keep the output valid against a grammar or JSON Schema, guaranteeing syntactically valid structured output."
+   }
+  }
+ ]
+}

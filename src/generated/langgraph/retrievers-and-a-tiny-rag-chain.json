@@ -1,0 +1,342 @@
+{
+ "slug": "retrievers-and-a-tiny-rag-chain",
+ "part": 1,
+ "order": 6,
+ "title": "Retrievers and a tiny RAG chain",
+ "summary": "A vector store embeds documents; as_retriever() returns the closest ones for a query. Pipe retrieved text into a prompt and you have RAG.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Index documents",
+   "code": "docs = [\n    Document(\"Refunds take 5 days.\", metadata={\"id\": 1}),\n    Document(\"We ship across India.\", metadata={\"id\": 2}),\n    Document(\"Reset your password in Settings.\", metadata={\"id\": 3}),\n]\nstore = InMemoryVectorStore(embedding=ToyEmbeddings())\nids = store.add_documents(docs, ids=[\"d1\", \"d2\", \"d3\"])\nprint(len(ids), \"documents indexed\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Documents carry text plus metadata.",
+     "out": "",
+     "vars": [
+      {
+       "n": "docs",
+       "t": "list (3)",
+       "v": "[Document(metadata={'id': 1}, page_content='Refunds take 5 days.'), Document(metadata={'id': 2}, page_content='We ship …",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "Adding them computes and stores an embedding for each.",
+     "out": "",
+     "vars": [
+      {
+       "n": "docs",
+       "t": "list (3)",
+       "v": "[Document(metadata={'id': 1}, page_content='Refunds take 5 days.'), Document(metadata={'id': 2}, page_content='We ship …",
+       "ch": false
+      },
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "list (3)",
+       "v": "['d1', 'd2', 'd3']",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "Real apps use OpenAI, Cohere or open embedding models and a real vector DB.",
+     "out": "3 documents indexed\n",
+     "vars": [
+      {
+       "n": "docs",
+       "t": "list (3)",
+       "v": "[Document(metadata={'id': 1}, page_content='Refunds take 5 days.'), Document(metadata={'id': 2}, page_content='We ship …",
+       "ch": false
+      },
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": false
+      },
+      {
+       "n": "ids",
+       "t": "list (3)",
+       "v": "['d1', 'd2', 'd3']",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To search by meaning, each document is turned into a list of numbers (an embedding) and stored.",
+    "interview": "The Embeddings and VectorStore interfaces are the same for FAISS, Chroma, pgvector, Pinecone or Qdrant, so swapping stores is one line. Our toy embedding just counts words."
+   },
+   "takeaway": "Vector stores keep an embedding per document.",
+   "interview": {
+    "q": "What does a LangChain VectorStore abstract?",
+    "a": "Storing documents with embeddings and running similarity search (with optional metadata filters), with the same API across backends like FAISS, Chroma, pgvector, Pinecone and Qdrant."
+   }
+  },
+  {
+   "title": "Retrieve the closest",
+   "code": "hits = store.similarity_search(\"how many days for a refund?\", k=1)\nprint(hits[0].page_content, hits[0].metadata)\nretriever = store.as_retriever(search_kwargs={\"k\": 2})\nfound = retriever.invoke(\"password reset\")\nprint([d.metadata[\"id\"] for d in found])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "similarity_search embeds the query and returns the nearest documents.",
+     "out": "Refunds take 5 days. {'id': 1}\n",
+     "vars": [
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": true
+      },
+      {
+       "n": "hits",
+       "t": "list (1)",
+       "v": "[Document(id='d1', metadata={'id': 1}, page_content='Refunds take 5 days.')]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "say": "as_retriever wraps the store as a Runnable that takes a string.",
+     "out": "[3, 2]\n",
+     "vars": [
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": false
+      },
+      {
+       "n": "hits",
+       "t": "list (1)",
+       "v": "[Document(id='d1', metadata={'id': 1}, page_content='Refunds take 5 days.')]",
+       "ch": false
+      },
+      {
+       "n": "retriever",
+       "t": "VectorStoreRetriever",
+       "v": "VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langchain_core.vec…",
+       "ch": true
+      },
+      {
+       "n": "found",
+       "t": "list (2)",
+       "v": "[Document(id='d3', metadata={'id': 3}, page_content='Reset your password in Settings.'), Document(id='d2', metadata={'i…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A retriever takes a question and returns the most relevant documents.",
+    "interview": "Retrievers are Runnables, so they pipe into chains. search_type=\"mmr\" trades pure similarity for diversity; metadata filters narrow by tenant, date or source."
+   },
+   "takeaway": "A retriever turns a query into the top-k documents.",
+   "interview": {
+    "q": "What is MMR retrieval?",
+    "a": "Maximal Marginal Relevance: picks results that are relevant to the query but dissimilar to each other, reducing redundant chunks in the context."
+   }
+  },
+  {
+   "title": "The RAG chain",
+   "code": "prompt = ChatPromptTemplate.from_template(\n    \"Answer from the context only.\\nContext: {context}\\nQ: {question}\")\ndef join(docs):\n    return \"\\n\".join(d.page_content for d in docs)\nrag = ({\"context\": retriever | join, \"question\": RunnablePassthrough()}\n       | prompt | llm | StrOutputParser())\nprint(rag.invoke(\"How long do refunds take?\"))\nprint(prompt.invoke({\"context\": \"Refunds take 5 days.\",\n                     \"question\": \"?\"}).to_string())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "A prompt that grounds the answer in retrieved context.",
+     "out": "",
+     "vars": [
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": true
+      },
+      {
+       "n": "retriever",
+       "t": "VectorStoreRetriever",
+       "v": "VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langchain_core.vec…",
+       "ch": true
+      },
+      {
+       "n": "llm",
+       "t": "GenericFakeChatModel",
+       "v": "GenericFakeChatModel(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator…",
+       "ch": true
+      },
+      {
+       "n": "prompt",
+       "t": "ChatPromptTemplate",
+       "v": "ChatPromptTemplate(input_variables=['context', 'question'], input_types={}, partial_variables={}, m…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Retrieve and pass the question through side by side, then prompt, model, parser.",
+     "out": "",
+     "vars": [
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": false
+      },
+      {
+       "n": "retriever",
+       "t": "VectorStoreRetriever",
+       "v": "VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langchain_core.vec…",
+       "ch": false
+      },
+      {
+       "n": "llm",
+       "t": "GenericFakeChatModel",
+       "v": "GenericFakeChatModel(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator…",
+       "ch": false
+      },
+      {
+       "n": "prompt",
+       "t": "ChatPromptTemplate",
+       "v": "ChatPromptTemplate(input_variables=['context', 'question'], input_types={}, partial_variables={}, m…",
+       "ch": false
+      },
+      {
+       "n": "rag",
+       "t": "RunnableSequence",
+       "v": "{\n  context: VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langc…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7
+     ],
+     "say": "One call does retrieval and generation.",
+     "out": "About 5 days.\n",
+     "vars": [
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": false
+      },
+      {
+       "n": "retriever",
+       "t": "VectorStoreRetriever",
+       "v": "VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langchain_core.vec…",
+       "ch": false
+      },
+      {
+       "n": "llm",
+       "t": "GenericFakeChatModel",
+       "v": "GenericFakeChatModel(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator…",
+       "ch": false
+      },
+      {
+       "n": "prompt",
+       "t": "ChatPromptTemplate",
+       "v": "ChatPromptTemplate(input_variables=['context', 'question'], input_types={}, partial_variables={}, m…",
+       "ch": false
+      },
+      {
+       "n": "rag",
+       "t": "RunnableSequence",
+       "v": "{\n  context: VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langc…",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "This is the prompt the model actually saw.",
+     "out": "Human: Answer from the context only.\nContext: Refunds take 5 days.\nQ: ?\n",
+     "vars": [
+      {
+       "n": "store",
+       "t": "InMemoryVectorStore",
+       "v": "langchain_core.InMemoryVectorStore",
+       "ch": false
+      },
+      {
+       "n": "retriever",
+       "t": "VectorStoreRetriever",
+       "v": "VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langchain_core.vec…",
+       "ch": false
+      },
+      {
+       "n": "llm",
+       "t": "GenericFakeChatModel",
+       "v": "GenericFakeChatModel(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator…",
+       "ch": false
+      },
+      {
+       "n": "prompt",
+       "t": "ChatPromptTemplate",
+       "v": "ChatPromptTemplate(input_variables=['context', 'question'], input_types={}, partial_variables={}, m…",
+       "ch": false
+      },
+      {
+       "n": "rag",
+       "t": "RunnableSequence",
+       "v": "{\n  context: VectorStoreRetriever(tags=['InMemoryVectorStore', 'ToyEmbeddings'], vectorstore=<langc…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "RAG in one line: fetch relevant text, put it in the prompt with the question, and ask the model to answer from it.",
+    "interview": "The dict runs retrieval and passthrough in parallel. Production RAG adds query rewriting, hybrid search, reranking, citations and an eval set (see Papa Generative AI and Papa LLMOps)."
+   },
+   "takeaway": "RAG chain = retrieve | format | prompt | model | parse.",
+   "interview": {
+    "q": "Write the shape of a minimal LCEL RAG chain.",
+    "a": "{\"context\": retriever | format_docs, \"question\": RunnablePassthrough()} | prompt | llm | StrOutputParser(): retrieval and passthrough run in parallel, then the prompt grounds the model."
+   }
+  }
+ ],
+ "kind": "code"
+}

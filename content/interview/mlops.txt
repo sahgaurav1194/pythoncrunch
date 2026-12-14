@@ -1,0 +1,139 @@
+=== 1
+DevOps automates building, testing and deploying code. In ML, behaviour also depends on data and trained models, so MLOps adds data and model versioning, reproducible training pipelines, experiment tracking, a model registry, continuous training, and monitoring of data and prediction quality, not just uptime.
+@ mlops/what-mlops-adds-to-devops
+
+=== 2
+Frame the business problem and metric; collect and validate data; engineer features; train and track experiments; evaluate offline against baselines; register and deploy the model (often with shadow or canary rollout); monitor performance, drift and system health; retrain and redeploy when needed. It is a loop, not a line.
+@ mlops/the-ml-lifecycle
+
+=== 3
+Level 0: manual notebooks, hand-deployed models, rare releases. Level 1: an automated training pipeline with continuous training on new data, tracking and a registry. Level 2: CI/CD for the pipelines themselves, so code changes are tested and deployed automatically along with monitoring and triggers.
+@ mlops/mlops-maturity-levels
+
+=== 4
+A container image bundles the model server, Python and system libraries and the model (or a reference to it), so it runs the same on a laptop, CI and production. It removes "works on my machine" problems, makes deployments reproducible and lets orchestrators like Kubernetes scale and roll back.
+@ mlops/why-containers
+
+=== 5
+Use a slim, pinned base image; copy requirements.txt and install dependencies before copying source so the layer is cached; use multi-stage builds to leave build tools behind; don't bake secrets or large datasets into the image; run as a non-root user; add a health check and pin versions. Keep the model in a registry or object store if it is large.
+@ mlops/dockerfiles-and-layers
+
+=== 6
+latest is a moving pointer, so you can't tell what is running or roll back reliably. Tag with an immutable version or git SHA (and deploy by digest), so each deployment refers to an exact image, rollouts are traceable and rollback means pointing back to the previous tag.
+@ mlops/images-registries-and-tags
+
+=== 7
+A pod is the smallest unit: one or more containers sharing network and storage. A Deployment declares the desired number of pod replicas and handles rolling updates and rollbacks. A Service gives a stable virtual IP and DNS name that load-balances across the matching pods, whose IPs change.
+@ mlops/pods-deployments-and-services
+
+=== 8
+Use the Horizontal Pod Autoscaler (or KEDA) on metrics that track load: requests per second, queue depth, latency or GPU utilisation rather than CPU alone. Set min replicas for latency, account for slow cold starts (large model downloads), and consider scale-to-zero (KServe, Knative) for rarely used models. Cluster autoscaling adds GPU nodes when pods can't be scheduled.
+@ mlops/autoscaling
+
+=== 9
+Batch scores large sets on a schedule and stores results (nightly recommendations, churn scores): cheap and simple, but stale. Online serves predictions per request behind an API with tight latency (fraud check at checkout). Streaming scores events as they arrive from Kafka and writes results downstream (real-time alerts). Choose by freshness needed, latency budget and cost.
+@ mlops/batch-online-and-streaming-inference
+
+=== 10
+For each run: hyperparameters, metrics over time, the code commit, data version, environment, trained model and artifacts like plots, with tags for search. Comparing runs finds the best model and makes it reproducible.
+@ mlops/experiment-tracking-with-mlflow
+
+=== 11
+It stores model versions with lineage back to the training run and data, plus metadata and approval status. Deployments refer to an alias such as champion, so promoting a new version or rolling back just moves the alias.
+@ mlops/the-model-registry
+
+=== 12
+A feature store defines features once and serves them from an offline store (history for training, with point-in-time joins to avoid leakage) and an online store (low-latency latest values for serving). It prevents training/serving skew, lets teams reuse features and tracks lineage. Examples: Feast, Tecton, Databricks and SageMaker Feature Store.
+@ mlops/feature-stores
+
+=== 13
+The model sees different inputs in production than in training: different code paths for feature computation, different data sources or freshness, or preprocessing applied in only one place. Accuracy drops with no obvious error. Prevent it with shared feature code or a feature store, logging production features and comparing their distributions to training.
+@ mlops/feature-stores
+
+=== 14
+They turn manual steps (ingest, validate, featurise, train, evaluate, register) into a DAG of tasks that run on schedules or triggers, with retries, logging, caching and parameters. This makes training reproducible and automatable. Airflow is general orchestration; Kubeflow Pipelines, Vertex AI Pipelines and SageMaker Pipelines are ML-focused.
+@ mlops/pipelines-and-orchestrators
+
+=== 15
+Besides unit tests and linting, run data validation (schema, ranges, nulls), tests of feature logic, a small training run to catch breakage, evaluation against the current production model with minimum-metric gates, bias/fairness checks, and build the serving image. Only artifacts passing the gates are registered for deployment.
+@ mlops/ci-for-ml-code-and-data
+
+=== 16
+Unit tests for feature code; data tests for schema and distributions; model tests: minimum performance on slices, invariance tests (changing an irrelevant field shouldn't change output), directional expectations, and regression tests on known cases; integration tests for the serving API; and load tests for latency. Testing the model's behaviour, not just its average metric, catches silent failures.
+@ mlops/testing-ml-systems
+
+=== 17
+Shadow: the new model receives a copy of live traffic but its outputs are only logged, so you compare safely. Canary: a small share of real traffic goes to the new model, increased gradually while metrics are watched. Blue-green: two full environments, switch traffic at once and switch back to roll back. A/B tests are canaries designed to measure business impact statistically.
+@ mlops/rollouts-shadow-canary-blue-green
+
+=== 18
+Data (covariate) drift: the distribution of inputs changes, such as a new customer segment. Concept drift: the relationship between inputs and the target changes, such as fraudsters changing tactics, so the same inputs now mean something else. Data drift can be seen without labels; concept drift usually needs labels or proxy outcomes.
+@ mlops/data-drift-and-concept-drift
+
+=== 19
+Monitor service metrics (latency, errors, throughput), input data quality (nulls, schema, ranges), feature and prediction distributions against a reference (PSI, KS test), and model performance when labels arrive, overall and by slice. Add business KPIs and alerts with sensible thresholds, plus dashboards that link to traces.
+@ mlops/monitoring-a-live-model
+
+=== 20
+Options: on a schedule (simple, wasteful), on detected drift or performance drops (efficient, needs good monitoring), or when enough new labelled data arrives. Whatever the trigger, the retrained model must pass the same evaluation gates and roll out safely; retraining on corrupted data can make things worse.
+@ mlops/retraining-triggers
+
+=== 21
+Confirm the drop is real (metric and label pipeline correct). Check for recent changes: deploys, feature code, upstream data schema or sources. Compare live feature distributions and null rates with training, look at slices to localise the problem, check for training/serving skew by recomputing features offline, then consider drift. Roll back if a change caused it, otherwise retrain or fix data, and add a monitor so it is caught earlier.
+@ mlops/debug-a-model-that-broke-in-production
+
+=== 22
+Package the model in a server (FastAPI, Triton, TorchServe, vLLM), deploy it as a Deployment with resource requests (and GPUs), expose it with a Service and Ingress, add readiness probes that wait for the model to load, autoscale with HPA or KEDA, and roll out with canaries. KServe or Seldon add model-serving custom resources with scale-to-zero and traffic splitting.
+@ mlops/model-serving-on-kubernetes
+
+=== 23
+SageMaker AI covers the ML lifecycle on AWS: notebooks and Studio, managed training jobs (with spot instances and distributed training), automatic model tuning, Feature Store, Pipelines, Model Registry, real-time, serverless, asynchronous and batch-transform endpoints, and Model Monitor for drift. Data usually lives in S3 with IAM roles controlling access.
+@ mlops/aws-sagemaker
+
+=== 24
+Bedrock gives API access to foundation models from several providers, plus knowledge bases (managed RAG), agents, guardrails and fine-tuning, without managing infrastructure. Use it to build generative AI apps quickly. Use SageMaker when you train or host your own models or need full control of the serving stack.
+@ mlops/amazon-bedrock
+
+=== 25
+The AWS Certified Machine Learning Specialty (MLS-C01) was retired on 31 March 2026. The current role-based exam is AWS Certified Machine Learning Engineer Associate (MLA-C01, with a new MLA-C02 version in beta from late September 2026), covering data preparation, model development, deployment and orchestration, and monitoring and security on AWS.
+@ mlops/the-aws-ml-engineer-exam-map
+
+=== 26
+Azure OpenAI (part of Azure AI Foundry) provides OpenAI models through Azure endpoints with enterprise networking, content filtering and regional data handling. Azure Machine Learning is the general platform for training, registering, deploying and monitoring your own models with pipelines and managed endpoints.
+@ mlops/azure-openai-and-azure-ml
+
+=== 27
+A lakehouse platform: Spark compute over Delta Lake tables, Unity Catalog for governance and lineage, managed MLflow for tracking and the registry, feature engineering, model serving endpoints and Mosaic AI tools for LLM apps and evaluation. It suits teams whose data already lives in the lakehouse.
+@ mlops/databricks
+
+=== 28
+Start from where the data and team already are, then match needs: managed foundation-model APIs (Bedrock, Azure OpenAI, Vertex AI) for GenAI apps; full ML platforms (SageMaker, Azure ML, Vertex AI, Databricks) for custom training and serving; plain Kubernetes when you need portability and control. Weigh compliance, data residency, GPU availability, cost and lock-in.
+@ mlops/picking-a-cloud-service
+
+=== 29
+Profile first to keep GPUs busy (fast data loading, mixed precision, larger batches). Use spot/preemptible instances with frequent checkpoints to cut cost, distributed data parallel (or FSDP/DeepSpeed for big models) across GPUs, job schedulers or managed training jobs, and stop idle resources. Track cost per experiment.
+@ mlops/gpus-and-batch-jobs
+
+=== 30
+Layers: governed data in a lakehouse; a feature store; reproducible training pipelines on an orchestrator with experiment tracking; a model registry with approvals; standard serving (batch jobs and a Kubernetes-based online platform with canaries); monitoring for data, drift and performance; CI/CD templates; access control, lineage and cost tracking. Offer paved paths so teams self-serve, and measure time from idea to production.
+@ mlops/design-an-ml-platform
+
+=== 31
+Batch features (daily aggregates via Spark or SQL) are simpler, cheaper and easy to backfill. Streaming features (counts in the last 5 minutes from Kafka with Flink or Spark Structured Streaming) are needed when freshness drives value, like fraud or real-time recommendations, at the cost of state management and harder backfills. Many systems mix both.
+@ system-design/batch-vs-stream-processing
+
+=== 32
+A topic is split into partitions, each an ordered append-only log; ordering holds only within a partition, chosen by hashing the message key. Each record has an offset. A consumer group divides partitions among its members (one consumer per partition) and commits offsets to track progress; different groups read the same data independently.
+@ system-design/kafka-topics-partitions-and-offsets
+
+=== 33
+At-least-once: process the message, then commit the offset; a crash causes replays, so make consumers idempotent. Exactly-once inside Kafka: idempotent producer plus transactions that write output records and consumer offsets atomically (read-process-write). End-to-end exactly-once with external systems still needs idempotent or transactional sinks.
+@ system-design/kafka-replication-and-delivery
+
+=== 34
+A lakehouse stores data as open files (Parquet) in cheap object storage and adds a table format with a transaction log: ACID writes, schema enforcement and evolution, time travel and MERGE/upserts. It lets one copy of data serve SQL analytics and ML. Bronze, silver and gold layers organise raw to curated data.
+@ system-design/lakes-warehouses-and-lakehouses
+
+=== 35
+Look at the query plan and Spark UI. Common fixes: avoid unnecessary shuffles and broadcast small join sides; handle skewed keys with AQE skew joins or salting; size partitions sensibly and compact small files; replace Python UDFs with built-in functions or pandas UDFs; filter and select early for pushdown; cache only reused data.
+@ pyspark/data-skew

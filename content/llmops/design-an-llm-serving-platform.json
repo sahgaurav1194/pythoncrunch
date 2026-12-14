@@ -1,0 +1,267 @@
+{
+ "slug": "design-an-llm-serving-platform",
+ "part": 5,
+ "order": 2,
+ "title": "Design an LLM serving platform",
+ "summary": "Interview walkthrough: serving open models for many internal teams with latency SLOs, multi-tenant fairness, autoscaling, caching and cost control.",
+ "minutes": 8,
+ "steps": [
+  {
+   "title": "Requirements",
+   "scene": {
+    "els": [
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Models",
+      "x": 96,
+      "y": 200,
+      "sub": "8B, 70B, LoRAs",
+      "w": 130
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Traffic",
+      "x": 263,
+      "y": 200,
+      "sub": "500 RPS peak"
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "SLO",
+      "x": 445,
+      "y": 200,
+      "sub": "p95 TTFT < 800 ms",
+      "w": 160
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Budget",
+      "x": 627,
+      "y": 200,
+      "sub": "$/1M tokens"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Pin down models, traffic shape, SLOs and budget.",
+     "hot": [
+      "m",
+      "t",
+      "s",
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Start with which models, how many requests, how fast they must be, and how much you can spend.",
+    "interview": "Ask about prompt/output length distributions, streaming vs batch, tenancy and isolation, data residency, and fine-tuned adapter counts."
+   },
+   "takeaway": "Models, traffic, SLOs and budget drive every choice.",
+   "interview": {
+    "q": "What do you ask before designing an LLM serving platform?",
+    "a": "Which models and adapters, request rate and burstiness, input/output length distributions, latency SLOs (TTFT/TPOT), batch vs interactive, tenancy and isolation, data constraints and cost targets."
+   }
+  },
+  {
+   "title": "Architecture",
+   "scene": {
+    "els": [
+     {
+      "id": "gw",
+      "type": "box",
+      "x": 100,
+      "y": 200,
+      "label": "API gateway",
+      "tone": "yellow",
+      "sub": "auth, quotas",
+      "w": 150
+     },
+     {
+      "id": "rt",
+      "type": "box",
+      "x": 290,
+      "y": 200,
+      "label": "Router",
+      "tone": "lav",
+      "sub": "model, cache-aware",
+      "w": 160
+     },
+     {
+      "id": "p1",
+      "type": "box",
+      "x": 500,
+      "y": 110,
+      "label": "vLLM pool: 8B",
+      "tone": "sage",
+      "sub": "TP=1, multi-LoRA",
+      "w": 200
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "x": 500,
+      "y": 290,
+      "label": "vLLM pool: 70B",
+      "tone": "sage",
+      "sub": "TP=4, FP8",
+      "w": 200
+     },
+     {
+      "id": "ob",
+      "type": "box",
+      "x": 680,
+      "y": 200,
+      "label": "Metrics + traces",
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "gw",
+      "to": "rt"
+     },
+     {
+      "type": "edge",
+      "from": "rt",
+      "to": "p1"
+     },
+     {
+      "type": "edge",
+      "from": "rt",
+      "to": "p2"
+     },
+     {
+      "type": "edge",
+      "from": "p1",
+      "to": "ob",
+      "dash": true
+     },
+     {
+      "type": "edge",
+      "from": "p2",
+      "to": "ob",
+      "dash": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A gateway handles auth, per-team quotas and rate limits.",
+     "hot": [
+      "gw"
+     ]
+    },
+    {
+     "say": "A router picks the pool and favours replicas with a warm prefix cache.",
+     "hot": [
+      "gw>rt",
+      "rt"
+     ]
+    },
+    {
+     "say": "Pools run vLLM; big models use tensor parallelism and FP8.",
+     "hot": [
+      "p1",
+      "p2"
+     ]
+    },
+    {
+     "say": "Everything emits TTFT, TPOT, queue and KV-usage metrics.",
+     "hot": [
+      "ob"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Requests pass a front door that checks who you are and your limits, then go to the right group of GPU servers.",
+    "interview": "Prefix-aware routing raises cache hits; multi-LoRA serving packs many fine-tunes on one base model; separate pools per model size avoid noisy neighbours."
+   },
+   "takeaway": "Gateway, cache-aware router, per-model pools, full metrics.",
+   "interview": {
+    "q": "How do you serve hundreds of fine-tuned variants efficiently?",
+    "a": "Serve LoRA adapters on a shared base model with multi-LoRA batching (vLLM, LoRAX-style), loading adapters on demand, instead of one deployment per fine-tune."
+   }
+  },
+  {
+   "title": "Scaling and cost",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "label": "Queue depth / KV use",
+      "x": 88,
+      "y": 200,
+      "tone": "lav",
+      "w": 190
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Autoscaler",
+      "x": 288,
+      "y": 200,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "g",
+      "type": "box",
+      "label": "GPU nodes",
+      "x": 455,
+      "y": 200,
+      "tone": "sage"
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Spot for batch",
+      "x": 642,
+      "y": 200,
+      "tone": "peach",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "a"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "g"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Scale on queue depth or KV-cache utilisation, not CPU.",
+     "hot": [
+      "q>a",
+      "a>g"
+     ]
+    },
+    {
+     "say": "Send offline batch work to cheaper capacity.",
+     "hot": [
+      "f"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Add or remove GPU servers based on how many requests are waiting, and run non-urgent jobs on cheaper machines.",
+    "interview": "Model load time (tens of GB) makes cold starts slow: keep warm minimums, cache weights locally, and pre-scale for known peaks. Priority queues protect interactive traffic."
+   },
+   "takeaway": "Autoscale on queue/KV metrics; keep warm capacity.",
+   "interview": {
+    "q": "Why is autoscaling LLM servers harder than web servers?",
+    "a": "GPUs are scarce and expensive, model weights take long to load (slow cold starts), and the right signal is queue depth or KV-cache usage rather than CPU, so you need warm pools, weight caching and predictive scaling."
+   }
+  }
+ ]
+}

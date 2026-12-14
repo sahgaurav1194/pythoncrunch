@@ -1,0 +1,248 @@
+{
+  "slug": "context-management-for-long-chats",
+  "part": 1,
+  "order": 5,
+  "title": "Context management for long chats",
+  "summary": "A model only sees its context window. Long chats need trimming, summaries and retrieval so the important parts fit and cost stays under control.",
+  "minutes": 6,
+  "steps": [
+    {
+      "title": "The window fills up",
+      "scene": {
+        "els": [
+          {
+            "id": "s",
+            "type": "box",
+            "label": "System",
+            "x": -63,
+            "y": 200,
+            "tone": "lav"
+          },
+          {
+            "id": "m1",
+            "type": "box",
+            "label": "turn 1",
+            "x": 101,
+            "y": 200,
+            "tone": "plain"
+          },
+          {
+            "id": "m2",
+            "type": "box",
+            "label": "turn 2",
+            "x": 265,
+            "y": 200,
+            "tone": "plain"
+          },
+          {
+            "id": "m3",
+            "type": "box",
+            "label": "...",
+            "x": 429,
+            "y": 200,
+            "tone": "plain"
+          },
+          {
+            "id": "mn",
+            "type": "box",
+            "label": "turn 80",
+            "x": 593,
+            "y": 200,
+            "tone": "plain"
+          },
+          {
+            "id": "nw",
+            "type": "box",
+            "label": "new question",
+            "x": 770,
+            "y": 200,
+            "tone": "yellow",
+            "w": 150
+          },
+          {
+            "id": "lim",
+            "type": "chip",
+            "x": 360,
+            "y": 320,
+            "label": "context window",
+            "value": "full"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Every call resends the whole conversation.",
+          "hot": [
+            "s",
+            "m1",
+            "m2",
+            "m3",
+            "mn",
+            "nw"
+          ]
+        },
+        {
+          "say": "Eventually it no longer fits, and cost grows with every turn.",
+          "hot": [
+            "lim"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "The model re-reads the whole chat each time. Long chats get slow, expensive, and eventually too big.",
+        "interview": "Cost and latency scale with input tokens; models also attend less reliably to the middle of very long contexts (\"lost in the middle\")."
+      },
+      "takeaway": "Long histories cost more and get ignored in the middle.",
+      "interview": {
+        "q": "Why not just keep the full chat history in the prompt?",
+        "a": "It eventually exceeds the context window, raises cost and latency every turn, and long contexts degrade recall of middle content; manage it deliberately."
+      }
+    },
+    {
+      "title": "Trim, summarise, retrieve",
+      "scene": {
+        "els": [
+          {
+            "id": "tr",
+            "type": "box",
+            "label": "Sliding window",
+            "x": 130,
+            "y": 150,
+            "tone": "plain",
+            "sub": "keep last N turns",
+            "w": 170
+          },
+          {
+            "id": "su",
+            "type": "box",
+            "label": "Running summary",
+            "x": 345,
+            "y": 150,
+            "tone": "sage",
+            "sub": "compress old turns",
+            "w": 180
+          },
+          {
+            "id": "rt",
+            "type": "box",
+            "label": "Retrieve memories",
+            "x": 575,
+            "y": 150,
+            "tone": "lav",
+            "sub": "search past facts",
+            "w": 200
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Keep the system prompt and recent turns verbatim.",
+          "hot": [
+            "tr"
+          ]
+        },
+        {
+          "say": "Replace older turns with a short summary.",
+          "hot": [
+            "su"
+          ]
+        },
+        {
+          "say": "Store facts and fetch only the relevant ones per question.",
+          "hot": [
+            "rt"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Keep the latest messages, shrink older ones into a summary, and look up old facts only when needed.",
+        "interview": "Combine: system + summary + retrieved memories + last k turns. LangGraph's trim_messages and summarisation nodes implement this; prompt caching cuts the cost of a stable prefix."
+      },
+      "takeaway": "Recent turns + summary + retrieved memory.",
+      "interview": {
+        "q": "How do you manage context in a long-running chatbot?",
+        "a": "Keep the system prompt and recent turns, summarise older history into a running summary, store durable facts in long-term memory and retrieve them by relevance, and cache the stable prefix."
+      }
+    },
+    {
+      "title": "Order for caching",
+      "scene": {
+        "els": [
+          {
+            "id": "a",
+            "type": "box",
+            "label": "System + tools",
+            "x": 90,
+            "y": 200,
+            "tone": "lav",
+            "sub": "stable",
+            "w": 170
+          },
+          {
+            "id": "b",
+            "type": "box",
+            "label": "Summary",
+            "x": 280,
+            "y": 200,
+            "tone": "sage",
+            "sub": "changes rarely",
+            "w": 130
+          },
+          {
+            "id": "c",
+            "type": "box",
+            "label": "Recent turns",
+            "x": 460,
+            "y": 200,
+            "tone": "plain",
+            "sub": "changes",
+            "w": 150
+          },
+          {
+            "id": "d",
+            "type": "box",
+            "label": "New message",
+            "x": 645,
+            "y": 200,
+            "tone": "yellow",
+            "w": 140
+          },
+          {
+            "id": "pc",
+            "type": "chip",
+            "x": 250,
+            "y": 320,
+            "label": "prompt cache",
+            "value": "hit"
+          }
+        ]
+      },
+      "frames": [
+        {
+          "say": "Put stable content first so the provider can reuse the cached prefix.",
+          "hot": [
+            "a",
+            "b",
+            "pc"
+          ]
+        },
+        {
+          "say": "Only the changing tail is processed fresh each turn.",
+          "hot": [
+            "c",
+            "d"
+          ]
+        }
+      ],
+      "explain": {
+        "beginner": "Putting the parts that never change at the start lets the provider reuse its work and charge less.",
+        "interview": "Prompt caching works on exact prefixes: don't put timestamps or per-request ids at the top; order tools and system text deterministically."
+      },
+      "takeaway": "Stable prefix first for cache hits.",
+      "interview": {
+        "q": "How should you order a prompt to benefit from prompt caching?",
+        "a": "Static content (system prompt, tool definitions, long documents, summary) first and in a fixed order, variable content (latest turns, user message) last, with no changing values in the prefix."
+      }
+    }
+  ]
+}

@@ -1,0 +1,239 @@
+{
+ "slug": "how-mcp-authorization-works",
+ "part": 5,
+ "order": 3,
+ "title": "How MCP authorization works",
+ "summary": "A remote MCP server acts as an OAuth resource server: the client discovers its authorization server, runs OAuth 2.1 with PKCE, then sends a bearer token on every request.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "401 starts discovery",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "label": "MCP client",
+      "x": 220,
+      "y": 120,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "MCP server",
+      "x": 500,
+      "y": 120,
+      "tone": "peach",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s",
+      "label": "request, no token",
+      "hidden": true,
+      "id": "c>s"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "c",
+      "label": "401 + resource_metadata URL",
+      "dash": true,
+      "hidden": true,
+      "id": "s>c"
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 360,
+      "y": 290,
+      "label": "Protected Resource Metadata",
+      "tone": "lav",
+      "sub": "which auth server?",
+      "w": 300,
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client calls the server without a token.",
+     "set": {
+      "c>s": {
+       "hidden": false
+      }
+     },
+     "hot": []
+    },
+    {
+     "say": "The server replies 401 with a WWW-Authenticate header.",
+     "set": {
+      "s>c": {
+       "hidden": false
+      }
+     },
+     "hot": []
+    },
+    {
+     "say": "The client fetches the server's metadata to find its authorization server.",
+     "set": {
+      "m": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The server says \"you need to log in, and here is where\". The client follows that pointer.",
+    "interview": "Per the MCP authorization spec, servers publish OAuth 2.0 Protected Resource Metadata (RFC 9728) listing their authorization servers; clients then fetch the authorization server's metadata (RFC 8414 or OpenID discovery)."
+   },
+   "takeaway": "A 401 points the client to the server's auth metadata.",
+   "interview": {
+    "q": "How does an MCP client find which authorization server to use?",
+    "a": "From the server's 401 WWW-Authenticate header pointing to its Protected Resource Metadata (RFC 9728), which lists authorization servers; the client then reads that server's metadata for endpoints."
+   }
+  },
+  {
+   "title": "Register, consent, token",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Register client",
+      "x": 160,
+      "y": 200,
+      "tone": "lav",
+      "sub": "CIMD or DCR",
+      "w": 170
+     },
+     {
+      "id": "l",
+      "type": "box",
+      "label": "User consents",
+      "x": 360,
+      "y": 200,
+      "tone": "sage",
+      "shape": "user",
+      "w": 150
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Code + PKCE → token",
+      "x": 560,
+      "y": 200,
+      "tone": "yellow",
+      "w": 190
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "l",
+      "id": "r>l"
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "t",
+      "id": "l>t"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client identifies itself to the authorization server.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "The user logs in and approves scopes in a browser.",
+     "hot": [
+      "r>l",
+      "l"
+     ]
+    },
+    {
+     "say": "Code exchange with PKCE returns an access token.",
+     "hot": [
+      "l>t",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The client introduces itself, the user approves it, and the client gets a token, using the same PKCE flow as before.",
+    "interview": "Client registration options include pre-registration, Client ID Metadata Documents (a URL as client_id) and Dynamic Client Registration. The client must send the resource parameter (RFC 8707) so the token's audience is this MCP server."
+   },
+   "takeaway": "Register, consent, then code + PKCE for a token bound to this server.",
+   "interview": {
+    "q": "What is the resource parameter for in MCP auth?",
+    "a": "Resource Indicators (RFC 8707): the client names the MCP server the token is for, so the authorization server issues a token whose audience is that server and it cannot be replayed elsewhere."
+   }
+  },
+  {
+   "title": "Every request carries the token",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 200,
+      "y": 200,
+      "label": "MCP client",
+      "tone": "yellow",
+      "w": 140
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 520,
+      "y": 200,
+      "label": "MCP server",
+      "tone": "peach",
+      "sub": "checks audience + scopes",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s",
+      "label": "Authorization: Bearer …",
+      "id": "c>s"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every HTTP request sends the bearer token.",
+     "hot": [
+      "c>s"
+     ]
+    },
+    {
+     "say": "The server validates signature, expiry, audience and scopes.",
+     "hot": [
+      "s"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After login, each call includes the token. The server checks it every time.",
+    "interview": "Tokens go in the Authorization header, never the URL. The server must reject tokens not issued for it (audience check), which blocks token reuse across services."
+   },
+   "takeaway": "Validate audience, expiry and scopes on every request.",
+   "interview": {
+    "q": "What must an MCP server check on each request?",
+    "a": "That a bearer token is present and valid (signature or introspection), not expired, issued for this server (audience) and carrying the scopes needed for the requested tool."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

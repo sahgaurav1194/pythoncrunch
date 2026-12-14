@@ -1,0 +1,190 @@
+{
+ "slug": "containerizing-a-model-server",
+ "part": 1,
+ "order": 4,
+ "title": "Containerizing a model server",
+ "summary": "A production model container exposes a predict endpoint, health checks and metrics, loads the model once at start-up and reads config from environment variables.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The endpoints",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "label": "POST /predict",
+      "x": 160,
+      "y": 200,
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "id": "h",
+      "type": "box",
+      "label": "GET /health",
+      "x": 360,
+      "y": 200,
+      "tone": "yellow",
+      "w": 140
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "GET /metrics",
+      "x": 560,
+      "y": 200,
+      "tone": "lav",
+      "w": 150
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "/predict serves requests.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "/health tells the orchestrator whether the container is ready.",
+     "hot": [
+      "h"
+     ]
+    },
+    {
+     "say": "/metrics exposes latency and counts for Prometheus.",
+     "hot": [
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The server has a door for predictions, a door that says \"I am alive and ready\", and a door for statistics.",
+    "interview": "Separate liveness (process alive) from readiness (model loaded, ready for traffic). Kubernetes uses both to restart and route."
+   },
+   "takeaway": "Expose predict, health/readiness and metrics.",
+   "interview": {
+    "q": "Liveness vs readiness probes?",
+    "a": "Liveness checks if the process is alive (restart if not); readiness checks if it can serve traffic now (e.g. model loaded), so the load balancer only routes to ready pods."
+   }
+  },
+  {
+   "title": "Load once, serve many",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Start-up",
+      "x": 160,
+      "y": 200,
+      "tone": "lav",
+      "sub": "load model (20 s)",
+      "w": 160
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Ready",
+      "x": 360,
+      "y": 200,
+      "tone": "sage"
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "label": "Requests",
+      "x": 560,
+      "y": 200,
+      "tone": "yellow",
+      "sub": "reuse in memory",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "r"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "q"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Load the model when the container starts, not per request.",
+     "hot": [
+      "s>r",
+      "r"
+     ]
+    },
+    {
+     "say": "Every request reuses the loaded model.",
+     "hot": [
+      "r>q",
+      "q"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Loading a model is slow, so do it once at the start and keep it in memory.",
+    "interview": "Warm up (run a dummy prediction) before reporting ready so the first user request does not pay JIT/compile costs."
+   },
+   "takeaway": "Load and warm the model once at start-up.",
+   "interview": {
+    "q": "Why warm up a model server before marking it ready?",
+    "a": "The first inference often triggers lazy initialisation, compilation or cache population; a warm-up request moves that latency off real users."
+   }
+  },
+  {
+   "title": "Config from the environment",
+   "scene": {
+    "els": [
+     {
+      "id": "e1",
+      "type": "text",
+      "x": 360,
+      "y": 140,
+      "text": "MODEL_URI=s3://models/fraud/1.4.2"
+     },
+     {
+      "id": "e2",
+      "type": "text",
+      "x": 360,
+      "y": 190,
+      "text": "BATCH_SIZE=16   THREADS=4"
+     },
+     {
+      "id": "e3",
+      "type": "text",
+      "x": 360,
+      "y": 240,
+      "text": "LOG_LEVEL=info"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The same image is configured per environment with variables and secrets.",
+     "hot": [
+      "e1",
+      "e2",
+      "e3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Settings like which model to load come from outside the image, so one image works in test and production.",
+    "interview": "Twelve-factor style: config in env vars, secrets from a secret manager mounted at runtime, never in the image."
+   },
+   "takeaway": "One image, configured by environment variables.",
+   "interview": {
+    "q": "How should a containerised model server get secrets?",
+    "a": "At runtime from a secret manager (mounted files or env vars injected by the orchestrator), never baked into the image or committed to code."
+   }
+  }
+ ]
+}

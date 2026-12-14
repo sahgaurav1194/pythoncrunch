@@ -1,0 +1,105 @@
+{
+ "slug": "checkpoints-and-threads",
+ "part": 2,
+ "order": 5,
+ "title": "Checkpoints and threads",
+ "summary": "Compile with a checkpointer and LangGraph saves the state after every step, per thread_id. That gives conversation memory, resumption and time travel.",
+ "minutes": 6,
+ "setup": "from langgraph.graph import StateGraph, START, END, MessagesState\nfrom langgraph.checkpoint.memory import InMemorySaver\nfrom langchain_core.messages import HumanMessage, AIMessage\ndef echo(state: MessagesState):\n    n = len([m for m in state[\"messages\"] if m.type == \"human\"])\n    return {\"messages\": [AIMessage(f\"You have sent {n} message(s).\")]}\ng = StateGraph(MessagesState)\ng.add_node(\"bot\", echo)\ng.add_edge(START, \"bot\"); g.add_edge(\"bot\", END)\n",
+ "steps": [
+  {
+   "title": "Memory per thread",
+   "code": "app = g.compile(checkpointer=InMemorySaver())\na = {\"configurable\": {\"thread_id\": \"asha\"}}\nb = {\"configurable\": {\"thread_id\": \"ravi\"}}\napp.invoke({\"messages\": [HumanMessage(\"hi\")]}, a)\nout = app.invoke({\"messages\": [HumanMessage(\"again\")]}, a)\nprint(out[\"messages\"][-1].content)\nout = app.invoke({\"messages\": [HumanMessage(\"hello\")]}, b)\nprint(out[\"messages\"][-1].content)\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "The checkpointer saves state after each step."
+    },
+    {
+     "to": 3,
+     "say": "Each conversation gets a thread_id."
+    },
+    {
+     "to": 6,
+     "say": "Asha's thread remembers her first message."
+    },
+    {
+     "to": 8,
+     "say": "Ravi's thread starts fresh."
+    }
+   ],
+   "explain": {
+    "beginner": "A checkpointer is a save file per conversation. Pass the same thread id and the graph picks up where it left off.",
+    "interview": "InMemorySaver is for tests; production uses SqliteSaver, PostgresSaver or Redis savers. Each invoke only passes the new message; history comes from the checkpoint."
+   },
+   "takeaway": "A checkpointer + thread_id gives each conversation memory.",
+   "interview": {
+    "q": "How does LangGraph persist conversation memory?",
+    "a": "A checkpointer saves the graph state after every super-step, keyed by thread_id; invoking with the same thread_id loads that state, so only new input is passed."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Read the saved state",
+   "setup": "app = g.compile(checkpointer=InMemorySaver())\ncfg = {\"configurable\": {\"thread_id\": \"t1\"}}\napp.invoke({\"messages\": [HumanMessage(\"hi\")]}, cfg)\napp.invoke({\"messages\": [HumanMessage(\"yo\")]}, cfg)\n",
+   "code": "snap = app.get_state(cfg)\nprint(len(snap.values[\"messages\"]), \"messages saved\")\nprint(snap.next)\nhistory = list(app.get_state_history(cfg))\nprint(len(history), \"checkpoints\")\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "get_state returns the latest snapshot for a thread."
+    },
+    {
+     "to": 3,
+     "say": "next is empty: the run finished."
+    },
+    {
+     "to": 5,
+     "say": "Every step left a checkpoint you can inspect or replay from."
+    }
+   ],
+   "explain": {
+    "beginner": "You can look inside a saved conversation and even see every earlier version of it.",
+    "interview": "get_state_history enables time travel: invoke with a past checkpoint_id to replay or fork. update_state lets you edit state (e.g. fix a bad tool result) before resuming."
+   },
+   "takeaway": "get_state and get_state_history expose every checkpoint.",
+   "interview": {
+    "q": "What is time travel in LangGraph?",
+    "a": "Using get_state_history to pick an earlier checkpoint and invoking from its checkpoint_id to replay or fork the run, optionally after update_state edits."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Short-term vs long-term",
+   "code": "from langgraph.store.memory import InMemoryStore\nstore = InMemoryStore()\nstore.put((\"users\", \"asha\"), \"prefs\", {\"lang\": \"Python\"})\nitem = store.get((\"users\", \"asha\"), \"prefs\")\nprint(item.value)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A Store holds long-term memory across threads, by namespace and key."
+    },
+    {
+     "to": 5,
+     "say": "Any thread for Asha can read it back."
+    }
+   ],
+   "explain": {
+    "beginner": "Checkpoints remember one conversation. A store remembers facts about a user across all their conversations.",
+    "interview": "Compile with store=... and nodes receive it to read or write memories; stores can be backed by Postgres and support semantic search over memories."
+   },
+   "takeaway": "Checkpointer = per-thread memory; Store = cross-thread memory.",
+   "interview": {
+    "q": "What is the difference between a LangGraph checkpointer and a store?",
+    "a": "The checkpointer saves graph state per thread (short-term, conversation memory, resumability); the store is a namespaced key-value (optionally vector-searchable) memory shared across threads for long-term facts."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  }
+ ]
+}

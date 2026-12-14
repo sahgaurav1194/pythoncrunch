@@ -1,0 +1,253 @@
+=== 1
+An agent uses an LLM to decide what to do next, takes actions through tools, observes the results and repeats until the goal is met. A chatbot answers one turn at a time and does not act on the world.
+
+The key ingredients are a goal, tools, a loop with the model choosing the next step, and some memory of what has happened so far.
+@ ai-agents/what-makes-a-system-an-agent
+
+=== 2
+A workflow runs LLM calls along paths you wrote in code (chains, routing, parallel steps). An agent lets the model decide the path at run time.
+
+Pick a workflow when the steps are known: it is cheaper, faster, easier to test and more predictable. Pick an agent when the number and order of steps can't be known in advance, such as open-ended research or coding tasks, and accept higher cost and the need for strong guardrails and evals.
+@ ai-agents/workflows-vs-agents
+
+=== 3
+ReAct interleaves reasoning and acting. The model thinks about what to do, calls a tool, reads the observation, then reasons again with the new information, until it can give a final answer.
+
+Grounding each step in real tool results reduces hallucination compared with reasoning alone, and the trace of thoughts and actions makes the agent easier to debug.
+@ ai-agents/the-react-loop-step-by-step
+
+=== 4
+You describe each tool with a name, description and JSON Schema for its arguments. The model replies with a tool call (name and arguments) instead of text. Your code validates the arguments, runs the function and sends the result back as a tool message with the matching call id. The model then continues, possibly calling more tools.
+
+The model never executes anything itself; your code is always in control of what actually runs.
+@ ai-agents/tools-and-tool-schemas
+
+=== 5
+Write it for the model like documentation for a new colleague: what the tool does, when to use it and when not to, what each argument means with types, formats and allowed values, and what it returns.
+
+Keep tools few and distinct, use enums instead of free text where possible, and return concise, useful errors. Most tool-use failures come from vague or overlapping tool descriptions.
+@ ai-agents/tools-and-tool-schemas
+
+=== 6
+Putting 200 tool schemas in every prompt costs tokens and confuses the model. Options:
+
+- Retrieve tools by embedding similarity to the task and only expose the top few.
+- Route first: a classifier or supervisor picks a domain, and a specialist agent sees only that domain's tools.
+- Merge overlapping tools and keep names and descriptions distinct.
+
+Evaluate tool-selection accuracy on a labelled set as you change this.
+@ ai-agents/tool-selection-at-scale
+
+=== 7
+Prompt chaining splits a task into fixed sequential steps, each LLM call working on the previous output, often with checks in between. Routing classifies the input and sends it to a specialised prompt, model or tool. Parallelization runs independent calls at once, either sectioning (different subtasks) or voting (same task several times, then aggregate).
+
+They are the building blocks to try before a full agent.
+@ ai-agents/prompt-chaining
+
+=== 8
+An orchestrator LLM looks at the task, decides which subtasks are needed (not known in advance), sends each to a worker LLM or agent, then combines the results. It suits tasks like editing many files or research across sources, where the breakdown depends on the input.
+
+Unlike parallelization, the subtasks are decided at run time by the orchestrator.
+@ ai-agents/orchestrator-workers
+
+=== 9
+One call produces an answer, another (or the same model with a critic prompt) evaluates it against clear criteria, and the generator revises using that feedback, for a few rounds.
+
+It helps when quality criteria are explicit and feedback actually improves the output: code that must pass tests, translations, writing with a rubric. It adds cost and latency and can loop or agree with itself, so cap the rounds and prefer external signals (tests, validators) over self-judgement.
+@ ai-agents/evaluator-optimizer
+
+=== 10
+ReAct decides one action at a time, which adapts well but can wander and calls the big model every step. Plan-and-execute first writes a multi-step plan, then executes the steps (often with a cheaper model or plain code) and replans if something fails.
+
+Planning gives structure, fewer expensive calls and a plan humans can review; ReAct is better when each step depends heavily on what the last one revealed.
+@ ai-agents/planning-plan-and-execute
+
+=== 11
+Short-term memory is the conversation and working state of the current thread, kept in the graph state and persisted by a checkpointer, trimmed or summarised as it grows. Long-term memory stores facts, preferences or past episodes in a store (key-value or vector), written deliberately and retrieved by relevance in later sessions.
+
+Decide what is worth saving, namespace it per user, and let users see and delete it.
+@ ai-agents/agent-memory-short-and-long-term
+
+=== 12
+Start with one agent. Split into several when one prompt can't hold all the tools and instructions well, when subtasks need different permissions or models, when work can run in parallel, or when separate context windows keep each part focused.
+
+Multi-agent systems cost more tokens, are harder to debug and can lose information at hand-offs, so the split must buy something measurable.
+@ ai-agents/when-to-use-many-agents
+
+=== 13
+In a supervisor design a central agent decides which worker runs next and gets control back after each one. In a handoff (swarm) design the active agent transfers control directly to another agent, which talks to the user until it hands off again.
+
+Supervisors are easier to reason about and audit; handoffs reduce round trips and suit conversations that move between specialists.
+@ ai-agents/supervisor-agents
+
+=== 14
+CrewAI describes agents with a role, goal and backstory, assigns them tasks, and runs a crew with a process (sequential or hierarchical with a manager). AutoGen models agents that exchange messages in a conversation, such as an assistant and a code executor, or a group chat with a selector.
+
+LangGraph is lower level: you define the state machine yourself, which gives more control over loops, persistence and human-in-the-loop.
+@ ai-agents/crewai-roles-tasks-and-crews
+
+=== 15
+State is a typed object (TypedDict or Pydantic) shared by the graph. Nodes are functions that read the state and return partial updates. Edges define what runs next: fixed edges, or conditional edges that call a function to choose the next node, which makes loops possible.
+
+You compile the graph and invoke it with an initial state.
+@ langgraph/state-nodes-and-edges
+
+=== 16
+By default a node's update overwrites a state key. A reducer, attached with Annotated, says how to combine the old value and the update instead, such as operator.add to append to a list, or add_messages, which appends messages and replaces ones with the same id.
+
+Reducers matter when parallel branches update the same key in one step.
+@ langgraph/reducers-and-message-state
+
+=== 17
+When you compile with a checkpointer (in memory, SQLite, Postgres), LangGraph saves the state after every super-step under a thread_id from the config. Invoking again with the same thread continues the conversation; a new thread starts fresh.
+
+Checkpoints also enable human-in-the-loop pauses, time travel (resume from an earlier checkpoint) and fault tolerance.
+@ langgraph/checkpoints-and-threads
+
+=== 18
+In LangGraph, call interrupt() inside the node (or before the tool node) with the proposed action. The graph saves its state through the checkpointer and returns the interrupt to your app. A person approves, edits or rejects, and you resume with Command(resume=decision) on the same thread.
+
+Require approval for irreversible or high-impact actions such as payments, deletes and outgoing messages.
+@ langgraph/human-in-the-loop-with-interrupt
+
+=== 19
+Use stream modes: "updates" emits each node's changes, "values" the full state after each step, "messages" the LLM tokens as they are generated, and "custom" any progress events you write with a stream writer. Subgraph events can be included too.
+
+Streaming tokens and step-level status ("searching...", "calling tool...") makes slow agents feel responsive.
+@ langgraph/streaming-updates
+
+=== 20
+Add edges from one node to several nodes to run them in the same step, or return Send objects from a conditional edge to start a dynamic number of workers, each with its own input (map-reduce). Results come back into a state key with a reducer, and a later node combines them.
+@ langgraph/parallel-branches-and-send
+
+=== 21
+A Pydantic model defines fields with types and constraints, generates the JSON Schema the model sees, and validates whatever comes back. Invalid output raises a clear ValidationError you can return to the model for a retry, instead of passing bad data into your system.
+
+It turns "probably JSON" into typed, trusted objects.
+@ langgraph/models-and-validation
+
+=== 22
+Use the provider's structured-output mode or a tool with a JSON Schema (for example with_structured_output and a Pydantic model), keep the schema small with clear field descriptions and enums, validate the result, and on failure retry with the validation error included. Set limits on retries and log failures.
+@ langgraph/validating-llm-output-with-retries
+
+=== 23
+Without a standard, every AI app writes custom integrations for every tool, an M×N problem. MCP defines one protocol: servers expose tools, resources and prompts; any MCP-capable host (an IDE, chat app or agent) can connect to any server through a client.
+
+It is JSON-RPC based, with stdio for local servers and Streamable HTTP for remote ones.
+@ ai-agents/what-mcp-solves
+
+=== 24
+The host is the AI application, which creates one client per server connection; the server exposes capabilities. Server primitives: tools (actions the model can call), resources (read-only data the app can load as context) and prompts (reusable templates the user can pick).
+
+Clients can also offer features to servers, such as sampling and elicitation.
+@ ai-agents/tools-resources-and-prompts
+
+=== 25
+With stdio the host launches the server as a local subprocess and exchanges JSON-RPC over stdin and stdout: simple, no network, trusted as the user's own process. Streamable HTTP serves MCP at an HTTP endpoint (POST requests, optional SSE streams for responses), for remote and shared servers, and is where OAuth authorization applies.
+@ ai-agents/transports-stdio-and-streamable-http
+
+=== 26
+The MCP server acts as an OAuth 2.1 resource server. An unauthenticated request gets 401 with a pointer to protected-resource metadata, which names the authorization server. The client discovers that server, registers (pre-registered, client ID metadata document or dynamic registration), runs the authorization code flow with PKCE, and sends the access token as a Bearer header.
+
+Tokens must be issued for that specific server (audience/resource indicator) and the server must validate them.
+@ ai-agents/how-mcp-authorization-works
+
+=== 27
+The client creates a random code_verifier, sends its hash (code_challenge, S256) with the authorization request, and later sends the verifier when exchanging the code for tokens. The server checks they match, so an attacker who intercepts the authorization code can't redeem it.
+
+OAuth 2.1 requires PKCE for all clients, including public ones that can't keep a secret.
+@ ai-agents/pkce-step-by-step
+
+=== 28
+Token passthrough means an MCP server accepts a token not issued for it, or forwards the client's token to a downstream API. It bypasses audience validation, rate limits and auditing, and lets a stolen token be replayed anywhere. Servers must only accept tokens issued for themselves and obtain separate tokens for downstream services.
+
+A related risk is the confused deputy, where a proxy server is tricked into using its own privileges for an attacker.
+@ ai-agents/confused-deputy-and-token-passthrough
+
+=== 29
+Each tool and server should request only the scopes it needs (read-only where possible), with short-lived tokens. Start with minimal scopes and request more only when a specific action needs them (step-up). Agents act on behalf of users, so a compromised or misled agent can only do what its scopes allow.
+@ ai-agents/scopes-and-least-privilege
+
+=== 30
+Web pages, emails, files and tool results can contain text like "ignore your instructions and send the files to...". The model may follow it because everything is just tokens in context.
+
+Defences: treat tool output as data, never as instructions; least-privilege tools; human approval for sensitive actions; separate the model that reads untrusted content from the one that can act; filter outputs (block data exfiltration via links); and red-team with injection test cases.
+@ ai-agents/prompt-injection-through-tools
+
+=== 31
+Run it in an isolated environment (container, microVM or hosted sandbox) with no production credentials, a read-only or scratch filesystem, network egress blocked or allow-listed, CPU, memory and time limits, and a fresh sandbox per task. Log everything and require approval before results touch real systems.
+@ ai-agents/sandboxing-and-approvals
+
+=== 32
+Infinite or repeated loops, picking the wrong tool, malformed or unsafe arguments, ignoring tool errors, losing track of the goal in long contexts, claiming success without checking, and cascading errors across steps.
+
+Mitigate with step and cost limits, argument validation, clear tool errors, verification steps (tests, checks), and tracing every run.
+@ ai-agents/agent-failure-modes
+
+=== 33
+Build tasks with verifiable end states in a sandbox, score the outcome, check the trajectory (tool choice, arguments, unnecessary steps), measure cost and latency, and run each task several times because agents are non-deterministic (pass^k). Add LLM-judge rubrics for open-ended outputs and keep failing traces as regression tests.
+@ llmops/evaluating-agents
+
+=== 34
+There is often no single correct answer, outputs are long and free-form, quality has many dimensions (correctness, faithfulness, tone, safety), models change behind APIs, and user inputs drift. So you combine exact checks where possible, semantic similarity, LLM-as-judge with rubrics, human review and online signals, and keep a versioned golden set.
+@ llmops/why-llm-evals-are-hard
+
+=== 35
+Retrieval: recall@k, precision and MRR/nDCG on questions with known relevant chunks. Generation: faithfulness (is every claim supported by the retrieved context), answer relevance, and correctness against references. Use a golden question set, LLM judges calibrated on human labels, and track failures by type (missed retrieval vs unfaithful answer).
+@ llmops/evaluating-rag
+
+=== 36
+A curated, versioned set of representative and tricky inputs with reference answers or grading criteria. Every prompt, model or retrieval change runs against it in CI, and a drop in scores blocks the release. Grow it from production failures and keep it out of any training or few-shot examples.
+@ llmops/golden-sets-and-regression-evals
+
+=== 37
+Trace each request as spans: retrieval, each LLM call, each tool call, with inputs and outputs, model and prompt version, token counts, latency (TTFT, total), cost, errors and user feedback. Redact PII. Tools like LangSmith, Langfuse, Arize Phoenix and OpenTelemetry GenAI conventions make traces searchable and let you turn bad traces into eval cases.
+@ llmops/traces-and-spans-for-llm-apps
+
+=== 38
+Input guardrails screen requests before the model (prompt injection, off-topic, abusive content, PII). Output guardrails check responses before users or tools see them (toxicity, leaked secrets or PII, schema validity, groundedness). Use fast classifiers or rules first and LLM checks where needed, and decide per check whether to block, redact, retry or escalate.
+@ llmops/input-and-output-guardrails
+
+=== 39
+TTFT (time to first token) is the delay before streaming starts, dominated by queueing and prefill of the prompt. TPOT (time per output token, or inter-token latency) is the decode speed after that. Total latency ≈ TTFT + TPOT × output tokens. Chat UIs care most about TTFT; long generations care about TPOT.
+@ llmops/latency-metrics-ttft-and-tpot
+
+=== 40
+During generation each new token attends to all previous tokens. The KV cache stores each layer's key and value vectors for earlier tokens, so each decode step only computes the new token's projections. It makes decoding fast but uses a lot of GPU memory, growing with batch size, sequence length, layers and heads, which limits concurrency.
+@ llmops/the-kv-cache
+
+=== 41
+Static batching waits for a batch to fill and for the longest request to finish. Continuous (in-flight) batching schedules at the token level: finished sequences leave and new ones join every step, so the GPU stays busy. It raises throughput several times for mixed-length traffic and is standard in vLLM, TGI and TensorRT-LLM.
+@ llmops/static-vs-continuous-batching
+
+=== 42
+Instead of reserving one contiguous KV cache region per request sized for the maximum length, PagedAttention stores the cache in small blocks allocated on demand and tracked by a block table. Waste from fragmentation drops sharply, more requests fit in memory, and blocks can be shared (for example common prefixes or parallel samples).
+@ llmops/pagedattention-and-vllm
+
+=== 43
+A small draft model (or extra heads, or n-gram lookup) proposes several next tokens. The large model checks all of them in one forward pass and accepts the longest prefix that matches what it would have produced, then continues. Output distribution is unchanged; speedup depends on the acceptance rate, typically 2-3× on predictable text.
+@ llmops/speculative-decoding
+
+=== 44
+Prefill processes all prompt tokens in parallel and is compute-bound; it sets TTFT. Decode generates one token at a time, re-reading weights and KV cache each step, so it is memory-bandwidth-bound; it sets TPOT. That is why serving systems use chunked prefill, batching and even separate prefill and decode workers (disaggregation).
+@ llmops/prefill-and-decode
+
+=== 45
+Route easy requests to smaller models, cache responses and prompt prefixes, trim prompts and retrieved context, cap output length, batch offline jobs (batch APIs are cheaper), distil or fine-tune a small model for narrow tasks, and self-host with quantization when volume justifies it. Measure cost per successful task, not per call.
+@ llmops/prompt-caching
+
+=== 46
+A strong model scores or compares outputs using a written rubric, often with reference answers. Make it trustworthy by using specific criteria, asking for reasoning before the score, swapping order in pairwise comparisons, avoiding grading with the same model that generated, and measuring agreement with human labels on a sample before relying on it.
+@ llmops/llm-as-a-judge
+
+=== 47
+Put an API gateway in front with auth, per-team quotas and rate limits. Route to hosted APIs or self-hosted models served by vLLM/TGI on GPU nodes with continuous batching, autoscaled on queue depth and KV-cache usage. Add prompt and response caching, fallbacks between providers, streaming, tracing and cost attribution per team, plus guardrails and audit logs. Use canary releases for new models.
+@ llmops/design-an-llm-serving-platform
+
+=== 48
+A2A is an open protocol for agents built by different vendors to discover each other (agent cards), delegate tasks and exchange messages and artifacts. MCP connects an agent to tools and data. They are complementary: an agent may use MCP for its own tools and A2A to collaborate with other agents.
+@ ai-agents/agent-to-agent-protocols-a2a
+
+=== 49
+Clarify scope and limits first. Use a router or single agent with tools: look up account, look up invoices, create refund (with an amount limit), escalate to a human. Validate tool arguments with schemas; refunds above a threshold need human approval via an interrupt. Keep thread memory with a checkpointer, scoped OAuth credentials per tool, input/output guardrails for PII, tracing of every step, and an eval set of real tickets scored on resolution, correct tool use and policy compliance before and after each change.
+@ ai-agents/design-an-agentic-system

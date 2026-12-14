@@ -1,0 +1,178 @@
+{
+ "slug": "streaming-updates",
+ "part": 3,
+ "order": 4,
+ "title": "Streaming updates",
+ "summary": "stream() yields progress as the graph runs: per-node updates, full state values, LLM tokens or custom events, so UIs can show what the agent is doing.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Stream node updates",
+   "code": "for chunk in app.stream({\"q\": \"hi\", \"docs\": 0, \"answer\": \"\"},\n                        stream_mode=\"updates\"):\n    print(chunk)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Each chunk says which node just finished and what it changed.",
+     "out": "{'retrieve': {'docs': 3}}\n{'generate': {'answer': 'from 3 docs'}}\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "chunk",
+       "t": "dict (1)",
+       "v": "{'generate': {'answer': 'from 3 docs'}}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of waiting for the end, you can watch each step finish and show progress to the user.",
+    "interview": "stream_mode options: \"values\" (full state after each step), \"updates\" (deltas per node), \"messages\" (LLM tokens with metadata), \"custom\" (your own events via get_stream_writer) and \"debug\". You can pass a list for several."
+   },
+   "takeaway": "stream_mode=\"updates\" yields each node's changes as it finishes.",
+   "interview": {
+    "q": "What stream modes does LangGraph support?",
+    "a": "values (full state per step), updates (per-node deltas), messages (LLM token chunks), custom (user-emitted events) and debug; several can be combined."
+   }
+  },
+  {
+   "title": "Stream full values",
+   "code": "for state in app.stream({\"q\": \"hi\", \"docs\": 0, \"answer\": \"\"},\n                        stream_mode=\"values\"):\n    print(state)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "values mode prints the whole state after every step.",
+     "out": "{'q': 'hi', 'docs': 0, 'answer': ''}\n{'q': 'hi', 'docs': 3, 'answer': ''}\n{'q': 'hi', 'docs': 3, 'answer': 'from 3 docs'}\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "state",
+       "t": "dict (3)",
+       "v": "{'q': 'hi', 'docs': 3, 'answer': 'from 3 docs'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Values mode shows the whole notebook after each step, handy for debugging.",
+    "interview": "For chat UIs, stream_mode=\"messages\" streams tokens from LLM calls inside nodes; for long tool runs, emit custom progress events."
+   },
+   "takeaway": "stream_mode=\"values\" shows the full state each step.",
+   "interview": {
+    "q": "How would you show tokens from an LLM call inside a LangGraph node in a UI?",
+    "a": "Use stream_mode=\"messages\" (or astream_events), which yields token chunks from chat model calls inside nodes, along with metadata like the node name."
+   }
+  },
+  {
+   "title": "Custom progress events",
+   "code": "from langgraph.config import get_stream_writer\ndef slow(s):\n    write = get_stream_writer()\n    for i in (1, 2, 3):\n        write({\"progress\": f\"{i}/3\"})\n    return {\"docs\": 3}\ng2 = StateGraph(State)\ng2.add_node(\"slow\", slow)\ng2.add_edge(START, \"slow\"); g2.add_edge(\"slow\", END)\nfor ev in g2.compile().stream({\"q\": \"\", \"docs\": 0, \"answer\": \"\"},\n                               stream_mode=\"custom\"):\n    print(ev)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A node can emit its own progress events.",
+     "out": "",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "The caller receives them live.",
+     "out": "{'progress': '1/3'}\n{'progress': '2/3'}\n{'progress': '3/3'}\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": false
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": false
+      },
+      {
+       "n": "g2",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "dict (1)",
+       "v": "{'progress': '3/3'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Long steps can send their own \"still working\" messages so the user knows what is happening.",
+    "interview": "Useful for tool progress, partial results and UI hints; combine with \"updates\" via stream_mode=[\"updates\", \"custom\"]."
+   },
+   "takeaway": "get_stream_writer emits custom events from inside nodes.",
+   "interview": {
+    "q": "How do you report progress from a long-running LangGraph node?",
+    "a": "Call get_stream_writer() inside the node and write custom events; callers consume them with stream_mode=\"custom\" (often alongside updates or messages)."
+   }
+  }
+ ],
+ "kind": "code"
+}

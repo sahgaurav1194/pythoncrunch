@@ -1,0 +1,72 @@
+{
+ "slug": "apply-vs-vectorized-code",
+ "part": 3,
+ "order": 4,
+ "title": "apply vs vectorized code",
+ "summary": "apply runs a Python function per row or value, which is slow. Prefer built-in vectorised methods, np.where, map or merge.",
+ "minutes": 5,
+ "setup": "import numpy as np\nimport pandas as pd\nimport timeit\nrng = np.random.default_rng(0)\ndf = pd.DataFrame({\"a\": rng.random(50_000), \"b\": rng.random(50_000)})\n",
+ "steps": [
+  {
+   "title": "Same result, different speed",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Identical answers."
+    },
+    {
+     "to": 6,
+     "say": "Timing both: the vectorised add wins by a wide margin."
+    }
+   ],
+   "code": "f_apply = lambda: df.apply(lambda r: r[\"a\"] + r[\"b\"], axis=1)\nf_vec = lambda: df[\"a\"] + df[\"b\"]\nprint(np.allclose(f_apply(), f_vec()))\nt1 = timeit.timeit(f_apply, number=1)\nt2 = timeit.timeit(f_vec, number=1)\nprint(\"vectorised at least 20x faster:\", t1 / t2 > 20)\n",
+   "explain": {
+    "beginner": "apply asks Python to handle each row one by one; column maths does all rows in fast compiled code.",
+    "interview": "apply(axis=1) builds a Series per row; that overhead dominates. It is a last resort, fine for small data or truly custom logic."
+   },
+   "takeaway": "Row-wise apply is a last resort.",
+   "interview": {
+    "q": "Why is df.apply(f, axis=1) slow?",
+    "a": "It calls a Python function once per row, constructing a Series each time, so it runs at Python speed instead of vectorised C loops."
+   }
+  },
+  {
+   "title": "Replace common apply patterns",
+   "frames": [
+    {
+     "to": 5,
+     "say": "if/else, binning and ranks without apply."
+    }
+   ],
+   "code": "df[\"label\"] = np.where(df[\"a\"] > 0.5, \"high\", \"low\")\ndf[\"bin\"] = pd.cut(df[\"b\"], [0, 0.3, 0.7, 1],\n                   labels=[\"s\", \"m\", \"l\"])\ndf[\"rank\"] = df[\"a\"].rank(pct=True).round(2)\nprint(df.head(3))\n",
+   "explain": {
+    "beginner": "Most custom row logic has a built-in fast version.",
+    "interview": "np.where/np.select for conditions, pd.cut/qcut for bins, .str/.dt accessors, merge instead of lookups inside apply."
+   },
+   "takeaway": "np.where, cut, str and merge replace most applies.",
+   "interview": {
+    "q": "Rewrite df.apply(lambda r: \"hi\" if r.x > 5 else \"lo\", axis=1) faster.",
+    "a": "np.where(df[\"x\"] > 5, \"hi\", \"lo\"), a single vectorised operation."
+   }
+  },
+  {
+   "title": "When apply is fine",
+   "frames": [
+    {
+     "to": 3,
+     "say": "apply per group: few calls, so it is fine."
+    }
+   ],
+   "code": "df2 = pd.DataFrame({\"g\": [\"x\", \"y\", \"x\"], \"v\": [1, 5, 3]})\nspread = df2.groupby(\"g\")[\"v\"].apply(lambda s: s.max() - s.min())\nprint(spread)\n",
+   "explain": {
+    "beginner": "apply is okay when it runs only a few times, like once per group.",
+    "interview": "Cost scales with the number of calls; per-group apply with few groups is fine. For heavy custom per-row code consider numba or rewriting."
+   },
+   "takeaway": "apply is fine when the call count is small.",
+   "interview": {
+    "q": "When is groupby().apply acceptable?",
+    "a": "When the number of groups is small or the logic can't be expressed with built-in aggregations; each call handles a whole group vectorised."
+   }
+  }
+ ]
+}

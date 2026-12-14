@@ -1,0 +1,206 @@
+{
+ "slug": "the-mcp-lifecycle",
+ "part": 4,
+ "order": 5,
+ "title": "The MCP lifecycle",
+ "summary": "Every session starts with initialize: client and server agree on a protocol version and capabilities, then operate, then shut down.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Handshake",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Client",
+      "x": 210,
+      "y": 200,
+      "tone": "yellow"
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Server",
+      "x": 510,
+      "y": 200,
+      "tone": "peach"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s",
+      "label": "initialize",
+      "hidden": true
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "c",
+      "label": "capabilities",
+      "dash": true,
+      "hidden": true
+     },
+     {
+      "id": "n",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "notifications/initialized",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client sends its protocol version and what it supports.",
+     "set": {
+      "c>s": {
+       "hidden": false
+      }
+     },
+     "hot": []
+    },
+    {
+     "say": "The server answers with its version and capabilities (tools, resources...).",
+     "set": {
+      "s>c": {
+       "hidden": false
+      }
+     },
+     "hot": []
+    },
+    {
+     "say": "The client confirms; normal operation starts.",
+     "set": {
+      "n": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "n"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Before working together, the two sides say hello and agree which features they both support.",
+    "interview": "Capability negotiation means a client that does not support sampling never gets sampling requests, and vice versa. Version mismatch should fail early, not mid-session."
+   },
+   "takeaway": "initialize negotiates version and capabilities first.",
+   "interview": {
+    "q": "What happens during MCP initialization?",
+    "a": "The client sends initialize with its protocol version, capabilities and info; the server replies with its own; the client sends notifications/initialized, after which requests flow. Only negotiated features may be used."
+   }
+  },
+  {
+   "title": "Three phases",
+   "scene": {
+    "els": [
+     {
+      "id": "i",
+      "type": "box",
+      "label": "Initialize",
+      "x": 160,
+      "y": 200,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "label": "Operate",
+      "x": 360,
+      "y": 200,
+      "tone": "sage"
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "label": "Shutdown",
+      "x": 560,
+      "y": 200,
+      "tone": "peach"
+     },
+     {
+      "type": "edge",
+      "from": "i",
+      "to": "o"
+     },
+     {
+      "type": "edge",
+      "from": "o",
+      "to": "x"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Initialize, then requests and notifications, then close the transport.",
+     "hot": [
+      "i>o",
+      "o>x"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every connection has a beginning, a middle and an end.",
+    "interview": "Shutdown has no special message: close stdin (stdio) or the HTTP session. Requests can be cancelled and report progress via notifications."
+   },
+   "takeaway": "Initialize, operate, shut down.",
+   "interview": {
+    "q": "How is an MCP session shut down?",
+    "a": "By closing the underlying transport (closing the subprocess's stdin or ending the HTTP session); there is no dedicated shutdown message."
+   }
+  },
+  {
+   "title": "Errors are JSON-RPC",
+   "scene": {
+    "els": [
+     {
+      "id": "e1",
+      "type": "text",
+      "x": 360,
+      "y": 150,
+      "text": "{\"error\": {\"code\": -32602, \"message\": \"Invalid params\"}}"
+     },
+     {
+      "id": "e2",
+      "type": "text",
+      "x": 360,
+      "y": 250,
+      "text": "tool result: isError: true, \"repo not found\"",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Protocol errors use JSON-RPC error codes.",
+     "hot": [
+      "e1"
+     ]
+    },
+    {
+     "say": "Tool failures come back as a normal result with isError, so the model can react.",
+     "set": {
+      "e2": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "e2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "There are two kinds of errors: broken requests, and tools that ran but failed. The model should see the second kind.",
+    "interview": "Protocol-level errors (unknown method, invalid params) are JSON-RPC errors; tool execution errors are reported in the result (isError) so the LLM can self-correct."
+   },
+   "takeaway": "Protocol errors are JSON-RPC errors; tool failures set isError.",
+   "interview": {
+    "q": "How should an MCP server report a tool that failed?",
+    "a": "Return a normal tools/call result with isError: true and a helpful message so the model can see and handle it; reserve JSON-RPC errors for protocol problems like unknown tools or invalid params."
+   }
+  }
+ ]
+}

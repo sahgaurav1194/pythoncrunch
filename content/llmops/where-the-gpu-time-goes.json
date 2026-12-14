@@ -1,0 +1,166 @@
+{
+ "slug": "where-the-gpu-time-goes",
+ "part": 3,
+ "order": 4,
+ "title": "Where the GPU time goes",
+ "summary": "Model weights, KV cache and activations compete for GPU memory; memory bandwidth limits decode. Quantisation and smart scheduling stretch both.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "GPU memory budget",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "bars",
+      "x": 180,
+      "y": 110,
+      "w": 380,
+      "label": "80 GB GPU, 8B model in fp16 (GB)",
+      "items": [
+       [
+        "Weights",
+        16
+       ],
+       [
+        "KV cache",
+        56
+       ],
+       [
+        "Activations",
+        4
+       ],
+       [
+        "Overhead",
+        4
+       ]
+      ],
+      "fmt": "int"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "After the weights, most memory goes to the KV cache.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The GPU's memory holds the model plus everything it is remembering for each user. More memory for the cache means more users at once.",
+    "interview": "Weights ≈ params × bytes per param (8B × 2 B = 16 GB). Serving engines pre-allocate the rest (e.g. vLLM's gpu_memory_utilization) for KV blocks."
+   },
+   "takeaway": "Weights are fixed; KV cache decides how many users fit.",
+   "interview": {
+    "q": "How much GPU memory does a 70B model need in fp16?",
+    "a": "About 140 GB for weights alone (70B × 2 bytes), so it needs multiple GPUs or quantisation, plus extra for KV cache and activations."
+   }
+  },
+  {
+   "title": "Quantisation",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "bars",
+      "x": 180,
+      "y": 110,
+      "w": 380,
+      "label": "70B weights (GB)",
+      "items": [
+       [
+        "FP16",
+        140
+       ],
+       [
+        "FP8 / INT8",
+        70
+       ],
+       [
+        "INT4",
+        35
+       ]
+      ],
+      "fmt": "int"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Fewer bits per weight: less memory and faster decode.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Storing each number with fewer bits makes the model smaller and faster, with a small loss in quality.",
+    "interview": "Weight-only INT4 (GPTQ, AWQ) speeds memory-bound decode; FP8 weights+activations use tensor cores on newer GPUs. Always re-run evals after quantising."
+   },
+   "takeaway": "Quantise to shrink memory and speed up decode; then re-evaluate.",
+   "interview": {
+    "q": "Why does weight quantisation speed up decoding?",
+    "a": "Decode is memory-bandwidth bound; smaller weights mean fewer bytes to read per token, so tokens per second rise, with possible small accuracy loss that evals must check."
+   }
+  },
+  {
+   "title": "Utilisation",
+   "scene": {
+    "els": [
+     {
+      "id": "i",
+      "type": "box",
+      "label": "Idle between requests",
+      "x": 95,
+      "y": 200,
+      "tone": "red",
+      "w": 240
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Continuous batching",
+      "x": 365,
+      "y": 200,
+      "tone": "sage",
+      "w": 220
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Kernel fusion, FlashAttention",
+      "x": 630,
+      "y": 200,
+      "tone": "sage",
+      "w": 230
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "GPUs waste time when batches are badly scheduled.",
+     "hot": [
+      "i"
+     ]
+    },
+    {
+     "say": "Serving engines keep them busy with smarter batching and faster kernels.",
+     "hot": [
+      "b",
+      "f"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A GPU is expensive; good serving software keeps it busy all the time.",
+    "interview": "FlashAttention reduces memory traffic in attention by tiling in on-chip SRAM; CUDA graphs and fused kernels cut overhead. The next lessons cover batching and paging."
+   },
+   "takeaway": "Serving engines exist to keep the GPU busy.",
+   "interview": {
+    "q": "What does FlashAttention optimise?",
+    "a": "Memory I/O in attention: it tiles the computation to keep blocks in fast on-chip SRAM and never materialises the full attention matrix in HBM, making attention faster and memory-linear in sequence length."
+   }
+  }
+ ]
+}

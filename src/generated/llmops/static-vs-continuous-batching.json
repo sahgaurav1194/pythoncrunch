@@ -1,0 +1,241 @@
+{
+ "slug": "static-vs-continuous-batching",
+ "part": 4,
+ "order": 1,
+ "title": "Static vs continuous batching",
+ "summary": "Static batching waits for the slowest request in a batch. Continuous batching swaps finished requests out and new ones in at every decode step.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Static batching",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 150,
+      "y": 110,
+      "cell": 44,
+      "cols": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8"
+      ],
+      "rows": [
+       "Req A",
+       "Req B",
+       "Req C"
+      ],
+      "values": [
+       [
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+       ],
+       [
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      "max": 1
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A and C finish early, but their slots sit idle until B is done.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In a fixed batch, everyone waits for the longest answer, and finished slots waste the GPU.",
+    "interview": "Request-level batching suits fixed-size inputs (classic ML) but wastes LLM capacity because output lengths vary widely."
+   },
+   "takeaway": "Static batches waste slots on finished requests.",
+   "interview": {
+    "q": "Why is static batching inefficient for LLMs?",
+    "a": "Output lengths vary, so short requests finish early but their batch slots stay idle until the longest one completes, and new requests must wait for the whole batch."
+   }
+  },
+  {
+   "title": "Continuous batching",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 150,
+      "y": 110,
+      "cell": 44,
+      "cols": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8"
+      ],
+      "rows": [
+       "Slot 1",
+       "Slot 2",
+       "Slot 3"
+      ],
+      "values": [
+       [
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2,
+        3
+       ],
+       [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+       ],
+       [
+        1,
+        1,
+        3,
+        3,
+        3,
+        3,
+        4,
+        4
+       ]
+      ],
+      "max": 4
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "When a request finishes, a waiting one takes its slot at the next step.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "As soon as one answer is done, a new request jumps in. The GPU stays full.",
+    "interview": "Also called in-flight or iteration-level scheduling (Orca, 2022). Used by vLLM, TGI, TensorRT-LLM, SGLang. Gains of several times throughput over static batching are typical."
+   },
+   "takeaway": "Continuous batching refills slots every step.",
+   "interview": {
+    "q": "What is continuous batching?",
+    "a": "Iteration-level scheduling where the server adds new requests to and removes finished ones from the running batch at every decode step, keeping the GPU saturated and cutting queueing delay."
+   }
+  },
+  {
+   "title": "Chunked prefill",
+   "scene": {
+    "els": [
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Long prompt prefill",
+      "x": 125,
+      "y": 200,
+      "tone": "red",
+      "sub": "stalls decodes",
+      "w": 200
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Split into chunks",
+      "x": 365,
+      "y": 200,
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Mix with decodes",
+      "x": 600,
+      "y": 200,
+      "tone": "sage",
+      "w": 190
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "c",
+      "id": "l>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "m",
+      "id": "c>m"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A huge prompt's prefill can block everyone's decoding.",
+     "hot": [
+      "l"
+     ]
+    },
+    {
+     "say": "Chunked prefill splits it and interleaves it with decode steps.",
+     "hot": [
+      "l>c",
+      "c>m",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One very long question could freeze everyone else's answers. Splitting its reading into pieces keeps others flowing.",
+    "interview": "Chunked prefill smooths TPOT for running requests; the alternative is disaggregating prefill and decode onto different GPUs."
+   },
+   "takeaway": "Chunked prefill stops long prompts stalling other users.",
+   "interview": {
+    "q": "What problem does chunked prefill solve?",
+    "a": "A long prompt's prefill monopolises the GPU and stalls in-flight decodes; chunking it and mixing chunks with decode steps keeps inter-token latency smooth."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

@@ -1,0 +1,68 @@
+{
+ "slug": "caching-and-persistence",
+ "part": 2,
+ "order": 3,
+ "title": "Caching and persistence",
+ "summary": "Without caching, every action recomputes a DataFrame from its source. cache keeps it in memory when you reuse it several times.",
+ "minutes": 5,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark import StorageLevel\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\n",
+ "steps": [
+  {
+   "title": "Reuse costs recomputation",
+   "frames": [
+    {
+     "to": 7,
+     "say": "200: two actions computed the map twice."
+    }
+   ],
+   "code": "calls = spark.sparkContext.accumulator(0)\ndef tag(x):\n    calls.add(1)\n    return x\nrdd = spark.sparkContext.parallelize(range(100), 2).map(tag)\nrdd.count(); rdd.sum()\nprint(calls.value)\n",
+   "explain": {
+    "beginner": "If you use the same result twice, Spark rebuilds it twice unless you cache it.",
+    "interview": "Lineage-based recomputation gives fault tolerance but repeats work for reused intermediate results."
+   },
+   "takeaway": "Each action recomputes uncached lineage.",
+   "interview": {
+    "q": "Why might a Spark job compute the same transformation twice?",
+    "a": "Multiple actions on an uncached DataFrame each re-execute its full lineage; cache/persist the reused result."
+   }
+  },
+  {
+   "title": "cache it",
+   "frames": [
+    {
+     "to": 7,
+     "say": "100: the second action read the cached partitions."
+    }
+   ],
+   "code": "calls = spark.sparkContext.accumulator(0)\ndef tag(x):\n    calls.add(1)\n    return x\nrdd = spark.sparkContext.parallelize(range(100), 2).map(tag).cache()\nrdd.count(); rdd.sum()\nprint(calls.value)\n",
+   "explain": {
+    "beginner": "After caching, the second use reads the saved copy.",
+    "interview": "cache is lazy: data is stored by the first action. unpersist when done to free executor memory."
+   },
+   "takeaway": "cache after the first action saves repeat work.",
+   "interview": {
+    "q": "Is cache() an action?",
+    "a": "No, it only marks the DataFrame for caching; the data is materialised by the next action."
+   }
+  },
+  {
+   "title": "Storage levels",
+   "frames": [
+    {
+     "to": 5,
+     "say": "MEMORY_AND_DISK spills partitions that don't fit."
+    }
+   ],
+   "code": "df = spark.range(10).persist(StorageLevel.MEMORY_AND_DISK)\ndf.count()\nprint(df.storageLevel.useMemory, df.storageLevel.useDisk)\ndf.unpersist()\nprint(df.is_cached)\n",
+   "explain": {
+    "beginner": "You can choose to keep the saved copy in memory, on disk, or both.",
+    "interview": "DataFrame cache() defaults to MEMORY_AND_DISK; cache only data reused in multiple actions, ideally after filters reduce it."
+   },
+   "takeaway": "persist picks a storage level; unpersist frees it.",
+   "interview": {
+    "q": "When should you not cache?",
+    "a": "When data is used once, too big for memory (causing eviction/spill), or cheap to recompute; caching costs memory and serialisation."
+   }
+  }
+ ]
+}

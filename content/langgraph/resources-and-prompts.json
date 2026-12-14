@@ -1,0 +1,68 @@
+{
+ "slug": "resources-and-prompts",
+ "part": 4,
+ "order": 2,
+ "title": "Resources and prompts",
+ "summary": "Resources expose read-only data by URI (including templates like notes://{day}); prompts expose reusable message templates users can pick.",
+ "minutes": 5,
+ "setup": "import asyncio\nfrom mcp import Client\nfrom mcp.server.mcpserver import MCPServer\n",
+ "steps": [
+  {
+   "title": "A resource",
+   "frames": [
+    {
+     "to": 13,
+     "say": "Resources are data the app can read into context, addressed by URI."
+    }
+   ],
+   "code": "server = MCPServer(\"notes\")\n\n@server.resource(\"notes://today\")\ndef today() -> str:\n    \"\"\"Today's notes.\"\"\"\n    return \"Ship the MCP lesson. Review PR 24.\"\nasync def main():\n    async with Client(server) as c:\n        listed = await c.list_resources()\n        print([str(r.uri) for r in listed.resources])\n        got = await c.read_resource(\"notes://today\")\n        print(got.contents[0].text)\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "A resource is something to read, like a file or a record, with an address (a URI).",
+    "interview": "Resources are application-controlled: the host decides what to load (e.g. a user attaches it), unlike tools which the model calls. Subscriptions notify clients when a resource changes."
+   },
+   "takeaway": "Resources are read-only data addressed by URI.",
+   "interview": {
+    "q": "Tool or resource: how do you choose in MCP?",
+    "a": "Use a resource for read-only data the application or user chooses to put into context; use a tool for actions or parameterised queries the model should decide to invoke."
+   }
+  },
+  {
+   "title": "Resource templates",
+   "frames": [
+    {
+     "to": 12,
+     "say": "A URI template turns part of the address into a function argument."
+    }
+   ],
+   "code": "server = MCPServer(\"notes\")\nNOTES = {\"mon\": \"Plan sprint\", \"tue\": \"Demo day\"}\n\n@server.resource(\"notes://{day}\")\ndef notes_for(day: str) -> str:\n    \"\"\"Notes for a weekday.\"\"\"\n    return NOTES.get(day, \"nothing yet\")\nasync def main():\n    async with Client(server) as c:\n        got = await c.read_resource(\"notes://tue\")\n        print(got.contents[0].text)\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "A template is a family of resources: the part in braces becomes an argument.",
+    "interview": "Templates are listed via resources/templates/list (RFC 6570 URI templates), so clients can construct URIs and offer completions."
+   },
+   "takeaway": "URI templates make parameterised resources.",
+   "interview": {
+    "q": "What is an MCP resource template?",
+    "a": "A URI pattern (RFC 6570) such as notes://{day} that a server advertises; clients fill the variables to read specific resources, which the server resolves via a handler function."
+   }
+  },
+  {
+   "title": "A prompt",
+   "frames": [
+    {
+     "to": 13,
+     "say": "Prompts are user-picked templates, often shown as slash commands."
+    }
+   ],
+   "code": "server = MCPServer(\"review\")\n\n@server.prompt()\ndef code_review(code: str) -> str:\n    \"\"\"Review code for bugs.\"\"\"\n    return f\"Review this code for bugs and style:\\n\\n{code}\"\nasync def main():\n    async with Client(server) as c:\n        names = [p.name for p in (await c.list_prompts()).prompts]\n        print(names)\n        p = await c.get_prompt(\"code_review\", {\"code\": \"x=1\"})\n        print(p.messages[0].role, \"|\", p.messages[0].content.text[:40])\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "A prompt is a ready-made instruction a user can choose from a menu, with blanks filled in.",
+    "interview": "prompts/get returns messages to insert into the conversation; they are user-controlled, so hosts surface them explicitly rather than letting the model pick them."
+   },
+   "takeaway": "Prompts are reusable, user-chosen message templates.",
+   "interview": {
+    "q": "Who decides when an MCP prompt is used?",
+    "a": "The user: prompts are user-controlled templates that hosts surface (e.g. as slash commands); the host fetches them with prompts/get and inserts the resulting messages."
+   }
+  }
+ ]
+}

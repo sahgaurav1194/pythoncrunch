@@ -1,0 +1,191 @@
+{
+ "slug": "models-and-validation",
+ "part": 0,
+ "order": 1,
+ "title": "Models and validation",
+ "summary": "A Pydantic model declares fields with types. Creating one validates and converts the data, or raises a clear error listing every problem.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Declare and create",
+   "code": "class User(BaseModel):\n    name: str\n    age: int\n    email: str | None = None\n\nu = User(name=\"Asha\", age=\"31\")\nprint(u)\nprint(type(u.age), u.email)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "A model is a class with typed fields; email has a default.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "Pass data in: the string \"31\" is converted to the int 31.",
+     "out": "",
+     "vars": [
+      {
+       "n": "u",
+       "t": "User",
+       "v": "User(name='Asha', age=31, email=None)",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "Missing optional fields take their defaults.",
+     "out": "name='Asha' age=31 email=None\n<class 'int'> None\n",
+     "vars": [
+      {
+       "n": "u",
+       "t": "User",
+       "v": "User(name='Asha', age=31, email=None)",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A Pydantic model is like a form with typed boxes. When you fill it in, Pydantic checks each box and fixes simple things, like turning \"31\" into 31.",
+    "interview": "Pydantic v2 runs validation in Rust (pydantic-core). Default \"lax\" mode coerces compatible types (\"31\" → 31); strict mode (strict=True) refuses them. Type hints drive everything."
+   },
+   "takeaway": "Typed fields validate and convert input when the model is created.",
+   "interview": {
+    "q": "What does Pydantic do when you pass age=\"31\" to an int field?",
+    "a": "In the default lax mode it coerces the numeric string to the int 31; in strict mode it raises a ValidationError instead."
+   }
+  },
+  {
+   "title": "Bad data raises",
+   "code": "class User(BaseModel):\n    name: str\n    age: int\n\ntry:\n    User(name=\"Ravi\", age=\"thirty\")\nexcept ValidationError as e:\n    print(e.error_count(), \"error\")\n    err = e.errors()[0]\n    print(err[\"loc\"], err[\"type\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Same model.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "\"thirty\" cannot become an int, so validation fails. Each error says where (loc) and what kind (type).",
+     "out": "1 error\n('age',) int_parsing\n",
+     "vars": [
+      {
+       "n": "err",
+       "t": "dict (5)",
+       "v": "{'type': 'int_parsing', 'loc': ('age',), 'msg': 'Input should be a valid integer, unable to parse string as an integer'…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the data cannot be fixed, Pydantic refuses it and tells you exactly which field is wrong and why.",
+    "interview": "ValidationError collects all errors, not just the first; e.errors() returns structured dicts you can send back to an LLM as feedback for a retry."
+   },
+   "takeaway": "ValidationError lists every bad field with its location and type.",
+   "interview": {
+    "q": "Why is Pydantic useful for LLM outputs?",
+    "a": "LLM JSON can have wrong types or missing fields; Pydantic validates it into typed objects and returns precise, structured errors you can feed back to the model to fix its output."
+   }
+  },
+  {
+   "title": "Nested models and dumping",
+   "code": "class Item(BaseModel):\n    sku: str\n    qty: int = 1\n\nclass Order(BaseModel):\n    id: int\n    items: list[Item]\n\no = Order(id=7, items=[{\"sku\": \"A1\"}, {\"sku\": \"B2\", \"qty\": 3}])\nprint(o.items[1].qty)\nprint(o.model_dump())\nprint(o.model_dump_json())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Models can contain lists of other models.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10
+     ],
+     "say": "Plain dicts are validated into Item objects.",
+     "out": "3\n",
+     "vars": [
+      {
+       "n": "o",
+       "t": "Order",
+       "v": "Order(id=7, items=[Item(sku='A1', qty=1), Item(sku='B2', qty=3)])",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      11
+     ],
+     "say": "model_dump gives a dict back.",
+     "out": "{'id': 7, 'items': [{'sku': 'A1', 'qty': 1}, {'sku': 'B2', 'qty': 3}]}\n",
+     "vars": [
+      {
+       "n": "o",
+       "t": "Order",
+       "v": "Order(id=7, items=[Item(sku='A1', qty=1), Item(sku='B2', qty=3)])",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      12
+     ],
+     "say": "model_dump_json gives a JSON string.",
+     "out": "{\"id\":7,\"items\":[{\"sku\":\"A1\",\"qty\":1},{\"sku\":\"B2\",\"qty\":3}]}\n",
+     "vars": [
+      {
+       "n": "o",
+       "t": "Order",
+       "v": "Order(id=7, items=[Item(sku='A1', qty=1), Item(sku='B2', qty=3)])",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Models can hold other models, so you can describe whole JSON documents and turn them back into dicts or JSON.",
+    "interview": "model_validate(dict) and model_validate_json(str) are the v2 entry points for parsing; model_dump / model_dump_json serialise. (v1 used parse_obj, dict() and json().)"
+   },
+   "takeaway": "Nest models for JSON shapes; dump back with model_dump.",
+   "interview": {
+    "q": "What are the Pydantic v2 equivalents of parse_obj and .dict()?",
+    "a": "model_validate (and model_validate_json for strings) replaces parse_obj/parse_raw; model_dump and model_dump_json replace .dict() and .json()."
+   }
+  }
+ ],
+ "kind": "code"
+}

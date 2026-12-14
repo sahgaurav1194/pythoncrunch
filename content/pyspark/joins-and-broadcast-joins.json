@@ -1,0 +1,72 @@
+{
+ "slug": "joins-and-broadcast-joins",
+ "part": 1,
+ "order": 3,
+ "title": "Joins and broadcast joins",
+ "summary": "Big-to-big joins shuffle both sides by key (sort-merge join). If one side is small, Spark broadcasts it to every executor and skips the shuffle.",
+ "minutes": 6,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.autoBroadcastJoinThreshold\", \"-1\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\norders = spark.createDataFrame([(1, \"a\", 20), (2, \"b\", 35), (3, \"z\", 9)],\n                               \"oid INT, cust STRING, amt INT\")\ncusts = spark.createDataFrame([(\"a\", \"Asha\"), (\"b\", \"Ben\"), (\"c\", \"Chen\")],\n                              \"cust STRING, name STRING\")\ndef strategy(df):\n    p = df._jdf.queryExecution().executedPlan().toString()\n    return [s for s in [\"BroadcastHashJoin\", \"SortMergeJoin\"] if s in p]\n",
+ "steps": [
+  {
+   "title": "Join types",
+   "frames": [
+    {
+     "to": 1,
+     "say": "Inner: z has no customer, so order 3 is dropped."
+    },
+    {
+     "to": 2,
+     "say": "left_anti: orders whose customer is missing."
+    }
+   ],
+   "code": "orders.join(custs, \"cust\", \"inner\").orderBy(\"oid\").show()\norders.join(custs, \"cust\", \"left_anti\").show()\n",
+   "explain": {
+    "beginner": "A join matches rows from two tables using a shared key.",
+    "interview": "Spark supports inner, left, right, full, left_semi (exists) and left_anti (not exists); semi/anti joins return only left columns."
+   },
+   "takeaway": "left_semi and left_anti filter by existence.",
+   "interview": {
+    "q": "How do you find rows in A with no match in B in Spark?",
+    "a": "A.join(B, key, \"left_anti\"), which keeps A rows with no matching key in B."
+   }
+  },
+  {
+   "title": "Sort-merge join",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Auto-broadcast is off here, so both sides shuffle and sort."
+    }
+   ],
+   "code": "j = orders.join(custs, \"cust\")\nprint(strategy(j))\n",
+   "explain": {
+    "beginner": "For two big tables, Spark moves rows with the same key to the same place, sorts them, then matches.",
+    "interview": "Sort-merge join is the default for large tables: two shuffles plus sorts, robust but network-heavy."
+   },
+   "takeaway": "Sort-merge join shuffles both sides.",
+   "interview": {
+    "q": "How does a sort-merge join work?",
+    "a": "Both datasets are shuffled by the join key into the same partitions, sorted, then merged by streaming through both sorted sides."
+   }
+  },
+  {
+   "title": "Broadcast join",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The small table is copied to every executor: no shuffle of orders."
+    }
+   ],
+   "code": "j2 = orders.join(F.broadcast(custs), \"cust\")\nprint(strategy(j2))\nj2.orderBy(\"oid\").show()\n",
+   "explain": {
+    "beginner": "If one table is small, Spark copies it to every computer so the big table doesn't need to move.",
+    "interview": "autoBroadcastJoinThreshold (10 MB default) broadcasts automatically; AQE can switch to broadcast at runtime. Too-big broadcasts OOM executors."
+   },
+   "takeaway": "Broadcast the small side to avoid shuffling the big one.",
+   "interview": {
+    "q": "When does Spark use a broadcast hash join?",
+    "a": "When one side is smaller than spark.sql.autoBroadcastJoinThreshold (or hinted with broadcast()); it ships that side to all executors and joins locally without shuffling the large side."
+   }
+  }
+ ]
+}

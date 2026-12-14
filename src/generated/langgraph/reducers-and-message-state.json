@@ -1,0 +1,194 @@
+{
+ "slug": "reducers-and-message-state",
+ "part": 2,
+ "order": 3,
+ "title": "Reducers and message state",
+ "summary": "A reducer says how a node's update merges into a state key. operator.add appends lists; add_messages appends chat messages and updates by id.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Overwrite vs append",
+   "code": "class State(TypedDict):\n    last: str\n    log: Annotated[list, operator.add]\n\ng = StateGraph(State)\ng.add_node(\"a\", lambda s: {\"last\": \"a\", \"log\": [\"a ran\"]})\ng.add_node(\"b\", lambda s: {\"last\": \"b\", \"log\": [\"b ran\"]})\ng.add_edge(START, \"a\"); g.add_edge(\"a\", \"b\"); g.add_edge(\"b\", END)\nprint(g.compile().invoke({\"last\": \"\", \"log\": []}))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Annotated attaches a reducer: operator.add concatenates lists.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "last was overwritten; log kept both entries.",
+     "out": "{'last': 'b', 'log': ['a ran', 'b ran']}\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "By default a new value replaces the old one. With a reducer, updates can be added on instead.",
+    "interview": "Reducers matter most with parallel branches: two nodes writing the same key in one super-step need a reducer, or LangGraph raises InvalidUpdateError."
+   },
+   "takeaway": "Reducers decide merge: default overwrite, operator.add appends.",
+   "interview": {
+    "q": "Why do parallel LangGraph nodes need reducers?",
+    "a": "Without a reducer, two concurrent updates to the same key conflict and LangGraph raises InvalidUpdateError; a reducer like operator.add defines how to combine them."
+   }
+  },
+  {
+   "title": "MessagesState",
+   "code": "def bot(state: MessagesState):\n    return {\"messages\": [AIMessage(\"Hello Asha!\", id=\"m2\")]}\n\ng = StateGraph(MessagesState)\ng.add_node(\"bot\", bot)\ng.add_edge(START, \"bot\"); g.add_edge(\"bot\", END)\nout = g.compile().invoke({\"messages\": [HumanMessage(\"Hi\", id=\"m1\")]})\nprint([(m.type, m.content) for m in out[\"messages\"]])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Nodes return new messages only.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "MessagesState has a messages key with the add_messages reducer.",
+     "out": "",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "dict (1)",
+       "v": "{'messages': [HumanMessage(content='Hi', additional_kwargs={}, response_metadata={}, id='m1'), AIMessage(content='Hello…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "The reply was appended to the history.",
+     "out": "[('human', 'Hi'), ('ai', 'Hello Asha!')]\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "dict (1)",
+       "v": "{'messages': [HumanMessage(content='Hi', additional_kwargs={}, response_metadata={}, id='m1'), AIMessage(content='Hello…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For chat apps, MessagesState keeps the conversation: each node adds messages and they pile up in order.",
+    "interview": "add_messages appends new messages, replaces ones with an existing id (so you can edit), accepts dicts or tuples, and supports RemoveMessage for deletion."
+   },
+   "takeaway": "MessagesState appends messages with the add_messages reducer.",
+   "interview": {
+    "q": "What does add_messages do beyond appending?",
+    "a": "It assigns ids, appends new messages, overwrites messages whose id already exists (enabling edits) and deletes messages wrapped in RemoveMessage."
+   }
+  },
+  {
+   "title": "Editing by id",
+   "code": "from langgraph.graph.message import add_messages\nfrom langchain_core.messages import RemoveMessage\nold = [HumanMessage(\"Hi\", id=\"1\"), AIMessage(\"Hey\", id=\"2\")]\nedited = add_messages(old, [AIMessage(\"Hello!\", id=\"2\")])\nprint([m.content for m in edited])\ntrimmed = add_messages(old, [RemoveMessage(id=\"1\")])\nprint([m.content for m in trimmed])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Same id: the message is replaced, not appended.",
+     "out": "['Hi', 'Hello!']\n",
+     "vars": [
+      {
+       "n": "old",
+       "t": "list (2)",
+       "v": "[HumanMessage(content='Hi', additional_kwargs={}, response_metadata={}, id='1'), AIMessage(content='Hey', additional_kw…",
+       "ch": true
+      },
+      {
+       "n": "edited",
+       "t": "list (2)",
+       "v": "[HumanMessage(content='Hi', additional_kwargs={}, response_metadata={}, id='1'), AIMessage(content='Hello!', additional…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "RemoveMessage deletes by id: handy for trimming history.",
+     "out": "['Hey']\n",
+     "vars": [
+      {
+       "n": "old",
+       "t": "list (2)",
+       "v": "[HumanMessage(content='Hi', additional_kwargs={}, response_metadata={}, id='1'), AIMessage(content='Hey', additional_kw…",
+       "ch": false
+      },
+      {
+       "n": "edited",
+       "t": "list (2)",
+       "v": "[HumanMessage(content='Hi', additional_kwargs={}, response_metadata={}, id='1'), AIMessage(content='Hello!', additional…",
+       "ch": false
+      },
+      {
+       "n": "trimmed",
+       "t": "list (1)",
+       "v": "[AIMessage(content='Hey', additional_kwargs={}, response_metadata={}, id='2', tool_calls=[], invalid_tool_calls=[])]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Because every message has an id, you can fix or delete earlier messages, for example to keep the history short.",
+    "interview": "Trimming or summarising history inside a node with RemoveMessage keeps checkpointed threads from growing without bound."
+   },
+   "takeaway": "Same id replaces; RemoveMessage deletes.",
+   "interview": {
+    "q": "How would you trim old messages from a LangGraph thread?",
+    "a": "In a node, return RemoveMessage(id=...) for messages to drop (often after summarising them into a new message); add_messages applies the deletions to the checkpointed state."
+   }
+  }
+ ],
+ "kind": "code"
+}

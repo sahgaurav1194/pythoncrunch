@@ -1,0 +1,211 @@
+{
+ "slug": "merge-and-join",
+ "part": 2,
+ "order": 2,
+ "title": "merge and join",
+ "summary": "merge joins two tables on key columns like SQL. Choose how (inner, left, right, outer) and validate the key relationship to avoid row blow-ups.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Inner and left",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "Inner: only keys in both. Order 4 (cust z) is gone.",
+     "out": "   oid cust  amt  name\n0    1    a   50  Asha\n1    2    b   20   Ben\n2    3    a   70  Asha\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 4×3",
+       "v": "   oid cust  amt\n0    1    a   50\n1    2    b   20\n2    3    a   70\n3    4    z   10",
+       "ch": true
+      },
+      {
+       "n": "custs",
+       "t": "DataFrame 3×2",
+       "v": "  cust  name\n0    a  Asha\n1    b   Ben\n2    c  Chen",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2
+     ],
+     "say": "Left: keep every order; missing names become NaN.",
+     "out": "   oid cust  amt  name\n0    1    a   50  Asha\n1    2    b   20   Ben\n2    3    a   70  Asha\n3    4    z   10   NaN\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 4×3",
+       "v": "   oid cust  amt\n0    1    a   50\n1    2    b   20\n2    3    a   70\n3    4    z   10",
+       "ch": false
+      },
+      {
+       "n": "custs",
+       "t": "DataFrame 3×2",
+       "v": "  cust  name\n0    a  Asha\n1    b   Ben\n2    c  Chen",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "print(orders.merge(custs, on=\"cust\"))\nprint(orders.merge(custs, on=\"cust\", how=\"left\"))\n",
+   "explain": {
+    "beginner": "merge lines up rows from two tables using a shared column, like matching orders to customers.",
+    "interview": "Same semantics as SQL joins; left joins are the usual choice to keep the fact table's rows."
+   },
+   "takeaway": "how picks which unmatched rows survive.",
+   "interview": {
+    "q": "What does a left merge keep?",
+    "a": "Every row of the left table; matching right rows are attached and non-matches get NaN in right columns."
+   }
+  },
+  {
+   "title": "Find unmatched rows",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "_merge says where each row came from.",
+     "out": "   oid cust      _merge\n0  1.0    a        both\n1  3.0    a        both\n2  2.0    b        both\n3  NaN    c  right_only\n4  4.0    z   left_only\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 4×3",
+       "v": "   oid cust  amt\n0    1    a   50\n1    2    b   20\n2    3    a   70\n3    4    z   10",
+       "ch": true
+      },
+      {
+       "n": "custs",
+       "t": "DataFrame 3×2",
+       "v": "  cust  name\n0    a  Asha\n1    b   Ben\n2    c  Chen",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "DataFrame 5×5",
+       "v": "   oid cust   amt  name      _merge\n0  1.0    a  50.0  Asha        both\n1  3.0    a  70.0  Asha        both\n2  2.0    b  20.0   Ben        both\n3  NaN    c   NaN  Chen  right_only",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "Orders with no customer record.",
+     "out": "[4.0]\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 4×3",
+       "v": "   oid cust  amt\n0    1    a   50\n1    2    b   20\n2    3    a   70\n3    4    z   10",
+       "ch": false
+      },
+      {
+       "n": "custs",
+       "t": "DataFrame 3×2",
+       "v": "  cust  name\n0    a  Asha\n1    b   Ben\n2    c  Chen",
+       "ch": false
+      },
+      {
+       "n": "m",
+       "t": "DataFrame 5×5",
+       "v": "   oid cust   amt  name      _merge\n0  1.0    a  50.0  Asha        both\n1  3.0    a  70.0  Asha        both\n2  2.0    b  20.0   Ben        both\n3  NaN    c   NaN  Chen  right_only",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "m = orders.merge(custs, on=\"cust\", how=\"outer\", indicator=True)\nprint(m[[\"oid\", \"cust\", \"_merge\"]])\nprint(m[m[\"_merge\"] == \"left_only\"][\"oid\"].tolist())\n",
+   "explain": {
+    "beginner": "indicator adds a column telling you which table each row matched in.",
+    "interview": "An outer merge with indicator=True is the standard way to reconcile two datasets."
+   },
+   "takeaway": "indicator=True reveals unmatched keys.",
+   "interview": {
+    "q": "How do you find rows in A with no match in B?",
+    "a": "A.merge(B, on=key, how=\"left\", indicator=True) then keep _merge == \"left_only\" (an anti-join)."
+   }
+  },
+  {
+   "title": "Duplicate keys blow up",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Customer a had 2 orders x 2 rows = 4 rows.",
+     "out": "4\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 4×3",
+       "v": "   oid cust  amt\n0    1    a   50\n1    2    b   20\n2    3    a   70\n3    4    z   10",
+       "ch": true
+      },
+      {
+       "n": "custs",
+       "t": "DataFrame 3×2",
+       "v": "  cust  name\n0    a  Asha\n1    b   Ben\n2    c  Chen",
+       "ch": true
+      },
+      {
+       "n": "dup",
+       "t": "DataFrame 2×2",
+       "v": "  cust  tier\n0    a  gold\n1    a   vip",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "validate catches it.",
+     "out": "MergeError\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 4×3",
+       "v": "   oid cust  amt\n0    1    a   50\n1    2    b   20\n2    3    a   70\n3    4    z   10",
+       "ch": false
+      },
+      {
+       "n": "custs",
+       "t": "DataFrame 3×2",
+       "v": "  cust  name\n0    a  Asha\n1    b   Ben\n2    c  Chen",
+       "ch": false
+      },
+      {
+       "n": "dup",
+       "t": "DataFrame 2×2",
+       "v": "  cust  tier\n0    a  gold\n1    a   vip",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "dup = pd.DataFrame({\"cust\": [\"a\", \"a\"], \"tier\": [\"gold\", \"vip\"]})\nprint(len(orders.merge(dup, on=\"cust\")))\ntry:\n    orders.merge(dup, on=\"cust\", validate=\"many_to_one\")\nexcept Exception as e:\n    print(type(e).__name__)\n",
+   "explain": {
+    "beginner": "If the key repeats on both sides, every pair matches and rows multiply.",
+    "interview": "validate=\"one_to_one\" / \"many_to_one\" raises MergeError on unexpected duplicates; check row counts after every merge."
+   },
+   "takeaway": "Use validate= to guard key assumptions.",
+   "interview": {
+    "q": "Why did my row count grow after a merge?",
+    "a": "The key is duplicated in the right table, so each left row matches several right rows (many-to-many); dedupe or use validate=\"many_to_one\" to catch it."
+   }
+  }
+ ],
+ "kind": "code"
+}

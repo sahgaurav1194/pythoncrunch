@@ -1,0 +1,166 @@
+{
+ "slug": "filtering-and-selecting",
+ "part": 1,
+ "order": 1,
+ "title": "Filtering and selecting",
+ "summary": "select picks and computes columns, filter keeps rows, and Spark pushes both down to the data source so less data is read.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "select and filter",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Pick columns, compute one, keep some rows.",
+     "out": "+---+-----+----+\n|uid| kind|  us|\n+---+-----+----+\n|  1|click|3000|\n|  3|click|7000|\n|  4|  buy|2000|\n+---+-----+----+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[uid: int, kind: string, country: string, ms: int]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "(ev.select(\"uid\", \"kind\", (F.col(\"ms\") * 1000).alias(\"us\"))\n   .filter(F.col(\"kind\") != \"view\")\n   .show())\n",
+   "explain": {
+    "beginner": "select chooses columns; filter keeps the rows you want.",
+    "interview": "where is an alias of filter. Use col expressions or SQL strings; both optimise the same way."
+   },
+   "takeaway": "select for columns, filter/where for rows.",
+   "interview": {
+    "q": "What is the difference between select and withColumn?",
+    "a": "select returns only the listed columns/expressions; withColumn returns all existing columns plus one added or replaced."
+   }
+  },
+  {
+   "title": "isin, like, distinct",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "Membership test.",
+     "out": "+---+\n|uid|\n+---+\n|  1|\n|  4|\n|  5|\n+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[uid: int, kind: string, country: string, ms: int]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2,
+      3
+     ],
+     "say": "distinct needs a shuffle to find unique values.",
+     "out": "[Row(kind='buy'), Row(kind='click'), Row(kind='view')]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[uid: int, kind: string, country: string, ms: int]",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "code": "ev.filter(F.col(\"country\").isin(\"IN\", \"UK\")).select(\"uid\").show()\nev.filter(F.col(\"kind\").like(\"c%\")).count()\nprint(ev.select(\"kind\").distinct().orderBy(\"kind\").collect())\n",
+   "explain": {
+    "beginner": "isin checks a list, like matches a text pattern, distinct removes repeats.",
+    "interview": "distinct and dropDuplicates trigger a shuffle; dropDuplicates([\"col\"]) dedupes on a subset."
+   },
+   "takeaway": "distinct and dropDuplicates shuffle data.",
+   "interview": {
+    "q": "How do you deduplicate on a subset of columns in Spark?",
+    "a": "df.dropDuplicates([\"col1\", \"col2\"]); it shuffles by those columns and keeps one arbitrary row per key."
+   }
+  },
+  {
+   "title": "Pushdown into files",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The filter and column choice reach the Parquet reader.",
+     "out": "True True\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "DataFrame",
+       "v": "DataFrame[uid: int, kind: string, country: string, ms: int]",
+       "ch": true
+      },
+      {
+       "n": "path",
+       "t": "str",
+       "v": "'/tmp/tmpx0nwvpmp/ev'",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "DataFrame",
+       "v": "DataFrame[uid: int]",
+       "ch": true
+      },
+      {
+       "n": "plan",
+       "t": "str",
+       "v": "'*(1) Project [uid#35]\\n+- *(1) Filter (isnotnull(ms#38) AND (ms#38 > 5))\\n +- *(1) Colum…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "import tempfile\npath = tempfile.mkdtemp() + \"/ev\"\nev.write.parquet(path)\nq = spark.read.parquet(path).filter(\"ms > 5\").select(\"uid\")\nplan = q._jdf.queryExecution().executedPlan().toString()\nprint(\"PushedFilters\" in plan, \"ReadSchema: struct<uid\" in plan)\n",
+   "explain": {
+    "beginner": "Spark tells the file reader which rows and columns it needs, so it reads less from disk.",
+    "interview": "Predicate pushdown and column pruning with Parquet/ORC can skip whole row groups using min/max stats; partition pruning skips folders."
+   },
+   "takeaway": "Filters and selects are pushed down to the file scan.",
+   "interview": {
+    "q": "What is predicate pushdown?",
+    "a": "Moving filters down to the data source so the reader skips data (row groups, partitions) that can't match, reducing I/O."
+   }
+  }
+ ],
+ "kind": "code"
+}

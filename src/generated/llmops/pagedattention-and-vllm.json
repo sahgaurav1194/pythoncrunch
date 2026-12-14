@@ -1,0 +1,236 @@
+{
+ "slug": "pagedattention-and-vllm",
+ "part": 4,
+ "order": 2,
+ "title": "PagedAttention and vLLM",
+ "summary": "PagedAttention stores the KV cache in small fixed-size blocks like OS memory pages, so almost no memory is wasted and more requests fit at once.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Contiguous allocation wastes memory",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 160,
+      "y": 120,
+      "cell": 40,
+      "cols": [
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       "",
+       ""
+      ],
+      "rows": [
+       "Req A",
+       "Req B"
+      ],
+      "values": [
+       [
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      "max": 1
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Reserving max length per request leaves most of it empty.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Old servers reserved a big chunk of memory per request just in case, and most of it stayed empty.",
+    "interview": "The vLLM paper measured 60-80% of KV memory wasted by fragmentation and over-reservation in earlier systems."
+   },
+   "takeaway": "Pre-reserving max length wastes most KV memory.",
+   "interview": {
+    "q": "What waste does PagedAttention remove?",
+    "a": "Internal and external fragmentation from allocating contiguous KV cache for the maximum sequence length per request; most of that reserved memory went unused."
+   }
+  },
+  {
+   "title": "Pages and a block table",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Req A logical blocks 0,1,2",
+      "x": 220,
+      "y": 120,
+      "tone": "lav",
+      "w": 250
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Block table",
+      "x": 500,
+      "y": 120,
+      "tone": "yellow",
+      "w": 140
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "Physical blocks 7, 2, 9",
+      "x": 220,
+      "y": 280,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Free pool",
+      "x": 500,
+      "y": 280,
+      "tone": "plain"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "t",
+      "id": "a>t"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "p",
+      "id": "t>p"
+     },
+     {
+      "type": "edge",
+      "from": "f",
+      "to": "p",
+      "dash": true,
+      "id": "f>p"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each request's cache is split into 16-token blocks.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "A block table maps them to any free physical blocks.",
+     "hot": [
+      "a>t",
+      "t>p"
+     ]
+    },
+    {
+     "say": "New blocks are taken from the pool only when needed.",
+     "hot": [
+      "f>p"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Memory is handed out in small pages, only as the answer grows, and the pages do not need to sit side by side.",
+    "interview": "Waste drops to under 4% (only the last partial block). Blocks can be shared copy-on-write across sequences, which makes parallel sampling and beam search cheap and enables automatic prefix caching."
+   },
+   "takeaway": "Fixed-size KV blocks + a block table = near-zero waste.",
+   "interview": {
+    "q": "How does PagedAttention work?",
+    "a": "The KV cache is split into fixed-size blocks allocated on demand from a pool; a per-sequence block table maps logical to physical blocks, and attention kernels read through it, eliminating fragmentation and enabling sharing."
+   }
+  },
+  {
+   "title": "vLLM in practice",
+   "scene": {
+    "els": [
+     {
+      "id": "c1",
+      "type": "text",
+      "x": 360,
+      "y": 120,
+      "text": "vllm serve meta-llama/Llama-3.1-8B-Instruct \\"
+     },
+     {
+      "id": "c2",
+      "type": "text",
+      "x": 360,
+      "y": 165,
+      "text": "  --gpu-memory-utilization 0.9 --max-model-len 8192 \\"
+     },
+     {
+      "id": "c3",
+      "type": "text",
+      "x": 360,
+      "y": 210,
+      "text": "  --enable-prefix-caching --tensor-parallel-size 1"
+     },
+     {
+      "id": "c4",
+      "type": "text",
+      "x": 360,
+      "y": 280,
+      "text": "→ OpenAI-compatible API on :8000"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "One command starts an OpenAI-compatible server.",
+     "hot": [
+      "c1",
+      "c4"
+     ]
+    },
+    {
+     "say": "Flags set memory share, context length, caching and parallelism.",
+     "hot": [
+      "c2",
+      "c3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "vLLM is an open-source server you start with one command; your app talks to it like it talks to OpenAI.",
+    "interview": "vLLM provides PagedAttention, continuous batching, prefix caching, speculative decoding, quantisation (AWQ, GPTQ, FP8), tensor/pipeline parallelism and LoRA multiplexing."
+   },
+   "takeaway": "vLLM serves open models behind an OpenAI-compatible API.",
+   "interview": {
+    "q": "What features make vLLM a common choice for serving open LLMs?",
+    "a": "PagedAttention memory management, continuous batching, prefix caching, quantisation support, speculative decoding, multi-GPU parallelism, multi-LoRA serving and an OpenAI-compatible API."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

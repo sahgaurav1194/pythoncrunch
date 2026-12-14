@@ -1,0 +1,101 @@
+{
+ "slug": "human-in-the-loop-with-interrupt",
+ "part": 2,
+ "order": 6,
+ "title": "Human in the loop with interrupt",
+ "summary": "interrupt() pauses a graph mid-node and saves its state. The app shows the question to a person, then resumes with Command(resume=answer).",
+ "minutes": 7,
+ "setup": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.checkpoint.memory import InMemorySaver\nfrom langgraph.types import interrupt, Command\nclass State(TypedDict):\n    refund: int\n    status: str\n",
+ "steps": [
+  {
+   "title": "Pause for approval",
+   "code": "def approve(state: State):\n    ok = interrupt({\"question\": f\"Refund Rs {state['refund']}?\"})\n    return {\"status\": \"sent\" if ok == \"yes\" else \"cancelled\"}\n\ng = StateGraph(State)\ng.add_node(\"approve\", approve)\ng.add_edge(START, \"approve\"); g.add_edge(\"approve\", END)\napp = g.compile(checkpointer=InMemorySaver())\ncfg = {\"configurable\": {\"thread_id\": \"r1\"}}\nout = app.invoke({\"refund\": 900, \"status\": \"new\"}, cfg)\nprint(out[\"__interrupt__\"][0].value)\nprint(app.get_state(cfg).next)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "interrupt() stops here and hands a payload to the caller."
+    },
+    {
+     "to": 10,
+     "say": "The run pauses; state is checkpointed."
+    },
+    {
+     "to": 11,
+     "say": "The caller sees the question."
+    },
+    {
+     "to": 12,
+     "say": "The graph is waiting at the approve node."
+    }
+   ],
+   "explain": {
+    "beginner": "The graph stops in the middle and asks a question. Everything is saved, so the answer can come minutes or days later.",
+    "interview": "interrupt requires a checkpointer. The payload is any JSON-serialisable value (show proposed tool args, a diff). Works across processes because state lives in the checkpointer."
+   },
+   "takeaway": "interrupt() pauses and saves; the caller gets the payload.",
+   "interview": {
+    "q": "What does LangGraph need for interrupt() to work?",
+    "a": "A checkpointer and a thread_id, so the paused state can be saved and later resumed with Command(resume=...), possibly in another process."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Resume with the answer",
+   "setup": "def approve(state):\n    ok = interrupt({\"question\": f\"Refund Rs {state['refund']}?\"})\n    return {\"status\": \"sent\" if ok == \"yes\" else \"cancelled\"}\ng = StateGraph(State)\ng.add_node(\"approve\", approve)\ng.add_edge(START, \"approve\"); g.add_edge(\"approve\", END)\napp = g.compile(checkpointer=InMemorySaver())\ncfg = {\"configurable\": {\"thread_id\": \"r1\"}}\napp.invoke({\"refund\": 900, \"status\": \"new\"}, cfg)\n",
+   "code": "out = app.invoke(Command(resume=\"yes\"), cfg)\nprint(out)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Command(resume=...) feeds the answer in; interrupt() returns it and the node finishes."
+    }
+   ],
+   "explain": {
+    "beginner": "When the person answers, you send the answer back and the graph carries on from where it stopped.",
+    "interview": "On resume, the interrupted node re-runs from its start, with interrupt() now returning the resume value. So code before interrupt() must be safe to run twice (idempotent)."
+   },
+   "takeaway": "Command(resume=value) continues; the node re-runs from its start.",
+   "interview": {
+    "q": "What gotcha comes with resuming after interrupt()?",
+    "a": "The node re-executes from the beginning on resume, so side effects placed before interrupt() run twice; keep them after the interrupt or in a separate node, and make them idempotent."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  },
+  {
+   "title": "Approve, edit or reject a tool call",
+   "code": "def review(state):\n    plan = {\"tool\": \"refund\", \"amount\": state[\"refund\"]}\n    d = interrupt(plan)\n    if d[\"action\"] == \"edit\":\n        plan[\"amount\"] = d[\"amount\"]\n    return {\"refund\": plan[\"amount\"], \"status\": d[\"action\"]}\ng = StateGraph(State)\ng.add_node(\"review\", review)\ng.add_edge(START, \"review\"); g.add_edge(\"review\", END)\napp = g.compile(checkpointer=InMemorySaver())\ncfg = {\"configurable\": {\"thread_id\": \"r2\"}}\napp.invoke({\"refund\": 5000, \"status\": \"\"}, cfg)\nprint(app.invoke(Command(resume={\"action\": \"edit\", \"amount\": 500}),\n                 cfg))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Show the proposed action and apply the reviewer's decision."
+    },
+    {
+     "to": 12,
+     "say": "Pause on the risky refund."
+    },
+    {
+     "to": 14,
+     "say": "The reviewer edits the amount before it runs."
+    }
+   ],
+   "explain": {
+    "beginner": "The reviewer can do more than say yes or no: they can change the details first.",
+    "interview": "LangChain 1.x also ships a human-in-the-loop middleware for create_agent with approve/edit/reject per tool; under the hood it uses the same interrupt mechanism."
+   },
+   "takeaway": "Resume values can approve, edit or reject.",
+   "interview": {
+    "q": "How do you let a reviewer edit an agent's tool arguments?",
+    "a": "interrupt() with the proposed call, resume with a decision payload (approve / edit with new args / reject with feedback), and apply it in the node before executing or returning to the agent."
+   },
+   "hide": [
+    "START",
+    "END"
+   ]
+  }
+ ]
+}

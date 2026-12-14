@@ -1,0 +1,138 @@
+{
+ "slug": "an-mcp-client-calling-tools",
+ "part": 4,
+ "order": 3,
+ "title": "An MCP client calling tools",
+ "summary": "A host turns MCP tools into LLM tool definitions, lets the model pick one, runs it through the client and feeds the result back. Here the model is scripted.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "MCP tools to LLM tools",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "The host converts each MCP tool into the shape its LLM API expects.",
+     "out": "forecast | Tomorrow's forecast for a city.\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "async def to_llm_tools(c):\n    listed = await c.list_tools()\n    return [{\"name\": t.name, \"description\": t.description,\n             \"input_schema\": t.input_schema} for t in listed.tools]\nasync def main():\n    async with Client(server) as c:\n        tools = await to_llm_tools(c)\n        print(tools[0][\"name\"], \"|\", tools[0][\"description\"])\nasyncio.run(main())\n",
+   "explain": {
+    "beginner": "The app reads the server's tool list and translates it into the format its model understands.",
+    "interview": "Adapters exist (langchain-mcp-adapters' load_mcp_tools, provider SDK MCP connectors), but the mapping is just name, description and JSON Schema."
+   },
+   "takeaway": "MCP tool → LLM tool is name + description + schema.",
+   "interview": {
+    "q": "How do LangGraph agents use MCP servers?",
+    "a": "Via adapters like langchain-mcp-adapters (MultiServerMCPClient / load_mcp_tools) that list MCP tools and wrap each as a LangChain tool whose execution calls tools/call on the server."
+   }
+  },
+  {
+   "title": "The host loop",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Model asks, client calls the tool, result goes back, model answers.",
+     "out": "Tomorrow in Pune: Rain, 26C.\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "async def run(question):\n    async with Client(server) as c:\n        tools = (await c.list_tools()).tools\n        msgs = [{\"role\": \"user\", \"content\": question}]\n        while True:\n            out = scripted_llm(msgs, tools)\n            if \"text\" in out:\n                return out[\"text\"]\n            r = await c.call_tool(out[\"tool\"], out[\"args\"])\n            msgs.append({\"role\": \"tool\",\n                         \"content\": r.content[0].text})\nprint(asyncio.run(run(\"Will it rain in Pune tomorrow?\")))\n",
+   "explain": {
+    "beginner": "The app loops: ask the model, run any tool it wants through MCP, give the result back, and stop when the model answers.",
+    "interview": "This is the same agent loop as before; MCP only standardises the tool side. Real hosts also ask user consent before calls and enforce timeouts per call."
+   },
+   "takeaway": "The agent loop is unchanged; MCP standardises the tool calls.",
+   "interview": {
+    "q": "What does MCP change about the agent loop?",
+    "a": "Nothing about the loop itself; it standardises how tools are discovered (tools/list) and executed (tools/call) so any compliant server plugs in without custom integration code."
+   }
+  },
+  {
+   "title": "Many servers, one agent",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "A host can hold one client per server and merge their tools, namespaced to avoid clashes.",
+     "out": "['weather.forecast', 'math.add']\n",
+     "vars": [
+      {
+       "n": "server",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      },
+      {
+       "n": "math",
+       "t": "MCPServer",
+       "v": "mcp.MCPServer",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "code": "math = MCPServer(\"math\")\n@math.tool()\ndef add(a: int, b: int) -> int:\n    \"\"\"Add two integers.\"\"\"\n    return a + b\nasync def all_tools():\n    names = []\n    for srv in (server, math):\n        async with Client(srv) as c:\n            names += [f\"{srv.name}.{t.name}\"\n                      for t in (await c.list_tools()).tools]\n    return names\nprint(asyncio.run(all_tools()))\n",
+   "explain": {
+    "beginner": "One app can connect to many MCP servers at once and give the model all their tools.",
+    "interview": "Namespace tool names per server (collisions are common), filter to the tools the task needs, and remember every server added increases context size and attack surface."
+   },
+   "takeaway": "One client per server; namespace and filter the merged tools.",
+   "interview": {
+    "q": "What problems appear when connecting an agent to many MCP servers?",
+    "a": "Tool name collisions, bloated context and worse tool selection, more attack surface (poisoned descriptions, over-broad permissions) and more failure points; namespace, filter, vet and sandbox servers."
+   }
+  }
+ ],
+ "kind": "code"
+}

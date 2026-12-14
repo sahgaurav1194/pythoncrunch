@@ -1,0 +1,70 @@
+{
+ "slug": "feature-pipelines-with-spark-ml",
+ "part": 3,
+ "order": 2,
+ "title": "Feature pipelines with Spark ML",
+ "summary": "Spark ML chains feature transformers and a model into a Pipeline that trains and scores at cluster scale, like scikit-learn pipelines.",
+ "minutes": 6,
+ "setup": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.ml import Pipeline\nfrom pyspark.ml.feature import StringIndexer, OneHotEncoder, VectorAssembler\nfrom pyspark.ml.classification import LogisticRegression\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nrows = [(\"pro\", 30.0, 1.0), (\"free\", 2.0, 0.0), (\"pro\", 25.0, 1.0),\n        (\"free\", 5.0, 0.0), (\"free\", 22.0, 1.0), (\"pro\", 3.0, 0.0)] * 5\ndata = spark.createDataFrame(rows, \"plan STRING, mins DOUBLE, label DOUBLE\")\n",
+ "steps": [
+  {
+   "title": "Feature stages",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Models need one vector column; these stages build it."
+    }
+   ],
+   "code": "idx = StringIndexer(inputCol=\"plan\", outputCol=\"plan_i\")\nohe = OneHotEncoder(inputCols=[\"plan_i\"], outputCols=[\"plan_v\"])\nvec = VectorAssembler(inputCols=[\"plan_v\", \"mins\"],\n                      outputCol=\"features\")\nstep1 = idx.fit(data).transform(data)\nout = vec.transform(ohe.fit(step1).transform(step1))\nout.select(\"plan\", \"mins\", \"features\").show(3, truncate=False)\n",
+   "explain": {
+    "beginner": "Models in Spark want all inputs packed into one list of numbers called a feature vector.",
+    "interview": "StringIndexer maps categories to indices, OneHotEncoder to sparse vectors, VectorAssembler concatenates into \"features\"."
+   },
+   "takeaway": "Spark ML models read one \"features\" vector column.",
+   "interview": {
+    "q": "What does VectorAssembler do?",
+    "a": "Combines several numeric/vector columns into a single vector column, the input format Spark ML estimators expect."
+   }
+  },
+  {
+   "title": "A full pipeline",
+   "setup": "idx = StringIndexer(inputCol=\"plan\", outputCol=\"plan_i\")\nohe = OneHotEncoder(inputCols=[\"plan_i\"], outputCols=[\"plan_v\"])\nvec = VectorAssembler(inputCols=[\"plan_v\", \"mins\"], outputCol=\"features\")\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "One fit trains every stage in order."
+    }
+   ],
+   "code": "lr = LogisticRegression(featuresCol=\"features\", labelCol=\"label\")\npipe = Pipeline(stages=[idx, ohe, vec, lr])\ntrain, test = data.randomSplit([0.7, 0.3], seed=7)\nmodel = pipe.fit(train)\npred = model.transform(test)\npred.select(\"plan\", \"mins\", \"label\", \"prediction\").show(4)\n",
+   "explain": {
+    "beginner": "A Pipeline runs all the steps in order, so training and prediction always use the same preparation.",
+    "interview": "Fitting the whole pipeline on train only prevents leakage; the fitted PipelineModel applies identical transforms at scoring."
+   },
+   "takeaway": "Pipeline.fit trains every stage on training data only.",
+   "interview": {
+    "q": "Why use a Pipeline in Spark ML?",
+    "a": "It packages feature transforms and the model so they're fit only on training data and applied identically at inference, and it saves/loads as one artifact."
+   }
+  },
+  {
+   "title": "Evaluate and save",
+   "setup": "idx = StringIndexer(inputCol=\"plan\", outputCol=\"plan_i\")\nohe = OneHotEncoder(inputCols=[\"plan_i\"], outputCols=[\"plan_v\"])\nvec = VectorAssembler(inputCols=[\"plan_v\", \"mins\"], outputCol=\"features\")\nlr = LogisticRegression(featuresCol=\"features\", labelCol=\"label\")\ntrain, test = data.randomSplit([0.7, 0.3], seed=7)\nmodel = Pipeline(stages=[idx, ohe, vec, lr]).fit(train)\npred = model.transform(test)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Saved pipelines reload for batch scoring jobs."
+    }
+   ],
+   "code": "from pyspark.ml.evaluation import BinaryClassificationEvaluator\nimport tempfile\nfrom pyspark.ml import PipelineModel\nauc = BinaryClassificationEvaluator(labelCol=\"label\").evaluate(pred)\nprint(round(auc, 2))\npath = tempfile.mkdtemp() + \"/m\"\nmodel.write().save(path)\nprint(len(PipelineModel.load(path).stages), \"stages reloaded\")\n",
+   "explain": {
+    "beginner": "Check how good the model is, then save the whole pipeline to use later.",
+    "interview": "Batch scoring jobs load the PipelineModel and transform new partitions; for heavy deep learning, Spark often orchestrates while models run in pandas UDFs."
+   },
+   "takeaway": "Evaluate, then save the whole PipelineModel.",
+   "interview": {
+    "q": "How would you score 1 billion rows with a trained model?",
+    "a": "Run a Spark batch job: load the saved PipelineModel (or broadcast a scikit-learn/PyTorch model into a pandas UDF) and transform partitions in parallel, writing results to Parquet/Delta."
+   }
+  }
+ ]
+}

@@ -1,0 +1,225 @@
+{
+ "slug": "structured-output",
+ "part": 1,
+ "order": 4,
+ "title": "Structured output",
+ "summary": "with_structured_output(Model) makes a chat model return a validated Pydantic object instead of text, using the provider's tool calling or JSON mode underneath.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A schema in, an object out",
+   "code": "class Movie(BaseModel):\n    \"\"\"A movie recommendation.\"\"\"\n    title: str\n    year: int = Field(ge=1900)\n\nllm = ToolFake(messages=iter([call(\"Movie\", title=\"Lagaan\",\n                                    year=2001)]))\npicker = llm.with_structured_output(Movie)\nm = picker.invoke(\"Recommend a cricket film\")\nprint(type(m).__name__, m.title, m.year)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Describe the output you want as a Pydantic model.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7
+     ],
+     "say": "The fake model replies with a tool call shaped like Movie, as a real model would.",
+     "out": "",
+     "vars": [
+      {
+       "n": "llm",
+       "t": "ToolFake",
+       "v": "ToolFake(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator object>)",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8
+     ],
+     "say": "with_structured_output binds the schema as a tool.",
+     "out": "",
+     "vars": [
+      {
+       "n": "llm",
+       "t": "ToolFake",
+       "v": "ToolFake(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator object>)",
+       "ch": false
+      },
+      {
+       "n": "picker",
+       "t": "RunnableSequence",
+       "v": "ToolFake(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator object>)\n| …",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9,
+      10
+     ],
+     "say": "You get a validated Movie object back.",
+     "out": "Movie Lagaan 2001\n",
+     "vars": [
+      {
+       "n": "llm",
+       "t": "ToolFake",
+       "v": "ToolFake(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator object>)",
+       "ch": false
+      },
+      {
+       "n": "picker",
+       "t": "RunnableSequence",
+       "v": "ToolFake(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator object>)\n| …",
+       "ch": false
+      },
+      {
+       "n": "m",
+       "t": "Movie",
+       "v": "Movie(title='Lagaan', year=2001)",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of asking for JSON and parsing it yourself, give LangChain the model class and get a ready Python object back.",
+    "interview": "Under the hood the schema is bound as a tool (or JSON schema response format) and the reply is parsed and validated. Pass include_raw=True to also get the raw message and any parsing error."
+   },
+   "takeaway": "with_structured_output returns validated objects, not text.",
+   "interview": {
+    "q": "How does with_structured_output work?",
+    "a": "It converts the Pydantic schema into a tool definition or response-format schema, binds it to the model, then parses the model's tool-call arguments or JSON into a validated instance."
+   }
+  },
+  {
+   "title": "Parsing text instead",
+   "code": "class Movie(BaseModel):\n    title: str\n    year: int\n\nparser = PydanticOutputParser(pydantic_object=Movie)\nprint(parser.get_format_instructions()[:60], \"...\")\nm = parser.invoke('{\"title\": \"Swades\", \"year\": 2004}')\nprint(m)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "For models without tool calling, a parser adds format instructions to the prompt.",
+     "out": "",
+     "vars": [
+      {
+       "n": "parser",
+       "t": "PydanticOutputParser",
+       "v": "PydanticOutputParser(pydantic_object=<class '__main__.Movie'>)",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "They tell the model to answer in JSON matching the schema.",
+     "out": "The output should be formatted as a JSON instance that confo ...\n",
+     "vars": [
+      {
+       "n": "parser",
+       "t": "PydanticOutputParser",
+       "v": "PydanticOutputParser(pydantic_object=<class '__main__.Movie'>)",
+       "ch": false
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8
+     ],
+     "say": "And the parser validates the text reply.",
+     "out": "title='Swades' year=2004\n",
+     "vars": [
+      {
+       "n": "parser",
+       "t": "PydanticOutputParser",
+       "v": "PydanticOutputParser(pydantic_object=<class '__main__.Movie'>)",
+       "ch": false
+      },
+      {
+       "n": "m",
+       "t": "Movie",
+       "v": "Movie(title='Swades', year=2004)",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Older or smaller models may not support tools. Then you describe the JSON in the prompt and parse the reply.",
+    "interview": "Prompt-based parsing fails more often than native structured output; pair it with OutputFixingParser or a retry-with-errors loop."
+   },
+   "takeaway": "Without tool support, parse and validate the text reply.",
+   "interview": {
+    "q": "When would you use PydanticOutputParser over with_structured_output?",
+    "a": "When the model lacks native tool calling or JSON-schema modes; the parser injects format instructions and validates the text, ideally with a retry or fixing step."
+   }
+  },
+  {
+   "title": "Classification with enums",
+   "code": "from typing import Literal\nclass Route(BaseModel):\n    intent: Literal[\"billing\", \"tech\", \"other\"]\n    confidence: float = Field(ge=0, le=1)\n\nllm = ToolFake(messages=iter([call(\"Route\", intent=\"billing\",\n                                    confidence=0.91)]))\nr = llm.with_structured_output(Route).invoke(\"Refund please\")\nprint(r.intent, r.confidence)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "A router schema: fixed labels plus a confidence.",
+     "out": "",
+     "vars": []
+    },
+    {
+     "lines": [
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Perfect for routing in a workflow.",
+     "out": "billing 0.91\n",
+     "vars": [
+      {
+       "n": "llm",
+       "t": "ToolFake",
+       "v": "ToolFake(metadata={'lc_versions': {'langchain-core': '1.9.4'}}, messages=<list_iterator object>)",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "Route",
+       "v": "Route(intent='billing', confidence=0.91)",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Structured output is great for classifying: the model must pick one of your labels.",
+    "interview": "Use the confidence (or a logprob-based score) for fallback rules; but calibrate it, since self-reported confidence is often overconfident."
+   },
+   "takeaway": "Literal fields turn a model into a reliable classifier.",
+   "interview": {
+    "q": "How would you build an LLM intent router?",
+    "a": "with_structured_output on a schema with a Literal intent (plus optional confidence), then route on the field; evaluate routing accuracy on labelled examples and add a fallback for low confidence."
+   }
+  }
+ ],
+ "kind": "code"
+}

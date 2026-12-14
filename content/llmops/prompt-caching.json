@@ -1,0 +1,227 @@
+{
+ "slug": "prompt-caching",
+ "part": 4,
+ "order": 4,
+ "title": "Prompt caching",
+ "summary": "When many requests share a long prefix (system prompt, tool definitions, documents), the server reuses its KV cache, cutting time to first token and input cost.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Shared prefixes",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "label": "System prompt + tools + docs (8k tokens)",
+      "x": 360,
+      "y": 130,
+      "tone": "sage",
+      "w": 360
+     },
+     {
+      "id": "q1",
+      "type": "box",
+      "label": "Question 1",
+      "x": 173,
+      "y": 280,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "q2",
+      "type": "box",
+      "label": "Question 2",
+      "x": 360,
+      "y": 280,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "q3",
+      "type": "box",
+      "label": "Question 3",
+      "x": 547,
+      "y": 280,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "q1"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "q2"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "q3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every request starts with the same 8k tokens.",
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Compute their KV cache once and reuse it for each question.",
+     "hot": [
+      "p>q1",
+      "p>q2",
+      "p>q3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If every request starts the same way, the server can remember that start and skip re-reading it.",
+    "interview": "Self-hosted: vLLM automatic prefix caching and SGLang RadixAttention. APIs: Anthropic (explicit cache_control breakpoints), OpenAI and Gemini (automatic or explicit) charge cached input tokens at a large discount."
+   },
+   "takeaway": "Reuse the KV cache of a shared prefix across requests.",
+   "interview": {
+    "q": "How does prompt caching reduce cost and latency?",
+    "a": "The KV cache of a repeated prefix is stored and reused, so those tokens skip prefill (faster TTFT) and providers bill cached input tokens at a steep discount."
+   }
+  },
+  {
+   "title": "Order matters",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "box",
+      "label": "Static first: system, tools, docs",
+      "x": 210,
+      "y": 130,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "v",
+      "type": "box",
+      "label": "Variable last: user question",
+      "x": 510,
+      "y": 130,
+      "tone": "lav",
+      "w": 260
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Timestamp at the top",
+      "x": 210,
+      "y": 280,
+      "tone": "red",
+      "w": 220
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "label": "Cache miss every time",
+      "x": 510,
+      "y": 280,
+      "tone": "red",
+      "w": 220
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "x"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Put stable content first and changing content last.",
+     "hot": [
+      "g",
+      "v"
+     ]
+    },
+    {
+     "say": "Anything that changes early in the prompt breaks the cache.",
+     "hot": [
+      "b>x"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The cache only works for an identical beginning, so put things that never change at the top.",
+    "interview": "Caches match exact prefixes token by token; a date or user id near the top invalidates everything after it. Agent loops benefit hugely since history is an ever-growing shared prefix."
+   },
+   "takeaway": "Stable content first; any early change breaks the cache.",
+   "interview": {
+    "q": "Why might prompt caching show a low hit rate?",
+    "a": "Something variable (timestamp, user name, shuffled tools or examples) appears early in the prompt, so prefixes differ; reorder to keep static content first and identical across requests."
+   }
+  },
+  {
+   "title": "Response caching",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "label": "Same question again",
+      "x": 140,
+      "y": 200,
+      "tone": "lav",
+      "w": 220
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Exact or semantic cache",
+      "x": 390,
+      "y": 200,
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Stored answer",
+      "x": 610,
+      "y": 200,
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "a"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A different idea: reuse whole answers for repeated questions.",
+     "hot": [
+      "q>c",
+      "c>a"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For repeated questions you can store the whole answer and skip the model entirely.",
+    "interview": "Exact-match caches are safe; semantic caches (embedding similarity) need tuned thresholds to avoid serving wrong answers to similar-looking questions. Invalidate on source changes."
+   },
+   "takeaway": "Response caches skip the model; prompt caches skip prefill.",
+   "interview": {
+    "q": "Semantic cache vs prompt cache?",
+    "a": "A semantic cache returns a previously generated answer for a similar query (no model call, risk of mismatch); a prompt cache reuses prefill computation for an identical prefix but still generates a fresh answer."
+   }
+  }
+ ]
+}

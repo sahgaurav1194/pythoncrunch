@@ -1,0 +1,94 @@
+{
+ "slug": "retrievers-and-a-tiny-rag-chain",
+ "part": 1,
+ "order": 6,
+ "title": "Retrievers and a tiny RAG chain",
+ "summary": "A vector store embeds documents; as_retriever() returns the closest ones for a query. Pipe retrieved text into a prompt and you have RAG.",
+ "minutes": 7,
+ "setup": "from langchain_core.documents import Document\nfrom langchain_core.embeddings import Embeddings\nfrom langchain_core.vectorstores import InMemoryVectorStore\nfrom langchain_core.prompts import ChatPromptTemplate\nfrom langchain_core.output_parsers import StrOutputParser\nfrom langchain_core.runnables import RunnablePassthrough\nfrom langchain_core.messages import AIMessage\nfrom langchain_core.language_models.fake_chat_models import GenericFakeChatModel\n_VOCAB = [\"refund\", \"days\", \"ship\", \"india\", \"password\", \"reset\"]\nclass ToyEmbeddings(Embeddings):\n    \"\"\"Counts vocabulary words: a stand-in for a real embedding model.\"\"\"\n    def embed_documents(self, texts):\n        return [self.embed_query(t) for t in texts]\n    def embed_query(self, text):\n        t = text.lower()\n        return [float(t.count(w)) + 0.01 for w in _VOCAB]\n",
+ "steps": [
+  {
+   "title": "Index documents",
+   "code": "docs = [\n    Document(\"Refunds take 5 days.\", metadata={\"id\": 1}),\n    Document(\"We ship across India.\", metadata={\"id\": 2}),\n    Document(\"Reset your password in Settings.\", metadata={\"id\": 3}),\n]\nstore = InMemoryVectorStore(embedding=ToyEmbeddings())\nids = store.add_documents(docs, ids=[\"d1\", \"d2\", \"d3\"])\nprint(len(ids), \"documents indexed\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Documents carry text plus metadata."
+    },
+    {
+     "to": 7,
+     "say": "Adding them computes and stores an embedding for each."
+    },
+    {
+     "to": 8,
+     "say": "Real apps use OpenAI, Cohere or open embedding models and a real vector DB."
+    }
+   ],
+   "explain": {
+    "beginner": "To search by meaning, each document is turned into a list of numbers (an embedding) and stored.",
+    "interview": "The Embeddings and VectorStore interfaces are the same for FAISS, Chroma, pgvector, Pinecone or Qdrant, so swapping stores is one line. Our toy embedding just counts words."
+   },
+   "takeaway": "Vector stores keep an embedding per document.",
+   "interview": {
+    "q": "What does a LangChain VectorStore abstract?",
+    "a": "Storing documents with embeddings and running similarity search (with optional metadata filters), with the same API across backends like FAISS, Chroma, pgvector, Pinecone and Qdrant."
+   }
+  },
+  {
+   "title": "Retrieve the closest",
+   "setup": "store = InMemoryVectorStore(embedding=ToyEmbeddings())\nstore.add_documents([Document(\"Refunds take 5 days.\", metadata={\"id\": 1}),\n    Document(\"We ship across India.\", metadata={\"id\": 2}),\n    Document(\"Reset your password in Settings.\", metadata={\"id\": 3})],\n    ids=[\"d1\", \"d2\", \"d3\"])\n",
+   "code": "hits = store.similarity_search(\"how many days for a refund?\", k=1)\nprint(hits[0].page_content, hits[0].metadata)\nretriever = store.as_retriever(search_kwargs={\"k\": 2})\nfound = retriever.invoke(\"password reset\")\nprint([d.metadata[\"id\"] for d in found])\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "similarity_search embeds the query and returns the nearest documents."
+    },
+    {
+     "to": 5,
+     "say": "as_retriever wraps the store as a Runnable that takes a string."
+    }
+   ],
+   "explain": {
+    "beginner": "A retriever takes a question and returns the most relevant documents.",
+    "interview": "Retrievers are Runnables, so they pipe into chains. search_type=\"mmr\" trades pure similarity for diversity; metadata filters narrow by tenant, date or source."
+   },
+   "takeaway": "A retriever turns a query into the top-k documents.",
+   "interview": {
+    "q": "What is MMR retrieval?",
+    "a": "Maximal Marginal Relevance: picks results that are relevant to the query but dissimilar to each other, reducing redundant chunks in the context."
+   }
+  },
+  {
+   "title": "The RAG chain",
+   "setup": "store = InMemoryVectorStore(embedding=ToyEmbeddings())\nstore.add_documents([Document(\"Refunds take 5 days.\"),\n    Document(\"We ship across India.\"),\n    Document(\"Reset your password in Settings.\")], ids=[\"a\", \"b\", \"c\"])\nretriever = store.as_retriever(search_kwargs={\"k\": 1})\nllm = GenericFakeChatModel(messages=iter([AIMessage(\"About 5 days.\")]))\n",
+   "code": "prompt = ChatPromptTemplate.from_template(\n    \"Answer from the context only.\\nContext: {context}\\nQ: {question}\")\ndef join(docs):\n    return \"\\n\".join(d.page_content for d in docs)\nrag = ({\"context\": retriever | join, \"question\": RunnablePassthrough()}\n       | prompt | llm | StrOutputParser())\nprint(rag.invoke(\"How long do refunds take?\"))\nprint(prompt.invoke({\"context\": \"Refunds take 5 days.\",\n                     \"question\": \"?\"}).to_string())\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A prompt that grounds the answer in retrieved context."
+    },
+    {
+     "to": 6,
+     "say": "Retrieve and pass the question through side by side, then prompt, model, parser."
+    },
+    {
+     "to": 7,
+     "say": "One call does retrieval and generation."
+    },
+    {
+     "to": 9,
+     "say": "This is the prompt the model actually saw."
+    }
+   ],
+   "explain": {
+    "beginner": "RAG in one line: fetch relevant text, put it in the prompt with the question, and ask the model to answer from it.",
+    "interview": "The dict runs retrieval and passthrough in parallel. Production RAG adds query rewriting, hybrid search, reranking, citations and an eval set (see Papa Generative AI and Papa LLMOps)."
+   },
+   "takeaway": "RAG chain = retrieve | format | prompt | model | parse.",
+   "interview": {
+    "q": "Write the shape of a minimal LCEL RAG chain.",
+    "a": "{\"context\": retriever | format_docs, \"question\": RunnablePassthrough()} | prompt | llm | StrOutputParser(): retrieval and passthrough run in parallel, then the prompt grounds the model."
+   }
+  }
+ ]
+}
