@@ -1,0 +1,130 @@
+{
+ "slug": "difference-in-differences",
+ "part": 4,
+ "order": 2,
+ "title": "Difference-in-differences",
+ "summary": "When you cannot randomise, compare the change in a treated group to the change in a similar untreated group over the same time. The difference of those changes estimates the effect.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Before and after, two cities",
+   "code": "m = d.groupby([\"treated\", \"post\"]).sales.mean().unstack()\nprint(m)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Pune got the new app in the post period; Nagpur did not.",
+     "out": "post         0      1\ntreated              \n0         81.0   91.0\n1        102.0  132.0\n",
+     "vars": [
+      {
+       "n": "d",
+       "t": "DataFrame 8×4",
+       "v": "   city  treated  post  sales\n0  Pune        1     0    100\n1  Pune        1     0    104\n2  Pune        1     1    130\n3  Pune        1     1    134",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "DataFrame 2×2",
+       "v": "post         0      1\ntreated              \n0         81.0   91.0\n1        102.0  132.0",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Pune launched a new app. Sales rose there, but they also rose in Nagpur without it. We need to separate the launch from the general rise.",
+    "interview": "A naive pre/post on Pune (+30) mixes the effect with seasonality; a naive treated vs control post comparison mixes it with city differences."
+   },
+   "takeaway": "Pre/post alone mixes the effect with time trends.",
+   "interview": {
+    "q": "Why is a simple before/after comparison risky?",
+    "a": "Anything else that changed over the same period (season, marketing, macro trends) is mixed into the difference."
+   }
+  },
+  {
+   "title": "The DiD estimate",
+   "code": "did = (m.loc[1, 1] - m.loc[1, 0]) - (m.loc[0, 1] - m.loc[0, 0])\nprint(\"Pune change   \", m.loc[1, 1] - m.loc[1, 0])\nprint(\"Nagpur change \", m.loc[0, 1] - m.loc[0, 0])\nprint(\"DiD effect    \", did)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Pune rose 30, Nagpur rose 10, so the app added about 20.",
+     "out": "Pune change    30.0\nNagpur change  10.0\nDiD effect     20.0\n",
+     "vars": [
+      {
+       "n": "d",
+       "t": "DataFrame 8×4",
+       "v": "   city  treated  post  sales\n0  Pune        1     0    100\n1  Pune        1     0    104\n2  Pune        1     1    130\n3  Pune        1     1    134",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "DataFrame 2×2",
+       "v": "post         0      1\ntreated              \n0         81.0   91.0\n1        102.0  132.0",
+       "ch": true
+      },
+      {
+       "n": "did",
+       "t": "float64",
+       "v": "20.",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Subtract the control city's change (the general trend) from the treated city's change.",
+    "interview": "Key assumption: parallel trends, meaning without treatment both would have moved the same. Check pre-period trends and use several control units."
+   },
+   "takeaway": "DiD = treated change - control change; assumes parallel trends.",
+   "interview": {
+    "q": "What is the parallel trends assumption?",
+    "a": "That without the treatment, the treated and control groups' outcomes would have changed by the same amount over time."
+   }
+  },
+  {
+   "title": "As a regression",
+   "code": "fit = smf.ols(\"sales ~ treated * post\", data=d).fit()\nprint(fit.params.round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "The interaction term treated:post is the DiD estimate (20).",
+     "out": "Intercept       81.0\ntreated         21.0\npost            10.0\ntreated:post    20.0\ndtype: float64\n",
+     "vars": [
+      {
+       "n": "d",
+       "t": "DataFrame 8×4",
+       "v": "   city  treated  post  sales\n0  Pune        1     0    100\n1  Pune        1     0    104\n2  Pune        1     1    130\n3  Pune        1     1    134",
+       "ch": true
+      },
+      {
+       "n": "fit",
+       "t": "RegressionResultsWrapper",
+       "v": "statsmodels.RegressionResultsWrapper",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The same estimate comes out of a regression with an interaction between \"treated\" and \"after\".",
+    "interview": "Regression adds covariates and standard errors (cluster by unit). With staggered rollouts, use modern estimators (Callaway-Sant'Anna) rather than two-way fixed effects."
+   },
+   "takeaway": "In regression, the treated × post coefficient is the DiD effect.",
+   "interview": {
+    "q": "How do you estimate difference-in-differences with regression?",
+    "a": "Regress the outcome on treated, post and their interaction; the interaction coefficient is the effect, with standard errors clustered by unit."
+   }
+  }
+ ],
+ "kind": "code"
+}
