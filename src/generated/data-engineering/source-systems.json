@@ -1,0 +1,297 @@
+{
+ "slug": "source-systems",
+ "part": 0,
+ "order": 3,
+ "title": "Source systems",
+ "summary": "Data comes from app databases, event streams, logs, files and third-party APIs. Each has its own schema, change pattern and limits you must respect.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "Where data comes from",
+   "scene": {
+    "els": [
+     {
+      "id": "db",
+      "type": "box",
+      "x": 120,
+      "y": 90,
+      "label": "App database",
+      "sub": "OLTP, Postgres",
+      "tone": "blue",
+      "shape": "db"
+     },
+     {
+      "id": "ev",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "Event stream",
+      "sub": "clicks, IoT",
+      "tone": "blue"
+     },
+     {
+      "id": "lg",
+      "type": "box",
+      "x": 120,
+      "y": 310,
+      "label": "Logs and files",
+      "tone": "blue"
+     },
+     {
+      "id": "api",
+      "type": "box",
+      "x": 600,
+      "y": 90,
+      "label": "SaaS APIs",
+      "sub": "Stripe, Salesforce",
+      "tone": "blue"
+     },
+     {
+      "id": "ing",
+      "type": "box",
+      "x": 360,
+      "y": 200,
+      "label": "Ingestion",
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "db",
+      "to": "ing",
+      "id": "db>ing"
+     },
+     {
+      "type": "edge",
+      "from": "ev",
+      "to": "ing",
+      "id": "ev>ing"
+     },
+     {
+      "type": "edge",
+      "from": "lg",
+      "to": "ing",
+      "id": "lg>ing"
+     },
+     {
+      "type": "edge",
+      "from": "api",
+      "to": "ing",
+      "id": "api>ing"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "OLTP databases hold the current state of the business.",
+     "hot": [
+      "db"
+     ]
+    },
+    {
+     "say": "Event streams record what happened, in order.",
+     "hot": [
+      "ev"
+     ]
+    },
+    {
+     "say": "Logs and files land in batches.",
+     "hot": [
+      "lg"
+     ]
+    },
+    {
+     "say": "SaaS APIs are rate-limited and paginated.",
+     "hot": [
+      "api"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Source systems are where data is born: a shop's orders database, a stream of app clicks, server logs, or an outside service like a payments API.",
+    "interview": "Know each source's semantics: does it give state (rows that change) or events (immutable facts)? Is there a change log? What are the API limits and the schema-change policy?"
+   },
+   "takeaway": "Know whether a source gives you current state or a log of events.",
+   "interview": {
+    "q": "What is the difference between state and events as source data?",
+    "a": "State is the latest value of each row (an orders table); events are immutable records of what happened (order_placed). Events let you rebuild state; state alone loses history."
+   }
+  },
+  {
+   "title": "Do not hurt production",
+   "scene": {
+    "els": [
+     {
+      "id": "app",
+      "type": "box",
+      "x": 150,
+      "y": 200,
+      "label": "Production DB",
+      "tone": "red",
+      "shape": "db"
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 410,
+      "y": 120,
+      "label": "Heavy SELECT *",
+      "sub": "every 5 min",
+      "tone": "red"
+     },
+     {
+      "id": "rep",
+      "type": "box",
+      "x": 410,
+      "y": 290,
+      "label": "Read replica",
+      "sub": "or CDC log",
+      "tone": "sage"
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "x": 620,
+      "y": 200,
+      "label": "Pipeline",
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "app",
+      "id": "q>app"
+     },
+     {
+      "type": "edge",
+      "from": "rep",
+      "to": "app",
+      "id": "rep>app",
+      "label": "dash",
+      "dash": true
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "q",
+      "id": "p>q"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "rep",
+      "id": "p>rep",
+      "hidden": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Full scans on the production database slow the app for real users.",
+     "hot": [
+      "q",
+      "app"
+     ],
+     "set": {
+      "p>rep": {
+       "hidden": false
+      }
+     }
+    },
+    {
+     "say": "Read from a replica, a snapshot export, or the change log instead.",
+     "set": {
+      "rep": {
+       "hidden": false
+      },
+      "q": {
+       "hidden": true
+      }
+     },
+     "hot": [
+      "rep"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Never let analytics queries slow down the app customers are using. Read from a copy instead.",
+    "interview": "Options: read replicas, nightly snapshot exports, or change data capture from the write-ahead log, which adds almost no load."
+   },
+   "takeaway": "Ingest from replicas, snapshots or change logs, never hammer the production database.",
+   "interview": {
+    "q": "How do you ingest from a busy production database safely?",
+    "a": "Use change data capture from the transaction log, or read from a replica or snapshot, with incremental extracts instead of full scans."
+   }
+  },
+  {
+   "title": "Schemas change",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 120,
+      "text": "v1: {id, amount}",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 160,
+      "text": "v2: {id, amount, currency}",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 200,
+      "text": "v3: {id, amount_cents, currency}",
+      "anchor": "start"
+     },
+     {
+      "id": "c",
+      "type": "chip",
+      "x": 360,
+      "y": 270,
+      "label": "Pipeline",
+      "value": "breaks on v3?",
+      "w": 240
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Day 1, the source has id and amount.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "A new column is usually safe.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "A renamed column silently breaks downstream jobs.",
+     "hot": [
+      "k3",
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The teams who own the source can change it at any time, so your pipeline must expect schema changes.",
+    "interview": "Defend with schema registries, data contracts with the producing team, and tests that fail loudly when a column disappears or changes type."
+   },
+   "takeaway": "Plan for schema drift: contracts, registries and loud failing tests.",
+   "interview": {
+    "q": "How do you handle upstream schema changes?",
+    "a": "Agree data contracts with producers, use a schema registry with compatibility rules, validate on ingest, and alert rather than silently dropping or nulling fields."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

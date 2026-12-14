@@ -1,0 +1,255 @@
+{
+ "slug": "cassandra-partition-clustering-keys",
+ "part": 4,
+ "order": 3,
+ "title": "Cassandra: partition and clustering keys",
+ "summary": "Cassandra spreads rows across nodes by partition key and sorts rows inside a partition by clustering key. Design one table per query.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The primary key",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 100,
+      "text": "CREATE TABLE readings_by_sensor (",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 134,
+      "text": "sensor_id text, day date, ts timestamp, temp float,",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 168,
+      "text": "PRIMARY KEY ((sensor_id, day), ts)",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 202,
+      "text": ") WITH CLUSTERING ORDER BY (ts DESC);",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The partition key (sensor_id, day) decides which node stores the rows.",
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "The clustering key ts sorts rows inside the partition, newest first.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Cassandra's primary key has two parts: one picks the machine, the other sorts rows on that machine.",
+    "interview": "Reads should hit a single partition. Adding day to the partition key bounds partition size (time bucketing), avoiding huge partitions for chatty sensors."
+   },
+   "takeaway": "Partition key = where data lives; clustering key = order inside the partition.",
+   "interview": {
+    "q": "Why put day in a Cassandra partition key for time-series?",
+    "a": "To bound partition size: without it one sensor's partition grows forever, causing slow reads, compaction pain and hot spots."
+   }
+  },
+  {
+   "title": "Rows spread on a ring",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "x": 360,
+      "y": 200,
+      "label": "token ring",
+      "tone": "sand",
+      "shape": "circle",
+      "w": 150
+     },
+     {
+      "id": "n1",
+      "type": "box",
+      "x": 360,
+      "y": 60,
+      "label": "node A",
+      "tone": "lav"
+     },
+     {
+      "id": "n2",
+      "type": "box",
+      "x": 580,
+      "y": 200,
+      "label": "node B",
+      "tone": "lav"
+     },
+     {
+      "id": "n3",
+      "type": "box",
+      "x": 360,
+      "y": 340,
+      "label": "node C",
+      "tone": "lav"
+     },
+     {
+      "id": "n4",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "node D",
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "n1",
+      "id": "r>n1"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "n2",
+      "id": "r>n2"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "n3",
+      "id": "r>n3"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "n4",
+      "id": "r>n4"
+     },
+     {
+      "id": "h",
+      "type": "chip",
+      "x": 600,
+      "y": 330,
+      "label": "hash(sensor_id, day)",
+      "value": "→ node B",
+      "w": 260
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The partition key is hashed to a token.",
+     "hot": [
+      "h"
+     ]
+    },
+    {
+     "say": "Each node owns a range of tokens; replicas live on the next nodes.",
+     "hot": [
+      "r",
+      "n2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Cassandra hashes the partition key to decide which machines store the data, and keeps copies on neighbours.",
+    "interview": "Leaderless replication with tunable consistency: with replication factor 3, QUORUM reads and writes (2 of 3) give read-your-writes; ONE is faster but may read stale data."
+   },
+   "takeaway": "Partition keys hash onto a ring; tune consistency per query (ONE, QUORUM, ALL).",
+   "interview": {
+    "q": "How does Cassandra achieve strong-ish consistency?",
+    "a": "By choosing read and write consistency levels so R + W > RF, for example QUORUM writes and reads with replication factor 3."
+   }
+  },
+  {
+   "title": "One table per query",
+   "scene": {
+    "els": [
+     {
+      "id": "q1",
+      "type": "box",
+      "label": "Q: readings for sensor on a day",
+      "x": 272,
+      "y": 160.0,
+      "tone": "lav"
+     },
+     {
+      "id": "q2",
+      "type": "box",
+      "label": "Q: latest alerts by site",
+      "x": 448,
+      "y": 160.0,
+      "tone": "lav"
+     },
+     {
+      "id": "t1",
+      "type": "box",
+      "label": "readings_by_sensor",
+      "x": 272,
+      "y": 300.0,
+      "tone": "sage"
+     },
+     {
+      "id": "t2",
+      "type": "box",
+      "label": "alerts_by_site",
+      "x": 448,
+      "y": 300.0,
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "q1",
+      "to": "t1",
+      "id": "q1>t1"
+     },
+     {
+      "type": "edge",
+      "from": "q2",
+      "to": "t2",
+      "id": "q2>t2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "No joins: each query gets a table shaped for it.",
+     "hot": [
+      "q1",
+      "t1"
+     ]
+    },
+    {
+     "say": "Data is written to several tables (denormalized).",
+     "hot": [
+      "q2",
+      "t2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Cassandra cannot join, so you keep a separate table for each question, with the data copied in.",
+    "interview": "Writes are cheap (append to commit log and memtable, flush to SSTables), so duplicating writes is acceptable. Avoid ALLOW FILTERING and secondary indexes on high-cardinality columns."
+   },
+   "takeaway": "In Cassandra, model one table per query and accept duplicated writes.",
+   "interview": {
+    "q": "Why is Cassandra good at heavy writes?",
+    "a": "Writes append to a commit log and memtable, flushing to immutable SSTables later (an LSM tree), so there are no random disk writes on the write path."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

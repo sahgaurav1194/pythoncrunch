@@ -1,0 +1,201 @@
+{
+ "slug": "partitioning-file-sizes-compaction",
+ "part": 2,
+ "order": 4,
+ "title": "Partitioning, file sizes and compaction",
+ "summary": "Partition by columns you filter on, keep files around 128 MB to 1 GB, and compact small files, or queries crawl.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "Partition pruning",
+   "scene": {
+    "els": [
+     {
+      "id": "p1",
+      "type": "box",
+      "label": "date=12-01",
+      "x": 98,
+      "y": 180.0,
+      "tone": "sand"
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "label": "date=12-02",
+      "x": 272,
+      "y": 180.0,
+      "tone": "sand"
+     },
+     {
+      "id": "p3",
+      "type": "box",
+      "label": "date=12-03",
+      "x": 448,
+      "y": 180.0,
+      "tone": "sand"
+     },
+     {
+      "id": "p4",
+      "type": "box",
+      "label": "date=12-04",
+      "x": 622,
+      "y": 180.0,
+      "tone": "sand"
+     },
+     {
+      "id": "q",
+      "type": "chip",
+      "x": 360,
+      "y": 300,
+      "label": "WHERE date = '12-03'",
+      "value": "1 folder read",
+      "w": 320
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Data is split into folders by date.",
+     "hot": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ]
+    },
+    {
+     "say": "A date filter reads only one folder.",
+     "set": {
+      "p1": {
+       "dim": true
+      },
+      "p2": {
+       "dim": true
+      },
+      "p4": {
+       "dim": true
+      }
+     },
+     "hot": [
+      "q",
+      "p3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Splitting data into folders by date means a query for one day only opens that day's folder.",
+    "interview": "Partition on low-cardinality columns used in filters (date, region). Partitioning on user_id creates millions of tiny folders. Iceberg's hidden partitioning derives partitions from columns so users do not need to filter on a special column."
+   },
+   "takeaway": "Partition by common, low-cardinality filters like date.",
+   "interview": {
+    "q": "Why not partition by user_id?",
+    "a": "High cardinality creates huge numbers of tiny files and partitions, which slows listing and planning; cluster or bucket by it instead."
+   }
+  },
+  {
+   "title": "The small files problem",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 120,
+      "w": 330,
+      "label": "Time to scan 10 GB (illustrative)",
+      "items": [
+       [
+        "100k files of 100 KB",
+        1
+       ],
+       [
+        "80 files of 128 MB",
+        0.12
+       ]
+      ],
+      "max": 1,
+      "fmt": "pct"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Many tiny files mean many open calls and metadata overhead.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Fewer, larger files scan far faster.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Opening a file has a fixed cost, so thousands of tiny files are much slower than a few big ones.",
+    "interview": "Streaming writers create small files; schedule compaction (Iceberg rewrite_data_files, Delta OPTIMIZE) and target roughly 128 MB to 1 GB per file."
+   },
+   "takeaway": "Target large files and compact small ones regularly.",
+   "interview": {
+    "q": "How do you fix the small files problem?",
+    "a": "Batch writes, tune writer parallelism, and run periodic compaction jobs that rewrite small files into large ones."
+   }
+  },
+  {
+   "title": "Clustering inside files",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Unsorted",
+      "sub": "ranges overlap",
+      "x": 272,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Sorted or Z-ordered",
+      "sub": "tight ranges",
+      "x": 448,
+      "y": 200.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Unsorted files all overlap in min and max, so nothing is skipped.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Sorting by filter columns makes ranges tight and pruning effective.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Sorting data before writing helps queries skip whole files.",
+    "interview": "Z-ordering or Hilbert curves cluster by several columns at once; liquid clustering in Delta adapts over time."
+   },
+   "takeaway": "Sorting or Z-ordering by filter columns makes file skipping work.",
+   "interview": {
+    "q": "What is Z-ordering?",
+    "a": "Writing data sorted along a space-filling curve over several columns so files have tight min/max ranges for all of them, improving data skipping."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

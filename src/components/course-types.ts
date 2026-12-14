@@ -28,7 +28,7 @@ export interface El {
   hidden?: boolean;
   x?: number; y?: number; w?: number; h?: number;
   label?: string; sub?: string; tone?: Tone; shape?: 'rect' | 'db' | 'user' | 'queue' | 'pill' | 'circle';
-  value?: string; text?: string; size?: number; dim?: boolean; down?: boolean;
+  value?: string; text?: string; size?: number; dim?: boolean; down?: boolean; anchor?: 'start' | 'middle';
   // edge
   from?: string; to?: string; dash?: boolean; both?: boolean;
   // bars

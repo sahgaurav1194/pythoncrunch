@@ -164,7 +164,7 @@ function Body({ m, hot, measure }: { m: Map<string, El>; hot: Set<string>; measu
               <text textAnchor="middle" y={5}><tspan className="d-chip-l">{e.label} </tspan><tspan className="d-chip-v">{e.value}</tspan></text>
             </g>
           );
-          case 'text': return <text key={e.id} className={`d-text${on ? ' hot' : ''}`} x={e.x} y={e.y} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.text}</text>;
+          case 'text': return <text key={e.id} className={`d-text${on ? ' hot' : ''}${e.anchor === 'start' ? ' d-code' : ''}`} x={e.x} y={e.y} textAnchor={e.anchor ?? 'middle'} style={e.size ? { fontSize: e.size } : undefined}>{e.text}</text>;
           case 'bars': return <Bars key={e.id} e={e} hot={on} />;
           case 'plot': return <Plot key={e.id} e={e} hot={on} />;
           case 'grid': return <Grid key={e.id} e={e} hot={on} />;
