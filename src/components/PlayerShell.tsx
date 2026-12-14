@@ -1,61 +1,140 @@
-// Shared lesson chrome for the non-Python courses: step list, level toggle, controls, Takeaway and Interview cards.
-// The course-specific canvas comes from `render`.
-import { useEffect, useState, type ReactNode } from 'react';
+// Shared lesson chrome for every player: step list, level toggle, controls, Takeaway and Interview cards.
+// The course-specific canvas comes from `render`. The shell owns:
+// - autoplay through the whole lesson (Play keeps going into the next step) at 0.5x-2x speed
+// - a lesson-wide progress slider (ticks mark where each step starts)
+// - "predict the output": frames where `reveal` is true hide their new output until the learner taps Reveal
+// - a short slide-in when the step changes, swipe left/right on phones, a focus (full screen) view
+// - confetti when the last frame of the last step is reached
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import Inline from './Inline';
 import { finishLesson, visitLesson } from '../lib/progress';
 import type { StepText } from './course-types';
 
 type Mode = 'beginner' | 'interview';
+const SPEEDS = [0.5, 1, 1.5, 2];
 
-export default function PlayerShell<S extends StepText>({ steps, frames, render, delay = 1400 }: {
+function useStored<T extends string>(key: string, ok: (v: string) => boolean, fallback: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(fallback);
+  useEffect(() => { const s = localStorage.getItem(key); if (s !== null && ok(s)) setV(s as T); }, []);
+  return [v, (x: T) => { setV(x); try { localStorage.setItem(key, x); } catch {} }];
+}
+
+export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, delay = 1400 }: {
   steps: S[];
   frames: (s: S) => number;
-  render: (s: S, frame: number) => ReactNode;
+  /** Draws the canvas. `guess` is non-null while the frame's new output is hidden: show it in place of that output. */
+  render: (s: S, frame: number, guess: ReactNode | null) => ReactNode;
+  /** True when frame `f` of step `s` prints or returns something worth predicting. */
+  reveal?: (s: S, f: number) => boolean;
   delay?: number;
 }) {
   const [stepIdx, setStepIdx] = useState(0);
   const [frameIdx, setFrameIdx] = useState(0);
-  const [mode, setMode] = useState<Mode>('beginner');
+  const [mode, setMode] = useStored<Mode>('pc-mode', (v) => v === 'beginner' || v === 'interview', 'beginner');
+  const [speedS, setSpeedS] = useStored<string>('pc-speed', (v) => SPEEDS.includes(+v), '1');
+  const [predictS, setPredictS] = useStored<string>('pc-predict', (v) => v === 'on' || v === 'off', 'on');
   const [playing, setPlaying] = useState(false);
+  const [shown, setShown] = useState<Set<string>>(() => new Set());
+  const [focus, setFocus] = useState(false);
+  const cheered = useRef(false);
+  const stepList = useRef<HTMLOListElement>(null);
+  const speed = +speedS, predict = predictS === 'on';
+
   const step = steps[stepIdx];
   const last = frames(step) - 1;
+  const f = Math.min(frameIdx, last);
+  const counts = useMemo(() => steps.map(frames), [steps]);
+  const starts = useMemo(() => counts.reduce<number[]>((a, n, i) => [...a, i ? a[i - 1] + counts[i - 1] : 0], []), [counts]);
+  const total = counts.reduce((a, b) => a + b, 0);
+  const pos = starts[stepIdx] + f;
+  const atEnd = stepIdx === steps.length - 1 && f === last;
+  const key = `${stepIdx}:${f}`;
+  const hidden = predict && !!reveal?.(step, f) && !shown.has(key);
 
-  const goStep = (i: number) => { setStepIdx(i); setFrameIdx(0); setPlaying(false); };
-  const next = () => (frameIdx < last ? setFrameIdx(frameIdx + 1) : stepIdx < steps.length - 1 && goStep(stepIdx + 1));
-  const prev = () => (frameIdx > 0 ? setFrameIdx(frameIdx - 1) : stepIdx > 0 && goStep(stepIdx - 1));
+  const show = () => setShown((s) => new Set(s).add(key));
+  const goStep = (i: number, keepPlaying = false) => { setStepIdx(i); setFrameIdx(0); if (!keepPlaying) setPlaying(false); };
+  const next = () => {
+    if (hidden) return show();
+    if (f < last) setFrameIdx(f + 1);
+    else if (stepIdx < steps.length - 1) goStep(stepIdx + 1);
+  };
+  const prev = () => (f > 0 ? setFrameIdx(f - 1) : stepIdx > 0 && (setStepIdx(stepIdx - 1), setFrameIdx(counts[stepIdx - 1] - 1), setPlaying(false)));
+  const seek = (p: number) => {
+    let i = steps.length - 1;
+    while (i > 0 && starts[i] > p) i--;
+    setPlaying(false); setStepIdx(i); setFrameIdx(p - starts[i]);
+  };
+  const togglePlay = () => {
+    if (playing) return setPlaying(false);
+    if (atEnd) { setStepIdx(0); setFrameIdx(0); }
+    setPlaying(true);
+  };
 
-  useEffect(() => {
-    const saved = localStorage.getItem('pc-mode');
-    if (saved === 'beginner' || saved === 'interview') setMode(saved);
-  }, []);
-  useEffect(() => localStorage.setItem('pc-mode', mode), [mode]);
   useEffect(visitLesson, []);
   useEffect(() => { if (stepIdx === steps.length - 1) finishLesson(); }, [stepIdx]);
   useEffect(() => {
-    if (!playing) return;
-    if (frameIdx >= last) { setPlaying(false); return; }
-    const t = setTimeout(() => setFrameIdx((f) => f + 1), delay);
+    if (!atEnd || cheered.current) return;
+    cheered.current = true;
+    import('../lib/confetti').then((m) => m.confetti());
+  }, [atEnd]);
+  // autoplay: wait on hidden output, then move to the next frame, then into the next step
+  useEffect(() => {
+    if (!playing || hidden) return;
+    if (atEnd) { setPlaying(false); return; }
+    const wait = (f < last ? delay : delay * 1.6) / speed;
+    const t = setTimeout(() => (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
     return () => clearTimeout(t);
-  }, [playing, frameIdx, last, delay]);
+  }, [playing, hidden, stepIdx, f, last, delay, speed, atEnd]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight') next();
       else if (e.key === 'ArrowLeft') prev();
-      else if (e.key === ' ') { e.preventDefault(); setPlaying((p) => !p); }
+      else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+      else if (e.key === 'Escape') setFocus(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  // keep the current step visible in the sideways step strip on phones
+  useEffect(() => {
+    const ol = stepList.current, b = ol?.children[stepIdx] as HTMLElement | undefined;
+    if (ol && b && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: b.offsetLeft - ol.offsetLeft - 24, behavior: 'smooth' });
+  }, [stepIdx]);
+  useEffect(() => { document.body.classList.toggle('pc-focus', focus); }, [focus]);
+
+  // swipe left/right on the canvas to step through frames (phones)
+  const touch = useRef<[number, number] | null>(null);
+  const onTouchStart = (e: TouchEvent) => {
+    // leave sideways swipes alone inside things that scroll sideways (wide diagrams, tables, code)
+    for (let n = e.target as HTMLElement | null; n && n !== e.currentTarget; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 4 && getComputedStyle(n).overflowX !== 'visible') { touch.current = null; return; }
+    }
+    const t = e.touches[0]; touch.current = [t.clientX, t.clientY];
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const s = touch.current; touch.current = null;
+    if (!s) return;
+    const t = e.changedTouches[0], dx = t.clientX - s[0], dy = t.clientY - s[1];
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) dx < 0 ? next() : prev();
+  };
+
+  const guess = hidden ? (
+    <div className="guess" role="status">
+      <span><b>Predict:</b> what will this show? Think first.</span>
+      <button type="button" onClick={show}>Reveal</button>
+    </div>
+  ) : null;
 
   return (
-    <div className="player">
+    <div className={`player${focus ? ' focus' : ''}`}>
       <nav className="steps" aria-label="Steps">
         <div className="steps-title">IN THIS LESSON</div>
-        <ol>
+        <ol ref={stepList}>
           {steps.map((s, i) => (
             <li key={i}>
-              <button className={i === stepIdx ? 'active' : i < stepIdx ? 'done' : ''} onClick={() => goStep(i)}>
+              <button className={i === stepIdx ? 'active' : i < stepIdx ? 'done' : ''} onClick={() => goStep(i)} aria-current={i === stepIdx ? 'step' : undefined}>
                 <span className="num">{i + 1}</span>{s.title}
               </button>
             </li>
@@ -68,25 +147,54 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <div className="kicker">STEP {stepIdx + 1} / {steps.length}</div>
             <h2>{step.title}</h2>
           </div>
-          <div className="mode" role="group" aria-label="Explanation level">
-            {(['beginner', 'interview'] as Mode[]).map((m) => (
-              <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
-                {m === 'beginner' ? 'Beginner' : 'Interview prep'}
-              </button>
-            ))}
+          <div className="stage-tools">
+            <div className="mode" role="group" aria-label="Explanation level">
+              {(['beginner', 'interview'] as Mode[]).map((m) => (
+                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                  {m === 'beginner' ? 'Beginner' : 'Interview prep'}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="focus-btn" aria-pressed={focus} onClick={() => setFocus(!focus)} title="Focus view (Esc to close)">
+              {focus ? '✕ Close' : '⤢ Focus'}
+            </button>
           </div>
         </header>
-        <p className="explain"><Inline text={step.explain[mode]} /></p>
-        {render(step, Math.min(frameIdx, last))}
+        <div className="step-anim" key={stepIdx}>
+          <p className="explain"><Inline text={step.explain[mode]} /></p>
+          <div className="canvas-wrap" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+            {render(step, f, guess)}
+          </div>
+        </div>
         <div className="controls">
-          <button onClick={prev} disabled={stepIdx === 0 && frameIdx === 0}>◀ Back</button>
-          <button className="play" onClick={() => (frameIdx >= last ? (setFrameIdx(0), setPlaying(true)) : setPlaying(!playing))}>
-            {playing ? '❚❚ Pause' : frameIdx >= last ? '↻ Replay' : '▶ Play'}
-          </button>
-          <button className="next" onClick={next} disabled={stepIdx === steps.length - 1 && frameIdx === last}>Next ▶</button>
-          <input type="range" min={0} max={last} value={frameIdx} aria-label="Frame"
-            onChange={(e) => { setPlaying(false); setFrameIdx(+e.target.value); }} />
-          <span className="count">{frameIdx + 1}/{last + 1}</span>
+          <div className="ctl-row">
+            <button onClick={prev} disabled={pos === 0} aria-label="Back">◀<span className="lbl"> Back</span></button>
+            <button className="play" onClick={togglePlay} aria-label={playing ? 'Pause' : atEnd ? 'Replay lesson' : 'Play'}>
+              {playing ? '❚❚' : atEnd ? '↻' : '▶'}<span className="lbl">{playing ? ' Pause' : atEnd ? ' Replay' : ' Play'}</span>
+            </button>
+            <button className="next" onClick={next} disabled={atEnd && !hidden}>
+              {hidden ? 'Reveal' : <>Next<span className="lbl"> ▶</span></>}
+            </button>
+            <label className="speed" title="Playback speed">
+              <span className="sr">Speed</span>
+              <select value={speedS} onChange={(e) => setSpeedS(e.target.value)}>
+                {SPEEDS.map((s) => <option key={s} value={String(s)}>{s}x</option>)}
+              </select>
+            </label>
+            {reveal && (
+              <button type="button" className="predict-btn" aria-pressed={predict} onClick={() => setPredictS(predict ? 'off' : 'on')}
+                title="Pause before each output so you can guess it">
+                Predict<span className="lbl"> {predict ? 'on' : 'off'}</span>
+              </button>
+            )}
+          </div>
+          <div className="ctl-row scrub">
+            <input type="range" min={0} max={total - 1} value={pos} aria-label="Lesson progress" list="pc-step-ticks"
+              style={{ '--p': `${(pos / Math.max(1, total - 1)) * 100}%` } as CSSProperties}
+              onChange={(e) => seek(+e.target.value)} />
+            <datalist id="pc-step-ticks">{starts.map((s) => <option key={s} value={s} />)}</datalist>
+            <span className="count">{pos + 1}/{total}</span>
+          </div>
         </div>
         <div className="cards">
           <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={step.takeaway} /></p></div>

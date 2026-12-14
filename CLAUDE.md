@@ -27,6 +27,7 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Cheat sheet per live course at `/<course>/cheat-sheet/` (`src/lib/sheets.ts`: every lesson's takeaways by part, print CSS).
 - "X vs Y" pages at `/compare/<slug>/`, authored in `src/lib/compare.ts` (original text; link the lessons that animate it).
 - Progress, "continue where you left off" and the daily streak live in localStorage `pc-progress` (`src/lib/progress.ts`, called by the players; read by the inline script in `Base.astro`). No login.
+- Players: every player (incl. Python's `LessonPlayer`) sits on `PlayerShell.tsx`: autoplay across steps, speed 0.5x-2x (`pc-speed`), lesson-wide slider, predict-the-output (`reveal` prop; `pc-predict`), step slide-in, swipe, Focus view, confetti on finish (`src/lib/confetti.ts`, dynamic import; also on correct practice Submit). Hub demo is CSS-only (`.demo` in `global.css`).
 - Speed: `.github/workflows/lighthouse.yml` + `lighthouserc.cjs` (mobile budgets) on every PR. Keep new JS lazy (`client:visible`, dynamic import) and tiny.
 
 ## Commands

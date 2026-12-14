@@ -1,6 +1,6 @@
 // Player for the diagram courses (System Design, Machine Learning, Generative AI).
 // A step is a scene of elements; each frame patches it, says one line and highlights ("hot") a few ids.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PlayerShell from './PlayerShell';
 import Inline from './Inline';
 import type { CourseLesson, DiagramStep, El } from './course-types';
@@ -197,8 +197,24 @@ function Scene({ step, f }: { step: DiagramStep; f: number }) {
   const hot = new Set(step.frames[f].hot ?? []);
   const all = new Map([...sceneAt(step, step.frames.length - 1)].map(([k, e]) => [k, { ...e, hidden: false }]));
   const [ref, vb] = useFit(step);
+  const svg = useRef<SVGSVGElement>(null);
+  // On phones the scene is wider than the screen: scroll it so the highlighted part is in view.
+  useEffect(() => {
+    const el = svg.current, wrap = el?.parentElement;
+    if (!el || !wrap || wrap.scrollWidth <= wrap.clientWidth + 4 || !hot.size) return;
+    const xs = [...hot].flatMap((id) => {
+      const e = m.get(id);
+      if (!e) return [];
+      if (e.type === 'edge') return [m.get(e.from!)?.x, m.get(e.to!)?.x].filter((v): v is number => v != null);
+      return e.x != null ? [e.x + (e.type === 'bars' || e.type === 'plot' || e.type === 'grid' ? (e.w ?? 0) / 2 : 0)] : [];
+    });
+    if (!xs.length) return;
+    const [vx, , vw] = vb.split(' ').map(Number);
+    const px = (((Math.min(...xs) + Math.max(...xs)) / 2 - vx) / vw) * el.clientWidth;
+    wrap.scrollTo({ left: px - wrap.clientWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [step, f, vb]);
   return (
-    <svg className="scene" viewBox={vb} role="img" aria-label={step.frames[f].say}>
+    <svg ref={svg} className="scene" viewBox={vb} role="img" aria-label={step.frames[f].say}>
       <defs>
         <marker id="d-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" className="d-arrow-head" />
