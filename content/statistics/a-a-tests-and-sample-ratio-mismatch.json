@@ -1,0 +1,68 @@
+{
+ "slug": "a-a-tests-and-sample-ratio-mismatch",
+ "part": 3,
+ "order": 2,
+ "title": "A/A tests and sample ratio mismatch",
+ "summary": "An A/A test gives both groups the same experience to check your system; sample ratio mismatch (SRM) means the split is not what you planned, so results cannot be trusted.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A/A: p-values should be uniform",
+   "code": "ps = []\nfor _ in range(1000):\n    a, b = rng.binomial(1, 0.1, 2000), rng.binomial(1, 0.1, 2000)\n    ps.append(stats.ttest_ind(a, b).pvalue)\nps = np.array(ps)\nprint(\"share p < 0.05:\", (ps < 0.05).mean())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "About 5% false positives: the pipeline behaves as it should."
+    }
+   ],
+   "explain": {
+    "beginner": "Run many fake tests where nothing changes. About 5% should come out \"significant\"; more means something is broken.",
+    "interview": "A/A tests validate randomisation, logging and the analysis; p-values under the null should be uniform."
+   },
+   "takeaway": "A/A tests should show ~5% significant at α = 0.05.",
+   "interview": {
+    "q": "What is an A/A test for?",
+    "a": "To validate the experimentation system: with no real difference, about α of tests should be significant and p-values should be uniform."
+   }
+  },
+  {
+   "title": "Detect SRM",
+   "code": "assigned = np.array([50_812, 49_188])\nexpected = assigned.sum() * np.array([0.5, 0.5])\np = stats.chisquare(assigned, expected).pvalue\nprint(\"p =\", f\"{p:.2e}\", \"→ SRM!\" if p < 0.001 else \"ok\")\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A 50/50 split that came out 50.8/49.2 with 100k users is not chance."
+    }
+   ],
+   "explain": {
+    "beginner": "If you planned 50/50 but got a lopsided split, something went wrong in assignment or logging.",
+    "interview": "Use a chi-square goodness-of-fit test with a strict threshold (p < 0.001). Do not analyse results until SRM is explained."
+   },
+   "takeaway": "Check SRM with chi-square before reading results.",
+   "interview": {
+    "q": "What causes sample ratio mismatch?",
+    "a": "Bugs in assignment, redirects or crashes affecting one variant, bot filtering, or logging differences that drop users unevenly."
+   }
+  },
+  {
+   "title": "Why SRM matters",
+   "code": "print(\"Lost users are rarely random:\")\nprint(\"- slow variant B page → impatient users drop out of B\")\nprint(\"- remaining B users are more engaged → fake lift\")\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Missing users bias the comparison."
+    }
+   ],
+   "explain": {
+    "beginner": "If some users disappear from one group, the people left are different, and the comparison is unfair.",
+    "interview": "SRM is a symptom of selection bias; the measured effect may be entirely due to who is missing."
+   },
+   "takeaway": "SRM usually means selection bias; the result is untrustworthy.",
+   "interview": {
+    "q": "Your test shows a big win but has SRM. What do you do?",
+    "a": "Do not ship based on it; find the cause (assignment, performance, logging), fix it, and rerun."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom scipy import stats\nrng = np.random.default_rng(5)\n"
+}

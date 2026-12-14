@@ -78,6 +78,9 @@ def fmt_num(x):
 def fmt_array(a):
     """a: numpy array -> nested list text with short numbers, or None if too big."""
     import numpy as np
+    if a.dtype.kind not in "biufc":
+        flat = a.reshape(-1)[:6].tolist()
+        return short(repr(flat if a.size <= 6 else flat + ["…"]), 120)
     if a.size > 24 or a.ndim > 3:
         flat = a.reshape(-1)[:6]
         return "[" + ", ".join(fmt_num(v) for v in flat.tolist()) + ", …]"

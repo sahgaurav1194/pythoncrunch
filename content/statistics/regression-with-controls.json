@@ -1,0 +1,72 @@
+{
+ "slug": "regression-with-controls",
+ "part": 4,
+ "order": 4,
+ "title": "Regression with controls",
+ "summary": "Adding a confounder as a regression covariate estimates the treatment effect holding it fixed, under the assumption that the model form is right.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Without and with the control",
+   "code": "print(smf.ols(\"spend ~ t\", df).fit().params.round(2))\nprint(smf.ols(\"spend ~ t + tenure\", df).fit().params.round(2))\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "Without tenure, the treatment coefficient absorbs its effect."
+    },
+    {
+     "to": 2,
+     "say": "With tenure controlled, the coefficient is close to the true 10."
+    }
+   ],
+   "explain": {
+    "beginner": "Including tenure in the regression compares users with the same tenure, so the perk's effect is not mixed with loyalty.",
+    "interview": "This is omitted variable bias in action. The coefficient on t is the effect holding tenure constant, if the relationship is linear and no confounders are missing."
+   },
+   "takeaway": "Controlling for confounders in regression removes omitted variable bias.",
+   "interview": {
+    "q": "What is omitted variable bias?",
+    "a": "Bias in a coefficient when a variable correlated with both the regressor and the outcome is left out of the model."
+   }
+  },
+  {
+   "title": "Bad controls",
+   "code": "df[\"loyalty_pts\"] = 0.5 * df.spend + rng.normal(0, 2, len(df))\nbad = smf.ols(\"spend ~ t + tenure + loyalty_pts\", df).fit()\nprint(bad.params.round(2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Loyalty points are caused by spend: controlling for them destroys the estimate."
+    }
+   ],
+   "explain": {
+    "beginner": "Do not control for things that are results of the outcome or the treatment.",
+    "interview": "Controlling for post-treatment variables or colliders biases estimates. Draw a causal diagram (DAG) and adjust only for confounders."
+   },
+   "takeaway": "Never control for variables caused by the treatment or outcome.",
+   "interview": {
+    "q": "What is a bad control?",
+    "a": "A variable affected by the treatment or the outcome (a mediator or collider); including it biases the treatment estimate."
+   }
+  },
+  {
+   "title": "Robust standard errors",
+   "code": "fit = smf.ols(\"spend ~ t + tenure\", df).fit(cov_type=\"HC3\")\nprint(fit.summary2().tables[1][[\"Coef.\", \"Std.Err.\", \"P>|z|\"]].round(3))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "HC3 errors stay valid if the noise is not constant."
+    }
+   ],
+   "explain": {
+    "beginner": "Use standard errors that still work when the spread of the data is uneven.",
+    "interview": "Heteroskedasticity-robust (HC3) or cluster-robust errors are the default in applied work."
+   },
+   "takeaway": "Use robust or clustered standard errors.",
+   "interview": {
+    "q": "When do you use clustered standard errors?",
+    "a": "When observations within groups (users, cities, stores) are correlated, so treating them as independent would understate uncertainty."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nimport statsmodels.formula.api as smf\nrng = np.random.default_rng(0)\nn = 2000\ntenure = rng.uniform(0, 10, n)\nt = (rng.random(n) < 1 / (1 + np.exp(-(tenure - 5)))).astype(int)\nspend = 50 + 8 * tenure + 10 * t + rng.normal(0, 5, n)\ndf = pd.DataFrame({\"tenure\": tenure, \"t\": t, \"spend\": spend})\n"
+}
