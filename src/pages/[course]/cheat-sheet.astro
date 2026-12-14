@@ -1,0 +1,46 @@
+---
+// One printable page per live course: every lesson's takeaways, grouped by part.
+import Base from '../../layouts/Base.astro';
+import type { Course } from '../../courses';
+import { sheet, sheetCourses, md } from '../../lib/sheets';
+import { SITE_NAME, abs } from '../../site';
+
+export function getStaticPaths() {
+  return sheetCourses().map((c) => ({ params: { course: c.key }, props: { c } }));
+}
+const { c } = Astro.props as { c: Course };
+const parts = sheet(c);
+const n = parts.reduce((a, p) => a + p.lessons.length, 0);
+const title = `${c.subject} cheat sheet: ${n} lessons on one page | ${SITE_NAME}`;
+const description = `A free, printable ${c.subject} cheat sheet: the key takeaway from every ${c.name} lesson, grouped by topic, with links to the animated lessons.`;
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'LearningResource', name: `${c.subject} cheat sheet`, description, url: abs(`/${c.key}/cheat-sheet/`), isAccessibleForFree: true, learningResourceType: 'Cheat sheet', isPartOf: { '@type': 'Course', name: c.name, url: abs(`/${c.key}/`) } },
+  { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+    { '@type': 'ListItem', position: 1, name: SITE_NAME, item: abs('/') },
+    { '@type': 'ListItem', position: 2, name: c.name, item: abs(`/${c.key}/`) },
+    { '@type': 'ListItem', position: 3, name: 'Cheat sheet', item: abs(`/${c.key}/cheat-sheet/`) },
+  ] },
+];
+---
+<Base title={title} description={description} image={`/og/${c.key}.png`} jsonLd={jsonLd} course={c.key}>
+  <article class="sheet">
+    <nav class="sheet-bar no-print">
+      <a href={`/${c.key}/`}>← {c.name}</a>
+      <button type="button" class="pill" onclick="window.print()">Print or save as PDF</button>
+    </nav>
+    <h1>{c.subject} cheat sheet</h1>
+    <p class="lead">The key takeaways from all {n} {c.name} lessons on one page. Each title links to the animated lesson. Free at papacode.dev/{c.key}/.</p>
+    {parts.map((p) => (
+      <section class="sheet-part">
+        <h2>{p.title}</h2>
+        {p.lessons.map((l) => (
+          <div class="sheet-item">
+            <h3><a href={`/${c.key}/${l.slug}/`}>{l.title}</a></h3>
+            <ul>{l.takeaways.map((t) => <li set:html={md(t)} />)}</ul>
+            {l.q && <p class="sheet-q"><b>Interview:</b> <span set:html={md(l.q)} /></p>}
+          </div>
+        ))}
+      </section>
+    ))}
+  </article>
+</Base>

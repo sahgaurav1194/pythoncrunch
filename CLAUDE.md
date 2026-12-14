@@ -22,6 +22,13 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - `content/practice/*.txt` — one exercise per Papa Python lesson (`=== python <slug>`), Papa SQL lesson (`=== sql <slug>`, uses the lesson's tables) or coding interview question (`=== iq <role-slug>-<n>`). Format is documented at the top of `scripts/practice.py`. Python `tests` are expressions; expected values are recorded from the model solution into `content/_runs/practice.json` (`../venv/bin/python -I scripts/practice.py --record`, needs numpy/pandas/scikit-learn); SQL expected rows come from sqlite3 at build time. The build fails if the starter code already passes.
 - Output `src/generated/practice/{iq,python,sql}.json` (`npm run trace`). UI `src/components/Practice.tsx` (Run, Submit, hints, Show solution after a wrong submit, progress in localStorage `pc-practice:<id>`), runtimes in `src/lib/runners.ts`: sql.js (bundled) and Pyodide in `public/practice/py-worker.mjs` (jsDelivr CDN, 10 s run limit), which runs `public/practice/harness.py`, the same checker the build uses.
 
+## Growth pages and progress
+- Each interview question has its own page `/interview-questions/<role>/<question-slug>/` (`src/pages/interview-questions/[role]/[q].astro`; slugs from the question text in `src/lib/interview.ts`, so rewording a question changes its URL).
+- Cheat sheet per live course at `/<course>/cheat-sheet/` (`src/lib/sheets.ts`: every lesson's takeaways by part, print CSS).
+- "X vs Y" pages at `/compare/<slug>/`, authored in `src/lib/compare.ts` (original text; link the lessons that animate it).
+- Progress, "continue where you left off" and the daily streak live in localStorage `pc-progress` (`src/lib/progress.ts`, called by the players; read by the inline script in `Base.astro`). No login.
+- Speed: `.github/workflows/lighthouse.yml` + `lighthouserc.cjs` (mobile budgets) on every PR. Keep new JS lazy (`client:visible`, dynamic import) and tiny.
+
 ## Commands
 - `npm run trace` after editing any lesson. `npm run check` validates lessons, fails on stale generated files, then builds.
 - `npm run dev` for local preview. Deploy: Cloudflare Pages, build `npm run build`, output `dist`.
