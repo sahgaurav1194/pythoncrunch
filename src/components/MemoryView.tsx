@@ -31,11 +31,12 @@ function label(ref: Ref, heap: Record<Ref, HeapObj>, shown: Set<Ref>): string {
 }
 
 function body(o: HeapObj, heap: Record<Ref, HeapObj>, shown: Set<Ref>): string {
+  const more = o.more ? `, …+${o.more}` : '';
   if (o.items) {
-    const inner = o.items.map((r) => label(r, heap, shown)).join(', ');
+    const inner = o.items.map((r) => label(r, heap, shown)).join(', ') + more;
     return o.type === 'tuple' ? `(${inner})` : o.type === 'list' ? `[${inner}]` : `{${inner}}`;
   }
-  if (o.entries) return `{${o.entries.map(([k, v]) => `${label(k, heap, shown)}: ${label(v, heap, shown)}`).join(', ')}}`;
+  if (o.entries) return `{${o.entries.map(([k, v]) => `${label(k, heap, shown)}: ${label(v, heap, shown)}`).join(', ')}${more}}`;
   return o.value ?? '';
 }
 

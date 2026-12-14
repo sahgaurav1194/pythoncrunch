@@ -4,17 +4,20 @@ import { useMemo, type ReactNode } from 'react';
 import PlayerShell from './PlayerShell';
 import MemoryView, { objectSlots } from './MemoryView';
 import type { Lesson, Step } from './types';
+import { vizHref } from '../lib/visualize';
 
 // a frame is worth predicting when the program has printed something new by then
 const printsAt = (s: Step, f: number) => f > 0 && s.frames[f].stdout !== s.frames[f - 1].stdout;
 
-function Panes({ step, f, guess }: { step: Step; f: number; guess: ReactNode | null }) {
+export function Panes({ step, f, guess, edit = false }: { step: Step; f: number; guess: ReactNode | null; edit?: boolean }) {
   const frame = step.frames[f];
   const slots = useMemo(() => objectSlots(step), [step]);
   const lines = step.code.replace(/\n$/, '').split('\n');
   const prevOut = f > 0 ? step.frames[f - 1].stdout : '';
   const fresh = frame.stdout.startsWith(prevOut) ? frame.stdout.slice(prevOut.length) : '';
-  const status = frame.event === 'end'
+  const status = frame.event === 'error'
+    ? frame.error ?? 'Stopped'
+    : frame.event === 'end'
     ? 'Program finished'
     : frame.event === 'return'
       ? `Returning from ${frame.stack[frame.stack.length - 1].name}()`
@@ -29,13 +32,14 @@ function Panes({ step, f, guess }: { step: Step; f: number; guess: ReactNode | n
             const cls = [n === frame.line ? 'cur' : '', step.focus?.includes(n) ? 'focus' : ''].join(' ');
             return (
               <div key={i} className={`ln ${cls}`}>
-                <span className="gutter">{n === frame.line ? (frame.event === 'return' ? '↩' : '➜') : n}</span>
+                <span className="gutter">{n === frame.line ? (frame.event === 'return' ? '↩' : frame.event === 'error' ? '✗' : '➜') : n}</span>
                 <span>{l || ' '}</span>
               </div>
             );
           })}
         </pre>
-        <div className="status">{status}</div>
+        {edit && <a className="viz-edit" href={vizHref(step.code)}>✎ Edit and run this code</a>}
+        <div className={`status${frame.event === 'error' ? ' err' : ''}`} role={frame.event === 'error' ? 'alert' : undefined}>{status}</div>
         <div className="pane-title">OUTPUT</div>
         {guess ? <>{prevOut && <pre className="output"><span className="old">{prevOut}</span></pre>}{guess}</>
           : <pre className="output">{fresh ? <><span className="old">{prevOut}</span><span className="new">{fresh}</span></> : frame.stdout || ' '}</pre>}
@@ -50,5 +54,5 @@ function Panes({ step, f, guess }: { step: Step; f: number; guess: ReactNode | n
 
 export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
   return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={printsAt} delay={1100}
-    render={(s, f, guess) => <Panes key={s.title} step={s} f={f} guess={guess} />} />;
+    render={(s, f, guess) => <Panes key={s.title} step={s} f={f} guess={guess} edit />} />;
 }

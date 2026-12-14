@@ -13,7 +13,7 @@ export const GET: APIRoute = () => {
   const urls = ['/', ...COURSES.map((c) => `/${c.key}/`), '/privacy/', '/interview-questions/', ...ROLES.map((r) => `/interview-questions/${r.slug}/`), ...ROLES.flatMap((r) => r.questions.map((q) => qHref(r, q))),
     ...sheetCourses().map((c) => `/${c.key}/cheat-sheet/`), '/paths/', ...PATHS.map((p) => `/paths/${p.slug}/`), '/interview-questions/mock/',
     ...sheetCourses().flatMap((c) => partQuizzes(c).filter((q) => q.qs.length >= 3).map((q) => `/${c.key}/quiz/${q.part}/`)),
-    '/compare/', ...COMPARISONS.map((x) => `/compare/${x.slug}/`), ...index.map((l) => `/python/${l.slug}/`),
+    '/python/visualize/', '/compare/', ...COMPARISONS.map((x) => `/compare/${x.slug}/`), ...index.map((l) => `/python/${l.slug}/`),
     ...COURSES.filter((c) => c.key !== 'python' && c.status === 'live').flatMap((c) => courseIndex(c.key).map((l) => `/${c.key}/${l.slug}/`))];
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
