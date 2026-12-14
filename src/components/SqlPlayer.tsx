@@ -1,4 +1,5 @@
 // Papa SQL lesson player: the query on the left with its result set, the database tables on the right.
+import type { ReactNode } from 'react';
 import PlayerShell from './PlayerShell';
 import type { Cell, CourseLesson, Result, SqlFrame, SqlStep, Table } from './course-types';
 
@@ -44,7 +45,7 @@ function Grid({ cols, rows, caption, changed }: { cols: string[]; rows: { row: C
   );
 }
 
-function Panes({ step, f }: { step: SqlStep; f: number }) {
+function Panes({ step, f, guess }: { step: SqlStep; f: number; guess: ReactNode | null }) {
   const frame = step.frames[f];
   const prev = f > 0 ? step.frames[f - 1] : undefined;
   const lines = step.sql.replace(/\n$/, '').split('\n');
@@ -68,9 +69,9 @@ function Panes({ step, f }: { step: SqlStep; f: number }) {
         </pre>
         <div className="status">{status}</div>
         <div className="pane-title">RESULT</div>
-        {frame.error ? <pre className="output sql-error">Error: {frame.error}</pre>
+        {guess ?? (frame.error ? <pre className="output sql-error">Error: {frame.error}</pre>
           : res ? <Grid cols={res.cols} rows={rows} caption={`${shown} row${shown === 1 ? '' : 's'}${res.total > res.rows.length ? ` (first ${res.rows.length} of ${res.total})` : ''}`} />
-          : <pre className="output">OK (no rows returned)</pre>}
+          : <pre className="output">OK (no rows returned)</pre>)}
       </div>
       <div className="pane">
         <div className="pane-title">TABLES IN THE DATABASE</div>
@@ -84,5 +85,6 @@ function Panes({ step, f }: { step: SqlStep; f: number }) {
 }
 
 export default function SqlPlayer({ lesson }: { lesson: CourseLesson<SqlStep> }) {
-  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Panes step={s} f={f} />} />;
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={(s, f) => !s.frames[f].label && (!!s.frames[f].result || !!s.frames[f].error)}
+    render={(s, f, guess) => <Panes step={s} f={f} guess={guess} />} />;
 }

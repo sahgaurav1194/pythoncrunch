@@ -113,7 +113,7 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
     }
   };
   const done = (ok: boolean) => {
-    if (ok) { setSolved(true); save(ex.id, { solved: true }); } else setFailed(true);
+    if (ok) { setSolved(true); save(ex.id, { solved: true }); import('../lib/confetti').then((m) => m.confetti(0.5, 0.6)); } else setFailed(true);
   };
   const reset = () => { setCode(ex.starter); setOut(null); save(ex.id, { code: ex.starter }); };
   const rows = Math.min(18, Math.max(6, code.split('\n').length + 1));

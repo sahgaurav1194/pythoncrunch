@@ -1,10 +1,11 @@
 // Player for the code courses (Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding).
 // Each frame runs a few lines; we show the code, what it printed so far, and every variable with its type and shape.
+import type { ReactNode } from 'react';
 import PlayerShell from './PlayerShell';
 import Inline from './Inline';
 import type { CodeStep, CourseLesson } from './course-types';
 
-function Panes({ step, f }: { step: CodeStep; f: number }) {
+function Panes({ step, f, guess }: { step: CodeStep; f: number; guess: ReactNode | null }) {
   const frame = step.frames[f];
   const lines = step.code.replace(/\n$/, '').split('\n');
   const done = Math.max(...frame.lines);
@@ -32,14 +33,14 @@ function Panes({ step, f }: { step: CodeStep; f: number }) {
           {frame.error ? 'Raised an error' : `Ran line${a === b ? '' : 's'} ${a}${a === b ? '' : `–${b}`}`}
         </div>
         <div className="pane-title">OUTPUT</div>
-        <pre className="output">
+        {guess ? <>{before && <pre className="output"><span className="old">{before}</span></pre>}{guess}</> : <pre className="output">
           {before && <span className="old">{before}</span>}
           {frame.out && <span className={frame.error ? 'new err' : 'new'}>{frame.out}</span>}
           {!before && !frame.out && ' '}
-        </pre>
+        </pre>}
       </div>
       <div className="pane">
-        {figAt && <>
+        {figAt && !(guess && figAt[1] === f) && <>
           <div className="pane-title">PLOT</div>
           <img className={`fig${figAt[1] === f ? ' new' : ''}`} src={figAt[0]} alt={`Chart drawn by line ${a}`} loading="lazy" />
         </>}
@@ -60,5 +61,6 @@ function Panes({ step, f }: { step: CodeStep; f: number }) {
 }
 
 export default function CodePlayer({ lesson }: { lesson: CourseLesson<CodeStep> }) {
-  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Panes step={s} f={f} />} delay={2200} />;
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={(s, f) => !!s.frames[f].out || !!s.frames[f].fig}
+    render={(s, f, guess) => <Panes step={s} f={f} guess={guess} />} delay={2200} />;
 }
