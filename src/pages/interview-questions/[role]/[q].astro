@@ -1,0 +1,103 @@
+---
+// One interview question on its own indexable page: A-D check, live editor (if any), model answer, lesson link.
+// The A-D pick shares localStorage keys with the role page, so progress shows in both places.
+import Base from '../../../layouts/Base.astro';
+import Practice from '../../../components/Practice';
+import { iqPractice } from '../../../lib/practice';
+import { ROLES, roleColor, roleCourse, qHref, qSlug, type IQ, type Role } from '../../../lib/interview';
+import { SITE_NAME, abs } from '../../../site';
+
+export function getStaticPaths() {
+  return ROLES.flatMap((r) => r.questions.map((q, i) => ({ params: { role: r.slug, q: qSlug(q) }, props: { r, q, i } })));
+}
+const { r, q, i } = Astro.props as { r: Role; q: IQ; i: number };
+const c = roleCourse(r);
+const ex = iqPractice(q.id);
+const strip = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const plain = strip(q.answer);
+const description = (plain.length > 155 ? plain.slice(0, 152).replace(/\s\S*$/, '') + '…' : plain);
+const title = `${q.q} | ${r.name} interview | ${SITE_NAME}`;
+const url = abs(qHref(r, q));
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'FAQPage', url, mainEntity: [{ '@type': 'Question', name: q.q, acceptedAnswer: { '@type': 'Answer', text: plain } }] },
+  { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+    { '@type': 'ListItem', position: 1, name: SITE_NAME, item: abs('/') },
+    { '@type': 'ListItem', position: 2, name: 'Interview questions', item: abs('/interview-questions/') },
+    { '@type': 'ListItem', position: 3, name: r.name, item: abs(`/interview-questions/${r.slug}/`) },
+    { '@type': 'ListItem', position: 4, name: q.q, item: url },
+  ] },
+];
+const prev = r.questions[i - 1], next = r.questions[i + 1];
+const more = r.questions.filter((x) => x.id !== q.id && x.round === q.round).slice(0, 6);
+---
+<Base title={title} description={description} jsonLd={jsonLd} home>
+  <article class="iq iq-one" style={`--card:${roleColor(r)}`}>
+    <nav class="iq-crumbs"><a href="/interview-questions/">Interview questions</a> / <a href={`/interview-questions/${r.slug}/#${q.id}`}>{r.name}</a></nav>
+    <div class="iq-item" data-id={q.id}>
+      <div class="iq-q"><span class="iq-n">{i + 1}</span><h1>{q.q}</h1></div>
+      <div class="iq-tags">
+        <span class:list={['pill', 'lvl', q.level.toLowerCase()]}>{q.level}</span>
+        <span class="pill">{q.round}</span>
+        <span class="pill">{r.name}</span>
+        {q.seen.length > 0 ? <span class="pill seen">Seen in {q.seen.length} of {r.sources.length} sources</span> : <span class="pill seen">Core concept</span>}
+      </div>
+      <details class="iq-write"><summary>Need a hint?</summary><p>{q.hint}</p></details>
+      <form class="iq-quiz" data-correct={q.quiz.correct}>
+        <fieldset>
+          <legend><b>Quick check.</b> <Fragment set:html={q.quiz.q} /></legend>
+          {q.quiz.options.map((o, k) => (
+            <label class="iq-opt">
+              <input type="radio" name="mc" value={k} />
+              <span class="iq-letter" aria-hidden="true">{'ABCD'[k]}</span>
+              <span class="sr">Option {'ABCD'[k]}:</span>
+              <span class="iq-otext"><Fragment set:html={o} /></span>
+            </label>
+          ))}
+        </fieldset>
+        <button type="submit" class="iq-btn iq-submit">Submit</button>
+        <p class="iq-result" role="status" aria-live="polite"></p>
+      </form>
+      {ex && <Practice client:visible ex={ex} heading="Try it: write the code" />}
+      <section class="iq-answer">
+        <h2>Model answer</h2>
+        <Fragment set:html={q.answer} />
+        {q.lesson && <p class="iq-lesson">▶ Learn it step by step: <a href={q.lesson.href}>{q.lesson.title}</a></p>}
+      </section>
+    </div>
+    <nav class="lesson-nav">
+      {prev ? <a href={qHref(r, prev)}>← Previous question</a> : <span />}
+      {next && <a class="next" href={qHref(r, next)}>Next question →</a>}
+    </nav>
+    {more.length > 0 && (
+      <aside class="iq-related">
+        <h2>More {r.name} {q.round.toLowerCase()} questions</h2>
+        <ul>{more.map((x) => <li><a href={qHref(r, x)}>{x.q}</a></li>)}</ul>
+        <p><a href={`/interview-questions/${r.slug}/`}>All {r.questions.length} {r.name} questions →</a>{c && <> · <a href={`/${c.key}/`}>Learn it in {c.name} →</a></>}</p>
+      </aside>
+    )}
+  </article>
+  <script is:inline>
+    (() => {
+      const f = document.querySelector('.iq-quiz'), id = document.querySelector('.iq-item').dataset.id, K = 'pc-iq-mc:' + id, L = 'ABCD';
+      const c = Number(f.dataset.correct), res = f.querySelector('.iq-result');
+      const mark = (pick) => {
+        f.querySelectorAll('.iq-opt').forEach((o, k) => {
+          const r = o.querySelector('input'); r.disabled = true; r.checked = pick === k;
+          o.classList.toggle('right', k === c); o.classList.toggle('wrong', k === pick && k !== c);
+        });
+        f.querySelector('.iq-submit').hidden = true;
+        res.className = 'iq-result ' + (pick === c ? 'ok' : 'no');
+        res.textContent = pick === c ? '✓ Correct! It is ' + L[c] + '.' : '✗ Wrong. The correct answer is ' + L[c] + '.';
+      };
+      let saved = null; try { saved = localStorage.getItem(K); } catch {}
+      if (saved != null) mark(Number(saved));
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const r = f.querySelector('input:checked');
+        if (!r) { res.textContent = 'Pick an option first.'; return; }
+        try { localStorage.setItem(K, r.value); } catch {}
+        mark(Number(r.value));
+      });
+    })();
+  </script>
+</Base>

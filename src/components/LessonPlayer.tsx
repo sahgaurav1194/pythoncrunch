@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Inline from './Inline';
+import { finishLesson, visitLesson } from '../lib/progress';
 import MemoryView, { objectSlots } from './MemoryView';
 import type { Lesson } from './types';
 
@@ -26,6 +27,8 @@ export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
     if (saved === 'beginner' || saved === 'interview') setMode(saved);
   }, []);
   useEffect(() => localStorage.setItem('pc-mode', mode), [mode]);
+  useEffect(visitLesson, []);
+  useEffect(() => { if (stepIdx === lesson.steps.length - 1) finishLesson(); }, [stepIdx]);
 
   useEffect(() => {
     if (!playing) return;

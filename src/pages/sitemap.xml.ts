@@ -3,10 +3,13 @@ import index from '../generated/index.json';
 import { abs } from '../site';
 import { COURSES } from '../courses';
 import { courseIndex } from '../lib/catalog';
-import { ROLES } from '../lib/interview';
+import { ROLES, qHref } from '../lib/interview';
+import { sheetCourses } from '../lib/sheets';
+import { COMPARISONS } from '../lib/compare';
 
 export const GET: APIRoute = () => {
-  const urls = ['/', ...COURSES.map((c) => `/${c.key}/`), '/privacy/', '/interview-questions/', ...ROLES.map((r) => `/interview-questions/${r.slug}/`), ...index.map((l) => `/python/${l.slug}/`),
+  const urls = ['/', ...COURSES.map((c) => `/${c.key}/`), '/privacy/', '/interview-questions/', ...ROLES.map((r) => `/interview-questions/${r.slug}/`), ...ROLES.flatMap((r) => r.questions.map((q) => qHref(r, q))),
+    ...sheetCourses().map((c) => `/${c.key}/cheat-sheet/`), '/compare/', ...COMPARISONS.map((x) => `/compare/${x.slug}/`), ...index.map((l) => `/python/${l.slug}/`),
     ...COURSES.filter((c) => c.key !== 'python' && c.status === 'live').flatMap((c) => courseIndex(c.key).map((l) => `/${c.key}/${l.slug}/`))];
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

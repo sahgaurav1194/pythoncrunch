@@ -2,6 +2,7 @@
 // The course-specific canvas comes from `render`.
 import { useEffect, useState, type ReactNode } from 'react';
 import Inline from './Inline';
+import { finishLesson, visitLesson } from '../lib/progress';
 import type { StepText } from './course-types';
 
 type Mode = 'beginner' | 'interview';
@@ -28,6 +29,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     if (saved === 'beginner' || saved === 'interview') setMode(saved);
   }, []);
   useEffect(() => localStorage.setItem('pc-mode', mode), [mode]);
+  useEffect(visitLesson, []);
+  useEffect(() => { if (stepIdx === steps.length - 1) finishLesson(); }, [stepIdx]);
   useEffect(() => {
     if (!playing) return;
     if (frameIdx >= last) { setPlaying(false); return; }

@@ -1,0 +1,261 @@
+// "X vs Y" comparison pages (/compare/<slug>/). Original content; each links to the lessons that animate it.
+// Text may use `backticks` for inline code.
+export interface Comparison {
+  slug: string;
+  a: string;
+  b: string;
+  course: string;             // course key, for colour and the "learn it" link
+  short: string;              // one-sentence answer, also the meta description
+  rows: [string, string, string][];   // aspect, a, b
+  useA: string[];
+  useB: string[];
+  code?: string;              // a tiny side-by-side example
+  lang?: 'python' | 'sql';
+  interview: { q: string; a: string };
+  lessons: [string, string][]; // href, title
+}
+
+export const COMPARISONS: Comparison[] = [
+  {
+    slug: 'list-vs-tuple', a: 'list', b: 'tuple', course: 'python',
+    short: 'A list is a mutable sequence you grow and change; a tuple is a fixed, hashable record. Use a tuple when the shape should not change.',
+    rows: [
+      ['Mutable?', 'Yes: append, pop, sort in place', 'No: fixed once built'],
+      ['Hashable (dict key, set item)?', 'No', 'Yes, if every item is hashable'],
+      ['Typical meaning', 'Many items of the same kind', 'One record with fixed positions'],
+      ['Memory', 'Over-allocates room to grow', 'Exactly sized, a little smaller'],
+      ['Literal', '`[1, 2]`', '`(1, 2)` or `1, 2`; one item needs `(1,)`'],
+    ],
+    useA: ['The size changes (collecting results, a queue of work).', 'You need to sort or edit in place.'],
+    useB: ['Returning several values from a function.', 'A dict key such as `(row, col)`.', 'Data that must not be changed by accident.'],
+    code: "nums = [3, 1, 2]\nnums.append(4)        # fine\npoint = (3, 4)\n# point[0] = 9        # TypeError\nseen = {point: 'A'}   # tuples can be keys",
+    lang: 'python',
+    interview: { q: 'Can a tuple change?', a: 'The tuple itself cannot, but if it holds a list, that list can still be mutated, and then the tuple is no longer hashable.' },
+    lessons: [['/python/lists-are-dynamic-arrays/', 'Lists are dynamic arrays'], ['/python/tuples-packing-unpacking/', 'Tuples, packing and unpacking'], ['/python/mutable-vs-immutable/', 'Mutable vs immutable']],
+  },
+  {
+    slug: 'is-vs-equals', a: 'is', b: '==', course: 'python',
+    short: '`==` asks "do these have equal values?"; `is` asks "are these the very same object?". Use `is` only for `None` and other singletons.',
+    rows: [
+      ['Compares', 'Identity (same object, same `id()`)', 'Value (calls `__eq__`)'],
+      ['Can be customised?', 'No', 'Yes, by defining `__eq__`'],
+      ['Two equal lists', '`False` (two objects)', '`True`'],
+      ['Right use', '`x is None`, `x is True` sentinels', 'Almost everything else'],
+    ],
+    useA: ['Checking for `None` or a sentinel object.', 'Asking whether two names point at the same object.'],
+    useB: ['Comparing numbers, strings, lists, dicts or your own classes.'],
+    code: "a = [1, 2]\nb = [1, 2]\nprint(a == b)   # True: same value\nprint(a is b)   # False: two objects\nc = a\nprint(c is a)   # True: one object, two names",
+    lang: 'python',
+    interview: { q: 'Why does `256 is 256` print True but a big number sometimes prints False?', a: 'CPython caches small ints (-5 to 256), so equal small ints are one shared object. That is an implementation detail; compare values with `==`.' },
+    lessons: [['/python/is-vs-equals/', 'is vs =='], ['/python/everything-is-an-object/', 'Everything is an object']],
+  },
+  {
+    slug: 'shallow-vs-deep-copy', a: 'shallow copy', b: 'deep copy', course: 'python',
+    short: 'A shallow copy makes a new outer container that still shares the inner objects; a deep copy duplicates everything, all the way down.',
+    rows: [
+      ['How', '`list(x)`, `x[:]`, `x.copy()`, `copy.copy(x)`', '`copy.deepcopy(x)`'],
+      ['Inner objects', 'Shared with the original', 'New copies'],
+      ['Speed and memory', 'Fast, cheap', 'Slower, copies every level'],
+      ['Editing a nested list', 'Changes show in both', 'Original stays untouched'],
+    ],
+    useA: ['The items are immutable (ints, strings, tuples of those).', 'You only add or remove top-level items.'],
+    useB: ['Nested lists or dicts that you will edit independently.', 'Saving a snapshot of state before changing it.'],
+    code: "import copy\ngrid = [[0, 0], [0, 0]]\nshallow = grid.copy()\ndeep = copy.deepcopy(grid)\ngrid[0][0] = 9\nprint(shallow[0][0], deep[0][0])  # 9 0",
+    lang: 'python',
+    interview: { q: 'Why does `[[0] * 3] * 3` surprise people?', a: 'The outer `* 3` repeats a reference to the same inner list, so changing one row changes all three. Build rows with a comprehension instead.' },
+    lessons: [['/python/shallow-vs-deep-copy/', 'Shallow vs deep copy'], ['/python/mutable-vs-immutable/', 'Mutable vs immutable']],
+  },
+  {
+    slug: 'generator-vs-list-comprehension', a: 'generator expression', b: 'list comprehension', course: 'python',
+    short: 'A list comprehension builds every item now and keeps them in memory; a generator makes items one at a time, on demand, and can be used once.',
+    rows: [
+      ['Syntax', '`(x * x for x in data)`', '`[x * x for x in data]`'],
+      ['Memory', 'Constant, one item at a time', 'Grows with the number of items'],
+      ['Reusable?', 'No, exhausted after one pass', 'Yes, iterate as often as you like'],
+      ['Indexing and `len()`', 'Not supported', 'Supported'],
+    ],
+    useA: ['Feeding a sum, max, any or a loop once.', 'Huge or endless streams of data.'],
+    useB: ['You need the results more than once, or by index.', 'The data is small and you want to print or slice it.'],
+    code: "squares = (n * n for n in range(5))\nprint(sum(squares))   # 30\nprint(sum(squares))   # 0: already used up\nlst = [n * n for n in range(5)]\nprint(sum(lst), sum(lst))  # 30 30",
+    lang: 'python',
+    interview: { q: 'When would a generator be slower?', a: 'For small data that you loop over many times: rebuilding the generator each time costs more than keeping a list.' },
+    lessons: [['/python/generator-expressions/', 'Generator expressions'], ['/python/generators-and-yield/', 'Generators and yield'], ['/python/exhausted-iterators/', 'Exhausted iterators']],
+  },
+  {
+    slug: 'threading-vs-multiprocessing-vs-asyncio', a: 'threads and asyncio', b: 'multiprocessing', course: 'python',
+    short: 'Use asyncio or threads when the program mostly waits on I/O; use processes when it is busy computing, because each process gets its own interpreter and GIL.',
+    rows: [
+      ['Best for', 'I/O-bound work: network, disk, APIs', 'CPU-bound work: maths, parsing, image work'],
+      ['Runs Python code in parallel?', 'No under the GIL (yes on free-threaded 3.13+)', 'Yes, on many cores'],
+      ['Shares memory?', 'Yes, so you need locks for shared state', 'No, data is pickled between processes'],
+      ['Start-up cost', 'Low (asyncio tasks are cheapest)', 'High, a new interpreter each'],
+    ],
+    useA: ['Thousands of HTTP calls or DB queries (asyncio).', 'Blocking libraries you cannot make async (threads).'],
+    useB: ['Number crunching in pure Python across all cores.'],
+    interview: { q: 'Does the GIL make threads useless?', a: 'No. Threads release the GIL while they wait on I/O, so I/O-bound programs still speed up. Only CPU-bound pure Python code is limited.' },
+    lessons: [['/python/threads/', 'Threads'], ['/python/multiprocessing/', 'Multiprocessing'], ['/python/asyncio-event-loop/', 'The asyncio event loop'], ['/python/free-threaded-python/', 'Free-threaded Python']],
+  },
+  {
+    slug: 'where-vs-having', a: 'WHERE', b: 'HAVING', course: 'sql',
+    short: '`WHERE` filters rows before grouping; `HAVING` filters groups after `GROUP BY` and can use aggregates like `COUNT(*)`.',
+    rows: [
+      ['Runs', 'Before `GROUP BY`', 'After `GROUP BY`'],
+      ['Filters', 'Individual rows', 'Whole groups'],
+      ['Can use `SUM()`, `COUNT()`...', 'No', 'Yes'],
+      ['Speed', 'Cuts rows early, so cheaper', 'Works on what is left after grouping'],
+    ],
+    useA: ['Conditions on plain columns: `WHERE country = \'IN\'`.'],
+    useB: ['Conditions on an aggregate: `HAVING COUNT(*) > 5`.'],
+    code: "SELECT city, COUNT(*) AS orders\nFROM orders\nWHERE status = 'paid'      -- rows first\nGROUP BY city\nHAVING COUNT(*) >= 10;     -- then groups",
+    lang: 'sql',
+    interview: { q: 'Can you put a non-aggregate condition in HAVING?', a: 'Often yes, on a grouped column, but it belongs in WHERE: filtering before grouping means less work.' },
+    lessons: [['/sql/having-vs-where/', 'HAVING vs WHERE']],
+  },
+  {
+    slug: 'inner-join-vs-left-join', a: 'INNER JOIN', b: 'LEFT JOIN', course: 'sql',
+    short: 'An inner join keeps only rows that match in both tables; a left join keeps every row of the left table and fills missing matches with NULL.',
+    rows: [
+      ['Rows with no match', 'Dropped', 'Kept, right-side columns are NULL'],
+      ['Row count', 'At most the matches', 'At least the left table\'s rows'],
+      ['Finding "who has none"', 'Cannot', '`LEFT JOIN ... WHERE right.id IS NULL`'],
+      ['Gotcha', 'Silently loses unmatched rows', 'A WHERE on the right table can turn it back into an inner join'],
+    ],
+    useA: ['You only want rows that exist on both sides: orders with their customer.'],
+    useB: ['Keep everyone, even with no match: customers and their orders, if any.'],
+    code: "SELECT c.name, o.id\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.id\nWHERE o.id IS NULL;   -- customers with no orders",
+    lang: 'sql',
+    interview: { q: 'Why did my LEFT JOIN return fewer rows than expected?', a: 'A WHERE condition on a right-table column discards the NULL rows. Move that condition into the ON clause.' },
+    lessons: [['/sql/inner-join/', 'INNER JOIN'], ['/sql/left-and-right-join/', 'LEFT and RIGHT JOIN'], ['/sql/joins-duplicate-rows/', 'Why joins duplicate rows']],
+  },
+  {
+    slug: 'sql-vs-nosql', a: 'SQL', b: 'NoSQL', course: 'system-design',
+    short: 'Relational databases give you joins, a fixed schema and strong transactions; NoSQL stores trade some of that for flexible shapes and easy horizontal scale.',
+    rows: [
+      ['Data model', 'Tables with a schema', 'Documents, key-value, wide-column or graph'],
+      ['Joins and ad-hoc queries', 'Excellent', 'Limited; you design for known queries'],
+      ['Transactions', 'ACID across tables', 'Often per item; some offer more'],
+      ['Scaling writes', 'Vertical first, sharding is work', 'Built to shard across many nodes'],
+    ],
+    useA: ['Money, orders, anything with relations and strict consistency.', 'You do not yet know every query you will need.'],
+    useB: ['Huge write volume with simple access by key.', 'Data whose shape varies per record.'],
+    interview: { q: 'Is NoSQL always faster?', a: 'No. It is faster for the access patterns it was modelled for. A query it was not designed for can be slower or impossible.' },
+    lessons: [['/system-design/sql-vs-nosql/', 'SQL vs NoSQL'], ['/system-design/sharding-and-consistent-hashing/', 'Sharding and consistent hashing'], ['/sql/normalization-vs-denormalization/', 'Normalization vs denormalization']],
+  },
+  {
+    slug: 'batch-vs-stream-processing', a: 'batch processing', b: 'stream processing', course: 'system-design',
+    short: 'Batch jobs process a bounded pile of data on a schedule; stream jobs process each event as it arrives, giving fresh results at the cost of more moving parts.',
+    rows: [
+      ['Input', 'Bounded: yesterday\'s files', 'Unbounded: events that never stop'],
+      ['Latency', 'Minutes to hours', 'Milliseconds to seconds'],
+      ['Hard parts', 'Big jobs, backfills', 'Late events, state, exactly-once'],
+      ['Tools', 'Spark, dbt, SQL warehouses', 'Kafka, Flink, Spark Structured Streaming'],
+    ],
+    useA: ['Daily reports, model training sets, billing.'],
+    useB: ['Fraud alerts, live dashboards, real-time features.'],
+    interview: { q: 'What is a watermark?', a: 'The stream\'s estimate of how far event time has progressed, so a window can be closed while still allowing some late events.' },
+    lessons: [['/system-design/batch-vs-stream-processing/', 'Batch vs stream processing'], ['/system-design/stream-processing-windows-and-watermarks/', 'Windows and watermarks'], ['/data-engineering/batch-vs-streaming-ingestion/', 'Batch vs streaming ingestion']],
+  },
+  {
+    slug: 'rag-vs-fine-tuning', a: 'RAG', b: 'fine-tuning', course: 'generative-ai',
+    short: 'RAG gives a model new knowledge at question time by retrieving documents; fine-tuning changes the model\'s weights to teach it a style, format or skill.',
+    rows: [
+      ['Adds', 'Facts, fresh and private documents', 'Behaviour: tone, format, task skill'],
+      ['Update data', 'Re-index the documents, minutes', 'Retrain, hours and GPUs'],
+      ['Citations', 'Easy: show the retrieved chunks', 'Hard: knowledge is baked in'],
+      ['Cost', 'Retrieval per query, longer prompts', 'Up-front training; cheaper prompts later'],
+      ['Main risk', 'Bad retrieval gives wrong answers', 'Forgetting, overfitting, stale facts'],
+    ],
+    useA: ['Answering from company docs that change weekly.', 'Answers that must cite sources.'],
+    useB: ['A strict output format or domain style.', 'A smaller model that must match a bigger one on one task.'],
+    interview: { q: 'What do you try first?', a: 'Prompting, then RAG for knowledge gaps, then fine-tuning for behaviour gaps. They combine well: a fine-tuned model can still use RAG.' },
+    lessons: [['/generative-ai/fine-tuning-vs-prompting-vs-rag/', 'Fine-tuning vs prompting vs RAG'], ['/generative-ai/building-a-rag-pipeline/', 'Building a RAG pipeline'], ['/generative-ai/lora-and-adapters/', 'LoRA and adapters']],
+  },
+  {
+    slug: 'workflows-vs-agents', a: 'workflow', b: 'agent', course: 'ai-agents',
+    short: 'A workflow runs LLM calls along a path you wrote in code; an agent lets the model choose its next step and tools in a loop until the goal is met.',
+    rows: [
+      ['Who decides the steps', 'Your code', 'The model, each turn'],
+      ['Predictability', 'High, easy to test', 'Lower, needs evals and guardrails'],
+      ['Cost and latency', 'Known in advance', 'Varies with the number of loops'],
+      ['Handles open-ended tasks', 'Poorly', 'Well'],
+    ],
+    useA: ['The steps are known: classify, then route, then summarise.'],
+    useB: ['The path depends on what the model finds: research, coding, support with many tools.'],
+    interview: { q: 'When should you not build an agent?', a: 'When a fixed sequence of prompts solves the task. Start simple and add autonomy only where it measurably helps.' },
+    lessons: [['/ai-agents/workflows-vs-agents/', 'Workflows vs agents'], ['/ai-agents/what-makes-a-system-an-agent/', 'What makes a system an agent'], ['/generative-ai/the-agent-loop/', 'The agent loop']],
+  },
+  {
+    slug: 'precision-vs-recall', a: 'precision', b: 'recall', course: 'machine-learning',
+    short: 'Precision is "of what I flagged, how much was right"; recall is "of what was really there, how much did I find". Raising one usually lowers the other.',
+    rows: [
+      ['Formula', 'TP / (TP + FP)', 'TP / (TP + FN)'],
+      ['Punishes', 'False alarms', 'Misses'],
+      ['Raise it by', 'A higher decision threshold', 'A lower decision threshold'],
+      ['Example priority', 'Spam filter: do not bin real mail', 'Cancer screening: do not miss a case'],
+    ],
+    useA: ['False positives are costly: spam, fraud blocks that annoy customers.'],
+    useB: ['False negatives are costly: disease, safety faults, security alerts.'],
+    code: "tp, fp, fn = 8, 2, 4\nprecision = tp / (tp + fp)   # 0.8\nrecall = tp / (tp + fn)      # 0.67\nf1 = 2 * precision * recall / (precision + recall)\nprint(round(f1, 2))          # 0.73",
+    lang: 'python',
+    interview: { q: 'Why not just use accuracy?', a: 'With imbalanced classes a model that always says "no" can score 99% accuracy while finding nothing. Precision, recall and F1 expose that.' },
+    lessons: [['/machine-learning/accuracy-precision-recall-f1/', 'Accuracy, precision, recall and F1']],
+  },
+  {
+    slug: 'l1-vs-l2-regularization', a: 'L1 (Lasso)', b: 'L2 (Ridge)', course: 'machine-learning',
+    short: 'Both penalise large weights to fight overfitting. L1 pushes some weights to exactly zero (feature selection); L2 shrinks all of them smoothly.',
+    rows: [
+      ['Penalty', 'Sum of |w|', 'Sum of w²'],
+      ['Effect on weights', 'Many become exactly 0', 'All shrink, few reach 0'],
+      ['Correlated features', 'Keeps one, drops the rest', 'Spreads weight across them'],
+      ['scikit-learn', '`Lasso`, `penalty=\'l1\'`', '`Ridge`, `penalty=\'l2\'` (default)'],
+    ],
+    useA: ['Many features, and you suspect only a few matter.'],
+    useB: ['Most features help a little; you want stable weights.'],
+    interview: { q: 'What is Elastic Net?', a: 'A mix of both penalties: it can zero out features like L1 while staying stable with correlated features like L2.' },
+    lessons: [['/machine-learning/regularization-l1-l2/', 'Regularization: L1 and L2'], ['/scikit-learn/linear-models-and-regularisation/', 'Linear models and regularisation']],
+  },
+  {
+    slug: 'bagging-vs-boosting', a: 'bagging (random forest)', b: 'boosting (gradient boosting)', course: 'machine-learning',
+    short: 'Bagging trains many trees independently on random samples and averages them to cut variance; boosting trains trees one after another, each fixing the last one\'s errors, to cut bias.',
+    rows: [
+      ['Trees are built', 'In parallel, independently', 'In sequence, each on the residuals'],
+      ['Mainly reduces', 'Variance', 'Bias'],
+      ['Overfitting risk', 'Low, more trees rarely hurt', 'Higher; tune learning rate and stop early'],
+      ['Typical tools', '`RandomForestClassifier`', 'XGBoost, LightGBM, `HistGradientBoosting`'],
+    ],
+    useA: ['A strong baseline with little tuning.'],
+    useB: ['Top accuracy on tabular data when you can tune and validate.'],
+    interview: { q: 'Why does a lower learning rate help boosting?', a: 'Each tree makes a smaller correction, so you need more trees but the ensemble generalises better.' },
+    lessons: [['/machine-learning/random-forests/', 'Random forests'], ['/machine-learning/gradient-boosting/', 'Gradient boosting'], ['/scikit-learn/xgboost-and-lightgbm/', 'XGBoost and LightGBM']],
+  },
+  {
+    slug: 'loc-vs-iloc', a: 'loc', b: 'iloc', course: 'pandas',
+    short: '`.loc` selects by labels (index names, column names, boolean masks); `.iloc` selects by integer position, like a Python list.',
+    rows: [
+      ['Selects by', 'Labels and masks', 'Integer positions'],
+      ['Slice end', 'Included: `loc[\'a\':\'c\']` has c', 'Excluded: `iloc[0:2]` stops before 2'],
+      ['After sorting or filtering', 'Still finds the same rows by label', 'Finds whatever is now at that position'],
+      ['Setting values', '`df.loc[mask, \'col\'] = x` (safe)', 'Works, but by position'],
+    ],
+    useA: ['Filtering with a condition, and assigning to a column.'],
+    useB: ['"First 5 rows", "last column", positional slicing.'],
+    code: "import pandas as pd\ndf = pd.DataFrame({'x': [10, 20, 30]},\n                  index=[2, 0, 1])\nprint(df.loc[0, 'x'])   # 20: the label 0\nprint(df.iloc[0, 0])    # 10: the first row",
+    lang: 'python',
+    interview: { q: 'What causes SettingWithCopyWarning?', a: 'Chained indexing like `df[mask][\'col\'] = x` may write to a temporary copy. Use one `.loc[mask, \'col\']` call instead.' },
+    lessons: [['/pandas/loc-and-iloc/', 'loc and iloc'], ['/pandas/indexing-slicing-and-masks/', 'Indexing, slicing and masks']],
+  },
+  {
+    slug: 'git-merge-vs-rebase', a: 'merge', b: 'rebase', course: 'dev-tools',
+    short: 'Merge joins two branches with a merge commit and keeps history as it happened; rebase replays your commits on top of the other branch for a straight line.',
+    rows: [
+      ['History', 'True, with merge commits', 'Linear, rewritten'],
+      ['Commit ids', 'Unchanged', 'New ids for replayed commits'],
+      ['Safe on shared branches?', 'Yes', 'No: never rebase what others have pulled'],
+      ['Conflicts', 'Resolved once', 'May be resolved per commit'],
+    ],
+    useA: ['Bringing a finished feature into main, or any shared branch.'],
+    useB: ['Tidying your own local branch before opening a pull request.'],
+    interview: { q: 'What is the golden rule of rebasing?', a: 'Do not rebase commits that exist outside your machine and that other people may have based work on.' },
+    lessons: [['/dev-tools/merge-vs-rebase/', 'Merge vs rebase'], ['/dev-tools/merge-conflicts/', 'Merge conflicts']],
+  },
+];

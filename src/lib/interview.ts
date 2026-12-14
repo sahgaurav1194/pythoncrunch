@@ -8,3 +8,21 @@ export interface Role { key: string; slug: string; name: string; course: string;
 export const ROLES = all as Role[];
 export const roleColor = (r: Role) => course(r.course)?.color ?? 'var(--panel)';
 export const roleCourse = (r: Role) => course(r.course);
+
+/** URL slug of a question: its words, cut to ~70 chars, unique within its role. */
+const qslug = (q: string) => {
+  const w = q.toLowerCase().replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return w.length <= 70 ? w : w.slice(0, 70).replace(/-[^-]*$/, '');
+};
+const slugs = new Map<string, string>();
+for (const r of ROLES) {
+  const seen = new Set<string>();
+  for (const q of r.questions) {
+    let s = qslug(q.q) || q.id, k = 2;
+    while (seen.has(s)) s = `${qslug(q.q)}-${k++}`;
+    seen.add(s); slugs.set(q.id, s);
+  }
+}
+/** Path of a question's own page. */
+export const qHref = (r: Role, q: IQ) => `/interview-questions/${r.slug}/${slugs.get(q.id)}/`;
+export const qSlug = (q: IQ) => slugs.get(q.id)!;
