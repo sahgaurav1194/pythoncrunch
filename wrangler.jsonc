@@ -1,0 +1,30 @@
+// Cloudflare Worker config for papacode.dev: the static site (dist/) plus the "Ask Papa" tutor API
+// (worker/index.ts). Workers Builds runs `npm run build`, then the deploy command, which reads this file.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pythoncrunch",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Dashboard variables stay as they are (wrangler would otherwise replace them with "vars" below).
+  "keep_vars": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Everything except the API is served straight from dist/, without running the Worker.
+    "run_worker_first": ["/api/*"]
+  },
+  // Workers AI: no API key; uses the account's free 10,000 Neurons a day.
+  "ai": { "binding": "AI" },
+  // Daily question counts (per visitor and for the whole site). SQLite Durable Objects work on the free plan.
+  "durable_objects": { "bindings": [{ "name": "ASK_QUOTA", "class_name": "AskQuota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AskQuota"] }],
+  // Burst guard: at most 6 questions a minute per visitor.
+  "ratelimits": [{ "name": "ASK_BURST", "namespace_id": "1194", "simple": { "limit": 6, "period": 60 } }],
+  "vars": {
+    "ASK_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "ASK_FALLBACK_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    "ASK_USER_DAILY": "20",
+    "ASK_GLOBAL_DAILY": "300"
+  },
+  "observability": { "enabled": true }
+}
