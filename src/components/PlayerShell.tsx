@@ -5,9 +5,11 @@
 // - "predict the output": frames where `reveal` is true hide their new output until the learner taps Reveal
 // - a short slide-in when the step changes, swipe left/right on phones, a focus (full screen) view
 // - confetti when the last frame of the last step is reached
+// - the free-preview gate: after 5 steps of a course, sign up / sign in to go on (src/lib/gate.ts)
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import Inline from './Inline';
 import { finishLesson, visitLesson } from '../lib/progress';
+import { FREE_STEPS, gateAllows, gateOff, signedIn } from '../lib/gate';
 import type { StepText } from './course-types';
 
 type Mode = 'beginner' | 'interview';
@@ -42,6 +44,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const stepList = useRef<HTMLOListElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = useState(false);
+  const [gated, setGated] = useState(false);
   const speed = +speedS, predict = predictS === 'on';
 
   const step = steps[stepIdx];
@@ -58,6 +61,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const show = () => setShown((s) => new Set(s).add(key));
   const goStep = (i: number, keepPlaying = false) => { setStepIdx(i); setFrameIdx(0); if (!keepPlaying) setPlaying(false); };
   const next = () => {
+    if (gated) return;
     if (hidden) return show();
     if (f < last) setFrameIdx(f + 1);
     else if (stepIdx < steps.length - 1) goStep(stepIdx + 1);
@@ -70,12 +74,28 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   };
   const togglePlay = () => {
     if (playing) return setPlaying(false);
+    if (gated) return;
     if (atEnd) { setStepIdx(0); setFrameIdx(0); }
     setPlaying(true);
   };
 
   useEffect(() => { if (!bare) visitLesson(); }, []);
-  useEffect(() => { if (!bare && stepIdx === steps.length - 1) finishLesson(); }, [stepIdx]);
+  // free-preview gate: check each step as it opens; unlock when the learner signs in (or sign-in is unavailable)
+  useEffect(() => {
+    if (bare) return;
+    const [course, slug] = location.pathname.split('/').filter(Boolean);
+    const ok = gateAllows(course, `${slug}:${stepIdx}`);
+    setGated(!ok);
+    if (!ok) { setPlaying(false); import('../lib/account').then((m) => m.gateCheck()); }
+  }, [stepIdx]);
+  useEffect(() => {
+    if (!gated) return;
+    const recheck = () => { if (signedIn() || gateOff()) setGated(false); };
+    window.addEventListener('pc-auth', recheck);
+    window.addEventListener('focus', recheck);
+    return () => { window.removeEventListener('pc-auth', recheck); window.removeEventListener('focus', recheck); };
+  }, [gated]);
+  useEffect(() => { if (!bare && !gated && stepIdx === steps.length - 1) finishLesson(); }, [stepIdx, gated]);
   useEffect(() => {
     if (bare || !atEnd || cheered.current) return;
     cheered.current = true;
@@ -182,19 +202,27 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             </button>
           </div>
         </header>
-        <div className="step-anim" key={stepIdx}>
+        {gated ? (
+          <div className="gate-card" role="region" aria-label="Sign in to continue">
+            <div className="gate-icon" aria-hidden="true">🎓</div>
+            <h3>You've watched your {FREE_STEPS} free steps</h3>
+            <p>Sign up free, or sign in if you already have an account, to keep learning. Your progress, streak and scores are saved to your account on every device.</p>
+            <button type="button" className="gate-btn" onClick={() => import('../lib/account').then((m) => m.openSignIn())}>Sign up / Sign in</button>
+            <p className="gate-note">Steps you've already watched stay open: use ◀ Back or the step list.</p>
+          </div>
+        ) : <div className="step-anim" key={stepIdx}>
           {step.explain[mode] && <p className="explain"><Inline text={step.explain[mode]} /></p>}
           <div className="canvas-wrap" ref={canvasRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {render(step, f, guess)}
           </div>
-        </div>
+        </div>}
         <div className="controls">
           <div className="ctl-row">
             <button onClick={prev} disabled={pos === 0} aria-label="Back">◀<span className="lbl"> Back</span></button>
             <button className="play" onClick={togglePlay} aria-label={playing ? 'Pause' : atEnd ? 'Replay lesson' : 'Play'}>
               {playing ? '❚❚' : atEnd ? '↻' : '▶'}<span className="lbl">{playing ? ' Pause' : atEnd ? ' Replay' : ' Play'}</span>
             </button>
-            <button className="next" onClick={next} disabled={atEnd && !hidden}>
+            <button className="next" onClick={next} disabled={gated || (atEnd && !hidden)}>
               {hidden ? 'Reveal' : <>Next<span className="lbl"> ▶</span></>}
             </button>
             <label className="speed" title="Playback speed">
@@ -218,7 +246,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <span className="count">{pos + 1}/{total}</span>
           </div>
         </div>
-        {!bare && <div className="cards">
+        {!bare && !gated && <div className="cards">
           <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={step.takeaway} /></p></div>
           <div className="card interview">
             <h3>INTERVIEW ANGLE</h3>

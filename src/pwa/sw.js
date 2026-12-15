@@ -70,7 +70,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
-    if (url.pathname === '/sw.js' || url.pathname.startsWith('/og/')) return;
+    if (url.pathname === '/sw.js' || url.pathname.startsWith('/og/') || url.pathname.startsWith('/api/')) return;
     if (req.mode === 'navigate') return e.respondWith(page(req, e));
     if (url.pathname.startsWith('/_astro/')) return e.respondWith(cacheFirst(ASSETS, req));
     return e.respondWith(staleWhileRevalidate(req, e));

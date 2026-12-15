@@ -54,8 +54,26 @@ const img = abs(image);
       <nav class="head-nav">
         {(c || home) && <a class="home-link" href="/">⌂ Home</a>}
         <button class="theme" id="theme-toggle" type="button" aria-label="Theme: toggle dark mode">◐ Theme</button>
+        <button class="acct-btn" id="acct-btn" type="button" aria-haspopup="dialog">Sign in</button>
       </nav>
     </header>
+    <script is:inline>
+      // Header account button: "Sign in", or the learner's picture/initial when the pc_in cookie says they're signed in.
+      window.pcHead = () => {
+        const b = document.getElementById('acct-btn'); if (!b) return;
+        let u = null; try { u = JSON.parse(localStorage.getItem('pc-user') || 'null'); } catch {}
+        b.textContent = '';
+        if (/(?:^|;\s*)pc_in=1/.test(document.cookie)) {
+          b.classList.add('in'); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+          b.setAttribute('aria-label', 'Account menu' + (u && u.name ? ': ' + u.name : ''));
+          if (u && u.picture) { const i = new Image(30, 30); i.alt = ''; i.referrerPolicy = 'no-referrer'; i.src = u.picture; b.append(i); }
+          else { const s = document.createElement('span'); s.className = 'av'; s.textContent = ((u && (u.name || u.email)) || '?').trim().charAt(0).toUpperCase(); b.append(s); }
+        } else {
+          b.classList.remove('in'); b.setAttribute('aria-haspopup', 'dialog'); b.removeAttribute('aria-expanded'); b.removeAttribute('aria-label'); b.textContent = 'Sign in';
+        }
+      };
+      window.pcHead();
+    </script>
     <main><slot /></main>
     {ask && (
       <button class="ask-fab" id="ask-fab" type="button" aria-haspopup="dialog" aria-label="Ask Papa, the AI tutor">
@@ -87,9 +105,24 @@ const img = abs(image);
         if ('serviceWorker' in navigator) addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
       </script>
     )}
+    <script>
+      // Accounts (src/lib/account.ts, loaded only when needed): the header button opens the sign-in sheet or
+      // the account menu; signed-in pages sync progress once the page has loaded.
+      const signed = () => /(?:^|;\s*)pc_in=1/.test(document.cookie);
+      const btn = document.getElementById('acct-btn');
+      btn?.addEventListener('click', async () => {
+        const m = await import('../lib/account');
+        if (signed()) m.openMenu(btn); else m.openSignIn();
+      });
+      if (signed()) {
+        const go = () => setTimeout(() => import('../lib/account').then((m) => m.startSync()), 300);
+        if (document.readyState === 'complete') go(); else addEventListener('load', go);
+      }
+    </script>
     <script is:inline>
       // Progress ticks, "continue where you left off" and the streak (written by src/lib/progress.ts).
-      (() => {
+      // window.pcPaint is called again after a signed-in learner's progress is synced from their account.
+      (window.pcPaint = () => {
         let p; try { p = JSON.parse(localStorage.getItem('pc-progress') || '{}'); } catch { return; }
         const done = p.done || {}, key = (h) => h.split('/').filter(Boolean).slice(0, 2).join('/');
         document.querySelectorAll('.lesson-list a').forEach((a) => { if (done[key(a.getAttribute('href'))]) a.classList.add('done'); });
