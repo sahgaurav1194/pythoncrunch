@@ -3,6 +3,8 @@ import '../styles/global.css';
 import { SITE_NAME, SITE_DESCRIPTION, CF_ANALYTICS_TOKEN, abs } from '../site';
 import { course as getCourse } from '../courses';
 import logoSvg from '../assets/logo.svg?raw';
+// Round Ask Papa button: the logo's face on a blue circle (same source as the header mark).
+const roundLogo = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29.5" fill="#2f5f8f" stroke="#1d1a16" stroke-width="3"/><g transform="translate(2 3)">${logoSvg.slice(logoSvg.indexOf('<g class="face">'), logoSvg.lastIndexOf('</g>') + 4)}</g></svg>`;
 // `course` (a key from src/courses.ts) switches the logo to "Papa <Subject>" and adds a Home link back to the hub.
 interface Props { title: string; description?: string; image?: string; type?: 'website' | 'article'; jsonLd?: object | object[]; course?: string; home?: boolean; noindex?: boolean; ask?: boolean; lesson?: string }
 const { title, description = SITE_DESCRIPTION, image = '/og/home.png', type = 'website', jsonLd, course, home = false, noindex = false, ask = true, lesson } = Astro.props;
@@ -77,8 +79,12 @@ const img = abs(image);
     <main><slot /></main>
     {ask && (
       <button class="ask-fab" id="ask-fab" type="button" aria-haspopup="dialog" aria-label="Ask Papa, the AI tutor" data-lesson={lesson}>
-        <Fragment set:html={logoSvg.replace('<svg ', '<svg aria-hidden="true" ')} /><span>Ask Papa</span>
+        <Fragment set:html={roundLogo} />
       </button>
+      <script is:inline>
+        // First visit: hide the round button until Papa kicks it into the corner (src/lib/papa.ts); back after 5 s regardless.
+        try { if (!sessionStorage.getItem('pc-hello') && !sessionStorage.getItem('pc-ask') && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const f = document.getElementById('ask-fab'); f.classList.add('pp-wait'); setTimeout(() => f.classList.remove('pp-wait'), 5000); } } catch {}
+      </script>
     )}
     <footer class="site-foot"><a href="/">{SITE_NAME}</a>{c && <> · {c.name}</>} · free while in early access · <a href="/privacy/">Privacy</a></footer>
     <script is:inline>
@@ -97,13 +103,13 @@ const img = abs(image);
           fab.classList.add('loading');
           try { (await import('../lib/ask')).openAsk(fab); } finally { fab.classList.remove('loading'); }
         });
-        // Papa walks in and says hello once per visit (src/lib/papa.ts, ~2 KB, fetched only 3 s after load when idle).
+        // Papa walks in and says hello once per visit (src/lib/papa.ts, ~2.5 KB, fetched 1 s after load when the browser is idle).
         const greet = () => {
           if (!fab || fab.getAttribute('aria-expanded') === 'true') return;
           try { if (sessionStorage.getItem('pc-hello') || sessionStorage.getItem('pc-ask')) return; sessionStorage.setItem('pc-hello', '1'); } catch { return; }
-          import('../lib/papa').then((m) => m.greet(fab)).catch(() => {});
+          import('../lib/papa').then((m) => m.greet(fab)).catch(() => fab.classList.remove('pp-wait'));
         };
-        const later = () => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(greet, { timeout: 2000 }) : greet()), 3000);
+        const later = () => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(greet, { timeout: 1000 }) : greet()), 1000);
         if (document.readyState === 'complete') later(); else addEventListener('load', later);
       </script>
     )}
