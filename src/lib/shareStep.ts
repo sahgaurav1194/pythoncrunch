@@ -1,6 +1,7 @@
 // "Share this step": draws the current animation frame as a 1200x675 PNG card (no library, no server).
 // SVG visuals (diagrams, Python memory) are copied with their computed styles and drawn as an image; code,
 // output, variables and SQL results are read from the DOM and drawn as text. Loaded only on click (PlayerShell).
+import { drawLogo } from './drawLogo';
 const W = 1200, H = 675, PAD = 40;
 const INK = '#1d1a16', CREAM = '#f7f1e6', PANEL = '#fffaf1', BLUE = '#2f5f8f', YELLOW = '#ffd43b', MUTED = '#6b6257';
 const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
@@ -59,10 +60,7 @@ export async function shareStep(root: HTMLElement, meta: { course: string; lesso
   const g = c.getContext('2d')!; g.scale(2, 2);
   g.fillStyle = CREAM; g.fillRect(0, 0, W, H);
   // header
-  g.fillStyle = BLUE; g.beginPath(); g.roundRect(PAD, 30, 44, 44, 10); g.fill();
-  g.strokeStyle = YELLOW; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(PAD + 12, 42); g.lineTo(PAD + 21, 51); g.lineTo(PAD + 12, 60); g.stroke();
-  g.beginPath(); g.moveTo(PAD + 25, 63); g.lineTo(PAD + 34, 63); g.stroke();
+  drawLogo(g, PAD, 28, 48);
   g.fillStyle = INK; g.font = `800 24px ${MONO}`; g.fillText(meta.lesson.slice(0, 60), PAD + 60, 52);
   g.fillStyle = MUTED; g.font = `600 16px ${MONO}`; g.fillText(`${meta.course} · Step ${meta.n}: ${meta.step}`.slice(0, 100), PAD + 60, 76);
   // body

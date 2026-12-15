@@ -1,6 +1,7 @@
 // Draws a course certificate on a canvas (no library, no server) and offers PNG download + LinkedIn links.
 // Loaded only when the learner presses "Make my certificate" (see components/Certificate.astro).
 import { hash } from './hash';
+import { drawLogo } from './drawLogo';
 
 const W = 1600, H = 1130;
 const INK = '#1d1a16', CREAM = '#f7f1e6', BLUE = '#2f5f8f', YELLOW = '#ffd43b', MUTED = '#6b6257';
@@ -19,11 +20,7 @@ export function draw(name: string, course: string, date: Date, id: string): HTML
   g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(40, 40, W - 80, H - 80);
   g.strokeStyle = BLUE; g.lineWidth = 3; g.strokeRect(62, 62, W - 124, H - 124);
   // logo
-  g.fillStyle = INK; g.beginPath(); g.roundRect(W / 2 - 40, 120, 84, 84, 18); g.fill();
-  g.fillStyle = BLUE; g.beginPath(); g.roundRect(W / 2 - 44, 116, 84, 84, 18); g.fill(); g.stroke();
-  g.strokeStyle = YELLOW; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(W / 2 - 25, 140); g.lineTo(W / 2 - 8, 156); g.lineTo(W / 2 - 25, 172); g.stroke();
-  g.beginPath(); g.moveTo(W / 2 + 2, 176); g.lineTo(W / 2 + 22, 176); g.stroke();
+  drawLogo(g, W / 2 - 46, 112, 96);
   g.textAlign = 'center'; g.fillStyle = INK;
   g.font = `800 34px ${FONT}`; g.fillText('PAPACODE', W / 2, 262);
   g.fillStyle = MUTED; g.font = `600 30px ${FONT}`; g.fillText('CERTIFICATE OF COMPLETION', W / 2, 330);

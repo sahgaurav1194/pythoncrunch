@@ -3,6 +3,7 @@ import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import logoSvg from '../assets/logo.svg?raw';
 
 const require = createRequire(import.meta.url);
 const font = (w: number) =>
@@ -25,8 +26,7 @@ const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 3).replace
 export async function ogPng(opts: { kicker: string; title: string; summary: string; subject?: string; foot?: string }): Promise<Buffer> {
   const title = noLig(opts.title), summary = noLig(clip(opts.summary, 140));
   const logo = h('div', { alignItems: 'center', gap: 18 },
-    h('div', { width: 64, height: 64, borderRadius: 12, background: BLUE, border: `4px solid ${INK}`,
-      boxShadow: `5px 5px 0 ${INK}`, color: YELLOW, fontSize: 30, fontWeight: 700, alignItems: 'center', justifyContent: 'center' }, '>_'),
+    { type: 'img', props: { src: `data:image/svg+xml;base64,${Buffer.from(logoSvg).toString('base64')}`, width: 76, height: 76 } } as El,
     h('div', { fontSize: 36, fontWeight: 700, color: INK }, 'Papa', h('span', { color: BLUE, marginLeft: 18 }, opts.subject ?? 'Code')),
   );
   const card = h('div', { flexDirection: 'column', width: 1088, height: 400, marginTop: 30, overflow: 'hidden', padding: '40px 48px', background: '#fffdf8',

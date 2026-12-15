@@ -1,26 +1,37 @@
-// Draws the app icons (PWA manifest, iOS home screen, Play Store) from the >_ logo.
-// Run once after changing the logo: node scripts/icons.mjs  (writes public/icons/*.png)
+// Draws the app icons (PWA manifest, iOS home screen, Play Store, Android TWA res/) from src/assets/logo.svg.
+// Run after changing the logo: node scripts/icons.mjs  (writes public/icons/*.png and android/app/src/main/res/*/*.png)
 import { Resvg } from '@resvg/resvg-js';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
-const BLUE = '#2f5f8f', YELLOW = '#ffd43b', INK = '#1d1a16';
-// The prompt glyph on a 32-unit grid, same strokes as the header logo.
-const glyph = `<path d="M7 10l5 4.5-5 4.5" fill="none" stroke="${YELLOW}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 20h7" stroke="${YELLOW}" stroke-width="3" stroke-linecap="round"/>`;
+const BLUE = '#2f5f8f';
+// "any" icon: the header logo itself (blue tile with a dark offset shadow) on transparency.
+const any = readFileSync(new URL('../src/assets/logo.svg', import.meta.url), 'utf8');
+// The face (eyes + brace moustache + mouth), centred near (30, 34) on the 64-unit grid.
+const face = any.match(/<g class="face">[\s\S]*?<\/g>/)[0];
+// Full-bleed icon for maskable, Play Store, iOS and Android shortcuts: blue square, face inside the 80% safe circle.
+const full = (scale) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${BLUE}"/><g transform="translate(32 32) scale(${scale}) translate(-30 -34)">${face}</g></svg>`;
 
-// "any" icon: the header logo (blue tile with a dark offset shadow) on transparency.
-const any = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="3" y="3" width="27.5" height="27.5" rx="6" fill="${INK}"/><rect x="1" y="1" width="27.5" height="27.5" rx="6" fill="${BLUE}" stroke="${INK}" stroke-width="1.2"/><g transform="translate(0.25 -0.25)">${glyph}</g></svg>`;
-// Full-bleed icon for maskable, Play Store and iOS: blue square, glyph inside the 80% safe circle.
-const full = (scale) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${BLUE}"/><g transform="translate(16 16) scale(${scale}) translate(-14.5 -15)">${glyph}</g></svg>`;
-
+const render = (svg, size) => new Resvg(svg, { fitTo: { mode: 'width', value: size }, background: 'rgba(0,0,0,0)' }).render().asPng();
 const out = new URL('../public/icons/', import.meta.url);
 mkdirSync(out, { recursive: true });
-const png = (svg, size, name) => {
-  const img = new Resvg(svg, { fitTo: { mode: 'width', value: size }, background: 'rgba(0,0,0,0)' }).render().asPng();
-  writeFileSync(new URL(name, out), img);
-};
+const png = (svg, size, name) => writeFileSync(new URL(name, out), render(svg, size));
 png(any, 192, 'icon-192.png');
 png(any, 512, 'icon-512.png');
-png(full(1.05), 512, 'maskable-512.png');
-png(full(1.05), 192, 'maskable-192.png');
-png(full(1.25), 180, 'apple-touch-icon.png');
-png(full(1.25), 512, 'play-512.png');
+png(full(1.0), 512, 'maskable-512.png');
+png(full(1.0), 192, 'maskable-192.png');
+png(full(1.15), 180, 'apple-touch-icon.png');
+png(full(1.15), 512, 'play-512.png');
+
+// Android TWA resources (same sizes Bubblewrap generated): launcher + splash = "any", maskable + shortcuts = full bleed.
+const res = new URL('../android/app/src/main/res/', import.meta.url);
+const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+const put = (dir, name, svg, size) => {
+  const d = new URL(`${dir}/`, res);
+  if (existsSync(d)) writeFileSync(new URL(name, d), render(svg, Math.round(size)));
+};
+for (const [k, m] of Object.entries(dens)) {
+  put(`mipmap-${k}`, 'ic_launcher.png', any, 48 * m);
+  put(`mipmap-${k}`, 'ic_maskable.png', full(1.0), 82 * m);
+  put(`drawable-${k}`, 'splash.png', any, 300 * m);
+  for (const i of [0, 1, 2]) put(`drawable-${k}`, `shortcut_${i}.png`, full(1.0), 48 * m);
+}
