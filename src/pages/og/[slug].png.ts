@@ -1,14 +1,14 @@
 import type { APIRoute } from 'astro';
 import index from '../../generated/index.json';
 import { PARTS } from '../../parts';
-import { SITE_DESCRIPTION, PYTHON_DESCRIPTION } from '../../site';
+import { PYTHON_DESCRIPTION } from '../../site';
 import { COURSES } from '../../courses';
 import { ogPng } from '../../lib/og';
 import { courseIndex } from '../../lib/catalog';
 
 export function getStaticPaths() {
   return [
-    { params: { slug: 'home' }, props: { kicker: `${COURSES.length} courses`, title: 'What do you want to learn today?', summary: SITE_DESCRIPTION } },
+    { params: { slug: 'home' }, props: { kicker: `${COURSES.length} courses`, title: 'Learn Python, SQL, ML and AI, one animated step at a time.', summary: 'Short animated lessons, interview questions and practice for beginners and job-seekers. Free.' } },
     { params: { slug: 'python' }, props: { kicker: `${index.length} short lessons`, title: 'Python, one animated step at a time.', summary: PYTHON_DESCRIPTION, subject: 'Python', foot: 'Free animated Python lessons' } },
     ...COURSES.filter((c) => c.key !== 'python').map((c) => {
       const n = courseIndex(c.key).length;

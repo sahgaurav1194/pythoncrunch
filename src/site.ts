@@ -9,7 +9,7 @@ export const SITE_URL = (env.SITE_URL || 'https://pythoncrunch.sahgaurav1194.wor
 /** The umbrella brand (papacode.dev). Each course is "Papa ___"; see src/courses.ts. */
 export const SITE_NAME = 'PapaCode';
 export const SITE_DESCRIPTION =
-  'Free, short, animated lessons for Python, SQL, system design, machine learning and generative AI. For complete beginners and interview prep.';
+  'Learn Python, SQL, ML and AI, one animated step at a time. Short animated lessons, interview questions and practice for beginners and job-seekers. Free.';
 
 export const PYTHON_NAME = 'Papa Python';
 export const PYTHON_DESCRIPTION =
