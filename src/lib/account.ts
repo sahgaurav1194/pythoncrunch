@@ -158,7 +158,7 @@ const GOOGLE_G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="t
 
 let sheet: HTMLElement | null = null;
 
-export async function openSignIn(opts: { gate?: boolean } = {}) {
+export async function openSignIn(opts: { gate?: boolean; focus?: 'email' } = {}) {
   addStyles();
   sheet?.remove();
   const next = location.pathname + location.search;
@@ -193,6 +193,7 @@ export async function openSignIn(opts: { gate?: boolean } = {}) {
     </form>` : ''}
     <p class="acct-msg" role="status" aria-live="polite"></p>`;
   const form = ways.querySelector<HTMLFormElement>('.acct-email');
+  if (opts.focus === 'email') form?.querySelector('input')?.focus();
   const msg = ways.querySelector<HTMLElement>('.acct-msg')!;
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
