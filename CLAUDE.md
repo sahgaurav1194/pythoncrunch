@@ -54,3 +54,8 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Small ints and short strings are shared objects in CPython; the memory view shows that truthfully.
 - Don't hand-edit `src/generated/`.
 - Use `lessons/names-are-labels.json` as the template for tone and length.
+
+## Papa Games (/games/)
+- Five games in `src/lib/games.ts` (meta, lesson links, best scores in localStorage `pc-games`), pages `src/pages/games/`, islands `src/components/games/` (one per game, `client:visible`, shared `GameBits.tsx`). Hub section + "🎮 Games" tab in `HubTabs.astro`; "Save for offline" box on `/games/`.
+- Pointer Chase + Join Puzzle data: `content/games/*.json` → `scripts/games.py` (runs each level under the visualizer tracer / in SQLite; the answer is the real output, which must match exactly one authored choice) → `src/generated/games/`. Run by `npm run trace`, checked by `npm run check`.
+- Big-O Race (step formulas in the component), Gradient Descent Golf (`src/lib/golf.ts`) and Scale the System (`src/lib/scale.ts`, every level must stay solvable within budget) are pure TS.
