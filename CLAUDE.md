@@ -6,6 +6,7 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - `lessons/<slug>.json` — authored lessons. Schema: `schema/lesson.schema.json` (3–10 steps, code ≤12 lines, takeaway ≤160 chars).
 - `scripts/trace.py` — runs each step's code under `sys.settrace`, writes `src/generated/<slug>.json` (+ `index.json`). Generated files are committed so Cloudflare Pages needs no Python.
 - `src/components/LessonPlayer.tsx` (React island) + `MemoryView.tsx` (SVG). Pages in `src/pages/` (`python/` = course home + lessons, `[course].astro` = coming-soon pages, `index.astro` = hub).
+- Page wallpaper: faint code doodles (`src/assets/bg-doodles.svg` + `-dark.svg`, inlined into the CSS) on `body`, soft corner glow on a fixed `body::before` (`--doodles`, `--glow-*` in `global.css`). Cards keep solid backgrounds.
 - `src/site.ts` — base URL, analytics token, Kit form id (env-overridable; see README). SEO: `Base.astro` meta/OG/JSON-LD, `sitemap.xml.ts`, `robots.txt.ts`, share images `src/pages/og/[slug].png.ts` + `src/lib/og.ts`.
 
 ## Other courses (SQL, System Design, ML, Gen AI, AI Agents, LLMOps, MLOps, Scikit-learn, PyTorch, Keras, Hugging Face, LangGraph, pandas, PySpark, ML Coding Round, DSA, Statistics, Data Visualization, Data Engineering, AI Apps, NLP & Audio, LLM Frameworks, Problem Framing, Responsible AI, Dev Tools)
