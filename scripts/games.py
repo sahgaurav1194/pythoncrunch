@@ -3,14 +3,17 @@
   python3 -I scripts/games.py           # write src/generated/games/*.json
   python3 -I scripts/games.py --check   # fail if they are stale or a lesson link is broken
 
-- content/games/pointer-chase.json: each level's code runs under the visualizer tracer
+- content/games/pointer-chase.json and scope-escape.json: each level's code runs under the visualizer tracer
   (public/visualize/tracer.py). The right answer is whatever the last print really shows,
   and it must be exactly one of the authored choices. The frames feed the memory reveal.
 - content/games/join-puzzle.json: each round runs in SQLite. The answer is the list of
   (left id, right id) pairs the join really returns, plus the rows its SELECT shows.
+- content/games/print-order.json: each level runs for real; the answer is the printed lines in order
+  (they must be unique, so the learner can put them in order).
+- content/games/rank-rumble.json: each window expression and its "wrong" look-alikes run in SQLite;
+  the choices are their columns, which must all differ.
 
-The other three games (Big-O Race, Gradient Descent Golf, Scale the System) are pure
-TypeScript in src/lib/games/ and need no build step.
+The other games are pure TypeScript (src/lib/*.ts or the component) and need no build step.
 """
 import importlib.util
 import json
@@ -37,17 +40,17 @@ def lesson_ok(href):
     return (ROOT / "content" / course / f"{slug}.json").exists()
 
 
-def pointer_chase():
-    data = json.loads((SRC / "pointer-chase.json").read_text())
+def predict(name):
+    data = json.loads((SRC / f"{name}.json").read_text())
     levels = []
     for i, lv in enumerate(data["levels"], 1):
         frames = tracer.run_step(lv["code"], max_frames=60)
         out = frames[-1]["stdout"].rstrip("\n").split("\n")[-1]
         hits = [j for j, c in enumerate(lv["choices"]) if c == out]
         if len(hits) != 1:
-            sys.exit(f"pointer-chase level {i}: real output {out!r} must match exactly one choice {lv['choices']}")
+            sys.exit(f"{name} level {i}: real output {out!r} must match exactly one choice {lv['choices']}")
         if len(lv["code"].split("\n")) > 12:
-            sys.exit(f"pointer-chase level {i}: keep code to 12 lines")
+            sys.exit(f"{name} level {i}: keep code to 12 lines")
         levels.append({**lv, "answer": hits[0], "frames": frames})
     return {"levels": levels}
 
@@ -75,6 +78,39 @@ def join_puzzle():
     return {"tables": data["tables"], "rounds": rounds}
 
 
+def print_order():
+    import contextlib
+    import io
+    data = json.loads((SRC / "print-order.json").read_text())
+    levels = []
+    for i, lv in enumerate(data["levels"], 1):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            exec(compile(lv["code"], f"<print-order {i}>", "exec"), {"__name__": "__main__"})
+        lines = buf.getvalue().rstrip("\n").split("\n")
+        if len(set(lines)) != len(lines) or len(lines) < 3:
+            sys.exit(f"print-order level {i}: needs 3+ unique printed lines, got {lines}")
+        levels.append({**lv, "order": lines})
+    return {"levels": levels}
+
+
+def rank_rumble():
+    data = json.loads((SRC / "rank-rumble.json").read_text())
+    t = data["table"]
+    db = sqlite3.connect(":memory:")
+    db.execute(f"CREATE TABLE {t['name']} ({', '.join(t['cols'])})")
+    db.executemany(f"INSERT INTO {t['name']} VALUES ({', '.join('?' * len(t['cols']))})", t["rows"])
+    col = lambda e: [r[0] for r in db.execute(f"SELECT {e} FROM {t['name']} ORDER BY name")]
+    rows = [list(r) for r in db.execute(f"SELECT * FROM {t['name']} ORDER BY name")]
+    rounds = []
+    for i, r in enumerate(data["rounds"], 1):
+        cols = [col(r["expr"])] + [col(w) for w in r["wrong"]]
+        if len({json.dumps(c) for c in cols}) != len(cols):
+            sys.exit(f"rank-rumble round {i}: two choices give the same column {cols}")
+        rounds.append({**r, "sql": f"SELECT name, team, pts,\n  {r['expr']} AS x\nFROM {t['name']}\nORDER BY name;", "choices": cols})
+    return {"table": {**t, "rows": rows}, "rounds": rounds}
+
+
 def lessons_in(obj):
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -88,7 +124,8 @@ def lessons_in(obj):
 
 
 def main():
-    built = {"pointer-chase": pointer_chase(), "join-puzzle": join_puzzle()}
+    built = {"pointer-chase": predict("pointer-chase"), "scope-escape": predict("scope-escape"), "join-puzzle": join_puzzle(),
+             "print-order": print_order(), "rank-rumble": rank_rumble()}
     bad = [h for b in built.values() for h in lessons_in(b) if not lesson_ok(h)]
     if bad:
         sys.exit(f"games: broken lesson links {bad}")
@@ -105,7 +142,8 @@ def main():
             path.write_text(text)
     if stale:
         sys.exit(f"games: stale generated files {stale}; run npm run trace")
-    print(f"games: {len(built['pointer-chase']['levels'])} pointer levels, {len(built['join-puzzle']['rounds'])} join rounds" + (" (up to date)" if check else ""))
+    sizes = ", ".join(f"{k} {len(v.get('levels', v.get('rounds', [])))}" for k, v in built.items())
+    print(f"games: {sizes}" + (" (up to date)" if check else ""))
 
 
 if __name__ == "__main__":
