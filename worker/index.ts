@@ -8,8 +8,10 @@
 //   ASK_BURST        rate-limit binding: a few questions a minute per visitor
 // The counts live in one SQLite Durable Object (AskQuota). Chats themselves are never stored.
 import { DurableObject } from 'cloudflare:workers';
+import { handleAuth, type AuthEnv } from './auth';
+export { Accounts } from './auth';
 
-export interface Env {
+export interface Env extends AuthEnv {
   ASSETS: Fetcher;
   AI: Ai;
   ASK_QUOTA: DurableObjectNamespace<AskQuota>;
@@ -168,6 +170,11 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/api/ask') return ask(request, env);
+    if (url.pathname.startsWith('/api/')) {
+      const res = await handleAuth(request, env, url);
+      if (res) return res;
+      return new Response('Not found', { status: 404 });
+    }
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
