@@ -39,6 +39,11 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Certificates (`Certificate.astro` on course homes, canvas in `src/lib/certificate.ts`, unlocks when all lessons are done) and "📷 Share" step images (`src/lib/shareStep.ts`, from `PlayerShell`): both lazy-loaded on click.
 - Marketing drafts (emails, short-video scripts) in `docs/marketing/`; Gaurav sends/posts them himself.
 
+## App (PWA + Play Store)
+- Manifest `public/manifest.webmanifest`, icons `public/icons/` (drawn by `node scripts/icons.mjs`). Service worker source `src/pwa/sw.js`; `src/pwa/integration.mjs` writes `dist/sw.js` + `dist/offline-assets.json` after the build. Registered from `Base.astro` (prod only, after load). Pages network-first, `/_astro/*` and Pyodide (jsDelivr) cache-first; offline fallback `/offline/`.
+- "Save for offline" box `src/components/Offline.astro` on live course homes (lazy `src/lib/offline.ts`; Python also saves Pyodide core, keep `PY_BASE` in step with the workers). Saved list in localStorage `pc-offline`; hub shows "Offline ready ✓" and an install banner.
+- Android: `android/` is a Bubblewrap TWA (`dev.papacode.app`, opens papacode.dev). `.github/workflows/android.yml` builds the `.aab` (versionCode = run number), signs it with the `ANDROID_*` secrets and keeps it on a draft release. `public/.well-known/assetlinks.json` must list the upload key and the Play app-signing key SHA-256. Never commit keystores (public repo).
+
 ## Commands
 - `npm run trace` after editing any lesson. `npm run check` validates lessons, fails on stale generated files, then builds.
 - `npm run dev` for local preview. Deploy: Cloudflare Pages, build `npm run build`, output `dist`.

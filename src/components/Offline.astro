@@ -1,0 +1,62 @@
+---
+// "Save for offline" box on a live course home. Collects the course's pages from the page itself
+// (lesson list, cheat sheet, quizzes) and hands them to src/lib/offline.ts, loaded only on click.
+// Python courses also save the Pyodide engine so the practice editors and the visualizer run offline.
+import type { Course } from '../courses';
+interface Props { c: Pick<Course, 'key' | 'name'>; python?: boolean; extra?: string[] }
+const { c, python = false, extra = [] } = Astro.props;
+---
+<div class="box offline" id="offline" data-course={c.key} data-name={c.name} data-python={python ? '1' : ''} data-extra={extra.join(' ')}>
+  <h2 class="label">OFFLINE</h2>
+  <p class="offline-msg">Save every {c.name} lesson on this device{python ? ', plus the Python engine for practice and the visualizer' : ''}, then learn with no internet.</p>
+  <p class="offline-done" hidden><span class="pill offline-pill">Offline ready ✓</span> <span class="offline-when"></span></p>
+  <progress class="offline-bar" max="1" value="0" hidden></progress>
+  <div class="offline-actions">
+    <button type="button" class="iq-btn offline-save">Save for offline</button>
+    <button type="button" class="theme offline-remove" hidden>Remove</button>
+  </div>
+</div>
+<script>
+  const box = document.getElementById('offline');
+  if (box && !('serviceWorker' in navigator && 'caches' in window)) box.hidden = true;
+  else if (box) {
+    const key = box.dataset.course!, python = !!box.dataset.python;
+    const $ = <T extends HTMLElement>(s: string) => box.querySelector<T>(s)!;
+    const save = $<HTMLButtonElement>('.offline-save'), remove = $<HTMLButtonElement>('.offline-remove');
+    const bar = $<HTMLProgressElement>('.offline-bar'), msg = $('.offline-msg'), done = $('.offline-done');
+    const pages = () => [...new Set([
+      `/${key}/`,
+      ...[...document.querySelectorAll<HTMLAnchorElement>('.lesson-list a, .sheet-link, .part-quiz')].map((a) => a.getAttribute('href')!),
+      ...(box.dataset.extra || '').split(' ').filter(Boolean),
+    ].filter((h) => h.startsWith('/')))];
+    const show = (saved?: { at: string }) => {
+      done.hidden = !saved;
+      remove.hidden = !saved;
+      save.textContent = saved ? 'Update offline copy' : 'Save for offline';
+      if (saved) $('.offline-when').textContent = `Saved ${saved.at}.`;
+    };
+    let saved: { at: string } | undefined;
+    try { saved = JSON.parse(localStorage.getItem('pc-offline') || '{}')[key]; } catch {}
+    // The browser may have cleared storage since: trust the cache, not just the note.
+    if (saved) caches.match(`/${key}/`).then((r) => show(r ? saved : undefined)); else show();
+    save.addEventListener('click', async () => {
+      save.disabled = true; bar.hidden = false; bar.value = 0;
+      const old = msg.textContent;
+      try {
+        await navigator.serviceWorker.ready;
+        const { saveCourse } = await import('../lib/offline');
+        const list = pages();
+        await saveCourse(key, box.dataset.name!, list, python, (d, t) => { bar.value = d / t; msg.textContent = `Saving… ${Math.round((100 * d) / t)}%`; });
+        msg.textContent = old;
+        show({ at: new Date().toISOString().slice(0, 10) });
+      } catch (e) {
+        msg.textContent = String((e as Error).message || e);
+      } finally { save.disabled = false; bar.hidden = true; }
+    });
+    remove.addEventListener('click', async () => {
+      const { removeCourse } = await import('../lib/offline');
+      await removeCourse(key, pages());
+      show();
+    });
+  }
+</script>
