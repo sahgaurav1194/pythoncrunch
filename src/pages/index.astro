@@ -82,7 +82,7 @@ const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outli
         <ul class="hub-grid">
           {COURSES.filter((c) => c.group === g.key).map((c) => (
             <li data-search={search(c)}>
-              <a class="hub-card" href={`/${c.key}/`} style={`--card:${c.color}`}>
+              <a class="hub-card" href={`/${c.key}/`} data-key={c.key} style={`--card:${c.color}`}>
                 <div class="hub-card-top">
                   <span class="hub-icon" aria-hidden="true">{c.icon}</span>
                   <span class:list={['pill', c.status === 'live' ? 'sage' : 'soon']}>
@@ -131,6 +131,11 @@ const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outli
         ))}
       </ol>
     </section>
+    <div class="install" id="pc-install" role="region" aria-label="Install the app" hidden>
+      <p class="install-text"><b>Get the PapaCode app.</b> Opens full screen, keeps your saved courses offline.</p>
+      <button type="button" class="iq-btn install-go">Install</button>
+      <button type="button" class="x" aria-label="Not now">×</button>
+    </div>
     <Signup compact heading="GET NEW COURSES BY EMAIL" text="One short email when a new Papa course or new lessons land. No spam, unsubscribe any time." />
   </section>
   <script>
@@ -160,5 +165,44 @@ const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outli
       apply();
     }));
     q.addEventListener('input', apply);
+
+    // "Offline ready ✓" on courses saved with "Save for offline" (src/lib/offline.ts), if still cached.
+    let saved: Record<string, unknown> = {};
+    try { saved = JSON.parse(localStorage.getItem('pc-offline') || '{}'); } catch {}
+    for (const key of Object.keys(saved)) {
+      caches?.match(`/${key}/`).then((r) => {
+        const card = document.querySelector(`.hub-card[data-key="${key}"]`);
+        if (!r || !card) return;
+        const pill = Object.assign(document.createElement('span'), { className: 'pill offline-pill', textContent: 'Offline ready ✓' });
+        card.querySelector('.go')?.before(pill);
+      });
+    }
+
+    // Install banner: Chrome/Android gives us an install prompt; iPhone needs Share → Add to Home Screen.
+    const bar = document.getElementById('pc-install')!;
+    const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
+    let dismissed = false;
+    try { dismissed = !!localStorage.getItem('pc-install-no'); } catch {}
+    if (!standalone && !dismissed) {
+      const go = bar.querySelector<HTMLButtonElement>('.install-go')!;
+      let prompt: (Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }) | null = null;
+      addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e as typeof prompt; bar.hidden = false; });
+      addEventListener('appinstalled', () => { bar.hidden = true; });
+      go.addEventListener('click', async () => {
+        if (!prompt) return;
+        await prompt.prompt();
+        if ((await prompt.userChoice).outcome === 'accepted') bar.hidden = true;
+        prompt = null;
+      });
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS/.test(navigator.userAgent)) {
+        bar.querySelector('.install-text')!.innerHTML = '<b>Get the PapaCode app:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>.';
+        go.hidden = true;
+        bar.hidden = false;
+      }
+      bar.querySelector('.x')!.addEventListener('click', () => {
+        bar.hidden = true;
+        try { localStorage.setItem('pc-install-no', '1'); } catch {}
+      });
+    }
   </script>
 </Base>
