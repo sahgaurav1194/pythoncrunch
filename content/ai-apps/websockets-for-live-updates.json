@@ -1,0 +1,69 @@
+{
+ "slug": "websockets-for-live-updates",
+ "part": 0,
+ "order": 10,
+ "title": "WebSockets for live updates",
+ "summary": "WebSockets keep one connection open in both directions, for chat, live dashboards and collaborative apps. Server-sent events are simpler when only the server pushes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "An echo socket",
+   "code": "app = FastAPI()\n@app.websocket(\"/ws\")\nasync def ws(sock: WebSocket):\n    await sock.accept()\n    try:\n        while True:\n            msg = await sock.receive_text()\n            await sock.send_text(f\"echo: {msg}\")\n    except WebSocketDisconnect:\n        pass\nwith TestClient(app).websocket_connect(\"/ws\") as s:\n    for text in [\"hi\", \"again\"]:\n        s.send_text(text); print(s.receive_text())\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "One connection, many messages in both directions."
+    }
+   ],
+   "explain": {
+    "beginner": "After a single handshake, client and server can both send messages any time on the same connection.",
+    "interview": "Starts as HTTP Upgrade; then frames flow both ways. Long-lived connections need sticky load balancing or a pub/sub backplane (Redis) across servers."
+   },
+   "takeaway": "WebSockets: one long-lived, two-way connection after an HTTP upgrade.",
+   "interview": {
+    "q": "How do you scale WebSocket servers horizontally?",
+    "a": "Use a pub/sub backplane (Redis, NATS) so a message published on one server reaches clients connected to others, with load balancers that support long-lived connections."
+   }
+  },
+  {
+   "title": "Broadcast to a room",
+   "setup": "app = FastAPI()\nroom: list[WebSocket] = []\n",
+   "code": "@app.websocket(\"/room\")\nasync def chat(sock: WebSocket):\n    await sock.accept(); room.append(sock)\n    try:\n        while True:\n            text = await sock.receive_text()\n            for peer in room:\n                await peer.send_text(text)\n    except WebSocketDisconnect:\n        room.remove(sock)\ncn = TestClient(app).websocket_connect\nwith cn(\"/room\") as a, cn(\"/room\") as b:\n    a.send_text(\"hello room\"); print(\"b got:\", b.receive_text())\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "A message from one client is pushed to everyone in the room."
+    }
+   ],
+   "explain": {
+    "beginner": "When one person sends a message, the server forwards it to everyone connected.",
+    "interview": "Track connections, remove them on disconnect, and handle backpressure (slow clients). Authenticate during the handshake (token in query or cookie)."
+   },
+   "takeaway": "Keep a set of connections, broadcast to it and clean up on disconnect.",
+   "interview": {
+    "q": "How do you authenticate a WebSocket connection?",
+    "a": "During the handshake, using a cookie or a short-lived token in the query string or first message, since browsers can't set custom headers on WebSocket requests."
+   }
+  },
+  {
+   "title": "WebSockets vs SSE vs polling",
+   "code": "opts = {\"polling\": \"simple, wasteful, delayed\",\n        \"SSE\": \"server -> client stream over HTTP, auto-reconnect\",\n        \"WebSocket\": \"two-way, low latency, more infra work\"}\nfor k, v in opts.items():\n    print(f\"{k:10} {v}\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "LLM token streaming usually uses SSE; chat and games use WebSockets."
+    }
+   ],
+   "explain": {
+    "beginner": "Pick polling for rare updates, server-sent events for one-way streams like AI answers, and WebSockets for true two-way chat.",
+    "interview": "SSE works over plain HTTP, through most proxies, with built-in reconnect, which is why LLM APIs stream with it."
+   },
+   "takeaway": "SSE for one-way streams (LLM tokens); WebSockets for two-way interaction.",
+   "interview": {
+    "q": "Why do most LLM APIs stream with server-sent events rather than WebSockets?",
+    "a": "Streaming is one-way, and SSE runs over standard HTTP with simple reconnects and proxy support, without the complexity of a two-way socket."
+   }
+  }
+ ],
+ "setup": "from fastapi import FastAPI, WebSocket, WebSocketDisconnect\nfrom fastapi.testclient import TestClient\n"
+}

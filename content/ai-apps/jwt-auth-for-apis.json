@@ -1,0 +1,69 @@
+{
+ "slug": "jwt-auth-for-apis",
+ "part": 0,
+ "order": 8,
+ "title": "JWT auth for APIs",
+ "summary": "A JSON Web Token is a signed, base64url-encoded set of claims. The API checks the signature and expiry on each request, so it needs no session lookup.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Make and read a token",
+   "code": "claims = {\"sub\": \"asha\", \"role\": \"admin\", \"exp\": FAR}\ntoken = jwt.encode(claims, SECRET, algorithm=\"HS256\")\nprint(token.count(\".\"), \"dots: header.payload.signature\")\nprint(jwt.get_unverified_header(token))\nprint(jwt.decode(token, SECRET, algorithms=[\"HS256\"]))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Anyone can read the payload; only the secret holder can sign it."
+    }
+   ],
+   "explain": {
+    "beginner": "A JWT is three parts: a header, the claims, and a signature that proves the server issued it.",
+    "interview": "The payload is only encoded, not encrypted: never put secrets in it. HS256 uses one shared secret; RS256/ES256 sign with a private key and verify with a public key (JWKS)."
+   },
+   "takeaway": "JWT = header.payload.signature; payloads are readable, so never store secrets in them.",
+   "interview": {
+    "q": "Is the payload of a JWT encrypted?",
+    "a": "No, it's base64url-encoded and anyone can read it; the signature only prevents tampering. Use JWE if you need encryption."
+   }
+  },
+  {
+   "title": "Tampering and expiry",
+   "code": "forged = enc({\"sub\": \"asha\", \"role\": \"admin\", \"exp\": FAR}, key=\"guess\")\nold = enc({\"sub\": \"asha\", \"exp\": 1})\nfor t in [forged, old]:\n    try:\n        jwt.decode(t, SECRET, algorithms=[\"HS256\"])\n    except jwt.PyJWTError as e:\n        print(type(e).__name__)\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Wrong signature and past expiry are both rejected."
+    }
+   ],
+   "explain": {
+    "beginner": "A token signed with the wrong key, or one that has expired, fails verification.",
+    "interview": "Always pin algorithms (never accept \"none\"), check exp, and validate aud and iss. Keep access tokens short-lived and use refresh tokens; revocation needs a denylist or short expiry."
+   },
+   "takeaway": "Pin algorithms and verify signature, exp, aud and iss on every request.",
+   "interview": {
+    "q": "How do you revoke a JWT before it expires?",
+    "a": "Keep access tokens short-lived and use refresh tokens you can revoke, or maintain a denylist of token ids (jti) checked on each request."
+   }
+  },
+  {
+   "title": "Protect a FastAPI route",
+   "setup": "bearer = HTTPBearer()\n",
+   "code": "def user(cred: HTTPAuthorizationCredentials = Depends(bearer)):\n    try:\n        return jwt.decode(cred.credentials, SECRET, [\"HS256\"])\n    except jwt.PyJWTError:\n        raise HTTPException(401, \"invalid token\")\napp = FastAPI()\n@app.get(\"/admin\")\ndef admin(u: dict = Depends(user)):\n    if u.get(\"role\") != \"admin\":\n        raise HTTPException(403, \"admins only\")\n    return {\"hello\": u[\"sub\"]}\ntok = enc({\"sub\": \"asha\", \"role\": \"admin\", \"exp\": FAR})\nauth = {\"Authorization\": f\"Bearer {tok}\"}\nprint(TestClient(app).get(\"/admin\", headers=auth).json())\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "401 = who are you? 403 = I know you, but you can't do this."
+    }
+   ],
+   "explain": {
+    "beginner": "The route reads the token from the Authorization header, verifies it, then checks the role.",
+    "interview": "Authentication (401) vs authorization (403). In production, verify tokens from your identity provider using its JWKS public keys."
+   },
+   "takeaway": "401 for missing/invalid tokens, 403 for valid users without permission.",
+   "interview": {
+    "q": "401 vs 403?",
+    "a": "401 Unauthorized means the request isn't authenticated (missing or invalid credentials); 403 Forbidden means the user is known but lacks permission."
+   }
+  }
+ ],
+ "setup": "import jwt\nfrom fastapi import FastAPI, Depends, HTTPException\nfrom fastapi.security import HTTPBearer, HTTPAuthorizationCredentials\nfrom fastapi.testclient import TestClient\nSECRET = \"demo-secret-change-me-at-least-32-bytes\"\nFAR = 4102444800\ndef enc(claims, key=SECRET):\n    return jwt.encode(claims, key, algorithm=\"HS256\")\n"
+}
