@@ -1,0 +1,70 @@
+{
+ "slug": "pca-from-scratch",
+ "part": 1,
+ "order": 7,
+ "title": "PCA from scratch",
+ "summary": "PCA finds the directions of greatest variance. Centre the data, take the covariance's eigenvectors (or the SVD), and project onto the top ones.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Centre and covariance",
+   "code": "Xc = X - X.mean(axis=0)\nC = Xc.T @ Xc / (len(X) - 1)\nvals, vecs = np.linalg.eigh(C)\norder = vals.argsort()[::-1]\nvals, vecs = vals[order], vecs[:, order]\nprint(vals.round(3))\nprint((vals / vals.sum()).round(3))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "The first component explains most of the variance."
+    }
+   ],
+   "explain": {
+    "beginner": "Shift the data so each column averages zero, measure how columns vary together, then find the main directions of spread.",
+    "interview": "eigh for symmetric matrices returns ascending eigenvalues, so sort descending. Explained variance ratio = eigenvalue / sum. Always centre; scale too if units differ."
+   },
+   "takeaway": "PCA = eigenvectors of the centred covariance, sorted by eigenvalue.",
+   "interview": {
+    "q": "Why must you centre data before PCA?",
+    "a": "PCA finds directions of variance around the mean; without centring, the first component points toward the mean instead of the main spread."
+   }
+  },
+  {
+   "title": "Project and reconstruct",
+   "setup": "Xc = X - X.mean(axis=0)\nvals, vecs = np.linalg.eigh(Xc.T @ Xc / (len(X) - 1))\nvecs = vecs[:, vals.argsort()[::-1]]\n",
+   "code": "W = vecs[:, :1]\nZ = Xc @ W\nX_back = Z @ W.T + X.mean(axis=0)\nprint(Z.shape)\nprint(round(float(((X - X_back) ** 2).mean()), 4))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "One number per row keeps most information; the error is small."
+    }
+   ],
+   "explain": {
+    "beginner": "Keep just the main direction: each row becomes one number. Mapping back loses only a little detail.",
+    "interview": "Projection Z = Xc W; reconstruction Z Wᵀ + mean. Reconstruction error equals the sum of dropped eigenvalues (scaled)."
+   },
+   "takeaway": "Project with Xc @ W; reconstruct with Z @ W.T + mean.",
+   "interview": {
+    "q": "How do you choose the number of PCA components?",
+    "a": "Keep enough to explain a target share of variance (say 95%), look for an elbow in the scree plot, or tune it for the downstream task."
+   }
+  },
+  {
+   "title": "SVD route matches sklearn",
+   "setup": "Xc = X - X.mean(axis=0)\n",
+   "code": "U, S, Vt = np.linalg.svd(Xc, full_matrices=False)\nratio = S ** 2 / (S ** 2).sum()\nfrom sklearn.decomposition import PCA\nsk = PCA().fit(X)\nprint(ratio.round(3), sk.explained_variance_ratio_.round(3))\nprint(np.allclose(np.abs(Vt), np.abs(sk.components_)))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Same components up to sign: SVD of centred data is how sklearn does it."
+    }
+   ],
+   "explain": {
+    "beginner": "Another way to get the same directions is SVD, which is what libraries use.",
+    "interview": "SVD avoids forming XᵀX (better numerics). Component signs are arbitrary. Randomised SVD scales to large matrices."
+   },
+   "takeaway": "SVD of centred X gives the same components (up to sign) more stably.",
+   "interview": {
+    "q": "Why compute PCA with SVD rather than the covariance matrix?",
+    "a": "SVD works on the centred data directly, avoiding squaring the condition number when forming XᵀX, so it is more numerically stable."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nrng = np.random.default_rng(0)\nz = rng.normal(size=(200, 1))\nX = np.hstack([z, 0.5 * z + 0.1 * rng.normal(size=(200, 1)),\n               rng.normal(0, 0.2, (200, 1))])\n"
+}
