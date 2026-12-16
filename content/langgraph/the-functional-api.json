@@ -1,0 +1,68 @@
+{
+ "slug": "the-functional-api",
+ "part": 3,
+ "order": 5,
+ "title": "The functional API: entrypoint and task",
+ "summary": "Instead of drawing nodes and edges, the functional API lets you write ordinary Python with @entrypoint and @task, still getting checkpoints, parallel tasks and interrupts.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Tasks and an entrypoint",
+   "code": "@task\ndef outline(topic: str) -> list[str]:\n    return [f\"What is {topic}\", f\"Why {topic} matters\"]\n@task\ndef write(section: str) -> str:\n    return section.upper()\n@entrypoint(checkpointer=InMemorySaver())\ndef blog(topic: str) -> str:\n    parts = outline(topic).result()\n    futures = [write(p) for p in parts]\n    return \" | \".join(f.result() for f in futures)\nprint(blog.invoke(\"graphs\", {\"configurable\": {\"thread_id\": \"1\"}}))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Calling a task returns a future; tasks can run in parallel."
+    }
+   ],
+   "explain": {
+    "beginner": "Write a normal function; mark the steps as tasks. LangGraph runs and records each one.",
+    "interview": "@task results are checkpointed, so on resume completed tasks aren't re-run. Futures allow fan-out like Send in the graph API."
+   },
+   "takeaway": "@entrypoint + @task give checkpointed, parallel steps in plain Python.",
+   "interview": {
+    "q": "Graph API vs functional API in LangGraph?",
+    "a": "The graph API makes structure explicit with nodes and edges (good for visualisation and complex routing); the functional API uses normal control flow with tasks, simpler for linear or loop-heavy logic."
+   }
+  },
+  {
+   "title": "Short-term memory with previous",
+   "code": "@entrypoint(checkpointer=InMemorySaver())\ndef counter(n: int, *, previous: int | None = None) -> int:\n    total = (previous or 0) + n\n    return total\ncfg = {\"configurable\": {\"thread_id\": \"c\"}}\nprint(counter.invoke(5, cfg), counter.invoke(3, cfg))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "previous holds the last return value for this thread."
+    }
+   ],
+   "explain": {
+    "beginner": "The function can see what it returned last time in the same thread, so it can keep a running total.",
+    "interview": "previous gives per-thread memory; entrypoint.final(value=..., save=...) separates what's returned from what's saved."
+   },
+   "takeaway": "previous injects the thread's last saved value into an entrypoint.",
+   "interview": {
+    "q": "How does the functional API keep state between calls?",
+    "a": "With a checkpointer, the entrypoint receives the previous return value for the thread via the previous parameter."
+   }
+  },
+  {
+   "title": "Retry a flaky task",
+   "code": "from langgraph.types import RetryPolicy\ncalls = {\"n\": 0}\n@task(retry_policy=RetryPolicy(max_attempts=3, initial_interval=0.01,\n                               retry_on=ConnectionError))\ndef flaky() -> str:\n    calls[\"n\"] += 1\n    if calls[\"n\"] < 3:\n        raise ConnectionError(\"API timeout\")\n    return \"ok\"\n@entrypoint()\ndef run(job: str) -> str:\n    return flaky().result()\nprint(run.invoke(\"go\"), \"after\", calls[\"n\"], \"attempts\")\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "The task fails twice, then succeeds on the third try."
+    }
+   ],
+   "explain": {
+    "beginner": "If a step fails because of a temporary error, LangGraph can try it again automatically.",
+    "interview": "RetryPolicy has max_attempts, backoff and retry_on (exception filter). Make retried steps idempotent so repeating them is safe."
+   },
+   "takeaway": "RetryPolicy retries failed tasks; keep them idempotent.",
+   "interview": {
+    "q": "Why should retried steps be idempotent?",
+    "a": "A retry may repeat work that partly succeeded; idempotent steps produce the same result and side effects when run more than once."
+   }
+  }
+ ],
+ "setup": "from langgraph.func import entrypoint, task\nfrom langgraph.checkpoint.memory import InMemorySaver\n"
+}

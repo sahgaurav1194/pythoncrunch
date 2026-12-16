@@ -1,0 +1,69 @@
+{
+ "slug": "error-handling-in-agent-graphs",
+ "part": 3,
+ "order": 6,
+ "title": "Error handling in agent graphs",
+ "summary": "Tools fail, models return bad output and APIs time out. Robust graphs retry transient errors, feed tool errors back to the model and cap loops.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Node-level retry",
+   "code": "class S(TypedDict):\n    out: str\ntries = {\"n\": 0}\ndef call_api(s: S):\n    tries[\"n\"] += 1\n    if tries[\"n\"] < 2:\n        raise TimeoutError(\"slow upstream\")\n    return {\"out\": \"data\"}\ng = StateGraph(S)\npol = RetryPolicy(max_attempts=3, initial_interval=0.01,\n                  retry_on=TimeoutError)\ng.add_node(\"api\", call_api, retry_policy=pol)\ng.add_edge(START, \"api\"); g.add_edge(\"api\", END)\nprint(g.compile().invoke({\"out\": \"\"}), tries[\"n\"])\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "A retry policy on the node absorbs one timeout."
+    }
+   ],
+   "explain": {
+    "beginner": "Give a node a retry policy and short glitches are retried automatically.",
+    "interview": "Retry transient errors (timeouts, 429, 5xx) with exponential backoff and jitter; don't retry validation or auth errors."
+   },
+   "takeaway": "Retry transient errors with backoff; fail fast on permanent ones.",
+   "interview": {
+    "q": "Which errors should an agent retry?",
+    "a": "Transient ones like timeouts, rate limits (429) and server errors (5xx), with backoff; not permanent ones like bad requests or auth failures."
+   }
+  },
+  {
+   "title": "Tool errors as messages",
+   "setup": "from langchain_core.tools import tool\nfrom langgraph.prebuilt import ToolNode\nfrom langgraph.graph import MessagesState\nfrom langchain_core.messages import AIMessage\n",
+   "code": "@tool\ndef divide(a: float, b: float) -> float:\n    \"\"\"Divide a by b.\"\"\"\n    return a / b\ng = StateGraph(MessagesState)\ng.add_node(\"tools\", ToolNode([divide], handle_tool_errors=True))\ng.add_edge(START, \"tools\"); g.add_edge(\"tools\", END)\ntc = {\"name\": \"divide\", \"args\": {\"a\": 1, \"b\": 0}, \"id\": \"x\"}\nout = g.compile().invoke({\"messages\": [AIMessage(\"\", tool_calls=[tc])]})\nprint(out[\"messages\"][-1].content[:60])\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "The exception becomes a ToolMessage, so the model can try again."
+    }
+   ],
+   "explain": {
+    "beginner": "When a tool crashes, the error is sent back to the model as a message, so it can fix its call.",
+    "interview": "With handle_tool_errors=True, ToolNode returns the error text as a ToolMessage (by default recent versions only catch bad-argument errors). Validate arguments with schemas and give helpful error messages."
+   },
+   "takeaway": "Return tool errors to the model as messages so it can self-correct.",
+   "interview": {
+    "q": "How should an agent handle a tool that raises an exception?",
+    "a": "Catch it and return the error as the tool result so the model can adjust its arguments or choose another approach, with a cap on retries."
+   }
+  },
+  {
+   "title": "Cap runaway loops",
+   "code": "class L(TypedDict):\n    n: int\ng = StateGraph(L)\ng.add_node(\"think\", lambda s: {\"n\": s[\"n\"] + 1})\ng.add_edge(START, \"think\")\ng.add_conditional_edges(\"think\", lambda s: \"think\")\ntry:\n    g.compile().invoke({\"n\": 0}, {\"recursion_limit\": 5})\nexcept GraphRecursionError as e:\n    print(type(e).__name__)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "The recursion limit stops an agent that never decides to finish."
+    }
+   ],
+   "explain": {
+    "beginner": "If an agent keeps looping, the recursion limit stops it after a set number of steps.",
+    "interview": "Set recursion_limit per run; also cap tool calls and tokens, and add a fallback answer or human handoff when limits hit."
+   },
+   "takeaway": "recursion_limit caps steps; add a graceful fallback when it triggers.",
+   "interview": {
+    "q": "How do you stop an agent from looping forever?",
+    "a": "Set a recursion or step limit, cap tool calls and budget, detect repeated actions, and route to a fallback or human when limits are hit."
+   }
+  }
+ ],
+ "setup": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.types import RetryPolicy\nfrom langgraph.errors import GraphRecursionError\n"
+}
