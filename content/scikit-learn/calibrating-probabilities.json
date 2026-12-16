@@ -1,0 +1,74 @@
+{
+ "slug": "calibrating-probabilities",
+ "part": 4,
+ "order": 6,
+ "title": "Calibrating predicted probabilities",
+ "summary": "A model can rank well yet output wrong probabilities. Calibration curves show the gap; CalibratedClassifierCV fixes it with Platt scaling or isotonic regression.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "An over-confident model",
+   "code": "nb = GaussianNB().fit(Xtr, ytr)\np = nb.predict_proba(Xte)[:, 1]\nfrac, mean_p = calibration_curve(yte, p, n_bins=5)\nprint(mean_p.round(2))\nprint(frac.round(2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Predicted probabilities vs actual positive rates per bin: they don't match."
+    }
+   ],
+   "explain": {
+    "beginner": "When the model says \"90% sure\", it should be right about 90% of the time. Here it isn't.",
+    "interview": "Naive Bayes with redundant features is over-confident. Boosted trees and SVMs also need calibration; logistic regression is usually close."
+   },
+   "takeaway": "A calibration curve compares predicted probability with the observed rate per bin.",
+   "interview": {
+    "q": "What does a calibration curve show?",
+    "a": "For bins of predicted probability, the actual fraction of positives; a perfectly calibrated model lies on the diagonal."
+   }
+  },
+  {
+   "title": "Calibrate with cross-validation",
+   "setup": "nb = GaussianNB().fit(Xtr, ytr)\np = nb.predict_proba(Xte)[:, 1]\n",
+   "code": "cal = CalibratedClassifierCV(GaussianNB(), method=\"isotonic\", cv=5)\npc = cal.fit(Xtr, ytr).predict_proba(Xte)[:, 1]\nb = brier_score_loss\nprint(round(b(yte, p), 4), round(b(yte, pc), 4))\nprint(round(roc_auc_score(yte, p), 3), round(roc_auc_score(yte, pc), 3))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Brier score (lower is better) drops after calibration."
+    },
+    {
+     "to": 5,
+     "say": "AUC barely changes: calibration fixes probabilities, not ranking."
+    }
+   ],
+   "explain": {
+    "beginner": "Calibration learns a mapping from raw scores to honest probabilities. Ranking stays about the same.",
+    "interview": "Platt (sigmoid) needs little data; isotonic is flexible but needs more and can overfit. Fit the calibrator on data not used to train the model (cv does this)."
+   },
+   "takeaway": "Calibration improves Brier/log loss while leaving AUC almost unchanged.",
+   "interview": {
+    "q": "Platt scaling vs isotonic regression?",
+    "a": "Platt fits a sigmoid (2 parameters), good with little data; isotonic fits a free monotone step function, more flexible but needs more data."
+   }
+  },
+  {
+   "title": "When it matters",
+   "code": "price, cost = 100, 30\nfor name, q in [(\"raw\", p), (\"calibrated\", pc)]:\n    send = q * price > cost\n    print(name, send.sum(), round((yte[send] * price - cost).sum()))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Calibrated scores pick a bit better here; badly calibrated models lose more."
+    }
+   ],
+   "setup": "p = GaussianNB().fit(Xtr, ytr).predict_proba(Xte)[:, 1]\ncal = CalibratedClassifierCV(GaussianNB(), method=\"isotonic\", cv=5)\npc = cal.fit(Xtr, ytr).predict_proba(Xte)[:, 1]\n",
+   "explain": {
+    "beginner": "If you decide using \"probability × value > cost\", wrong probabilities mean wrong decisions.",
+    "interview": "Calibration matters for expected-value decisions, risk scores, combining models and thresholds that must mean something. Ranking-only uses (top-k) care less."
+   },
+   "takeaway": "Calibrate when probabilities feed decisions, prices or risk; ranking-only uses care less.",
+   "interview": {
+    "q": "When do you need calibrated probabilities?",
+    "a": "When the probability itself is used, for expected-value decisions, risk scores shown to users, or combining model outputs; not when you only rank."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.datasets import make_classification\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.calibration import CalibratedClassifierCV, calibration_curve\nfrom sklearn.metrics import brier_score_loss, roc_auc_score\nX, y = make_classification(n_samples=4000, n_features=20, n_informative=6,\n                           n_redundant=10, random_state=0)\nXtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.5, random_state=0)\n"
+}
