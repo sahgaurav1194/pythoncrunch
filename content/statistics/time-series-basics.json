@@ -1,0 +1,80 @@
+{
+ "slug": "time-series-basics",
+ "part": 5,
+ "order": 5,
+ "title": "Time series: trend, seasonality and ARIMA",
+ "summary": "Time series need their own tools: decompose trend and seasonality, check stationarity, read autocorrelation and fit models like ARIMA.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Decompose",
+   "code": "d = seasonal_decompose(y, model=\"additive\", period=12)\nprint(d.trend.dropna().iloc[[0, -1]].round(1).tolist())\nprint(d.seasonal.iloc[:12].round(1).tolist())\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "The trend rises steadily over the ten years."
+    },
+    {
+     "to": 3,
+     "say": "The seasonal part repeats every 12 months."
+    }
+   ],
+   "explain": {
+    "beginner": "A time series can be split into a long-term trend, a repeating seasonal pattern and leftover noise.",
+    "interview": "Additive when seasonal swings are constant; multiplicative when they grow with the level (or log the series). STL is a robust modern decomposition."
+   },
+   "takeaway": "Decompose into trend + seasonality + residual; multiplicative if swings scale with level.",
+   "interview": {
+    "q": "Additive vs multiplicative seasonality?",
+    "a": "Additive: seasonal effects are constant in size. Multiplicative: they scale with the level of the series, often handled by taking logs."
+   }
+  },
+  {
+   "title": "Stationarity and differencing",
+   "code": "print(round(adfuller(y)[1], 3))\ndy = y.diff().dropna()\nprint(round(adfuller(dy)[1], 4))\nprint(np.round(acf(dy, nlags=12)[[1, 6, 12]], 2))\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "A high p-value: the trending series is not stationary."
+    },
+    {
+     "to": 3,
+     "say": "After differencing once, it is."
+    },
+    {
+     "to": 4,
+     "say": "Autocorrelation peaks again at lag 12: yearly seasonality."
+    }
+   ],
+   "explain": {
+    "beginner": "Many models need a series whose average and spread don't drift. Differencing (today minus yesterday) usually removes a trend.",
+    "interview": "ADF test: null = unit root (non-stationary). ACF and PACF guide AR and MA orders; seasonal differencing at lag 12 removes yearly patterns."
+   },
+   "takeaway": "Difference to remove trends; ADF tests stationarity; ACF spikes reveal seasonality.",
+   "interview": {
+    "q": "Why do ARIMA models need stationarity?",
+    "a": "Their parameters assume a stable mean and autocorrelation structure over time; differencing (the I in ARIMA) removes trends to achieve this."
+   }
+  },
+  {
+   "title": "Fit SARIMA and forecast",
+   "code": "from statsmodels.tsa.statespace.sarimax import SARIMAX\ntrain, test = y[:108], y[108:]\nm = SARIMAX(train, order=(1, 1, 1), seasonal_order=(0, 1, 1, 12))\nm = m.fit(disp=0)\nfc = m.forecast(12)\nmae = (fc - test).abs().mean()\nnaive = (train.iloc[-12:].values - test.values).__abs__().mean()\nprint(round(mae, 2), round(naive, 2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "SARIMA beats the seasonal-naive baseline (repeat last year)."
+    }
+   ],
+   "explain": {
+    "beginner": "The model learns from the first nine years and forecasts the tenth. We compare it with simply repeating last year.",
+    "interview": "Always compare with naive and seasonal-naive baselines and use time-based splits (no shuffling). Prophet, ETS and gradient boosting with lag features are common alternatives."
+   },
+   "takeaway": "Forecast with a time-based split and always beat a seasonal-naive baseline.",
+   "interview": {
+    "q": "What baseline should every forecast beat?",
+    "a": "A naive forecast (last value) or seasonal-naive (same period last season); if a model can't beat it on a time-based holdout, it adds no value."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nfrom statsmodels.tsa.seasonal import seasonal_decompose\nfrom statsmodels.tsa.stattools import adfuller, acf\nrng = np.random.default_rng(4)\nt = np.arange(120)\ny = pd.Series(100 + 0.8 * t + 10 * np.sin(2 * np.pi * t / 12) + rng.normal(0, 3, 120),\n              index=pd.date_range(\"2016-01-01\", periods=120, freq=\"MS\"))\n"
+}

@@ -1,0 +1,69 @@
+{
+ "slug": "uplift-modeling",
+ "part": 3,
+ "order": 6,
+ "title": "Uplift modeling: who to treat",
+ "summary": "An A/B test gives one average effect. Uplift models estimate the effect per customer, so you target people whose behaviour the treatment actually changes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Average effect hides groups",
+   "code": "ate = df[df.treat == 1].buy.mean() - df[df.treat == 0].buy.mean()\nprint(\"average lift\", round(ate, 3))\nyoung = df.age < 35\nfor name, m in [(\"young\", young), (\"older\", ~young)]:\n    g = df[m]\n    diff = g[g.treat == 1].buy.mean() - g[g.treat == 0].buy.mean()\n    print(name, round(diff, 3))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "The coupon works on young customers and does nothing for older ones."
+    }
+   ],
+   "explain": {
+    "beginner": "The overall lift looks modest, but it's all coming from one group.",
+    "interview": "Heterogeneous treatment effects; the CATE (conditional average treatment effect) varies with features. Segment analysis must be pre-registered or validated to avoid fishing."
+   },
+   "takeaway": "Average effects can hide groups where treatment works and groups where it doesn't.",
+   "interview": {
+    "q": "What is a conditional average treatment effect?",
+    "a": "The average effect of a treatment for units with specific features, E[Y(1) - Y(0) | X = x], which can differ across segments."
+   }
+  },
+  {
+   "title": "T-learner",
+   "code": "X = df[[\"age\"]]\nt, c = df.treat == 1, df.treat == 0\ngb = GradientBoostingClassifier\nm1 = gb(random_state=0).fit(X[t], df.buy[t])\nm0 = gb(random_state=0).fit(X[c], df.buy[c])\ngrid = pd.DataFrame({\"age\": [25, 45, 65]})\nuplift = m1.predict_proba(grid)[:, 1] - m0.predict_proba(grid)[:, 1]\nprint(np.round(uplift, 3))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Predicted uplift is high for a 25-year-old and near zero for older ages."
+    }
+   ],
+   "explain": {
+    "beginner": "Train one model on treated customers and one on untreated; the difference in their predictions is each person's uplift.",
+    "interview": "Meta-learners: S-learner (one model with treatment feature), T-learner (two models), X-learner, plus causal forests and uplift trees. Needs randomized data or strong unconfoundedness."
+   },
+   "takeaway": "T-learner: model treated and control separately; uplift = difference of predictions.",
+   "interview": {
+    "q": "How does a T-learner estimate uplift?",
+    "a": "It fits separate outcome models for treated and control groups and estimates each unit's uplift as the difference between the two models' predictions."
+   }
+  },
+  {
+   "title": "Target by uplift, not by propensity",
+   "setup": "X = df[[\"age\"]]\nt, c = df.treat == 1, df.treat == 0\ngb = GradientBoostingClassifier\nm1 = gb(random_state=0).fit(X[t], df.buy[t])\nm0 = gb(random_state=0).fit(X[c], df.buy[c])\n",
+   "code": "df[\"uplift\"] = m1.predict_proba(X)[:, 1] - m0.predict_proba(X)[:, 1]\ndf[\"p_buy\"] = m0.predict_proba(X)[:, 1]\ntop_up = df.nlargest(2000, \"uplift\").age.mean()\ntop_buy = df.nlargest(2000, \"p_buy\").age.mean()\nprint(round(top_up, 1), round(top_buy, 1))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Uplift targets young customers; \"likely buyers\" are older people who'd buy anyway."
+    }
+   ],
+   "explain": {
+    "beginner": "The people most likely to buy are not the people the coupon persuades. Target the persuadable ones.",
+    "interview": "Evaluate with Qini or uplift curves on a randomized holdout. The four groups: persuadables, sure things, lost causes, do-not-disturbs."
+   },
+   "takeaway": "Target persuadables by uplift; high purchase probability often means \"would buy anyway\".",
+   "interview": {
+    "q": "Why not send coupons to customers most likely to buy?",
+    "a": "Many of them would buy anyway, so the coupon is wasted; uplift targeting finds customers whose purchase depends on the coupon."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.ensemble import GradientBoostingClassifier\nrng = np.random.default_rng(21)\nn = 8000\nage = rng.uniform(18, 70, n)\ntreat = rng.integers(0, 2, n)\nbase = 0.10 + 0.002 * (age - 18)\nlift = np.where(age < 35, 0.10, 0.0)\nbuy = (rng.uniform(0, 1, n) < base + treat * lift).astype(int)\ndf = pd.DataFrame({\"age\": age, \"treat\": treat, \"buy\": buy})\n"
+}

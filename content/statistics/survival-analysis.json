@@ -1,0 +1,72 @@
+{
+ "slug": "survival-analysis",
+ "part": 5,
+ "order": 6,
+ "title": "Survival analysis",
+ "summary": "Survival analysis models time until an event, like churn or failure, while correctly handling customers who haven't churned yet (censored data).",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Censoring",
+   "code": "print(df.head(4))\nprint(\"still active:\", (df.churned == 0).sum())\nprint(round(df.months.mean(), 1))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Customers still active at month 18 are censored: we only know they lasted at least 18."
+    },
+    {
+     "to": 3,
+     "say": "Averaging these times would understate how long customers stay."
+    }
+   ],
+   "explain": {
+    "beginner": "Some customers haven't left yet, so we don't know their full lifetime. Ignoring that makes lifetimes look shorter.",
+    "interview": "Right-censoring: event not yet observed. Dropping censored rows or treating them as events both bias results; survival methods use them properly."
+   },
+   "takeaway": "Censored rows carry partial information; don't drop them or treat them as events.",
+   "interview": {
+    "q": "What is right-censoring?",
+    "a": "When the event hasn't happened by the end of observation, so we only know the survival time exceeds the observed time."
+   }
+  },
+  {
+   "title": "Kaplan-Meier curve",
+   "code": "km = KaplanMeierFitter()\nfor a in (0, 1):\n    g = df[df.annual == a]\n    km.fit(g.months, g.churned)\n    print(a, round(km.predict(12.0), 2), km.median_survival_time_)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Annual-plan customers are more likely to survive past 12 months."
+    }
+   ],
+   "explain": {
+    "beginner": "The Kaplan-Meier curve shows what share of customers is still around after each month.",
+    "interview": "KM estimates S(t) non-parametrically, stepping down at each event and accounting for censoring. Compare groups with the log-rank test."
+   },
+   "takeaway": "Kaplan-Meier estimates the survival curve with censoring; compare groups with log-rank.",
+   "interview": {
+    "q": "How do you compare churn between two plans over time?",
+    "a": "Plot Kaplan-Meier survival curves per plan and test the difference with a log-rank test, or fit a Cox model with plan as a covariate."
+   }
+  },
+  {
+   "title": "Cox proportional hazards",
+   "code": "cph = CoxPHFitter().fit(df, duration_col=\"months\", event_col=\"churned\")\nprint(cph.summary[[\"coef\", \"exp(coef)\", \"p\"]].round(3))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "exp(coef) below 1: annual plans churn at roughly half the rate."
+    }
+   ],
+   "explain": {
+    "beginner": "The Cox model estimates how much each factor speeds up or slows down churn.",
+    "interview": "exp(coef) is a hazard ratio. Proportional hazards assumes the ratio is constant over time; check with Schoenfeld residuals (cph.check_assumptions)."
+   },
+   "takeaway": "Cox hazard ratios (exp(coef)) compare event rates; check the proportional hazards assumption.",
+   "interview": {
+    "q": "What is a hazard ratio of 0.5?",
+    "a": "At any time, the group's instantaneous event rate is half that of the reference group, assuming proportional hazards."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nfrom lifelines import KaplanMeierFitter, CoxPHFitter\nrng = np.random.default_rng(7)\nn = 300\nplan = rng.integers(0, 2, n)\nt_true = rng.exponential(np.where(plan == 1, 24, 12))\nobserved = (t_true < 18).astype(int)\nmonths = np.minimum(t_true, 18).round(1)\ndf = pd.DataFrame({\"months\": months, \"churned\": observed, \"annual\": plan})\n"
+}

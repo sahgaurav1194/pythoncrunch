@@ -1,0 +1,70 @@
+{
+ "slug": "sessionization",
+ "part": 4,
+ "order": 4,
+ "title": "Sessionization: group clicks into visits",
+ "summary": "A classic interview task: split each user's events into sessions whenever the gap between events exceeds 30 minutes.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Gap to previous event",
+   "code": "ev = ev.sort_values([\"user\", \"t\"])\nev[\"gap\"] = ev.groupby(\"user\")[\"t\"].diff()\nprint(ev)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "diff within each user: NaT for the first event."
+    }
+   ],
+   "explain": {
+    "beginner": "For each user, measure the time since their previous click.",
+    "interview": "Sort first; groupby().diff() keeps the computation inside each user."
+   },
+   "takeaway": "groupby(user).diff() gives the gap to the previous event per user.",
+   "interview": {
+    "q": "How do you get the time since the previous event per user in pandas?",
+    "a": "Sort by user and time, then df.groupby(\"user\")[\"t\"].diff()."
+   }
+  },
+  {
+   "title": "Flag new sessions and number them",
+   "setup": "ev = ev.sort_values([\"user\", \"t\"])\nev[\"gap\"] = ev.groupby(\"user\")[\"t\"].diff()\n",
+   "code": "new = ev[\"gap\"].isna() | (ev[\"gap\"] > pd.Timedelta(\"30min\"))\nev[\"session\"] = new.astype(int).groupby(ev[\"user\"]).cumsum()\nprint(ev[[\"user\", \"t\", \"session\"]])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A new session starts at the first event or after a gap over 30 minutes."
+    }
+   ],
+   "explain": {
+    "beginner": "Mark a new visit when there's no earlier click or the gap is too long, then count the marks.",
+    "interview": "The flag-then-cumsum pattern turns boolean breaks into group ids; the same works in SQL with LAG and a running SUM."
+   },
+   "takeaway": "Flag breaks, then cumsum per user to number sessions.",
+   "interview": {
+    "q": "How do you sessionize events in SQL?",
+    "a": "Use LAG to get the previous timestamp per user, flag gaps over the threshold, then a running SUM of the flag as the session id."
+   }
+  },
+  {
+   "title": "Session stats",
+   "setup": "ev = ev.sort_values([\"user\", \"t\"])\ngap = ev.groupby(\"user\")[\"t\"].diff()\nnew = gap.isna() | (gap > pd.Timedelta(\"30min\"))\nev[\"session\"] = new.astype(int).groupby(ev[\"user\"]).cumsum()\n",
+   "code": "s = ev.groupby([\"user\", \"session\"])[\"t\"].agg([\"min\", \"max\", \"count\"])\ns[\"minutes\"] = (s[\"max\"] - s[\"min\"]).dt.total_seconds() / 60\nprint(s)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Duration and event count per session."
+    }
+   ],
+   "explain": {
+    "beginner": "Now each visit has a start, an end, a length and a click count.",
+    "interview": "Single-event sessions have zero duration; many analytics tools add a default time for the last page."
+   },
+   "takeaway": "Group by (user, session) for start, end, duration and event count.",
+   "interview": {
+    "q": "What's tricky about session duration?",
+    "a": "The last event's time on page is unknown, so single-event sessions show zero duration; tools often add an assumed dwell time."
+   }
+  }
+ ],
+ "setup": "import pandas as pd\nev = pd.DataFrame({\n    \"user\": [\"u1\", \"u1\", \"u1\", \"u1\", \"u2\", \"u2\"],\n    \"t\": pd.to_datetime([\"2026-03-02 \" + h for h in\n        [\"10:00\", \"10:10\", \"11:00\", \"11:05\", \"09:00\", \"09:50\"]])})\n"
+}
