@@ -1,0 +1,224 @@
+{
+ "slug": "learning-to-rank",
+ "part": 8,
+ "order": 10,
+ "title": "Learning to rank",
+ "summary": "Learning to rank trains models to order items for a query or user, optimising list quality rather than independent predictions.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Three ways to frame it",
+   "scene": {
+    "els": [
+     {
+      "id": "pw",
+      "type": "box",
+      "label": "Pointwise",
+      "sub": "regress relevance",
+      "x": 185,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 165
+     },
+     {
+      "id": "pa",
+      "type": "box",
+      "label": "Pairwise",
+      "sub": "which is better?",
+      "x": 360,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 165
+     },
+     {
+      "id": "lw",
+      "type": "box",
+      "label": "Listwise",
+      "sub": "whole list",
+      "x": 535,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 165
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Pointwise: predict a relevance score per item, then sort.",
+     "hot": [
+      "pw"
+     ]
+    },
+    {
+     "say": "Pairwise: learn which of two items should rank higher.",
+     "hot": [
+      "pa"
+     ]
+    },
+    {
+     "say": "Listwise: optimise a list metric like NDCG directly.",
+     "hot": [
+      "lw"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You can teach ranking item by item, pair by pair, or by looking at the whole list.",
+    "interview": "RankNet is pairwise; LambdaRank and LambdaMART weight pair swaps by their effect on NDCG. In XGBoost and LightGBM use objective rank:ndcg or lambdarank with query groups."
+   },
+   "takeaway": "LTR comes in pointwise, pairwise and listwise flavours; LambdaMART is a strong default.",
+   "interview": {
+    "q": "What is LambdaMART?",
+    "a": "Gradient-boosted trees trained with lambda gradients, which are pairwise gradients scaled by how much swapping the pair would change NDCG."
+   }
+  },
+  {
+   "title": "NDCG by hand",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 110,
+      "text": "ranks:     1     2     3",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 150,
+      "text": "relevance: 3     0     2",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 190,
+      "text": "DCG = 3/log2(2) + 0/log2(3) + 2/log2(4) = 4.0",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 230,
+      "text": "ideal (3,2,0) = 3 + 2/1.585 = 4.26 -> NDCG 0.94",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each position's gain is discounted by log2(rank + 1).",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    },
+    {
+     "say": "Sum to get DCG.",
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "Divide by the best possible DCG to get NDCG between 0 and 1.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "NDCG rewards putting the most relevant items at the very top.",
+    "interview": "Often gains use 2^rel - 1 to stress highly relevant items. Report NDCG@k for the top k shown."
+   },
+   "takeaway": "NDCG = DCG / ideal DCG with log position discounts; report it at the cut-off users see.",
+   "interview": {
+    "q": "Why is there a log discount in DCG?",
+    "a": "Users mostly look at top results, so relevance at lower positions is worth less; the log discount reduces credit smoothly with rank."
+   }
+  },
+  {
+   "title": "Training data for ranking",
+   "scene": {
+    "els": [
+     {
+      "id": "qg",
+      "type": "box",
+      "label": "Query groups",
+      "x": 185,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "ft",
+      "type": "box",
+      "label": "Features per",
+      "sub": "query-item",
+      "x": 360,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "lb",
+      "type": "box",
+      "label": "Labels",
+      "sub": "0 to 4 or clicks",
+      "x": 535,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "qg",
+      "to": "ft",
+      "id": "qg>ft"
+     },
+     {
+      "type": "edge",
+      "from": "ft",
+      "to": "lb",
+      "id": "ft>lb"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Examples are grouped by query or user session.",
+     "hot": [
+      "qg"
+     ]
+    },
+    {
+     "say": "Each query-item pair gets features: text match, popularity, freshness.",
+     "hot": [
+      "ft",
+      "qg>ft"
+     ]
+    },
+    {
+     "say": "Labels come from human graders or debiased clicks.",
+     "hot": [
+      "lb",
+      "ft>lb"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each training example is \"for this search, how good is this result\".",
+    "interview": "Splits must be by query, not by row, to avoid leakage. Click labels need position-bias correction."
+   },
+   "takeaway": "LTR data is grouped by query; split by group and debias click labels.",
+   "interview": {
+    "q": "How should you split LTR data into train and test?",
+    "a": "By query or session groups, so all candidates for a query stay in the same split; splitting rows leaks query information."
+   }
+  }
+ ]
+}
