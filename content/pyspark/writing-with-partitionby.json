@@ -1,0 +1,70 @@
+{
+ "slug": "writing-with-partitionby",
+ "part": 2,
+ "order": 7,
+ "title": "Writing data: partitionBy and file sizes",
+ "summary": "How you write data decides how fast it can be read. partitionBy creates one folder per value so readers can skip folders; file counts and sizes matter too.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "partitionBy folders",
+   "code": "path = os.path.join(out, \"sales\")\nsales.write.mode(\"overwrite\").partitionBy(\"country\").parquet(path)\ndirs = [d for d in os.listdir(path) if not d.startswith((\".\", \"_\"))]\nprint(sorted(dirs))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "One folder per country value: Hive-style partitioning."
+    }
+   ],
+   "explain": {
+    "beginner": "Spark writes a separate folder for each country, so a reader who wants only India opens one folder.",
+    "interview": "Partition by low-cardinality columns that queries filter on (date, country). High-cardinality partitioning (user_id) creates millions of tiny files."
+   },
+   "takeaway": "partitionBy writes one folder per value; choose low-cardinality filter columns.",
+   "interview": {
+    "q": "What column would you partition a large events table by?",
+    "a": "A low-cardinality column used in most filters, typically event date; never a high-cardinality key like user_id."
+   }
+  },
+  {
+   "title": "Partition pruning on read",
+   "setup": "path = os.path.join(out, \"sales\")\nsales.write.mode(\"overwrite\").partitionBy(\"country\").parquet(path)\n",
+   "code": "back = spark.read.parquet(path).filter(F.col(\"country\") == \"IN\")\nplan = back._jdf.queryExecution().executedPlan().toString()\nprint(\"PartitionFilters\" in plan, back.count())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The filter becomes a partition filter: only the IN folder is read."
+    }
+   ],
+   "explain": {
+    "beginner": "Filtering on the partition column lets Spark skip the other folders entirely.",
+    "interview": "Partition pruning happens at file listing; predicate pushdown into Parquet row groups is a second layer that uses min/max stats."
+   },
+   "takeaway": "Filters on partition columns prune whole folders before reading.",
+   "interview": {
+    "q": "Partition pruning vs predicate pushdown?",
+    "a": "Pruning skips whole partition directories based on partition columns; pushdown skips row groups inside files using column statistics."
+   }
+  },
+  {
+   "title": "Controlling file counts",
+   "setup": "path = os.path.join(out, \"sales\")\n",
+   "code": "def nfiles(p):\n    files = [f for _, _, fs in os.walk(p) for f in fs]\n    return sum(f.endswith(\".parquet\") for f in files)\nsales.repartition(6).write.mode(\"overwrite\").parquet(path)\nprint(nfiles(path))\nsales.coalesce(1).write.mode(\"overwrite\").parquet(path)\nprint(nfiles(path))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Six partitions in memory give six files."
+    }
+   ],
+   "explain": {
+    "beginner": "Each in-memory piece becomes a file. Too many small files slow down readers, so merge pieces before writing.",
+    "interview": "Aim for files of roughly 128 MB to 1 GB. Use coalesce/repartition, maxRecordsPerFile, or table formats with compaction (Delta OPTIMIZE, Iceberg rewrite)."
+   },
+   "takeaway": "Files written = partitions; compact to avoid the small-files problem.",
+   "interview": {
+    "q": "What is the small files problem?",
+    "a": "Many tiny files make listing and opening dominate read time and stress metadata stores; fix by repartitioning before write or compacting."
+   }
+  }
+ ],
+ "setup": "import os, tempfile\nfrom pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nrows = [(i, [\"IN\", \"US\", \"UK\"][i % 3], i * 10) for i in range(30)]\nsales = spark.createDataFrame(rows, [\"id\", \"country\", \"amount\"])\nout = tempfile.mkdtemp()\n"
+}

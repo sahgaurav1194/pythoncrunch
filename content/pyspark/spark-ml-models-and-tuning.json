@@ -1,0 +1,73 @@
+{
+ "slug": "spark-ml-models-and-tuning",
+ "part": 3,
+ "order": 4,
+ "title": "Spark ML: models, evaluation and tuning",
+ "summary": "Spark ML trains models on distributed data with the same fit/transform idea as scikit-learn, plus evaluators and cross-validation.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Train a random forest",
+   "code": "rf = RandomForestClassifier(numTrees=20, maxDepth=4, seed=1)\nmodel = rf.fit(train)\npred = model.transform(test)\npred.select(\"a\", \"b\", \"label\", \"prediction\").show(3)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "fit returns a model; transform adds prediction columns."
+    }
+   ],
+   "explain": {
+    "beginner": "Train a forest of trees on the training rows, then predict on the test rows.",
+    "interview": "Spark ML estimators need a single vector column (VectorAssembler). Trees train by aggregating histograms per partition, so they scale out."
+   },
+   "takeaway": "Spark ML: estimator.fit -> model.transform, on a features vector column.",
+   "interview": {
+    "q": "Why does Spark ML need a VectorAssembler?",
+    "a": "Its estimators expect all features in one vector column, so you assemble individual columns into a features vector first."
+   }
+  },
+  {
+   "title": "Evaluate",
+   "setup": "model = RandomForestClassifier(numTrees=20, maxDepth=4, seed=1).fit(train)\npred = model.transform(test)\n",
+   "code": "ev = BinaryClassificationEvaluator(metricName=\"areaUnderROC\")\nprint(round(ev.evaluate(pred), 3))\nprint([round(float(x), 2) for x in model.featureImportances.toArray()])\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "AUC on the held-out rows."
+    },
+    {
+     "to": 3,
+     "say": "Both features matter, as they should."
+    }
+   ],
+   "explain": {
+    "beginner": "The evaluator scores the predictions. Feature importances show which inputs the forest used.",
+    "interview": "Evaluators exist for binary, multiclass, regression and ranking. Evaluate on held-out data; randomSplit with a seed is reproducible only for the same partitioning."
+   },
+   "takeaway": "Use an Evaluator on held-out predictions; check feature importances.",
+   "interview": {
+    "q": "Is randomSplit with a seed always reproducible?",
+    "a": "Only if the input partitioning and ordering are the same; caching the DataFrame first or sorting makes it stable."
+   }
+  },
+  {
+   "title": "Cross-validation",
+   "code": "from pyspark.ml.tuning import CrossValidator, ParamGridBuilder\nlr = LogisticRegression(maxIter=50)\ngrid = ParamGridBuilder().addGrid(lr.regParam, [0.0, 0.1, 1.0]).build()\ncv = CrossValidator(estimator=lr, estimatorParamMaps=grid, numFolds=3,\n                    evaluator=BinaryClassificationEvaluator(), seed=7)\nbest = cv.fit(train)\nprint([round(float(m), 3) for m in best.avgMetrics])\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Average AUC per regParam; the best model is refit on all training data."
+    }
+   ],
+   "explain": {
+    "beginner": "Try three regularisation strengths with 3-fold cross-validation and keep the best.",
+    "interview": "CrossValidator trains folds × grid models; parallelism=k runs them concurrently. TrainValidationSplit is cheaper for big data."
+   },
+   "takeaway": "CrossValidator + ParamGridBuilder tunes hyperparameters; TrainValidationSplit is cheaper.",
+   "interview": {
+    "q": "CrossValidator vs TrainValidationSplit?",
+    "a": "CrossValidator fits k models per setting and averages; TrainValidationSplit uses one split, much cheaper on large data but noisier."
+   }
+  }
+ ],
+ "setup": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.ml.feature import VectorAssembler\nfrom pyspark.ml.classification import RandomForestClassifier, LogisticRegression\nfrom pyspark.ml.evaluation import BinaryClassificationEvaluator\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nrows = [(float(i % 10), float((i * 7) % 13), 1.0 if (i % 10) + ((i * 7) % 13) > 11 else 0.0)\n        for i in range(200)]\ndf = VectorAssembler(inputCols=[\"a\", \"b\"], outputCol=\"features\").transform(\n    spark.createDataFrame(rows, [\"a\", \"b\", \"label\"]))\ntrain, test = df.randomSplit([0.75, 0.25], seed=3)\n"
+}

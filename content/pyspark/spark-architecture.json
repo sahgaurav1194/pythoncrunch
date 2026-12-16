@@ -1,0 +1,81 @@
+{
+ "slug": "spark-architecture",
+ "part": 0,
+ "order": 5,
+ "title": "Driver, executors, jobs, stages and tasks",
+ "summary": "A Spark app has one driver that plans the work and executors that run tasks. Each action becomes a job, split into stages at shuffles, and each stage into one task per partition.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The driver and the cluster",
+   "code": "print(sc.master, sc.defaultParallelism)\nprint(spark.conf.get(\"spark.sql.shuffle.partitions\"))\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "local[2]: the driver plus 2 worker threads stand in for executors."
+    },
+    {
+     "to": 2,
+     "say": "Partitions after a shuffle; each becomes one task."
+    }
+   ],
+   "explain": {
+    "beginner": "The driver is the boss that plans the work. Executors are the workers that do it. Here, everything runs on one machine with two worker threads.",
+    "interview": "On a cluster the driver runs your code and the DAG scheduler; executors are JVMs on worker nodes with cores (task slots) and memory. The cluster manager (YARN, Kubernetes, standalone) allocates them."
+   },
+   "takeaway": "The driver plans; executors run tasks, one task per partition per stage.",
+   "interview": {
+    "q": "What do the driver and executors do in Spark?",
+    "a": "The driver runs the main program, builds the plan and schedules tasks; executors run the tasks on partitions and hold cached data."
+   }
+  },
+  {
+   "title": "One action, one job",
+   "code": "df = spark.range(0, 100, numPartitions=4)\ncounts = df.groupBy((F.col(\"id\") % 3).alias(\"k\")).count()\nprint(counts.rdd.getNumPartitions())\nprint(sorted(counts.collect()))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Before the action, nothing has run."
+    },
+    {
+     "to": 4,
+     "say": "collect() is an action: it launches a job."
+    }
+   ],
+   "explain": {
+    "beginner": "Transformations only describe the work. An action like collect actually starts a job.",
+    "interview": "Each action triggers a job. Jobs split into stages at wide dependencies (shuffles); narrow steps like filter and select are pipelined within a stage."
+   },
+   "takeaway": "Each action is a job; shuffles split jobs into stages.",
+   "interview": {
+    "q": "What splits a Spark job into stages?",
+    "a": "Wide transformations that need a shuffle, like groupBy, join and repartition; narrow ones are pipelined inside one stage."
+   }
+  },
+  {
+   "title": "Stages and tasks",
+   "code": "sc.setJobGroup(\"demo\", \"count by key\")\ntracker = sc.statusTracker()\ncounts.count()\njobs = tracker.getJobIdsForGroup(\"demo\")\ninfo = tracker.getJobInfo(jobs[-1])\nprint(len(info.stageIds))\nprint(sorted(tracker.getStageInfo(s).numTasks for s in info.stageIds))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "The groupBy needs a shuffle, so the job has several stages."
+    },
+    {
+     "to": 7,
+     "say": "4 tasks on each side of the shuffle, plus 1 to total the count."
+    }
+   ],
+   "setup": "df = spark.range(0, 100, numPartitions=4)\ncounts = df.groupBy((F.col(\"id\") % 3).alias(\"k\")).count()\n",
+   "explain": {
+    "beginner": "The job splits into a stage before the shuffle and a stage after it. Each stage has one task per partition.",
+    "interview": "Tasks in a stage run in parallel up to the executors' total cores; the slowest task sets the stage time (stragglers, skew). Read this in the Spark UI's Jobs and Stages tabs."
+   },
+   "takeaway": "Tasks per stage = partitions; the slowest task sets the stage time.",
+   "interview": {
+    "q": "How many tasks does a stage have?",
+    "a": "One per partition of the data it processes; they run in parallel across executor cores."
+   }
+  }
+ ],
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nsc = spark.sparkContext\n"
+}
