@@ -1,0 +1,144 @@
+{
+ "slug": "adk-callbacks-and-guardrails",
+ "part": 2,
+ "order": 4,
+ "title": "ADK callbacks and guardrails",
+ "summary": "Google ADK lets you hook into an agent's lifecycle: before and after the model call and each tool call. Callbacks enforce guardrails, log, cache or change requests.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Block before the model",
+   "code": "def guard(callback_context: CallbackContext, llm_request: LlmRequest):\n    text = llm_request.contents[-1].parts[0].text.lower()\n    if \"password\" in text:\n        return say(\"I can't help with passwords. Use the reset page.\")\n    return None\nagent = LlmAgent(name=\"help\", model=EchoLlm(),\n                 before_model_callback=guard)\nprint(asyncio.run(chat(agent, \"what's the admin password?\")))\nprint(asyncio.run(chat(agent, \"how do refunds work?\")))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Returning a response skips the model call entirely.",
+     "out": "I can't help with passwords. Use the reset page.\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='help', description='', rerun_on_resume=False, wait_for_output=False, retry_config=No…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      9
+     ],
+     "say": "Returning None lets the request through.",
+     "out": "Model saw: how do refunds work?\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='help', description='', rerun_on_resume=False, wait_for_output=False, retry_config=No…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The callback checks each message before the model sees it and can answer directly instead.",
+    "interview": "before_model_callback returning an LlmResponse short-circuits the call (guardrail, cache hit); returning None proceeds. Deterministic checks are cheap first-line guards."
+   },
+   "takeaway": "before_model_callback can block or answer without calling the model.",
+   "interview": {
+    "q": "How can you add an input guardrail to an ADK agent?",
+    "a": "Use a before_model_callback that inspects the request and returns a canned LlmResponse to block it, or None to let it continue."
+   }
+  },
+  {
+   "title": "Edit the model's answer",
+   "code": "def redact(callback_context: CallbackContext,\n           llm_response: LlmResponse):\n    words = llm_response.content.parts[0].text.split()\n    if any(\"@\" in w for w in words):\n        clean = [\"[email]\" if \"@\" in w else w for w in words]\n        return say(\" \".join(clean))\n    return None\nagent = LlmAgent(name=\"help\", model=EchoLlm(),\n                 after_model_callback=redact)\nprint(asyncio.run(chat(agent, \"mail asha@example.com please\")))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "after_model_callback rewrites the output: emails are redacted.",
+     "out": "Model saw: mail [email] please\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='help', description='', rerun_on_resume=False, wait_for_output=False, retry_config=No…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After the model answers, a second callback can clean up the answer, for example hiding email addresses.",
+    "interview": "Output guardrails: PII redaction, policy checks, format fixes. For strong guarantees, combine with a moderation model or a validator."
+   },
+   "takeaway": "after_model_callback can redact or replace the model's output.",
+   "interview": {
+    "q": "What would you use an after_model_callback for?",
+    "a": "Output guardrails such as redacting PII, enforcing format or policy, or logging and metrics on responses."
+   }
+  },
+  {
+   "title": "Count calls with state",
+   "code": "def count(callback_context: CallbackContext, llm_request: LlmRequest):\n    n = callback_context.state.get(\"model_calls\", 0) + 1\n    callback_context.state[\"model_calls\"] = n\n    if n > 2:\n        return say(\"Daily limit reached.\")\n    return None\nagent = LlmAgent(name=\"help\", model=EchoLlm(),\n                 before_model_callback=count)\nasync def three():\n    r, s = await session(agent)\n    for t in [\"one\", \"two\", \"three\"]:\n        print(await send(r, s, t))\nasyncio.run(three())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "Callbacks can read and write session state, here to enforce a quota.",
+     "out": "Model saw: one\nModel saw: two\nDaily limit reached.\n",
+     "vars": [
+      {
+       "n": "agent",
+       "t": "LlmAgent",
+       "v": "LlmAgent(name='help', description='', rerun_on_resume=False, wait_for_output=False, retry_config=No…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The callback keeps a counter in the session and stops answering after two calls.",
+    "interview": "CallbackContext.state is session state, so callbacks can rate-limit, cache by request hash or record metrics. Tool callbacks (before_tool_callback) can validate arguments or require approval."
+   },
+   "takeaway": "Callbacks can use session state for quotas, caching and metrics.",
+   "interview": {
+    "q": "How could you require approval before an ADK agent runs a risky tool?",
+    "a": "Use a before_tool_callback that checks the tool name and arguments and returns a result (blocking it) unless approval is recorded in state."
+   }
+  }
+ ],
+ "kind": "code"
+}

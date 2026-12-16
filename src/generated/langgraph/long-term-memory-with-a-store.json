@@ -1,0 +1,174 @@
+{
+ "slug": "long-term-memory-with-a-store",
+ "part": 2,
+ "order": 7,
+ "title": "Long-term memory with a store",
+ "summary": "Checkpoints remember one conversation thread. A store remembers facts across threads, like a user's preferences, organised by namespace.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Put and get",
+   "code": "store = InMemoryStore()\nns = (\"users\", \"asha\", \"prefs\")\nstore.put(ns, \"language\", {\"value\": \"Python\"})\nstore.put(ns, \"level\", {\"value\": \"beginner\"})\nprint(store.get(ns, \"language\").value)\nprint([i.key for i in store.search(ns)])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Items live under a namespace tuple and a key.",
+     "out": "{'value': 'Python'}\n['language', 'level']\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "store",
+       "t": "InMemoryStore",
+       "v": "langgraph.InMemoryStore",
+       "ch": true
+      },
+      {
+       "n": "ns",
+       "t": "tuple (3)",
+       "v": "('users', 'asha', 'prefs')",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A store is like a filing cabinet: each user has a drawer (namespace) with labelled notes (keys).",
+    "interview": "Namespaces scope memory by user, org or agent. Production stores (Postgres, Redis) add semantic search over items with an embedding index."
+   },
+   "takeaway": "A store keeps cross-thread memory under (namespace, key).",
+   "interview": {
+    "q": "Checkpointer vs store in LangGraph?",
+    "a": "A checkpointer saves the state of one thread so a conversation can resume; a store holds long-term memories shared across threads, such as user preferences."
+   }
+  },
+  {
+   "title": "Nodes read and write the store",
+   "code": "def bot(state: MessagesState, config: RunnableConfig, *,\n        store: BaseStore):\n    uid = config[\"configurable\"][\"user_id\"]\n    ns = (\"users\", uid, \"prefs\")\n    text = state[\"messages\"][-1].content\n    if text.startswith(\"I like \"):\n        store.put(ns, \"likes\", {\"value\": text[7:]})\n        return {\"messages\": [AIMessage(\"Noted!\")]}\n    item = store.get(ns, \"likes\")\n    like = item.value[\"value\"] if item else \"nothing yet\"\n    return {\"messages\": [AIMessage(f\"You like {like}.\")]}\ng = StateGraph(MessagesState); g.add_node(\"bot\", bot)\ng.add_edge(START, \"bot\"); g.add_edge(\"bot\", END)\nprint(\"graph built\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "A node can ask for the store as a keyword argument.",
+     "out": "graph built\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The bot saves what you like into your drawer, and reads it back later.",
+    "interview": "LangGraph injects store (and config) into nodes that declare them. Keep writes explicit and small; let the model decide what to remember via a tool in real agents."
+   },
+   "takeaway": "Declare store: BaseStore in a node to read and write long-term memory.",
+   "interview": {
+    "q": "How should an agent decide what to store in long-term memory?",
+    "a": "Usually via an explicit memory tool or a background step that extracts durable facts (preferences, profile), not by saving every message."
+   }
+  },
+  {
+   "title": "Memory survives a new thread",
+   "code": "app = g.compile(checkpointer=InMemorySaver(), store=InMemoryStore())\ndef ask(text, thread, user=\"asha\"):\n    cfg = {\"configurable\": {\"thread_id\": thread, \"user_id\": user}}\n    out = app.invoke({\"messages\": [HumanMessage(text)]}, cfg)\n    return out[\"messages\"][-1].content\nprint(ask(\"I like graphs\", \"t1\"))\nprint(ask(\"What do I like?\", \"t2\"))\nprint(ask(\"What do I like?\", \"t3\", user=\"ravi\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "A brand-new thread still knows: the store is shared across threads.",
+     "out": "Noted!\nYou like graphs.\nYou like nothing yet.\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Even in a new conversation the bot remembers Asha's preference, but not for Ravi.",
+    "interview": "Thread state = short-term memory; store = long-term memory per namespace. Mind privacy: let users view and delete memories."
+   },
+   "takeaway": "Threads hold short-term memory; the store carries facts across threads per user.",
+   "interview": {
+    "q": "What privacy concerns come with long-term agent memory?",
+    "a": "Stored personal data must be scoped per user, protected, inspectable and deletable, and not leak across users or into prompts for others."
+   }
+  }
+ ],
+ "kind": "code"
+}

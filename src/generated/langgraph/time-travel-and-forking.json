@@ -1,0 +1,250 @@
+{
+ "slug": "time-travel-and-forking",
+ "part": 2,
+ "order": 8,
+ "title": "Time travel: replay and fork a run",
+ "summary": "Every checkpoint is a snapshot. You can list the history, resume from an earlier checkpoint, or edit state there and fork a new path.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The history",
+   "code": "cfg = {\"configurable\": {\"thread_id\": \"1\"}}\napp.invoke({\"topic\": \"graphs\"}, cfg)\nhist = list(app.get_state_history(cfg))\nfor snap in hist:\n    print(snap.next, snap.values.get(\"draft\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Newest first: a snapshot before and after each node.",
+     "out": "() A post about graphs.\n('check',) A post about graphs.\n('write',) None\n('__start__',) None\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "dict (1)",
+       "v": "{'configurable': {'thread_id': '1'}}",
+       "ch": true
+      },
+      {
+       "n": "hist",
+       "t": "list (4)",
+       "v": "[StateSnapshot(values={'topic': 'graphs', 'draft': 'A post about graphs.', 'review': 'ok'}, next=(), config={'configura…",
+       "ch": true
+      },
+      {
+       "n": "snap",
+       "t": "StateSnapshot (8)",
+       "v": "StateSnapshot(values={}, next=('__start__',), config={'configurable': {'thread_id': '1', 'checkpoint_ns': '', 'checkpoi…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The run saved a snapshot at every step. You can look back at each one.",
+    "interview": "Each StateSnapshot has values, next (nodes to run), config with checkpoint_id, and metadata. Use it to debug what each node saw."
+   },
+   "takeaway": "get_state_history lists every checkpoint, newest first.",
+   "interview": {
+    "q": "What is in a LangGraph state snapshot?",
+    "a": "The state values, which nodes run next, the config with its checkpoint id, metadata such as step number, and any pending tasks or interrupts."
+   }
+  },
+  {
+   "title": "Fork with update_state",
+   "code": "before_check = next(s for s in hist if s.next == (\"check\",))\nprint(before_check.values[\"draft\"])\nlong = \"A very long post about graphs and more graphs.\"\nnew_cfg = app.update_state(before_check.config, {\"draft\": long})\nout = app.invoke(None, new_cfg)\nprint(out[\"review\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Edit the draft at that checkpoint and resume: a new branch runs check.",
+     "out": "A post about graphs.\ntoo long\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "dict (1)",
+       "v": "{'configurable': {'thread_id': '1'}}",
+       "ch": true
+      },
+      {
+       "n": "hist",
+       "t": "list (4)",
+       "v": "[StateSnapshot(values={'topic': 'graphs', 'draft': 'A post about graphs.', 'review': 'ok'}, next=(), config={'configura…",
+       "ch": true
+      },
+      {
+       "n": "before_check",
+       "t": "StateSnapshot (8)",
+       "v": "StateSnapshot(values={'topic': 'graphs', 'draft': 'A post about graphs.'}, next=('check',), config={'configurable': {'t…",
+       "ch": true
+      },
+      {
+       "n": "long",
+       "t": "str",
+       "v": "'A very long post about graphs and more graphs.'",
+       "ch": true
+      },
+      {
+       "n": "new_cfg",
+       "t": "dict (1)",
+       "v": "{'configurable': {'thread_id': '1', 'checkpoint_ns': '', 'checkpoint_id': '1f1f9819-1c5c-6d84-8002-e3e7c2094cac'}}",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "dict (3)",
+       "v": "{'topic': 'graphs', 'draft': 'A very long post about graphs and more graphs.', 'review': 'too long'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Go back to just before the review, change the draft, and continue from there. The review now sees the new draft.",
+    "interview": "update_state writes a new checkpoint branching from the given one; invoke(None, config) resumes from it. The original history is kept."
+   },
+   "takeaway": "update_state on an old checkpoint + invoke(None, cfg) forks a new path.",
+   "interview": {
+    "q": "How do you replay or fork a LangGraph run from an earlier step?",
+    "a": "Find the checkpoint in get_state_history, optionally update_state on its config, then invoke with None and that config to resume from there."
+   }
+  },
+  {
+   "title": "Original path is kept",
+   "code": "all_snaps = list(app.get_state_history(cfg))\nprint(len(hist), \"->\", len(all_snaps), \"checkpoints\")\nprint(app.get_state(cfg).values[\"review\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "The thread now ends on the forked branch; the old snapshots remain.",
+     "out": "4 -> 6 checkpoints\ntoo long\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "dict (1)",
+       "v": "{'configurable': {'thread_id': '1'}}",
+       "ch": true
+      },
+      {
+       "n": "hist",
+       "t": "list (4)",
+       "v": "[StateSnapshot(values={'topic': 'graphs', 'draft': 'A post about graphs.', 'review': 'ok'}, next=(), config={'configura…",
+       "ch": true
+      },
+      {
+       "n": "before_check",
+       "t": "StateSnapshot (8)",
+       "v": "StateSnapshot(values={'topic': 'graphs', 'draft': 'A post about graphs.'}, next=('check',), config={'configurable': {'t…",
+       "ch": true
+      },
+      {
+       "n": "new_cfg",
+       "t": "dict (1)",
+       "v": "{'configurable': {'thread_id': '1', 'checkpoint_ns': '', 'checkpoint_id': '1f1f9819-1c6f-6ba4-8002-37ebe87a1613'}}",
+       "ch": true
+      },
+      {
+       "n": "all_snaps",
+       "t": "list (6)",
+       "v": "[StateSnapshot(values={'topic': 'graphs', 'draft': 'A very long post about graphs and more graphs.', 'review': 'too lon…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The old snapshots are still there; the thread just has a new latest branch.",
+    "interview": "Time travel helps debug agents (what if the tool had returned X?), human corrections and A/B testing prompts from the same point."
+   },
+   "takeaway": "Forks add checkpoints; old ones stay for debugging and comparison.",
+   "interview": {
+    "q": "Why is time travel useful when building agents?",
+    "a": "You can reproduce a failure from the exact state, try a fix or a different tool result, and compare outcomes without rerunning earlier steps."
+   }
+  }
+ ],
+ "kind": "code"
+}

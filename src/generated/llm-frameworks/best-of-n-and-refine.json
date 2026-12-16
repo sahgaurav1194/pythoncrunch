@@ -1,0 +1,150 @@
+{
+ "slug": "best-of-n-and-refine",
+ "part": 0,
+ "order": 4,
+ "title": "BestOfN and Refine: retry until good",
+ "summary": "LLM outputs vary. DSPy's BestOfN runs a module several times and keeps the best by a reward function; Refine also feeds feedback into the next attempt.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A reward function",
+   "code": "def reward(args, pred) -> float:\n    words = len(pred.title.split())\n    return 1.0 if words <= 4 else 0.0\nP = dspy.Prediction\nprint(reward({}, P(title=\"Graphs in five minutes\")))\nprint(reward({}, P(title=\"An extremely long and rambling title\")))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The reward scores any prediction: 1.0 if the title has at most 4 words.",
+     "out": "1.0\n0.0\n",
+     "vars": [
+      {
+       "n": "LONG",
+       "t": "str",
+       "v": "'A very long title about graph databases today'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "First, write a rule that says what a good answer looks like: here, a title of four words or fewer.",
+    "interview": "Reward functions can be rules, validators (JSON parses, tests pass) or an LLM judge. They replace hard asserts in DSPy 3."
+   },
+   "takeaway": "A reward function scores predictions; it can be a rule, a validator or a judge.",
+   "interview": {
+    "q": "What can serve as a reward function for retrying LLM outputs?",
+    "a": "Deterministic checks (length, schema validity, unit tests), similarity to references, or an LLM-as-judge score."
+   }
+  },
+  {
+   "title": "BestOfN keeps the first good one",
+   "code": "lm = DummyLM([{\"title\": LONG}, {\"title\": \"Graph databases explained\"},\n              {\"title\": \"Graphs\"}])\ndspy.configure(lm=lm)\nbest = dspy.BestOfN(dspy.Predict(Title), N=3, reward_fn=reward,\n                    threshold=1.0)\nout = best(article=\"Graph databases store nodes and edges...\")\nprint(out.title)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Attempt 1 is too long; attempt 2 passes the threshold, so it stops.",
+     "out": "Graph databases explained\n",
+     "vars": [
+      {
+       "n": "LONG",
+       "t": "str",
+       "v": "'A very long title about graph databases today'",
+       "ch": true
+      },
+      {
+       "n": "lm",
+       "t": "DummyLM",
+       "v": "dspy.DummyLM",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "BestOfN",
+       "v": "module = Predict(Title(article -> title\n    instructions='Write a short title for the article.'\n   …",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Prediction",
+       "v": "Prediction(\n    title='Graph databases explained'\n)",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Run the model up to three times and stop at the first answer that passes the rule.",
+    "interview": "Each attempt uses a different rollout id (and temperature) so the LM gives varied outputs. Cost grows with N; set a threshold to stop early."
+   },
+   "takeaway": "BestOfN retries up to N times and stops once the reward reaches the threshold.",
+   "interview": {
+    "q": "What's the trade-off of best-of-N sampling?",
+    "a": "Higher quality and reliability at up to N times the cost and latency; early stopping with a threshold limits the cost."
+   }
+  },
+  {
+   "title": "When nothing passes",
+   "code": "def shorter(args, pred) -> float:\n    return -len(pred.title.split())\nlm = DummyLM([{\"title\": LONG},\n              {\"title\": \"Graph databases for busy people\"},\n              {\"title\": \"Why graph databases matter now\"}])\ndspy.configure(lm=lm)\nbest = dspy.BestOfN(dspy.Predict(Title), N=3, reward_fn=shorter,\n                    threshold=0.0)\nprint(best(article=\"Graph databases store nodes and edges...\").title)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "No attempt reaches the threshold, so the highest-reward one is returned.",
+     "out": "Graph databases for busy people\n",
+     "vars": [
+      {
+       "n": "LONG",
+       "t": "str",
+       "v": "'A very long title about graph databases today'",
+       "ch": true
+      },
+      {
+       "n": "lm",
+       "t": "DummyLM",
+       "v": "dspy.DummyLM",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "BestOfN",
+       "v": "module = Predict(Title(article -> title\n    instructions='Write a short title for the article.'\n   …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If no attempt is good enough, you still get the best of the tries.",
+    "interview": "dspy.Refine goes further: after a failed attempt it asks the LM for advice and injects it as a hint into the next try, which helps with fixable mistakes like format or length."
+   },
+   "takeaway": "Without a passing attempt, BestOfN returns the best-scoring one; Refine adds feedback between tries.",
+   "interview": {
+    "q": "BestOfN vs Refine in DSPy?",
+    "a": "BestOfN samples independent attempts and keeps the best; Refine also generates feedback from a failed attempt and feeds it into the next, which helps fix systematic mistakes."
+   }
+  }
+ ],
+ "kind": "code"
+}

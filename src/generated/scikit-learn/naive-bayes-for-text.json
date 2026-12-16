@@ -1,0 +1,217 @@
+{
+ "slug": "naive-bayes-for-text",
+ "part": 3,
+ "order": 7,
+ "title": "Naive Bayes for text",
+ "summary": "Multinomial Naive Bayes on word counts is a fast, strong baseline for spam and topic classification.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Counts in, probabilities out",
+   "code": "nb = make_pipeline(CountVectorizer(), MultinomialNB())\nnb.fit(texts, labels)\nprint(nb.predict([\"free cash\", \"meeting notes\"]))\nprint(nb.predict_proba([\"win lunch\"]).round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Words like free and cash point to spam; meeting and notes to ham.",
+     "out": "['spam' 'ham']\n[[0.43 0.57]]\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['win cash now', 'cheap pills win', 'meeting at noon', 'lunch at noon?', 'win a free prize', 'project meeting notes', '…",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "list (8)",
+       "v": "['spam', 'spam', 'ham', 'ham', 'spam', 'ham', 'spam', 'ham']",
+       "ch": true
+      },
+      {
+       "n": "nb",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('countvectorizer', CountVectorizer()), ('multinomialnb', MultinomialNB())])",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model counts how often each word appears in spam and in normal mail, then scores new messages by those counts.",
+    "interview": "P(class | words) ∝ P(class) × ∏ P(word | class). \"Naive\" = words assumed independent given the class; wrong, but rankings are often good."
+   },
+   "takeaway": "Multinomial NB scores classes by word frequencies, assuming independence.",
+   "interview": {
+    "q": "What is \"naive\" about Naive Bayes?",
+    "a": "It assumes features are conditionally independent given the class, multiplying per-feature likelihoods even though words are correlated."
+   }
+  },
+  {
+   "title": "Laplace smoothing",
+   "code": "m = nb.named_steps[\"multinomialnb\"]\nprint(m.alpha)\nnb0 = make_pipeline(CountVectorizer(), MultinomialNB(alpha=1e-10))\nnb0.fit(texts, labels)\nprint(nb0.predict_proba([\"lunch meeting notes cheap\"]).round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "alpha=1 adds one fake count to every word in every class.",
+     "out": "1.0\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['win cash now', 'cheap pills win', 'meeting at noon', 'lunch at noon?', 'win a free prize', 'project meeting notes', '…",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "list (8)",
+       "v": "['spam', 'spam', 'ham', 'ham', 'spam', 'ham', 'spam', 'ham']",
+       "ch": true
+      },
+      {
+       "n": "nb",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('countvectorizer', CountVectorizer()), ('multinomialnb', MultinomialNB())])",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "MultinomialNB",
+       "v": "MultinomialNB()",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "say": "Each unseen word multiplies a class by almost 0: an all-or-nothing answer.",
+     "out": "[[1. 0.]]\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['win cash now', 'cheap pills win', 'meeting at noon', 'lunch at noon?', 'win a free prize', 'project meeting notes', '…",
+       "ch": false
+      },
+      {
+       "n": "labels",
+       "t": "list (8)",
+       "v": "['spam', 'spam', 'ham', 'ham', 'spam', 'ham', 'spam', 'ham']",
+       "ch": false
+      },
+      {
+       "n": "nb",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('countvectorizer', CountVectorizer()), ('multinomialnb', MultinomialNB())])",
+       "ch": false
+      },
+      {
+       "n": "m",
+       "t": "MultinomialNB",
+       "v": "MultinomialNB()",
+       "ch": false
+      },
+      {
+       "n": "nb0",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('countvectorizer', CountVectorizer()), ('multinomialnb', MultinomialNB(alpha=1e-10))])",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If a word never appeared in normal mail, its probability would be zero and wipe out everything else. Smoothing adds a small count so nothing is exactly zero.",
+    "interview": "Laplace/additive smoothing (alpha) avoids zero probabilities. Computation is done in log space to avoid underflow."
+   },
+   "takeaway": "alpha smoothing prevents a single unseen word from zeroing a class.",
+   "interview": {
+    "q": "Why does Naive Bayes need smoothing?",
+    "a": "A word never seen with a class would get zero probability and zero out the whole product; additive smoothing gives every word a small nonzero probability."
+   }
+  },
+  {
+   "title": "Most telling words",
+   "code": "vec = nb.named_steps[\"countvectorizer\"]\nm = nb.named_steps[\"multinomialnb\"]\nwords = vec.get_feature_names_out()\ndiff = m.feature_log_prob_[1] - m.feature_log_prob_[0]\nprint(m.classes_)\nprint(\"spam:\", list(words[diff.argsort()[::-1][:3]]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Most spammy words (log-probability ratio favouring spam).",
+     "out": "['ham' 'spam']\nspam: ['win', 'prize', 'free']\n",
+     "vars": [
+      {
+       "n": "texts",
+       "t": "list (8)",
+       "v": "['win cash now', 'cheap pills win', 'meeting at noon', 'lunch at noon?', 'win a free prize', 'project meeting notes', '…",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "list (8)",
+       "v": "['spam', 'spam', 'ham', 'ham', 'spam', 'ham', 'spam', 'ham']",
+       "ch": true
+      },
+      {
+       "n": "nb",
+       "t": "Pipeline",
+       "v": "Pipeline(steps=[('countvectorizer', CountVectorizer()), ('multinomialnb', MultinomialNB())])",
+       "ch": true
+      },
+      {
+       "n": "vec",
+       "t": "CountVectorizer",
+       "v": "CountVectorizer()",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "MultinomialNB",
+       "v": "MultinomialNB()",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "ndarray object [14]",
+       "v": "['at', 'cash', 'cheap', 'free', 'from', 'lunch', '…']",
+       "ch": true
+      },
+      {
+       "n": "diff",
+       "t": "ndarray float64 [14]",
+       "v": "[-1.099, 1.099, 0.6931, 1.099, -0.6931, -1.099, -1.099, -1.099, -1.099, 0.6931, 0.6931, 1.099, -0.6931, 1.386]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Compare each word's probability in spam versus normal mail to see what the model has learned.",
+    "interview": "Log-probability ratios make NB interpretable. Complement NB handles imbalanced text better; NB probabilities are poorly calibrated."
+   },
+   "takeaway": "Log-probability ratios show NB's most telling words; its probabilities are poorly calibrated.",
+   "interview": {
+    "q": "Are Naive Bayes probabilities well calibrated?",
+    "a": "Usually not; the independence assumption pushes them toward 0 and 1, so calibrate if you need real probabilities."
+   }
+  }
+ ],
+ "kind": "code"
+}

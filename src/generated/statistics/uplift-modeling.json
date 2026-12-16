@@ -1,0 +1,364 @@
+{
+ "slug": "uplift-modeling",
+ "part": 3,
+ "order": 6,
+ "title": "Uplift modeling: who to treat",
+ "summary": "An A/B test gives one average effect. Uplift models estimate the effect per customer, so you target people whose behaviour the treatment actually changes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Average effect hides groups",
+   "code": "ate = df[df.treat == 1].buy.mean() - df[df.treat == 0].buy.mean()\nprint(\"average lift\", round(ate, 3))\nyoung = df.age < 35\nfor name, m in [(\"young\", young), (\"older\", ~young)]:\n    g = df[m]\n    diff = g[g.treat == 1].buy.mean() - g[g.treat == 0].buy.mean()\n    print(name, round(diff, 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "The coupon works on young customers and does nothing for older ones.",
+     "out": "average lift 0.025\nyoung 0.098\nolder -0.009\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "8000",
+       "ch": true
+      },
+      {
+       "n": "age",
+       "t": "ndarray float64 [8000]",
+       "v": "[58.62, 49.5, 54.91, 22.63, 50.8, 69, …]",
+       "ch": true
+      },
+      {
+       "n": "treat",
+       "t": "ndarray int64 [8000]",
+       "v": "[1, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "ndarray float64 [8000]",
+       "v": "[0.1812, 0.163, 0.1738, 0.1093, 0.1656, 0.202, …]",
+       "ch": true
+      },
+      {
+       "n": "lift",
+       "t": "ndarray float64 [8000]",
+       "v": "[0., 0., 0., 0.1, 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "buy",
+       "t": "ndarray int64 [8000]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 8000×3",
+       "v": "         age  treat  buy\n0  58.618115      1    0\n1  49.504046      0    0\n2  54.909662      0    0\n3  22.633089      0    0",
+       "ch": true
+      },
+      {
+       "n": "ate",
+       "t": "float64",
+       "v": "0.02545",
+       "ch": true
+      },
+      {
+       "n": "young",
+       "t": "Series 8000",
+       "v": "{0: False, 1: False, 2: False, 3: True, 4: False}",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'older'",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "Series 8000",
+       "v": "{0: True, 1: True, 2: True, 3: False, 4: True}",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "DataFrame 5425×3",
+       "v": "         age  treat  buy\n0  58.618115      1    0\n1  49.504046      0    0\n2  54.909662      0    0\n4  50.797150      0    0",
+       "ch": true
+      },
+      {
+       "n": "diff",
+       "t": "float64",
+       "v": "-0.009226",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The overall lift looks modest, but it's all coming from one group.",
+    "interview": "Heterogeneous treatment effects; the CATE (conditional average treatment effect) varies with features. Segment analysis must be pre-registered or validated to avoid fishing."
+   },
+   "takeaway": "Average effects can hide groups where treatment works and groups where it doesn't.",
+   "interview": {
+    "q": "What is a conditional average treatment effect?",
+    "a": "The average effect of a treatment for units with specific features, E[Y(1) - Y(0) | X = x], which can differ across segments."
+   }
+  },
+  {
+   "title": "T-learner",
+   "code": "X = df[[\"age\"]]\nt, c = df.treat == 1, df.treat == 0\ngb = GradientBoostingClassifier\nm1 = gb(random_state=0).fit(X[t], df.buy[t])\nm0 = gb(random_state=0).fit(X[c], df.buy[c])\ngrid = pd.DataFrame({\"age\": [25, 45, 65]})\nuplift = m1.predict_proba(grid)[:, 1] - m0.predict_proba(grid)[:, 1]\nprint(np.round(uplift, 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Predicted uplift is high for a 25-year-old and near zero for older ages.",
+     "out": "[ 0.144  0.007 -0.04 ]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "8000",
+       "ch": true
+      },
+      {
+       "n": "age",
+       "t": "ndarray float64 [8000]",
+       "v": "[58.62, 49.5, 54.91, 22.63, 50.8, 69, …]",
+       "ch": true
+      },
+      {
+       "n": "treat",
+       "t": "ndarray int64 [8000]",
+       "v": "[1, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "ndarray float64 [8000]",
+       "v": "[0.1812, 0.163, 0.1738, 0.1093, 0.1656, 0.202, …]",
+       "ch": true
+      },
+      {
+       "n": "lift",
+       "t": "ndarray float64 [8000]",
+       "v": "[0., 0., 0., 0.1, 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "buy",
+       "t": "ndarray int64 [8000]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 8000×3",
+       "v": "         age  treat  buy\n0  58.618115      1    0\n1  49.504046      0    0\n2  54.909662      0    0\n3  22.633089      0    0",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "DataFrame 8000×1",
+       "v": "         age\n0  58.618115\n1  49.504046\n2  54.909662\n3  22.633089",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "Series 8000",
+       "v": "{0: True, 1: False, 2: False, 3: False, 4: False}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Series 8000",
+       "v": "{0: False, 1: True, 2: True, 3: True, 4: True}",
+       "ch": true
+      },
+      {
+       "n": "m1",
+       "t": "GradientBoostingClassifier",
+       "v": "GradientBoostingClassifier(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "m0",
+       "t": "GradientBoostingClassifier",
+       "v": "GradientBoostingClassifier(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "grid",
+       "t": "DataFrame 3×1",
+       "v": "   age\n0   25\n1   45\n2   65",
+       "ch": true
+      },
+      {
+       "n": "uplift",
+       "t": "ndarray float64 [3]",
+       "v": "[0.1442, 0.007169, -0.03953]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Train one model on treated customers and one on untreated; the difference in their predictions is each person's uplift.",
+    "interview": "Meta-learners: S-learner (one model with treatment feature), T-learner (two models), X-learner, plus causal forests and uplift trees. Needs randomized data or strong unconfoundedness."
+   },
+   "takeaway": "T-learner: model treated and control separately; uplift = difference of predictions.",
+   "interview": {
+    "q": "How does a T-learner estimate uplift?",
+    "a": "It fits separate outcome models for treated and control groups and estimates each unit's uplift as the difference between the two models' predictions."
+   }
+  },
+  {
+   "title": "Target by uplift, not by propensity",
+   "code": "df[\"uplift\"] = m1.predict_proba(X)[:, 1] - m0.predict_proba(X)[:, 1]\ndf[\"p_buy\"] = m0.predict_proba(X)[:, 1]\ntop_up = df.nlargest(2000, \"uplift\").age.mean()\ntop_buy = df.nlargest(2000, \"p_buy\").age.mean()\nprint(round(top_up, 1), round(top_buy, 1))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Uplift targets young customers; \"likely buyers\" are older people who'd buy anyway.",
+     "out": "33.0 55.8\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "8000",
+       "ch": true
+      },
+      {
+       "n": "age",
+       "t": "ndarray float64 [8000]",
+       "v": "[58.62, 49.5, 54.91, 22.63, 50.8, 69, …]",
+       "ch": true
+      },
+      {
+       "n": "treat",
+       "t": "ndarray int64 [8000]",
+       "v": "[1, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "base",
+       "t": "ndarray float64 [8000]",
+       "v": "[0.1812, 0.163, 0.1738, 0.1093, 0.1656, 0.202, …]",
+       "ch": true
+      },
+      {
+       "n": "lift",
+       "t": "ndarray float64 [8000]",
+       "v": "[0., 0., 0., 0.1, 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "buy",
+       "t": "ndarray int64 [8000]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 8000×5",
+       "v": "         age  treat  buy    uplift     p_buy\n0  58.618115      1    0 -0.015533  0.138015\n1  49.504046      0    0 -0.026903  0.176421\n2  54.909662      0    0 -0.032107  0.167385\n3  22.633089      0    0  0.087923  0.090735",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "DataFrame 8000×1",
+       "v": "         age\n0  58.618115\n1  49.504046\n2  54.909662\n3  22.633089",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "Series 8000",
+       "v": "{0: True, 1: False, 2: False, 3: False, 4: False}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Series 8000",
+       "v": "{0: False, 1: True, 2: True, 3: True, 4: True}",
+       "ch": true
+      },
+      {
+       "n": "m1",
+       "t": "GradientBoostingClassifier",
+       "v": "GradientBoostingClassifier(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "m0",
+       "t": "GradientBoostingClassifier",
+       "v": "GradientBoostingClassifier(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "top_up",
+       "t": "float64",
+       "v": "33",
+       "ch": true
+      },
+      {
+       "n": "top_buy",
+       "t": "float64",
+       "v": "55.8",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The people most likely to buy are not the people the coupon persuades. Target the persuadable ones.",
+    "interview": "Evaluate with Qini or uplift curves on a randomized holdout. The four groups: persuadables, sure things, lost causes, do-not-disturbs."
+   },
+   "takeaway": "Target persuadables by uplift; high purchase probability often means \"would buy anyway\".",
+   "interview": {
+    "q": "Why not send coupons to customers most likely to buy?",
+    "a": "Many of them would buy anyway, so the coupon is wasted; uplift targeting finds customers whose purchase depends on the coupon."
+   }
+  }
+ ],
+ "kind": "code"
+}

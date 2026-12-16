@@ -1,0 +1,127 @@
+{
+ "slug": "mixed-precision-training",
+ "part": 2,
+ "order": 6,
+ "title": "Mixed precision training",
+ "summary": "Mixed precision runs most maths in float16 or bfloat16 while keeping master weights in float32. It's faster and lighter on modern GPUs with nearly no accuracy loss.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Set the policy",
+   "code": "keras.mixed_precision.set_dtype_policy(\"mixed_bfloat16\")\nd = layers.Dense(8)\nd.build((None, 4))\nprint(d.compute_dtype, d.variable_dtype)\nkeras.mixed_precision.set_dtype_policy(\"float32\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Compute in bfloat16, store weights in float32.",
+     "out": "bfloat16 float32\n",
+     "vars": [
+      {
+       "n": "d",
+       "t": "Layer Dense",
+       "v": "dense",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One line makes layers calculate in a smaller number format while keeping their weights in full precision.",
+    "interview": "mixed_float16 for most NVIDIA GPUs (needs loss scaling), mixed_bfloat16 for TPUs and Ampere+ GPUs (same range as float32, no loss scaling)."
+   },
+   "takeaway": "Mixed policy: compute in 16-bit, keep variables in float32.",
+   "interview": {
+    "q": "Why keep master weights in float32 during mixed precision?",
+    "a": "Small updates added to weights would be rounded away in 16-bit; float32 master weights preserve them."
+   }
+  },
+  {
+   "title": "Why float16 needs loss scaling",
+   "code": "import numpy as np\ntiny = np.float32(1e-8)\nprint(np.float16(tiny), np.float16(tiny * 1024))\nprint(np.finfo(np.float16).max)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "A tiny gradient underflows to 0 in float16, but survives if scaled up first.",
+     "out": "0.0 1.025e-05\n",
+     "vars": [
+      {
+       "n": "tiny",
+       "t": "float32",
+       "v": "1e-08",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4
+     ],
+     "say": "float16 also overflows above 65504.",
+     "out": "6.55e+04\n",
+     "vars": [
+      {
+       "n": "tiny",
+       "t": "float32",
+       "v": "1e-08",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "float16 can't store very small numbers, so tiny gradients turn into zero. Multiplying the loss by a big number first keeps them alive.",
+    "interview": "LossScaleOptimizer scales the loss up, unscales gradients, and adjusts the scale dynamically when overflows (inf/NaN) appear. bfloat16 avoids this with an 8-bit exponent."
+   },
+   "takeaway": "float16 underflows small gradients; loss scaling fixes it, bfloat16 avoids it.",
+   "interview": {
+    "q": "What is loss scaling?",
+    "a": "Multiplying the loss by a large factor before backprop so small float16 gradients don't underflow, then dividing gradients by the same factor before the update."
+   }
+  },
+  {
+   "title": "Keep the output in float32",
+   "code": "keras.mixed_precision.set_dtype_policy(\"mixed_bfloat16\")\nmodel = keras.Sequential([\n    keras.Input((16,)), layers.Dense(32, activation=\"relu\"),\n    layers.Dense(3), layers.Activation(\"softmax\", dtype=\"float32\")])\nprint([l.compute_dtype for l in model.layers])\nkeras.mixed_precision.set_dtype_policy(\"float32\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Softmax runs in float32 for numerical stability.",
+     "out": "['bfloat16', 'bfloat16', 'float32']\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 643 params",
+       "v": "3 layers",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Keep the last step, softmax, in full precision so probabilities stay accurate.",
+    "interview": "Run softmax, losses and normalisation statistics in float32. Speed-ups appear only on hardware with 16-bit tensor cores."
+   },
+   "takeaway": "Keep the final softmax/loss in float32 for stability.",
+   "interview": {
+    "q": "Which parts of a model should stay float32 under mixed precision?",
+    "a": "The output softmax and loss computation, and often normalisation statistics, because they are sensitive to rounding and overflow."
+   }
+  }
+ ],
+ "kind": "code"
+}

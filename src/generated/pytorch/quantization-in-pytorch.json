@@ -1,0 +1,210 @@
+{
+ "slug": "quantization-in-pytorch",
+ "part": 6,
+ "order": 6,
+ "title": "Quantization in PyTorch",
+ "summary": "Quantization stores weights (and maybe activations) as int8 instead of float32: about 4x smaller and often faster on CPU, with a small accuracy cost.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Quantize a tensor by hand",
+   "code": "w = model[0].weight.detach()\nscale = w.abs().max() / 127\nq = torch.clamp((w / scale).round(), -127, 127).to(torch.int8)\ndeq = q.float() * scale\nprint(q.dtype, round((w - deq).abs().max().item(), 5))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "int8 values times one scale reconstruct the weights closely.",
+     "out": "torch.int8 0.00025\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 136,714 params",
+       "v": "Sequential( (0): Linear(in_features=256, out_features=512, bias=True) (1): ReLU() (2): Linear(in_features=512, out_feat…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [64, 256]",
+       "v": "[0.1721, -0.6183, -0.1416, -0.1554, -0.9361, 0.9769, …]",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "Tensor float32 [512, 256]",
+       "v": "[-0.0004679, 0.03353, -0.05144, -0.046, -0.02407, 0.01676, …]",
+       "ch": true
+      },
+      {
+       "n": "scale",
+       "t": "Tensor float32 []",
+       "v": "0.0004921",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "Tensor int8 [512, 256]",
+       "v": "[-1, 68, -105, -93, -49, 34, …]",
+       "ch": true
+      },
+      {
+       "n": "deq",
+       "t": "Tensor float32 [512, 256]",
+       "v": "[-0.0004921, 0.03346, -0.05167, -0.04577, -0.02411, 0.01673, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Map each weight to a whole number between -127 and 127, keeping one scale factor to convert back.",
+    "interview": "Symmetric per-tensor quantization: q = round(w / s). Per-channel scales (one per output row) reduce error. Asymmetric adds a zero point."
+   },
+   "takeaway": "int8 quantization = round(w / scale); per-channel scales reduce error.",
+   "interview": {
+    "q": "What is the scale in int8 quantization?",
+    "a": "The float step size between integer levels, often max|w| / 127 for symmetric quantization, used to map ints back to floats."
+   }
+  },
+  {
+   "title": "Dynamic quantization",
+   "code": "from torch.ao.quantization import quantize_dynamic\nqmodel = quantize_dynamic(model, {nn.Linear}, dtype=torch.qint8)\nprint(size_kb(model), size_kb(qmodel))\nwith torch.no_grad():\n    diff = (model(x) - qmodel(x)).abs().max().item()\nprint(round(diff, 4))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Linear weights stored as int8: roughly 4x smaller.",
+     "out": "536 139\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 136,714 params",
+       "v": "Sequential( (0): Linear(in_features=256, out_features=512, bias=True) (1): ReLU() (2): Linear(in_features=512, out_feat…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [64, 256]",
+       "v": "[0.1721, -0.6183, -0.1416, -0.1554, -0.9361, 0.9769, …]",
+       "ch": true
+      },
+      {
+       "n": "qmodel",
+       "t": "Sequential · 0 params",
+       "v": "Sequential(",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "say": "Outputs barely change.",
+     "out": "0.0166\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 136,714 params",
+       "v": "Sequential( (0): Linear(in_features=256, out_features=512, bias=True) (1): ReLU() (2): Linear(in_features=512, out_feat…",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [64, 256]",
+       "v": "[0.1721, -0.6183, -0.1416, -0.1554, -0.9361, 0.9769, …]",
+       "ch": false
+      },
+      {
+       "n": "qmodel",
+       "t": "Sequential · 0 params",
+       "v": "Sequential(",
+       "ch": false
+      },
+      {
+       "n": "diff",
+       "t": "float",
+       "v": "0.01663",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One call swaps Linear layers for int8 versions. The model shrinks and its outputs stay close.",
+    "interview": "Dynamic: weights int8 ahead of time, activations quantized on the fly; good for Linear/LSTM-heavy models on CPU. Static adds calibration for activations; QAT trains with fake quantization."
+   },
+   "takeaway": "Dynamic quantization: int8 weights, activations quantized at runtime; 4x smaller.",
+   "interview": {
+    "q": "Dynamic vs static quantization vs QAT?",
+    "a": "Dynamic quantizes weights ahead and activations at runtime; static also quantizes activations using calibration data; QAT simulates quantization during training for the best accuracy."
+   }
+  },
+  {
+   "title": "LLM-scale formats",
+   "code": "params = 7e9\nfor name, bits in [(\"fp16\", 16), (\"int8\", 8), (\"int4\", 4)]:\n    print(f\"{name:5} {params * bits / 8 / 1e9:5.1f} GB\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "A 7B model: 14 GB in fp16, 3.5 GB at 4 bits.",
+     "out": "fp16   14.0 GB\nint8    7.0 GB\nint4    3.5 GB\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 136,714 params",
+       "v": "Sequential( (0): Linear(in_features=256, out_features=512, bias=True) (1): ReLU() (2): Linear(in_features=512, out_feat…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [64, 256]",
+       "v": "[0.1721, -0.6183, -0.1416, -0.1554, -0.9361, 0.9769, …]",
+       "ch": true
+      },
+      {
+       "n": "params",
+       "t": "float",
+       "v": "7e+09",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'int4'",
+       "ch": true
+      },
+      {
+       "n": "bits",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For big language models, fewer bits per weight means they fit on smaller GPUs or laptops.",
+    "interview": "LLMs use weight-only 4-bit methods (GPTQ, AWQ, bitsandbytes NF4, GGUF) with group-wise scales; activations stay fp16. Outlier channels are the main accuracy risk."
+   },
+   "takeaway": "Weight-only 4-bit cuts a 7B model from 14 GB to about 3.5 GB.",
+   "interview": {
+    "q": "How much memory do a 7B model's weights need in fp16 and int4?",
+    "a": "About 14 GB in fp16 (2 bytes per parameter) and about 3.5 GB in 4-bit, plus overhead for scales, activations and the KV cache."
+   }
+  }
+ ],
+ "kind": "code"
+}

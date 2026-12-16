@@ -1,0 +1,122 @@
+{
+ "slug": "llamaindex-workflows",
+ "part": 1,
+ "order": 4,
+ "title": "LlamaIndex workflows: event-driven steps",
+ "summary": "A LlamaIndex Workflow is a set of async steps that pass typed events to each other, from StartEvent to StopEvent. It's how you build RAG pipelines and agents with loops and branches.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Steps and events",
+   "code": "class Retrieved(Event):\n    chunks: list[str]\nKB = {\"refund\": \"Refunds take 5 days.\", \"login\": \"Reset via email.\"}\nclass RAG(Workflow):\n    @step\n    async def retrieve(self, ev: StartEvent) -> Retrieved:\n        hits = [v for k, v in KB.items() if k in ev.query]\n        return Retrieved(chunks=hits)\n    @step\n    async def answer(self, ev: Retrieved) -> StopEvent:\n        return StopEvent(result=\" \".join(ev.chunks) or \"I don't know.\")\nasync def main():\n    return await RAG(timeout=5).run(query=\"refund status\")\nprint(asyncio.run(main()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "The event types wire the steps: StartEvent -> Retrieved -> StopEvent.",
+     "out": "Refunds take 5 days.\n",
+     "vars": [
+      {
+       "n": "KB",
+       "t": "dict (2)",
+       "v": "{'refund': 'Refunds take 5 days.', 'login': 'Reset via email.'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each step waits for a certain kind of event and sends out another. The types decide the order.",
+    "interview": "Steps are matched by their input event type annotations; the workflow validates that every event has a consumer. Steps are async, so independent ones run concurrently."
+   },
+   "takeaway": "Workflow steps are wired by the event types they accept and return.",
+   "interview": {
+    "q": "How does a LlamaIndex Workflow decide which step runs next?",
+    "a": "By event types: each step declares which event it consumes and which it emits; emitting an event triggers the steps that accept that type."
+   }
+  },
+  {
+   "title": "Loops and branches",
+   "code": "class Draft(Event):\n    text: str\n    tries: int\nclass Writer(Workflow):\n    @step\n    async def write(self, ev: StartEvent | Draft) -> Draft | StopEvent:\n        tries = ev.tries + 1 if isinstance(ev, Draft) else 1\n        text = \"short\" if tries >= 2 else \"far too long draft\"\n        if len(text) <= 10:\n            return StopEvent(result=f\"{text} after {tries} tries\")\n        return Draft(text=text, tries=tries)\nasync def main():\n    return await Writer(timeout=5).run()\nprint(asyncio.run(main()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "Returning Draft loops back into write; StopEvent ends the run.",
+     "out": "short after 2 tries\n",
+     "vars": []
+    }
+   ],
+   "explain": {
+    "beginner": "A step can send an event back to itself to try again, or stop when the result is good.",
+    "interview": "Union return types express branches; loops are just events routed back. Add a max-tries guard to avoid infinite loops (the timeout is a last resort)."
+   },
+   "takeaway": "Union event types give branches; re-emitting an event makes a loop.",
+   "interview": {
+    "q": "How do you implement a retry loop in a LlamaIndex Workflow?",
+    "a": "Have a step return an event type that it (or an earlier step) consumes, carrying a try counter, and return StopEvent when done or out of tries."
+   }
+  },
+  {
+   "title": "Shared context",
+   "code": "class Counter(Workflow):\n    @step\n    async def first(self, ctx: Context, ev: StartEvent) -> StopEvent:\n        await ctx.store.set(\"user\", ev.user)\n        seen = await ctx.store.get(\"visits\", default=0)\n        await ctx.store.set(\"visits\", seen + 1)\n        return StopEvent(result=f\"{ev.user}: visit {seen + 1}\")\nasync def main():\n    return await Counter(timeout=5).run(user=\"asha\")\nprint(asyncio.run(main()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Context holds state shared by steps during a run.",
+     "out": "asha: visit 1\n",
+     "vars": []
+    }
+   ],
+   "explain": {
+    "beginner": "The context is a shared notebook every step can read and write during a run.",
+    "interview": "ctx.store holds run state; serialise the context to resume later or keep memory across runs. Agents (FunctionAgent, AgentWorkflow) are built on workflows."
+   },
+   "takeaway": "Context.store shares state between steps; agents are built on workflows.",
+   "interview": {
+    "q": "What is the Context in a LlamaIndex Workflow for?",
+    "a": "Shared, serialisable state across steps in a run, such as memory or intermediate results, which can also be saved to resume the workflow."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,192 @@
+{
+ "slug": "reading-big-files-in-chunks",
+ "part": 3,
+ "order": 8,
+ "title": "Big files: chunks, dtypes and columns",
+ "summary": "When a CSV doesn't fit in memory, read only the columns you need, with small dtypes, and process it in chunks.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Load only what you need",
+   "code": "full = pd.read_csv(io.StringIO(csv))\nslim = pd.read_csv(io.StringIO(csv), usecols=[\"city\", \"amount\"],\n                   dtype={\"city\": \"category\", \"amount\": \"float32\"})\nmem = lambda d: d.memory_usage(deep=True).sum()\nprint(mem(full), mem(slim))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Fewer columns, a category for city and float32 shrink memory a lot.",
+     "out": "548 322\n",
+     "vars": [
+      {
+       "n": "rows",
+       "t": "list (12)",
+       "v": "['0,SF,0,0.0', '1,NYC,1,1.5', '2,NYC,2,3.0', '3,SF,3,4.5', '4,NYC,4,6.0', '5,NYC,5,7.5', '6,SF,6,9.0', '7,NYC,0,10.5', …",
+       "ch": true
+      },
+      {
+       "n": "csv",
+       "t": "str",
+       "v": "'id,city,cat,amount\\n0,SF,0,0.0\\n1,NYC,1,1.5\\n2,NYC,2,3.0\\n3,SF,3,4.5\\n4,NYC,4,6.0\\n5,NYC…",
+       "ch": true
+      },
+      {
+       "n": "full",
+       "t": "DataFrame 12×4",
+       "v": "   id city  cat  amount\n0   0   SF    0     0.0\n1   1  NYC    1     1.5\n2   2  NYC    2     3.0\n3   3   SF    3     4.5",
+       "ch": true
+      },
+      {
+       "n": "slim",
+       "t": "DataFrame 12×2",
+       "v": "  city  amount\n0   SF     0.0\n1  NYC     1.5\n2  NYC     3.0\n3   SF     4.5",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Reading only the columns you need, stored in compact types, saves a lot of memory.",
+    "interview": "usecols, dtype (category, int32, float32) and parse_dates at read time beat converting afterwards. Parquet stores types and reads columns selectively."
+   },
+   "takeaway": "usecols + compact dtypes at read time cut memory; Parquet does this natively.",
+   "interview": {
+    "q": "How do you reduce memory when loading a big CSV?",
+    "a": "Read only needed columns (usecols), set compact dtypes like category and int32, and prefer columnar formats like Parquet."
+   }
+  },
+  {
+   "title": "Process in chunks",
+   "code": "totals = {}\nfor chunk in pd.read_csv(io.StringIO(csv), chunksize=5):\n    part = chunk.groupby(\"city\")[\"amount\"].sum()\n    for k, v in part.items():\n        totals[k] = totals.get(k, 0) + v\nprint(totals)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Each chunk is summed, then partial sums are combined.",
+     "out": "{'NYC': 72.0, 'SF': 27.0}\n",
+     "vars": [
+      {
+       "n": "rows",
+       "t": "list (12)",
+       "v": "['0,SF,0,0.0', '1,NYC,1,1.5', '2,NYC,2,3.0', '3,SF,3,4.5', '4,NYC,4,6.0', '5,NYC,5,7.5', '6,SF,6,9.0', '7,NYC,0,10.5', …",
+       "ch": true
+      },
+      {
+       "n": "csv",
+       "t": "str",
+       "v": "'id,city,cat,amount\\n0,SF,0,0.0\\n1,NYC,1,1.5\\n2,NYC,2,3.0\\n3,SF,3,4.5\\n4,NYC,4,6.0\\n5,NYC…",
+       "ch": true
+      },
+      {
+       "n": "totals",
+       "t": "dict (2)",
+       "v": "{'NYC': 72.0, 'SF': 27.0}",
+       "ch": true
+      },
+      {
+       "n": "chunk",
+       "t": "DataFrame 2×4",
+       "v": "    id city  cat  amount\n10  10  NYC    3    15.0\n11  11  NYC    4    16.5",
+       "ch": true
+      },
+      {
+       "n": "part",
+       "t": "Series 1",
+       "v": "{'NYC': 31.5}",
+       "ch": true
+      },
+      {
+       "n": "k",
+       "t": "str",
+       "v": "'NYC'",
+       "ch": true
+      },
+      {
+       "n": "v",
+       "t": "float",
+       "v": "31.5",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Read a few thousand rows at a time, summarise each piece, then add up the pieces.",
+    "interview": "Works for decomposable aggregates (sum, count, min, max). Means need sums and counts; medians and distinct counts need other tricks or a real engine."
+   },
+   "takeaway": "Chunking works for aggregates you can combine: sums, counts, mins and maxes.",
+   "interview": {
+    "q": "Can you compute an exact median by processing chunks independently?",
+    "a": "Not by combining chunk medians; you need all values or a sketch (approximate quantiles), unlike sums and counts."
+   }
+  },
+  {
+   "title": "Combining means correctly",
+   "code": "s = c = 0\nfor chunk in pd.read_csv(io.StringIO(csv), chunksize=5):\n    s += chunk[\"amount\"].sum()\n    c += len(chunk)\nprint(round(s / c, 3), pd.read_csv(io.StringIO(csv))[\"amount\"].mean())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Carry sums and counts, divide at the end: matches the full mean.",
+     "out": "8.25 8.25\n",
+     "vars": [
+      {
+       "n": "rows",
+       "t": "list (12)",
+       "v": "['0,SF,0,0.0', '1,NYC,1,1.5', '2,NYC,2,3.0', '3,SF,3,4.5', '4,NYC,4,6.0', '5,NYC,5,7.5', '6,SF,6,9.0', '7,NYC,0,10.5', …",
+       "ch": true
+      },
+      {
+       "n": "csv",
+       "t": "str",
+       "v": "'id,city,cat,amount\\n0,SF,0,0.0\\n1,NYC,1,1.5\\n2,NYC,2,3.0\\n3,SF,3,4.5\\n4,NYC,4,6.0\\n5,NYC…",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "float64",
+       "v": "99.",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "int",
+       "v": "12",
+       "ch": true
+      },
+      {
+       "n": "chunk",
+       "t": "DataFrame 2×4",
+       "v": "    id city  cat  amount\n10  10  NYC    3    15.0\n11  11  NYC    4    16.5",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To get an average from pieces, keep a running total and count, and divide at the end.",
+    "interview": "Averaging chunk means is wrong when chunks differ in size. Beyond one machine, reach for Polars, DuckDB or Spark."
+   },
+   "takeaway": "Combine means via running sums and counts, never by averaging chunk means.",
+   "interview": {
+    "q": "Why is averaging chunk means wrong?",
+    "a": "Chunks may have different sizes, so each mean must be weighted by its count; carrying sums and counts avoids the bias."
+   }
+  }
+ ],
+ "kind": "code"
+}

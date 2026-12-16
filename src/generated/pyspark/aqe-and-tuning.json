@@ -1,0 +1,146 @@
+{
+ "slug": "aqe-and-tuning",
+ "part": 2,
+ "order": 6,
+ "title": "Adaptive query execution and tuning",
+ "summary": "Adaptive Query Execution (AQE) re-plans a query at runtime using real shuffle sizes: it merges tiny partitions, switches to broadcast joins and splits skewed partitions.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Too many shuffle partitions",
+   "code": "spark.conf.set(\"spark.sql.adaptive.enabled\", \"false\")\ng = df.groupBy(\"k\").count()\nprint(g.rdd.getNumPartitions())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Without AQE we get 50 partitions for 5 keys: mostly empty tasks.",
+     "out": "50\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, k: bigint]",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "DataFrame",
+       "v": "DataFrame[k: bigint, count: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Spark splits the result into 50 pieces by default here, even though there are only 5 groups.",
+    "interview": "spark.sql.shuffle.partitions (default 200) is one number for every shuffle; too high means tiny tasks and overhead, too low means huge tasks that spill."
+   },
+   "takeaway": "A fixed shuffle partition count is rarely right for every stage.",
+   "interview": {
+    "q": "What problem does a fixed spark.sql.shuffle.partitions cause?",
+    "a": "Small shuffles get many tiny tasks with overhead, and large shuffles get too few, causing spills or OOM; AQE adjusts it at runtime."
+   }
+  },
+  {
+   "title": "AQE coalesces partitions",
+   "code": "spark.conf.set(\"spark.sql.adaptive.enabled\", \"true\")\nspark.conf.set(\"spark.sql.adaptive.coalescePartitions.enabled\", \"true\")\ng = df.groupBy(\"k\").count()\ng.collect()\nprint(g.rdd.getNumPartitions())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "With AQE, tiny post-shuffle partitions merge into one.",
+     "out": "1\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, k: bigint]",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "DataFrame",
+       "v": "DataFrame[k: bigint, count: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With AQE on, Spark sees the groups are tiny and merges the 50 pieces into far fewer.",
+    "interview": "AQE uses runtime shuffle statistics to coalesce partitions, convert sort-merge joins to broadcast joins, and split skewed partitions (skewJoin). On by default since Spark 3.2."
+   },
+   "takeaway": "AQE coalesces small partitions, picks broadcast joins and splits skew at runtime.",
+   "interview": {
+    "q": "Name three things AQE does.",
+    "a": "Coalesces small shuffle partitions, switches sort-merge joins to broadcast joins when one side turns out small, and splits skewed join partitions."
+   }
+  },
+  {
+   "title": "Common tuning knobs",
+   "code": "for k in [\"spark.sql.autoBroadcastJoinThreshold\",\n          \"spark.sql.adaptive.skewJoin.enabled\",\n          \"spark.sql.files.maxPartitionBytes\"]:\n    print(k.split(\".\")[-1], spark.conf.get(k))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Broadcast limit, skew handling and input split size.",
+     "out": "autoBroadcastJoinThreshold 10485760b\nenabled true\nmaxPartitionBytes 134217728b\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, k: bigint]",
+       "ch": true
+      },
+      {
+       "n": "k",
+       "t": "str",
+       "v": "'spark.sql.files.maxPartitionBytes'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A few settings matter most: how small a table must be to broadcast, whether to fix skew, and how big each input chunk is.",
+    "interview": "Tune with evidence from the Spark UI: spill, task time skew, GC time. Executor memory and cores (e.g. 4-5 cores each) and avoiding Python UDFs often matter more than knobs."
+   },
+   "takeaway": "Tune from Spark UI evidence: broadcast threshold, skew join and input split size.",
+   "interview": {
+    "q": "How do you approach tuning a slow Spark job?",
+    "a": "Check the Spark UI for the slowest stage, spill, skew and GC; then fix the plan (broadcast, filter early, avoid UDFs), partitioning and resources before tweaking configs."
+   }
+  }
+ ],
+ "kind": "code"
+}

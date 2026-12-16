@@ -1,0 +1,130 @@
+{
+ "slug": "polars-for-pandas-users",
+ "part": 3,
+ "order": 9,
+ "title": "Polars for pandas users",
+ "summary": "Polars is a fast DataFrame library written in Rust. Its expression API and lazy mode feel different from pandas but map closely.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Expressions",
+   "code": "out = df.with_columns((pl.col(\"price\") * pl.col(\"qty\")).alias(\"rev\"))\nprint(out)\nprint(out.filter(pl.col(\"rev\") > 20).select(\"user\", \"rev\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "with_columns is assign; pl.col builds an expression.",
+     "out": "shape: (5, 4)\n┌──────┬───────┬─────┬──────┐\n│ user ┆ price ┆ qty ┆ rev  │\n│ ---  ┆ ---   ┆ --- ┆ ---  │\n│ str  ┆ f64   ┆ i64 ┆ f64  │\n╞══════╪═══════╪═════╪══════╡\n│ a    ┆ 10.0  ┆ 2   ┆ 20.0 │\n│ b    ┆ 25.0  ┆ 1   ┆ 25.0 │\n│ a    ┆ 7.5   ┆ 4   ┆ 30.0 │\n│ c    ┆ 40.0  ┆ 1   ┆ 40.0 │\n│ b    ┆ 12.0  ┆ 3   ┆ 36.0 │\n└──────┴───────┴─────┴──────┘\nshape: (4, 2)\n┌──────┬──────┐\n│ user ┆ rev  │\n│ ---  ┆ ---  │\n│ str  ┆ f64  │\n╞══════╪══════╡\n│ b    ┆ 25.0 │\n│ a    ┆ 30.0 │\n│ c    ┆ 40.0 │\n│ b    ┆ 36.0 │\n└──────┴──────┘\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "shape: (5, 3)\n┌──────┬───────┬─────┐\n│ user ┆ price ┆ qty │\n│ ---  ┆ ---   ┆ --- │\n│ str  ┆ f64   ┆…",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "DataFrame",
+       "v": "shape: (5, 4)\n┌──────┬───────┬─────┬──────┐\n│ user ┆ price ┆ qty ┆ rev  │\n│ ---  ┆ ---   ┆ --- ┆ --…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In Polars you describe columns with expressions like pl.col(\"price\") * pl.col(\"qty\").",
+    "interview": "No index in Polars. Expressions run in parallel and are optimised; with_columns, filter and select replace assign, boolean masks and [[...]]."
+   },
+   "takeaway": "Polars uses expressions (pl.col) instead of index-based operations.",
+   "interview": {
+    "q": "What is a key design difference between Polars and pandas?",
+    "a": "Polars has no row index and uses composable expressions executed in parallel by a query engine, with an optional lazy mode."
+   }
+  },
+  {
+   "title": "group_by and agg",
+   "code": "g = (df.group_by(\"user\")\n       .agg(pl.col(\"qty\").sum().alias(\"units\"),\n            (pl.col(\"price\") * pl.col(\"qty\")).sum().alias(\"rev\"))\n       .sort(\"rev\", descending=True))\nprint(g)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Several aggregations in one call, each an expression.",
+     "out": "shape: (3, 3)\n┌──────┬───────┬──────┐\n│ user ┆ units ┆ rev  │\n│ ---  ┆ ---   ┆ ---  │\n│ str  ┆ i64   ┆ f64  │\n╞══════╪═══════╪══════╡\n│ b    ┆ 4     ┆ 61.0 │\n│ a    ┆ 6     ┆ 50.0 │\n│ c    ┆ 1     ┆ 40.0 │\n└──────┴───────┴──────┘\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "shape: (5, 3)\n┌──────┬───────┬─────┐\n│ user ┆ price ┆ qty │\n│ ---  ┆ ---   ┆ --- │\n│ str  ┆ f64   ┆…",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "DataFrame",
+       "v": "shape: (3, 3)\n┌──────┬───────┬──────┐\n│ user ┆ units ┆ rev  │\n│ ---  ┆ ---   ┆ ---  │\n│ str  ┆ i64 …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Group by user and compute several totals at once.",
+    "interview": "group_by is not order-preserving by default (maintain_order=True if needed). Multiple expression aggregates run in parallel."
+   },
+   "takeaway": "group_by().agg(...) takes a list of expressions.",
+   "interview": {
+    "q": "Does Polars group_by keep the order of groups?",
+    "a": "Not by default; pass maintain_order=True or sort afterwards."
+   }
+  },
+  {
+   "title": "Lazy mode",
+   "code": "lazy = (df.lazy()\n        .filter(pl.col(\"qty\") > 1)\n        .group_by(\"user\").agg(pl.col(\"price\").mean())\n        .sort(\"user\"))\nprint(lazy.explain().splitlines()[0])\nprint(lazy.collect())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Nothing runs yet; Polars builds and optimises a plan.",
+     "out": "SORT BY [col(\"user\")]\nshape: (2, 2)\n┌──────┬───────┐\n│ user ┆ price │\n│ ---  ┆ ---   │\n│ str  ┆ f64   │\n╞══════╪═══════╡\n│ a    ┆ 8.75  │\n│ b    ┆ 12.0  │\n└──────┴───────┘\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "shape: (5, 3)\n┌──────┬───────┬─────┐\n│ user ┆ price ┆ qty │\n│ ---  ┆ ---   ┆ --- │\n│ str  ┆ f64   ┆…",
+       "ch": true
+      },
+      {
+       "n": "lazy",
+       "t": "LazyFrame",
+       "v": "polars.LazyFrame",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Lazy mode writes down the steps first, optimises them, and only runs when you call collect.",
+    "interview": "Lazy enables predicate and projection pushdown into scan_parquet/scan_csv, so files are read selectively, like Spark on one machine."
+   },
+   "takeaway": "Lazy mode optimises the whole plan and runs on collect().",
+   "interview": {
+    "q": "Why use Polars lazy mode?",
+    "a": "The optimiser can push filters and column selection down into file scans and fuse steps, saving memory and time on large data."
+   }
+  }
+ ],
+ "kind": "code"
+}

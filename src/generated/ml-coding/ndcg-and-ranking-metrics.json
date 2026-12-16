@@ -1,0 +1,137 @@
+{
+ "slug": "ndcg-and-ranking-metrics",
+ "part": 3,
+ "order": 4,
+ "title": "NDCG, MRR and other ranking metrics",
+ "summary": "Search and recommendation are judged by ranking metrics that reward putting relevant items near the top. You may be asked to code them.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Precision@k and MRR",
+   "code": "def precision_at_k(rel, k):\n    return sum(r > 0 for r in rel[:k]) / k\ndef mrr(lists):\n    total = 0\n    for rel in lists:\n        first = next((i for i, r in enumerate(rel) if r > 0), None)\n        total += 0 if first is None else 1 / (first + 1)\n    return total / len(lists)\nprint(round(precision_at_k(ranked, 3), 3))\nprint(mrr([[0, 1, 0], [1, 0, 0], [0, 0, 0]]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "MRR averages 1 / rank of the first relevant hit per query.",
+     "out": "0.667\n0.5\n",
+     "vars": [
+      {
+       "n": "ranked",
+       "t": "list (5)",
+       "v": "[3, 2, 0, 0, 1]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Precision@3 is the share of the top 3 that are relevant. MRR rewards finding the first relevant result early.",
+    "interview": "Precision@k ignores order within k; MRR only cares about the first hit (good for navigational queries); recall@k matters for retrieval stages."
+   },
+   "takeaway": "Precision@k counts hits in the top k; MRR = mean of 1/rank of the first hit.",
+   "interview": {
+    "q": "When is MRR a good metric?",
+    "a": "When users need just one correct result, like navigational search or question answering, since it only scores the rank of the first relevant item."
+   }
+  },
+  {
+   "title": "DCG and NDCG",
+   "code": "def dcg(rel, k):\n    rel = np.asarray(rel[:k], dtype=float)\n    disc = np.log2(np.arange(2, len(rel) + 2))\n    return float(((2 ** rel - 1) / disc).sum())\ndef ndcg(rel, k):\n    ideal = dcg(sorted(rel, reverse=True), k)\n    return dcg(rel, k) / ideal if ideal else 0.0\nprint(round(dcg(ranked, 5), 3), round(ndcg(ranked, 5), 3))\nprint(round(ndcg([1, 0, 0, 2, 3], 5), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Same items, worse order: NDCG drops.",
+     "out": "9.28 0.988\n0.532\n",
+     "vars": [
+      {
+       "n": "ranked",
+       "t": "list (5)",
+       "v": "[3, 2, 0, 0, 1]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "DCG gives more credit to very relevant items and discounts items lower down. NDCG divides by the best possible score, so 1.0 is perfect.",
+    "interview": "Graded relevance with gain 2^rel - 1 and log2 position discount; normalise per query by the ideal DCG. Matches sklearn.metrics.ndcg_score with that gain."
+   },
+   "takeaway": "NDCG = DCG / ideal DCG; graded gains and log position discounts.",
+   "interview": {
+    "q": "Why normalise DCG?",
+    "a": "Queries have different numbers of relevant items, so raw DCG isn't comparable; dividing by the ideal DCG scales every query to 0-1."
+   }
+  },
+  {
+   "title": "Check with sklearn",
+   "code": "from sklearn.metrics import ndcg_score\ntrue = np.array([[3, 2, 0, 0, 1]])\nscores = np.array([[0.9, 0.8, 0.7, 0.6, 0.5]])\nprint(round(ndcg_score(true, scores), 3))\ndef lin(r):\n    disc = np.log2(np.arange(2, len(r) + 2))\n    return float((np.asarray(r) / disc).sum())\nprint(round(lin([3, 2, 0, 0, 1]) / lin([3, 2, 1, 0, 0]), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "sklearn uses linear gains (rel, not 2^rel - 1); state which you use.",
+     "out": "0.976\n0.976\n",
+     "vars": [
+      {
+       "n": "ranked",
+       "t": "list (5)",
+       "v": "[3, 2, 0, 0, 1]",
+       "ch": true
+      },
+      {
+       "n": "true",
+       "t": "ndarray int64 [1, 5]",
+       "v": "[[3, 2, 0, 0, 1]]",
+       "ch": true
+      },
+      {
+       "n": "scores",
+       "t": "ndarray float64 [1, 5]",
+       "v": "[[0.9, 0.8, 0.7, 0.6, 0.5]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The library's number matches our formula when we use the same gain.",
+    "interview": "Two NDCG conventions exist (linear vs exponential gain); exponential emphasises highly relevant items. Report NDCG@k at the cutoff users actually see."
+   },
+   "takeaway": "sklearn's ndcg_score uses linear gain; say which convention you use.",
+   "interview": {
+    "q": "What are the two common gain functions in NDCG?",
+    "a": "Linear gain (the relevance itself) and exponential gain (2^rel - 1), which rewards highly relevant items much more."
+   }
+  }
+ ],
+ "kind": "code"
+}

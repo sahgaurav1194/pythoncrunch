@@ -1,0 +1,160 @@
+{
+ "slug": "cleaning-and-normalising-text",
+ "part": 0,
+ "order": 7,
+ "title": "Cleaning and normalising text",
+ "summary": "Real text is messy: accents, odd Unicode, URLs, emoji, casing. Normalise it the same way at training and serving time, and only as much as the task needs.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Unicode normalisation",
+   "code": "a, b = \"café\", \"café\"\nprint(a == b, len(a), len(b))\nna, nb = (unicodedata.normalize(\"NFC\", s) for s in (a, b))\nprint(na == nb)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "They look identical but one uses a combining accent: different strings.",
+     "out": "False 4 5\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "str",
+       "v": "'café'",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "str",
+       "v": "'café'",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "NFC composes characters so equal-looking text compares equal.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "str",
+       "v": "'café'",
+       "ch": false
+      },
+      {
+       "n": "b",
+       "t": "str",
+       "v": "'café'",
+       "ch": false
+      },
+      {
+       "n": "na",
+       "t": "str",
+       "v": "'café'",
+       "ch": true
+      },
+      {
+       "n": "nb",
+       "t": "str",
+       "v": "'café'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The same word can be stored in different ways under the hood. Normalising makes them identical.",
+    "interview": "NFC composes, NFD decomposes; NFKC also folds compatibility forms (ﬁ ligatures, full-width digits). Normalise before tokenising or deduplicating."
+   },
+   "takeaway": "Normalise Unicode (NFC/NFKC) before comparing, deduplicating or tokenising.",
+   "interview": {
+    "q": "Why can two identical-looking strings compare unequal?",
+    "a": "They may use different Unicode code point sequences (precomposed vs combining characters); Unicode normalisation such as NFC makes them equal."
+   }
+  },
+  {
+   "title": "A cleaning function",
+   "code": "def clean(t):\n    t = unicodedata.normalize(\"NFKC\", t).lower()\n    t = re.sub(r\"https?://\\S+\", \" <url> \", t)\n    t = re.sub(r\"[\\w.+-]+@\\w+\\.\\w+\", \" <email> \", t)\n    t = re.sub(r\"\\d+\", \" <num> \", t)\n    return re.sub(r\"\\s+\", \" \", t).strip()\nmsg = \"Order ＃4521 shipped!! Track: https://x.co/a1 or mail ME@shop.in\"\nprint(clean(msg))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Placeholders keep the signal (there was a URL) without the noise.",
+     "out": "order # <num> shipped!! track: <url> or mail <email>\n",
+     "vars": [
+      {
+       "n": "msg",
+       "t": "str",
+       "v": "'Order ＃4521 shipped!! Track: https://x.co/a1 or mail ME@shop.in'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Replace links, emails and numbers with tags and tidy the spacing, so the model sees patterns instead of one-off strings.",
+    "interview": "Placeholders shrink vocabulary and protect privacy. Keep the exact same function in training and serving to avoid skew."
+   },
+   "takeaway": "Replace URLs, emails and numbers with placeholders; use the same function at train and serve time.",
+   "interview": {
+    "q": "Why replace URLs and numbers with placeholder tokens?",
+    "a": "It reduces vocabulary sparsity, keeps the useful signal that one was present, and removes personal data, without the model memorising unique strings."
+   }
+  },
+  {
+   "title": "Don't over-clean",
+   "code": "reviews = [\"Not good\", \"good\", \"NOT GOOD!!!\", \"good :)\"]\nstop = {\"not\", \"the\", \"a\"}\ndef harsh(t):\n    words = re.findall(r\"[a-z]+\", t.lower())\n    return \" \".join(w for w in words if w not in stop)\nprint([harsh(r) for r in reviews])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Removing \"not\" and punctuation turns negative reviews positive.",
+     "out": "['good', 'good', 'good', 'good']\n",
+     "vars": [
+      {
+       "n": "reviews",
+       "t": "list (4)",
+       "v": "['Not good', 'good', 'NOT GOOD!!!', 'good :)']",
+       "ch": true
+      },
+      {
+       "n": "stop",
+       "t": "set (3)",
+       "v": "{'the', 'a', 'not'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Over-cleaning can delete meaning: removing \"not\" flips the sentiment, and \"!!!\" or \":)\" carry feeling.",
+    "interview": "Stopword removal and lowercasing help bag-of-words on some tasks but hurt sentiment and are unnecessary for transformers, whose tokenizers handle raw text."
+   },
+   "takeaway": "Keep negations, emoji and casing when they carry meaning; transformers need little cleaning.",
+   "interview": {
+    "q": "Should you remove stopwords before a transformer model?",
+    "a": "Usually no; transformers use context and subword tokenizers, and words like \"not\" carry meaning; heavy cleaning mostly helps classic bag-of-words models."
+   }
+  }
+ ],
+ "kind": "code"
+}
