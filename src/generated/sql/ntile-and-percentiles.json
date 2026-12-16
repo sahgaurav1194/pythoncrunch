@@ -1,0 +1,336 @@
+{
+ "slug": "ntile-and-percentiles",
+ "part": 10,
+ "order": 8,
+ "title": "NTILE, percent rank and percentiles",
+ "summary": "Window functions can bucket rows into quartiles, give each row its percentile, and compute medians, which are common in analytics interviews.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Quartiles with NTILE",
+   "sql": "SELECT student, score, NTILE(4) OVER (ORDER BY score) AS quartile\nFROM scores;",
+   "explain": {
+    "beginner": "NTILE(4) splits the sorted rows into 4 groups of nearly equal size.",
+    "interview": "NTILE splits by row count, not by value; ties can land in different buckets. Useful for deciles in customer segmentation."
+   },
+   "takeaway": "NTILE(n) cuts ordered rows into n nearly equal buckets.",
+   "interview": {
+    "q": "How do you assign customers to spending deciles?",
+    "a": "NTILE(10) OVER (ORDER BY total_spend) over per-customer totals."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": {
+      "cols": [
+       "student",
+       "score",
+       "quartile"
+      ],
+      "rows": [
+       [
+        "A",
+        55,
+        1
+       ],
+       [
+        "B",
+        62,
+        1
+       ],
+       [
+        "C",
+        70,
+        2
+       ],
+       [
+        "D",
+        71,
+        2
+       ],
+       [
+        "E",
+        80,
+        3
+       ],
+       [
+        "F",
+        85,
+        3
+       ],
+       [
+        "G",
+        90,
+        4
+       ],
+       [
+        "H",
+        98,
+        4
+       ]
+      ],
+      "total": 8
+     },
+     "tables": [
+      {
+       "name": "scores",
+       "cols": [
+        "student",
+        "score"
+       ],
+       "rows": [
+        [
+         "A",
+         55
+        ],
+        [
+         "B",
+         62
+        ],
+        [
+         "C",
+         70
+        ],
+        [
+         "D",
+         71
+        ],
+        [
+         "E",
+         80
+        ],
+        [
+         "F",
+         85
+        ],
+        [
+         "G",
+         90
+        ],
+        [
+         "H",
+         98
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "PERCENT_RANK and CUME_DIST",
+   "sql": "SELECT student, score,\n       ROUND(PERCENT_RANK() OVER (ORDER BY score), 2) AS pct_rank,\n       ROUND(CUME_DIST() OVER (ORDER BY score), 2) AS cume\nFROM scores;",
+   "explain": {
+    "beginner": "PERCENT_RANK says what fraction of others scored lower; CUME_DIST says what fraction scored the same or lower.",
+    "interview": "PERCENT_RANK = (rank - 1) / (n - 1), from 0 to 1; CUME_DIST = rows <= current / n."
+   },
+   "takeaway": "PERCENT_RANK is (rank - 1)/(n - 1); CUME_DIST is share of rows at or below.",
+   "interview": {
+    "q": "PERCENT_RANK vs CUME_DIST?",
+    "a": "PERCENT_RANK gives the relative rank from 0 to 1 using (rank - 1)/(n - 1); CUME_DIST gives the fraction of rows less than or equal to the current one, from 1/n to 1."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "student",
+       "score",
+       "pct_rank",
+       "cume"
+      ],
+      "rows": [
+       [
+        "A",
+        55,
+        0.0,
+        0.13
+       ],
+       [
+        "B",
+        62,
+        0.14,
+        0.25
+       ],
+       [
+        "C",
+        70,
+        0.29,
+        0.38
+       ],
+       [
+        "D",
+        71,
+        0.43,
+        0.5
+       ],
+       [
+        "E",
+        80,
+        0.57,
+        0.63
+       ],
+       [
+        "F",
+        85,
+        0.71,
+        0.75
+       ],
+       [
+        "G",
+        90,
+        0.86,
+        0.88
+       ],
+       [
+        "H",
+        98,
+        1.0,
+        1.0
+       ]
+      ],
+      "total": 8
+     },
+     "tables": [
+      {
+       "name": "scores",
+       "cols": [
+        "student",
+        "score"
+       ],
+       "rows": [
+        [
+         "A",
+         55
+        ],
+        [
+         "B",
+         62
+        ],
+        [
+         "C",
+         70
+        ],
+        [
+         "D",
+         71
+        ],
+        [
+         "E",
+         80
+        ],
+        [
+         "F",
+         85
+        ],
+        [
+         "G",
+         90
+        ],
+        [
+         "H",
+         98
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "The median",
+   "sql": "WITH r AS (\n  SELECT score, ROW_NUMBER() OVER (ORDER BY score) AS rn,\n         COUNT(*) OVER () AS n\n  FROM scores\n)\nSELECT AVG(score) AS median FROM r\nWHERE rn IN ((n + 1) / 2, (n + 2) / 2);",
+   "explain": {
+    "beginner": "Number the sorted rows, then average the middle one or two.",
+    "interview": "Many engines have PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x) or MEDIAN(); BigQuery has APPROX_QUANTILES. The ROW_NUMBER trick works everywhere and is an interview classic."
+   },
+   "takeaway": "Median = average of the middle row(s) by ROW_NUMBER, or PERCENTILE_CONT(0.5).",
+   "interview": {
+    "q": "How do you compute a median without a MEDIAN function?",
+    "a": "Number rows in order with ROW_NUMBER and count them, then average the rows at positions (n + 1)/2 and (n + 2)/2 using integer division."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "median"
+      ],
+      "rows": [
+       [
+        75.5
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "scores",
+       "cols": [
+        "student",
+        "score"
+       ],
+       "rows": [
+        [
+         "A",
+         55
+        ],
+        [
+         "B",
+         62
+        ],
+        [
+         "C",
+         70
+        ],
+        [
+         "D",
+         71
+        ],
+        [
+         "E",
+         80
+        ],
+        [
+         "F",
+         85
+        ],
+        [
+         "G",
+         90
+        ],
+        [
+         "H",
+         98
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

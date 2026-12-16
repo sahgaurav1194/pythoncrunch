@@ -1,0 +1,53 @@
+{
+ "slug": "first-value-last-value",
+ "part": 10,
+ "order": 9,
+ "title": "FIRST_VALUE, LAST_VALUE and frames",
+ "summary": "Value window functions return the first, last or nth value in a window, as long as you set the frame correctly.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "First device per user",
+   "sql": "SELECT user_id, day, device,\n       FIRST_VALUE(device) OVER (PARTITION BY user_id ORDER BY day) AS first_device\nFROM logins;",
+   "show": [
+    "logins"
+   ],
+   "explain": {
+    "beginner": "FIRST_VALUE copies the first device each user ever used onto every one of their rows.",
+    "interview": "Common for attribution: first touch channel, signup source. Combine with DISTINCT or a filter to get one row per user."
+   },
+   "takeaway": "FIRST_VALUE carries the first value in the window onto each row.",
+   "interview": {
+    "q": "How do you get each user's first-touch channel?",
+    "a": "FIRST_VALUE(channel) OVER (PARTITION BY user_id ORDER BY event_time), then pick one row per user."
+   }
+  },
+  {
+   "title": "The LAST_VALUE trap",
+   "sql": "SELECT user_id, day,\n       LAST_VALUE(device) OVER (PARTITION BY user_id ORDER BY day) AS default_frame,\n       LAST_VALUE(device) OVER (PARTITION BY user_id ORDER BY day\n         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS full_frame\nFROM logins;",
+   "explain": {
+    "beginner": "With ORDER BY, the default window stops at the current row, so LAST_VALUE just returns the current row's value. Widen the frame to see the true last one.",
+    "interview": "Default frame with ORDER BY is RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. A classic interview trap."
+   },
+   "takeaway": "LAST_VALUE needs ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING.",
+   "interview": {
+    "q": "Why does LAST_VALUE often return the current row's value?",
+    "a": "With ORDER BY, the default frame ends at the current row, so the \"last\" value in the frame is the current one; extend the frame to UNBOUNDED FOLLOWING."
+   }
+  },
+  {
+   "title": "NTH_VALUE",
+   "sql": "SELECT DISTINCT user_id,\n       NTH_VALUE(day, 2) OVER (PARTITION BY user_id ORDER BY day\n         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS second_login\nFROM logins;",
+   "explain": {
+    "beginner": "NTH_VALUE picks the 2nd (or any nth) value, here each user's second login day.",
+    "interview": "Useful for \"time to second purchase\" metrics. Returns NULL if fewer than n rows."
+   },
+   "takeaway": "NTH_VALUE(x, n) gets the nth value; set a full frame.",
+   "interview": {
+    "q": "How do you find days between first and second purchase per user?",
+    "a": "Use FIRST_VALUE and NTH_VALUE(purchase_date, 2) over the user's ordered purchases with a full frame, then subtract."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE logins (user_id INTEGER, day TEXT, device TEXT);\nINSERT INTO logins VALUES (1,'2026-12-01','web'),(1,'2026-12-03','ios'),(1,'2026-12-09','ios'),(2,'2026-12-02','android'),(2,'2026-12-05','web');\n"
+}

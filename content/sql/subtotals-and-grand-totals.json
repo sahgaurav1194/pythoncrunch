@@ -1,0 +1,53 @@
+{
+ "slug": "subtotals-and-grand-totals",
+ "part": 10,
+ "order": 6,
+ "title": "Subtotals: ROLLUP and GROUPING SETS",
+ "summary": "Reports often need totals at several levels at once: per city, per region and overall. ROLLUP and GROUPING SETS produce them in one query.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Totals at each level",
+   "sql": "SELECT * FROM (\n  SELECT region, city, SUM(amount) AS total FROM sales GROUP BY region, city\n  UNION ALL\n  SELECT region, NULL, SUM(amount) FROM sales GROUP BY region\n  UNION ALL\n  SELECT NULL, NULL, SUM(amount) FROM sales\n) ORDER BY region IS NULL, region, city IS NULL, city;",
+   "show": [
+    "sales"
+   ],
+   "explain": {
+    "beginner": "Each SELECT adds up at a different level: city, region, then everything. NULL marks \"all\".",
+    "interview": "This is exactly what GROUP BY ROLLUP(region, city) produces in Postgres, Snowflake, BigQuery and SQL Server; SQLite lacks ROLLUP, so it's written out here."
+   },
+   "takeaway": "ROLLUP(region, city) = groups by (region, city), (region) and () in one pass.",
+   "interview": {
+    "q": "What does GROUP BY ROLLUP(a, b) return?",
+    "a": "Aggregates for (a, b), subtotals for each a, and a grand total, with NULLs in the rolled-up columns."
+   }
+  },
+  {
+   "title": "CUBE adds the other direction",
+   "sql": "SELECT NULL AS region, city, SUM(amount) AS total\nFROM sales GROUP BY city\nORDER BY total DESC;",
+   "explain": {
+    "beginner": "CUBE adds every combination, including totals per city across regions. GROUPING SETS lets you list exactly the levels you want.",
+    "interview": "GROUPING SETS ((region, city), (city), ()) is the general form; ROLLUP and CUBE are shorthands. The GROUPING() function tells a real NULL from a subtotal NULL."
+   },
+   "takeaway": "CUBE = all combinations; GROUPING SETS lists exact levels; GROUPING() spots subtotal rows.",
+   "interview": {
+    "q": "How do you tell a subtotal row from a row where the value is really NULL?",
+    "a": "Use the GROUPING(col) function, which returns 1 when the column was rolled up in that row."
+   }
+  },
+  {
+   "title": "Share of total with windows",
+   "sql": "SELECT region, city, SUM(amount) AS total,\n       ROUND(100.0 * SUM(amount) / SUM(SUM(amount)) OVER (), 1) AS pct\nFROM sales\nGROUP BY region, city\nORDER BY pct DESC;",
+   "explain": {
+    "beginner": "A window over the grouped result gives each city's share of the grand total, without a separate total row.",
+    "interview": "SUM(SUM(x)) OVER () runs after grouping: the inner SUM is the group total, the outer window sums all groups. PARTITION BY region gives share within region."
+   },
+   "takeaway": "SUM(SUM(x)) OVER () gives grand totals next to grouped rows for percentages.",
+   "interview": {
+    "q": "How do you compute each group's percent of total in one query?",
+    "a": "GROUP BY the group, then divide SUM(x) by SUM(SUM(x)) OVER () (or OVER (PARTITION BY parent) for share within a parent)."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE sales (region TEXT, city TEXT, amount INTEGER);\nINSERT INTO sales VALUES ('North','Delhi',100),('North','Delhi',50),('North','Jaipur',70),('South','Chennai',90),('South','Kochi',40);\n"
+}

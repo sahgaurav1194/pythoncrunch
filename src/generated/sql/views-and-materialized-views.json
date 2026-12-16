@@ -1,0 +1,434 @@
+{
+ "slug": "views-and-materialized-views",
+ "part": 10,
+ "order": 2,
+ "title": "Views and materialized views",
+ "summary": "A view saves a query under a name so others can select from it like a table; a materialized view also stores the result, trading freshness for speed.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Create a view",
+   "sql": "CREATE VIEW paid_orders AS\n  SELECT id, customer, amount FROM orders WHERE status = 'paid';\nSELECT * FROM paid_orders ORDER BY id;",
+   "explain": {
+    "beginner": "A view is a saved query with a name. Selecting from it runs the query underneath.",
+    "interview": "Views hide complexity, give a stable interface and can restrict columns or rows for security. They store no data; the planner inlines them into your query."
+   },
+   "takeaway": "A view is a named query: no stored data, always current.",
+   "interview": {
+    "q": "What is a view used for?",
+    "a": "Reusing complex logic under a simple name, presenting a stable interface while tables change, and restricting which rows or columns users can see."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer",
+        "amount",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         120,
+         "paid"
+        ],
+        [
+         2,
+         "Raj",
+         80,
+         "refunded"
+        ],
+        [
+         3,
+         "Ana",
+         60,
+         "paid"
+        ],
+        [
+         4,
+         "Mei",
+         200,
+         "paid"
+        ],
+        [
+         5,
+         "Raj",
+         40,
+         "paid"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "customer",
+       "amount"
+      ],
+      "rows": [
+       [
+        1,
+        "Ana",
+        120
+       ],
+       [
+        3,
+        "Ana",
+        60
+       ],
+       [
+        4,
+        "Mei",
+        200
+       ],
+       [
+        5,
+        "Raj",
+        40
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer",
+        "amount",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         120,
+         "paid"
+        ],
+        [
+         2,
+         "Raj",
+         80,
+         "refunded"
+        ],
+        [
+         3,
+         "Ana",
+         60,
+         "paid"
+        ],
+        [
+         4,
+         "Mei",
+         200,
+         "paid"
+        ],
+        [
+         5,
+         "Raj",
+         40,
+         "paid"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Query it like a table",
+   "sql": "SELECT customer, SUM(amount) AS paid_total\nFROM paid_orders\nGROUP BY customer\nORDER BY paid_total DESC;",
+   "explain": {
+    "beginner": "You can filter, join and group a view just like a real table.",
+    "interview": "Views over views can get slow and hard to debug; check the query plan. Updatable views exist for simple single-table cases."
+   },
+   "takeaway": "Use views like tables; watch performance when they stack.",
+   "interview": {
+    "q": "Does querying a view make it faster?",
+    "a": "No. A plain view is expanded into the underlying query each time; only materialized views store results."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "customer",
+       "paid_total"
+      ],
+      "rows": [
+       [
+        "Mei",
+        200
+       ],
+       [
+        "Ana",
+        180
+       ],
+       [
+        "Raj",
+        40
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer",
+        "amount",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         120,
+         "paid"
+        ],
+        [
+         2,
+         "Raj",
+         80,
+         "refunded"
+        ],
+        [
+         3,
+         "Ana",
+         60,
+         "paid"
+        ],
+        [
+         4,
+         "Mei",
+         200,
+         "paid"
+        ],
+        [
+         5,
+         "Raj",
+         40,
+         "paid"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Materialize: store the result",
+   "sql": "CREATE TABLE mv_customer_totals AS\n  SELECT customer, SUM(amount) AS paid_total\n  FROM orders WHERE status = 'paid' GROUP BY customer;\nSELECT * FROM mv_customer_totals ORDER BY customer;",
+   "explain": {
+    "beginner": "A materialized view saves the answer in a table, so reading it is instant, but it must be refreshed when data changes.",
+    "interview": "Postgres has CREATE MATERIALIZED VIEW plus REFRESH (CONCURRENTLY); Snowflake and BigQuery refresh automatically for supported queries. SQLite has none, so a summary table plays the role here."
+   },
+   "takeaway": "Materialized views store results for speed and must be refreshed.",
+   "interview": {
+    "q": "View vs materialized view?",
+    "a": "A view stores only the query and is always up to date but recomputes each time; a materialized view stores the result, so reads are fast but data is stale until refreshed."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer",
+        "amount",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         120,
+         "paid"
+        ],
+        [
+         2,
+         "Raj",
+         80,
+         "refunded"
+        ],
+        [
+         3,
+         "Ana",
+         60,
+         "paid"
+        ],
+        [
+         4,
+         "Mei",
+         200,
+         "paid"
+        ],
+        [
+         5,
+         "Raj",
+         40,
+         "paid"
+        ]
+       ]
+      },
+      {
+       "name": "mv_customer_totals",
+       "cols": [
+        "customer",
+        "paid_total"
+       ],
+       "rows": [
+        [
+         "Ana",
+         180
+        ],
+        [
+         "Mei",
+         200
+        ],
+        [
+         "Raj",
+         40
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "mv_customer_totals": [
+       0,
+       1,
+       2
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4
+     ],
+     "result": {
+      "cols": [
+       "customer",
+       "paid_total"
+      ],
+      "rows": [
+       [
+        "Ana",
+        180
+       ],
+       [
+        "Mei",
+        200
+       ],
+       [
+        "Raj",
+        40
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer",
+        "amount",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Ana",
+         120,
+         "paid"
+        ],
+        [
+         2,
+         "Raj",
+         80,
+         "refunded"
+        ],
+        [
+         3,
+         "Ana",
+         60,
+         "paid"
+        ],
+        [
+         4,
+         "Mei",
+         200,
+         "paid"
+        ],
+        [
+         5,
+         "Raj",
+         40,
+         "paid"
+        ]
+       ]
+      },
+      {
+       "name": "mv_customer_totals",
+       "cols": [
+        "customer",
+        "paid_total"
+       ],
+       "rows": [
+        [
+         "Ana",
+         180
+        ],
+        [
+         "Mei",
+         200
+        ],
+        [
+         "Raj",
+         40
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}
