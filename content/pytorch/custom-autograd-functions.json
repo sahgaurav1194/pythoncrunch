@@ -1,0 +1,69 @@
+{
+ "slug": "custom-autograd-functions",
+ "part": 1,
+ "order": 4,
+ "title": "Custom autograd functions",
+ "summary": "torch.autograd.Function lets you define your own forward and backward, for custom gradients like gradient clipping tricks or straight-through estimators.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Forward and backward by hand",
+   "code": "class Square(torch.autograd.Function):\n    @staticmethod\n    def forward(ctx, x):\n        ctx.save_for_backward(x)\n        return x * x\n    @staticmethod\n    def backward(ctx, grad_out):\n        (x,) = ctx.saved_tensors\n        return grad_out * 2 * x\nx = torch.tensor([3.0, -1.0], requires_grad=True)\nSquare.apply(x).sum().backward()\nprint(x.grad)\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Our backward returns 2x, matching d(x squared)/dx."
+    }
+   ],
+   "explain": {
+    "beginner": "You write the forward calculation and also tell PyTorch how to compute its gradient.",
+    "interview": "ctx.save_for_backward stores tensors needed in backward. backward returns one gradient per forward input (None for non-tensors)."
+   },
+   "takeaway": "autograd.Function = your forward + your backward; save what backward needs on ctx.",
+   "interview": {
+    "q": "When would you write a custom autograd Function?",
+    "a": "For operations needing custom or more stable gradients, non-differentiable steps with surrogate gradients, or memory-saving recomputation."
+   }
+  },
+  {
+   "title": "Check with gradcheck",
+   "setup": "class Square(torch.autograd.Function):\n    @staticmethod\n    def forward(ctx, x):\n        ctx.save_for_backward(x)\n        return x * x\n    @staticmethod\n    def backward(ctx, g):\n        (x,) = ctx.saved_tensors\n        return g * 2 * x\n",
+   "code": "from torch.autograd import gradcheck\ninp = torch.randn(4, dtype=torch.double, requires_grad=True)\nprint(gradcheck(Square.apply, (inp,)))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Compares our backward with numerical finite differences."
+    }
+   ],
+   "explain": {
+    "beginner": "gradcheck nudges inputs slightly and checks our gradient formula matches.",
+    "interview": "Use double precision for gradcheck; float32 finite differences are too noisy."
+   },
+   "takeaway": "Verify custom backward passes with gradcheck in float64.",
+   "interview": {
+    "q": "How do you verify a custom backward implementation?",
+    "a": "Use torch.autograd.gradcheck, which compares analytical gradients against finite differences, in double precision."
+   }
+  },
+  {
+   "title": "Straight-through estimator",
+   "code": "class RoundSTE(torch.autograd.Function):\n    @staticmethod\n    def forward(ctx, x):\n        return torch.round(x)\n    @staticmethod\n    def backward(ctx, g):\n        return g\nw = torch.tensor([0.4, 1.6], requires_grad=True)\nRoundSTE.apply(w).sum().backward()\nprint(torch.round(w).detach(), w.grad)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Rounding has zero gradient, but STE passes the gradient straight through."
+    }
+   ],
+   "explain": {
+    "beginner": "Rounding is flat almost everywhere, so its true gradient is zero. The trick passes the gradient through as if rounding weren't there.",
+    "interview": "STE powers quantization-aware training and binary networks: quantize in forward, identity in backward."
+   },
+   "takeaway": "Straight-through estimators train through rounding by using identity gradients.",
+   "interview": {
+    "q": "What is a straight-through estimator?",
+    "a": "A surrogate gradient where a non-differentiable op (like rounding) is applied in the forward pass but treated as identity in the backward pass."
+   }
+  }
+ ],
+ "setup": "import torch\ntorch.manual_seed(0)\n"
+}

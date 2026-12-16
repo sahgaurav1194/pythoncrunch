@@ -1,0 +1,68 @@
+{
+ "slug": "weight-init-and-hooks",
+ "part": 2,
+ "order": 5,
+ "title": "Weight initialisation and hooks",
+ "summary": "How weights start decides whether signals survive many layers. Hooks let you watch activations and gradients flow without changing the model.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Bad init: signals vanish",
+   "code": "net = deep(lambda w: nn.init.normal_(w, std=0.01))\nh = x\nfor layer in net:\n    h = layer(h)\nprint(f\"{h.std().item():.2e}\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Tiny weights shrink activations layer after layer to almost nothing."
+    }
+   ],
+   "explain": {
+    "beginner": "If starting weights are too small, the signal shrinks each layer until it disappears.",
+    "interview": "Activations' variance multiplies by n·Var(w) per layer; too small vanishes, too large explodes."
+   },
+   "takeaway": "Too-small init makes activations vanish across layers.",
+   "interview": {
+    "q": "Why does weight initialisation matter in deep networks?",
+    "a": "Each layer scales activation variance by fan_in × weight variance; without the right scale, signals and gradients vanish or explode with depth."
+   }
+  },
+  {
+   "title": "Kaiming init keeps scale",
+   "code": "net = deep(lambda w: nn.init.kaiming_normal_(w, nonlinearity=\"relu\"))\nstds = []\nh = x\nfor layer in net:\n    h = layer(h)\n    if isinstance(layer, nn.ReLU):\n        stds.append(round(h.std().item(), 2))\nprint(stds)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "He/Kaiming init keeps activations at a steady size through ReLUs."
+    }
+   ],
+   "explain": {
+    "beginner": "Kaiming init picks a weight size that keeps the signal steady through ReLU layers.",
+    "interview": "Kaiming (He): Var(w) = 2 / fan_in for ReLU. Xavier (Glorot): 2 / (fan_in + fan_out) for tanh/sigmoid. nn.Linear's default is Kaiming-uniform with a=√5."
+   },
+   "takeaway": "Kaiming for ReLU, Xavier for tanh; both keep variance steady with depth.",
+   "interview": {
+    "q": "Kaiming vs Xavier initialisation?",
+    "a": "Kaiming scales variance by 2/fan_in to suit ReLU, which zeroes half the inputs; Xavier uses 2/(fan_in + fan_out), suited to symmetric activations like tanh."
+   }
+  },
+  {
+   "title": "Forward and backward hooks",
+   "code": "net = deep(lambda w: nn.init.kaiming_normal_(w, nonlinearity=\"relu\"))\nseen = {}\ndef fwd(name):\n    def hook(module, inp, out):\n        seen[name] = round(out.std().item(), 2)\n    return hook\nnet[0].register_forward_hook(fwd(\"first\"))\nnet[18].register_forward_hook(fwd(\"last\"))\ngrads = []\nnet[0].weight.register_hook(lambda g: grads.append(g.norm().item()))\nnet(x).pow(2).mean().backward()\nprint(seen, round(grads[0], 3))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Hooks record activations and gradients without editing forward()."
+    }
+   ],
+   "explain": {
+    "beginner": "Hooks are little listeners you attach to layers to record what passes through, in the forward or backward pass.",
+    "interview": "A forward hook gets (module, input, output) and must return None unless it means to replace the output; tensor.register_hook for gradients. Use them for debugging, feature extraction and activation stats; remove with the returned handle."
+   },
+   "takeaway": "Forward hooks see layer outputs; tensor hooks see gradients; remove with the handle.",
+   "interview": {
+    "q": "How can you inspect intermediate activations in PyTorch without changing the model?",
+    "a": "Register a forward hook on the module, which receives the module, its inputs and outputs on every forward pass."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(0)\ndef deep(init):\n    layers = []\n    for _ in range(10):\n        lin = nn.Linear(256, 256)\n        init(lin.weight)\n        nn.init.zeros_(lin.bias)\n        layers += [lin, nn.ReLU()]\n    return nn.Sequential(*layers)\nx = torch.randn(512, 256)\n"
+}
