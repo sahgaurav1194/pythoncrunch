@@ -1,0 +1,257 @@
+{
+ "slug": "multi-lora-serving",
+ "part": 4,
+ "order": 10,
+ "title": "Serving many LoRA adapters",
+ "summary": "Instead of one deployment per fine-tune, multi-LoRA serving loads a single base model and swaps small adapters per request, so hundreds of customers share one GPU.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "One base, many adapters",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "Base model on GPU",
+      "sub": "16 GB",
+      "tone": "lav",
+      "w": 200
+     },
+     {
+      "id": "a1",
+      "type": "box",
+      "label": "Adapter: legal",
+      "x": 185,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "Adapter: support",
+      "x": 360,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "a3",
+      "type": "box",
+      "label": "Adapter: sales",
+      "x": 535,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "a1",
+      "to": "b",
+      "id": "a1>b"
+     },
+     {
+      "type": "edge",
+      "from": "a2",
+      "to": "b",
+      "id": "a2>b"
+     },
+     {
+      "type": "edge",
+      "from": "a3",
+      "to": "b",
+      "id": "a3>b"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each fine-tune is a small LoRA adapter, often under 100 MB.",
+     "hot": [
+      "a1",
+      "a2",
+      "a3"
+     ]
+    },
+    {
+     "say": "The server keeps one copy of the base model.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Each request names its adapter, applied on the fly.",
+     "hot": [
+      "a1>b",
+      "a2>b",
+      "a3>b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Many custom versions share the same big model and only swap in a small add-on.",
+    "interview": "vLLM, LoRAX and S-LoRA batch requests for different adapters together. Hot adapters stay in GPU memory; cold ones load from CPU or disk."
+   },
+   "takeaway": "Multi-LoRA serving shares one base model and applies per-request adapters.",
+   "interview": {
+    "q": "Why serve LoRA adapters on a shared base model?",
+    "a": "Adapters are tiny, so hundreds fit in memory and requests for different fine-tunes can be batched together, instead of paying for a full deployment each."
+   }
+  },
+  {
+   "title": "Cost",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "GPUs for 50 fine-tunes",
+      "items": [
+       [
+        "Merged, one each",
+        50
+       ],
+       [
+        "Multi-LoRA",
+        2
+       ]
+      ],
+      "max": 50
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Separate deployments need one GPU slot per model.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "Shared serving needs only enough for traffic.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "The trade-off is a little extra latency per request.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Sharing saves a lot of hardware.",
+    "interview": "Merged adapters run slightly faster; multi-LoRA wins when there are many fine-tunes with low traffic each."
+   },
+   "takeaway": "Multi-LoRA cuts GPU count dramatically for many low-traffic fine-tunes.",
+   "interview": {
+    "q": "When would you merge an adapter instead?",
+    "a": "When one fine-tune gets most of the traffic and you want the lowest latency; merging removes the adapter overhead."
+   }
+  },
+  {
+   "title": "Adapter lifecycle",
+   "scene": {
+    "els": [
+     {
+      "id": "tr",
+      "type": "box",
+      "label": "Train adapter",
+      "x": 98,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "rg",
+      "type": "box",
+      "label": "Registry",
+      "sub": "versioned",
+      "x": 272,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "ld",
+      "type": "box",
+      "label": "Load on",
+      "sub": "first request",
+      "x": 448,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "ev",
+      "type": "box",
+      "label": "Evict",
+      "sub": "least used",
+      "x": 622,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "tr",
+      "to": "rg",
+      "id": "tr>rg"
+     },
+     {
+      "type": "edge",
+      "from": "rg",
+      "to": "ld",
+      "id": "rg>ld"
+     },
+     {
+      "type": "edge",
+      "from": "ld",
+      "to": "ev",
+      "id": "ld>ev"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Adapters are trained and registered with versions.",
+     "hot": [
+      "tr",
+      "rg",
+      "tr>rg"
+     ]
+    },
+    {
+     "say": "The server loads them on demand.",
+     "hot": [
+      "ld",
+      "rg>ld"
+     ]
+    },
+    {
+     "say": "Least-used adapters are evicted from GPU memory.",
+     "hot": [
+      "ev",
+      "ld>ev"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Adapters are stored, loaded when needed and removed when idle.",
+    "interview": "Track per-adapter metrics; validate each adapter on evals before registering."
+   },
+   "takeaway": "Version adapters in a registry, load on demand, evict least-used.",
+   "interview": {
+    "q": "What metadata should an adapter registry store?",
+    "a": "Base model and version, adapter rank and target modules, training data version, eval scores, owner and status."
+   }
+  }
+ ]
+}
