@@ -270,3 +270,103 @@ Keep the old version deployed and switchable by config, and version models, feat
 
 Watch for stale answers and never share personalised responses across users.
 @ generative-ai/caching-and-batching
+
+=== 47
+An API gateway is the single entry point for clients: it authenticates, rate-limits, routes requests to the right service, transforms or aggregates responses and terminates TLS. A load balancer spreads traffic across instances of one service. Gateways often sit in front of load balancers, and service discovery (Consul, Kubernetes DNS) tells both where healthy instances are.
+@ system-design/api-gateway-and-service-discovery
+
+=== 48
+For a new product a modular monolith is usually best: one deployable, simple transactions, easy debugging and fast iteration. Microservices pay off when many teams need independent deploys, parts need different scaling or technology, and the organisation can handle the cost: network failures, distributed data, observability and DevOps overhead.
+@ system-design/monolith-vs-microservices
+
+=== 49
+UUIDv4 needs no coordination but is 128-bit and random, which hurts index locality. Snowflake-style IDs pack a timestamp, machine id and per-millisecond sequence into 64 bits: roughly time-sortable and unique without a central service, but they need unique machine ids and care with clock skew. UUIDv7 offers time-ordered UUIDs. A database sequence is simplest but a bottleneck.
+@ system-design/unique-id-generation
+
+=== 50
+A Bloom filter is a compact bit array with k hash functions that answers "possibly in set" or "definitely not in set". It has no false negatives and a tunable false-positive rate, using far less memory than storing keys. It's used to skip disk reads in LSM-tree databases (Cassandra, RocksDB), check seen URLs in crawlers and filter weak passwords. HyperLogLog and Count-Min sketches estimate cardinality and frequency similarly.
+@ system-design/bloom-filters-and-sketches
+
+=== 51
+With N replicas, a write succeeds after W acknowledgements and a read queries R replicas. If R + W > N, every read set overlaps the latest write set, so reads see the newest value (with versioning to pick it). Lower R or W trades consistency for latency and availability. Gossip protocols spread membership and failure information between nodes.
+@ system-design/quorums-and-gossip
+
+=== 52
+An inverted index maps each term to a posting list of documents (with positions and frequencies). A query intersects or unions posting lists and ranks matches with scores like BM25, often re-ranked by ML or embeddings. Elasticsearch/OpenSearch shard the index across nodes and replicate shards; new documents become searchable after a refresh.
+@ system-design/search-and-inverted-indexes
+
+=== 53
+Index locations by spatial cells: geohash prefixes, S2 or H3 cells, or a quadtree. To find nearby drivers, look up the rider's cell and neighbouring cells, then compute exact distances for candidates. Frequently changing driver locations live in memory (Redis GEO or a sharded in-memory index) updated every few seconds.
+@ system-design/geospatial-indexes
+
+=== 54
+Store file bytes in object storage (S3/GCS) and metadata (owner, size, type, key) in a database. Clients upload and download directly with short-lived presigned URLs, so files don't pass through app servers. Serve popular files through a CDN, scan uploads for malware, and use lifecycle rules to move old files to cheaper tiers.
+@ system-design/blob-storage
+
+=== 55
+OAuth 2.0 lets an app get delegated access to an API (access tokens) without the user's password. OpenID Connect adds identity on top: an ID token, usually a signed JWT, describing who logged in. SSO uses one identity provider (OIDC or SAML) so users sign in once across apps. Use the authorization code flow with PKCE for browser and mobile apps.
+@ system-design/authentication-oauth-jwt-sso
+
+=== 56
+Precompute the top suggestions for each prefix from query logs (offline batch or streaming aggregation) and store them in a trie or prefix-keyed KV store, served from memory with aggressive caching and CDN for short prefixes. The client debounces keystrokes. Rebuild periodically, filter offensive terms, and personalise by blending global and user history.
+@ system-design/design-typeahead
+
+=== 57
+Services publish notification events to a queue. A notification service checks user preferences and rate limits, renders templates and fans out to channel workers (push via APNs/FCM, email, SMS), each with retries, backoff and dead-letter queues. Deduplicate with idempotency keys, track delivery status, and respect quiet hours and unsubscribe rules.
+@ system-design/design-a-notification-system
+
+=== 58
+Partition keys with consistent hashing and virtual nodes; replicate each key on N nodes. Use quorum reads and writes (tunable R and W), versioning (vector clocks or timestamps) with read repair and hinted handoff for temporary failures, and anti-entropy with Merkle trees. Each node stores data in an LSM tree with a write-ahead log. Gossip tracks membership.
+@ system-design/design-a-key-value-store
+
+=== 59
+Clients send payments with an idempotency key; the payment service records intent, calls the payment provider, and writes double-entry ledger entries in a transactional database. Webhooks and retries update status; reconciliation jobs compare ledger, provider reports and bank settlements daily. Never lose or double-charge: idempotency, outbox pattern, strong consistency on money tables.
+@ system-design/design-a-payment-system
+
+=== 60
+Clients split files into content-hashed chunks and upload only changed chunks to object storage. A metadata service stores file versions as lists of chunk hashes. Other devices learn about changes via long polling or push notifications and download missing chunks. Conflicts create "conflicted copy" files; versions allow restore.
+@ system-design/design-file-sync-dropbox
+
+=== 61
+Edits are sent as small operations over WebSockets. Operational transformation (OT) transforms concurrent ops against each other via a central server that orders them; CRDTs give each character a unique position so replicas merge without conflicts, even offline. Snapshots plus op logs store history; presence and cursors are ephemeral.
+@ system-design/design-collaborative-editing
+
+=== 62
+Reserve seats with an atomic conditional update or row lock (status available -> held with an expiry), then confirm on payment or release when the hold expires. Use idempotency keys for payment. For hot on-sales, put users in a virtual waiting room and rate-limit entry; cache seat maps but always check availability transactionally.
+@ system-design/design-ticket-booking
+
+=== 63
+Use Redis sorted sets: ZINCRBY updates a score and ZREVRANGE or ZREVRANK return top-k and a player's rank in O(log n). Shard by game or region for scale; for global ranks over huge sets, approximate with score buckets. Persist scores in a database for durability and rebuild Redis on failure.
+@ system-design/design-a-leaderboard
+
+=== 64
+Agents on hosts collect metrics and logs and ship them to a buffer (Kafka). Stream processors aggregate metrics into a time-series database (downsampling old data) and index logs into a search store with hot, warm and cold retention tiers. Alerting rules evaluate metrics; dashboards query both. Control cardinality of labels to keep costs sane.
+@ system-design/design-metrics-and-logging
+
+=== 65
+Clarify the business goal and constraints, then translate it into an ML task with offline and online metrics. Discuss data sources and labels, features, a baseline and a stronger model, training and evaluation (splits, leakage), serving architecture (batch vs online, latency, candidate generation and ranking), and monitoring, feedback loops and A/B testing.
+@ system-design/ml-design-question-framework
+
+=== 66
+Use a multi-stage funnel: candidate generation retrieves hundreds from millions (two-tower embeddings with approximate nearest neighbour search, co-watch, trending), a ranking model scores them with rich features (user, item, context, cross features) predicting watch time or engagement, and re-ranking adds diversity, freshness and policy rules. Log impressions for training; handle cold start with content features.
+@ system-design/design-a-recommendation-system
+
+=== 67
+Predict calibrated click probability for (user, ad, context) using sparse and cross features (wide-and-deep, DCN) trained on impression logs, with log loss and calibration as offline metrics. Probabilities feed the auction (bid × pCTR), so calibration matters. Retrain frequently or learn online, handle delayed feedback, and use negative downsampling with recalibration.
+@ system-design/design-ads-click-prediction
+
+=== 68
+Combine text, image and video classifiers (often a multimodal model) plus user and network signals, with separate thresholds per policy. High-confidence violations are removed automatically; uncertain ones go to human reviewers whose labels feed retraining. Track precision and recall per category, prevalence, appeals, and adapt quickly to adversarial changes.
+@ system-design/design-harmful-content-detection
+
+=== 69
+Embed catalogue images with a vision model (fine-tuned with contrastive learning on user engagement or product pairs) and index them in an approximate nearest neighbour store. At query time, optionally detect and crop the object, embed it, retrieve nearest neighbours, then re-rank with metadata. Evaluate with recall@k and click-through.
+@ system-design/design-visual-search
+
+=== 70
+Retrieve candidates with lexical (BM25) and semantic (embedding) search, then rank with a learning-to-rank model (LambdaMART or neural) trained on clicks, add-to-carts and purchases, correcting position bias. Measure offline with NDCG and online with conversion and revenue per search in A/B tests; handle spelling, synonyms and zero-result queries.
+@ system-design/design-search-ranking
+
+=== 71
+Gather candidates from followed accounts, groups and recommendations; rank with a multi-task model predicting likes, comments, shares, dwell time and negative feedback, combined into a value score with tunable weights. Apply integrity and diversity rules, then log everything for training. Watch long-term metrics (retention) alongside short-term engagement.
+@ system-design/design-a-feed-ranking-system

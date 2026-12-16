@@ -423,3 +423,83 @@ SFT: a dataset of "messages" conversations, SFTConfig (learning rate, steps, pac
 === 57
 Add keras.callbacks.TensorBoard(log_dir="logs/run1") to fit(), or write custom values with tf.summary.scalar inside a file writer (PyTorch: SummaryWriter). Use one subfolder per run and run `tensorboard --logdir logs` to overlay curves and spot overfitting or bad learning rates.
 @ keras/tensorboard
+
+=== 58
+Sort both frames by time and use pd.merge_asof(events, features, on="ts", by="user_id", direction="backward") so each event gets the latest feature value known at or before its timestamp. Add tolerance to reject stale values and allow_exact_matches=False if same-time values could leak the label.
+@ pandas/merge-asof
+
+=== 59
+Sort by user and time, compute gap = df.groupby("user")["ts"].diff(), flag new sessions where gap is NaT or exceeds 30 minutes, then session_id = flag.astype(int).groupby(df["user"]).cumsum(). Aggregate per (user, session) for start, end, duration and event count.
+@ pandas/sessionization
+
+=== 60
+Compute each user's cohort with groupby("user")["month"].transform("min"), the age in months since the cohort, then count unique users per (cohort, age) and unstack into a grid. Divide each row by column 0 (the cohort size) for retention rates. Recent cohorts have missing later cells, which mean "not yet observed".
+@ pandas/cohort-retention-table
+
+=== 61
+Read only needed columns with compact dtypes (category, int32, float32), process in chunks with chunksize and combine aggregates that decompose (sums, counts, min, max; means via sums and counts), or switch to columnar formats and engines like Parquet with Polars lazy scans, DuckDB or Spark.
+@ pandas/reading-big-files-in-chunks
+
+=== 62
+AQE uses statistics from completed shuffle stages to re-optimise the rest of the query at runtime: it coalesces many small shuffle partitions, converts sort-merge joins to broadcast joins when one side turns out small, and splits skewed partitions in joins. It's on by default in Spark 3.2+.
+@ pyspark/aqe-and-tuning
+
+=== 63
+reduceByKey combines values per key within each partition before the shuffle, so far less data crosses the network. groupByKey ships every value for a key to one place, which is slower and can run out of memory on skewed keys. With DataFrames, groupBy().agg() already does partial aggregation.
+@ pyspark/rdds-and-the-low-level-api
+
+=== 64
+partitionBy a low-cardinality column most queries filter on, usually date, so readers prune folders. Avoid high-cardinality columns that create millions of tiny files. Control file sizes with repartition or coalesce before writing (aim for 128 MB-1 GB files) or use table formats with compaction.
+@ pyspark/writing-with-partitionby
+
+=== 65
+Keep transformations as pure DataFrame-in, DataFrame-out functions, separate from I/O. Create one local SparkSession per test session (pytest fixture, local[1], few shuffle partitions), build tiny input and expected DataFrames, and compare with assertDataFrameEqual (Spark 3.5+) or chispa.
+@ pyspark/testing-spark-code
+
+=== 66
+Target encoding replaces each category with a smoothed mean of the target, turning thousands of categories into one informative column. Computing it on the same rows leaks labels, so use out-of-fold (cross-fitted) encoding during training, as sklearn's TargetEncoder.fit_transform does, and smoothing for rare categories.
+@ scikit-learn/target-encoding-high-cardinality
+
+=== 67
+Isolation Forest builds random trees that split on random features at random thresholds. Anomalies are few and different, so they get isolated in fewer splits; the average path length becomes the anomaly score. It scales well; the contamination parameter only sets the threshold.
+@ scikit-learn/isolation-forest-anomalies
+
+=== 68
+Impurity-based importance is computed on training data and favours features with many unique values, even pure noise. Permutation importance measures how much a held-out score drops when one feature is shuffled, so it's model-agnostic and honest, though correlated features can share or hide importance.
+@ scikit-learn/permutation-importance-and-pdp
+
+=== 69
+A straight-through estimator applies a non-differentiable operation (rounding, sign, sampling) in the forward pass but passes the gradient through unchanged in the backward pass, as if it were identity. It enables quantization-aware training and binary networks; implement it with a custom autograd.Function or the x + (q - x).detach() trick.
+@ pytorch/custom-autograd-functions
+
+=== 70
+Each layer multiplies activation variance by roughly fan_in × Var(w); if that's not about 1, signals and gradients vanish or explode with depth. Kaiming (He) init uses Var(w) = 2 / fan_in to compensate for ReLU zeroing half the inputs; Xavier uses 2 / (fan_in + fan_out) for tanh. Hooks help inspect activation statistics.
+@ pytorch/weight-init-and-hooks
+
+=== 71
+Dynamic quantization stores Linear (and LSTM) weights as int8 and quantizes activations on the fly at inference, giving about 4x smaller weights and faster CPU inference with one call (quantize_dynamic). Static quantization also calibrates activation ranges; quantization-aware training simulates int8 during training for best accuracy.
+@ pytorch/quantization-in-pytorch
+
+=== 72
+Mixed precision computes in float16 or bfloat16 for speed and memory savings while keeping float32 master weights. With float16, small gradients underflow to zero, so the loss is multiplied by a scale factor before backprop and gradients are unscaled before the update (dynamic loss scaling). bfloat16 has float32's range and usually needs no scaling.
+@ keras/mixed-precision-training
+
+=== 73
+Subclass keras.metrics.Metric, create state variables with add_variable, accumulate in update_state, compute the final value in result and clear state in reset_state. Averaging per-batch values is wrong for metrics like precision, AUC or max error, which need accumulated counts or extremes.
+@ keras/custom-losses-metrics-and-layers
+
+=== 74
+accelerator.prepare(model, optimizer, dataloader) moves the model to the right device, wraps it for distributed training (DDP, FSDP, DeepSpeed), and shards the dataloader across processes; accelerator.backward handles mixed-precision scaling. The same loop then runs on CPU, one GPU or many.
+@ hugging-face/training-loops-with-accelerate
+
+=== 75
+A checkpointer saves a thread's state at each step so a conversation can resume, replay or fork. A store (InMemoryStore, Postgres store) keeps long-term memories across threads, organised by namespace like ("users", user_id), and nodes access it through an injected store argument.
+@ langgraph/long-term-memory-with-a-store
+
+=== 76
+List checkpoints with get_state_history, pick the snapshot before the step you want to change, call update_state(snapshot.config, new_values) to create a branching checkpoint, then invoke(None, returned_config) to resume from there. The original history stays, which helps debugging and what-if testing.
+@ langgraph/time-travel-and-forking
+
+=== 77
+A before_model_callback runs before each model call with the callback context and request. Returning an LlmResponse short-circuits the call, for guardrails or cache hits; returning None lets it proceed, optionally after modifying the request. Callback state lets you implement quotas or logging; after_model and tool callbacks cover outputs and tool calls.
+@ llm-frameworks/adk-callbacks-and-guardrails
