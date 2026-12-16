@@ -1,0 +1,382 @@
+{
+ "slug": "namenode-and-datanodes",
+ "part": 7,
+ "order": 3,
+ "title": "NameNode, DataNodes and the read path",
+ "summary": "One NameNode keeps the map of which blocks make up each file and where they live; DataNodes store the actual bytes and serve them straight to clients.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Who knows what",
+   "scene": {
+    "els": [
+     {
+      "id": "nn",
+      "type": "box",
+      "x": 360,
+      "y": 90,
+      "label": "NameNode",
+      "sub": "file to blocks to nodes",
+      "tone": "lav",
+      "w": 230
+     },
+     {
+      "id": "d1",
+      "type": "box",
+      "label": "DataNode 1",
+      "x": 185,
+      "y": 260.0,
+      "tone": "blue"
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "DataNode 2",
+      "x": 360,
+      "y": 260.0,
+      "tone": "blue"
+     },
+     {
+      "id": "d3",
+      "type": "box",
+      "label": "DataNode 3",
+      "x": 535,
+      "y": 260.0,
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "d1",
+      "to": "nn",
+      "id": "d1>nn",
+      "label": "heartbeat"
+     },
+     {
+      "type": "edge",
+      "from": "d3",
+      "to": "nn",
+      "id": "d3>nn",
+      "label": "block report"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The NameNode holds only metadata, in memory: names, folders, block lists, locations.",
+     "hot": [
+      "nn"
+     ]
+    },
+    {
+     "say": "DataNodes hold the block bytes on their local disks.",
+     "hot": [
+      "d1",
+      "d2",
+      "d3"
+     ]
+    },
+    {
+     "say": "They report in with heartbeats and block lists, so the map stays current.",
+     "hot": [
+      "d1>nn",
+      "d3>nn"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The NameNode is like a library catalogue: it knows where every book is but holds none of them. DataNodes are the shelves.",
+    "interview": "Metadata lives in RAM, with an edit log and periodic fsimage checkpoints on disk. RAM size therefore caps the number of files the cluster can hold."
+   },
+   "takeaway": "The NameNode keeps metadata in RAM; DataNodes keep the bytes. RAM limits how many files a cluster holds.",
+   "interview": {
+    "q": "What does the NameNode store, and where?",
+    "a": "The namespace (files, directories, permissions) and the block-to-DataNode map, kept in memory, made durable by an edit log plus fsimage checkpoints. Block locations are rebuilt from DataNode block reports."
+   }
+  },
+  {
+   "title": "Reading a file",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 110,
+      "y": 200,
+      "label": "Client",
+      "tone": "yellow",
+      "shape": "user"
+     },
+     {
+      "id": "nn",
+      "type": "box",
+      "x": 360,
+      "y": 90,
+      "label": "NameNode",
+      "tone": "lav"
+     },
+     {
+      "id": "d1",
+      "type": "box",
+      "label": "DataNode 1",
+      "sub": "block 1",
+      "x": 382,
+      "y": 300.0,
+      "tone": "blue"
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "DataNode 2",
+      "sub": "block 2",
+      "x": 558,
+      "y": 300.0,
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "nn",
+      "id": "c>nn",
+      "label": "where?"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d1",
+      "id": "c>d1",
+      "label": "read"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d2",
+      "id": "c>d2",
+      "label": "read"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client asks the NameNode where the file's blocks are.",
+     "hot": [
+      "c",
+      "c>nn"
+     ]
+    },
+    {
+     "say": "It gets back block IDs with the closest DataNode for each.",
+     "hot": [
+      "nn"
+     ]
+    },
+    {
+     "say": "It then streams each block directly from a DataNode.",
+     "hot": [
+      "c>d1",
+      "c>d2"
+     ]
+    },
+    {
+     "say": "The data never passes through the NameNode, so it never becomes a bandwidth bottleneck.",
+     "hot": [
+      "nn"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The client asks once for directions, then fetches the data itself from the machines that store it.",
+    "interview": "Separating the metadata path from the data path is a design pattern worth naming: it is also how GFS, S3-style object stores and many distributed databases scale reads."
+   },
+   "takeaway": "Reads ask the NameNode for locations, then stream bytes straight from DataNodes.",
+   "interview": {
+    "q": "Walk through an HDFS read.",
+    "a": "The client calls open, the NameNode returns the block list with DataNode locations sorted by network distance, and the client reads each block directly from the nearest DataNode, checking checksums and falling back to another replica on error."
+   }
+  },
+  {
+   "title": "Writing a file: the pipeline",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 100,
+      "y": 200,
+      "label": "Client",
+      "tone": "yellow",
+      "shape": "user"
+     },
+     {
+      "id": "d1",
+      "type": "box",
+      "label": "DataNode 1",
+      "x": 285,
+      "y": 200.0,
+      "tone": "blue"
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "DataNode 2",
+      "x": 460,
+      "y": 200.0,
+      "tone": "blue"
+     },
+     {
+      "id": "d3",
+      "type": "box",
+      "label": "DataNode 3",
+      "x": 635,
+      "y": 200.0,
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "d1",
+      "to": "d2",
+      "id": "d1>d2"
+     },
+     {
+      "type": "edge",
+      "from": "d2",
+      "to": "d3",
+      "id": "d2>d3"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d1",
+      "id": "c>d1",
+      "label": "packets"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The NameNode picks three DataNodes for the new block.",
+     "hot": [
+      "d1",
+      "d2",
+      "d3"
+     ]
+    },
+    {
+     "say": "The client streams packets to the first, which forwards to the second, then the third.",
+     "hot": [
+      "c>d1",
+      "d1>d2",
+      "d2>d3"
+     ]
+    },
+    {
+     "say": "Acknowledgements flow back along the pipeline before the write counts.",
+     "hot": [
+      "d3",
+      "d2",
+      "d1"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of the client sending three copies, the DataNodes pass the data along in a chain, like a bucket brigade.",
+    "interview": "Pipelining spreads the network cost of replication across nodes. HDFS is write-once, append-only: no random updates in the middle of a file, which kept the design simple."
+   },
+   "takeaway": "HDFS writes flow through a pipeline of DataNodes; files are write-once and append-only.",
+   "interview": {
+    "q": "Can you update a record in the middle of an HDFS file?",
+    "a": "No. HDFS files are write-once with append only, so updates are done by rewriting files or by layering systems like HBase or table formats (Hudi, Iceberg, Delta) on top."
+   }
+  },
+  {
+   "title": "No single point of failure",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "x": 230,
+      "y": 150,
+      "label": "Active NameNode",
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 490,
+      "y": 150,
+      "label": "Standby NameNode",
+      "tone": "plain",
+      "w": 160
+     },
+     {
+      "id": "j",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "JournalNodes",
+      "sub": "shared edit log",
+      "tone": "plain",
+      "w": 180
+     },
+     {
+      "id": "z",
+      "type": "box",
+      "x": 600,
+      "y": 300,
+      "label": "ZooKeeper",
+      "tone": "plain"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "j",
+      "id": "a>j",
+      "label": "write edits"
+     },
+     {
+      "type": "edge",
+      "from": "j",
+      "to": "s",
+      "id": "j>s",
+      "label": "replay"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Early Hadoop had one NameNode: if it died, the cluster stopped.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "High availability adds a standby that replays the same edit log from JournalNodes.",
+     "hot": [
+      "s",
+      "j",
+      "a>j",
+      "j>s"
+     ]
+    },
+    {
+     "say": "ZooKeeper watches the active node and fails over within seconds.",
+     "hot": [
+      "z",
+      "s"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A backup NameNode follows every change, ready to take over if the main one dies.",
+    "interview": "Know the difference: the old \"Secondary NameNode\" only made checkpoints and was not a hot standby. HA uses a quorum of JournalNodes plus ZooKeeper failover controllers, with fencing so two NameNodes never both act as active."
+   },
+   "takeaway": "HA HDFS runs an active and a standby NameNode sharing an edit log, with ZooKeeper failover.",
+   "interview": {
+    "q": "Is the Secondary NameNode a backup?",
+    "a": "No. It only merges the edit log into fsimage checkpoints. High availability needs a Standby NameNode fed by JournalNodes, with ZooKeeper-based automatic failover and fencing."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

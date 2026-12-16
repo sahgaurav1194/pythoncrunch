@@ -1,0 +1,295 @@
+{
+ "slug": "design-a-payment-system",
+ "part": 10,
+ "order": 5,
+ "title": "Design a payment system",
+ "summary": "A payment system must never lose or double-charge money: idempotent APIs, a double-entry ledger, a payment state machine and daily reconciliation with the provider.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "The flow",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 90,
+      "y": 200,
+      "label": "Checkout",
+      "tone": "yellow"
+     },
+     {
+      "id": "ps",
+      "type": "box",
+      "x": 290,
+      "y": 200,
+      "label": "Payment",
+      "sub": "service",
+      "tone": "lav"
+     },
+     {
+      "id": "psp",
+      "type": "box",
+      "x": 520,
+      "y": 90,
+      "label": "Payment provider",
+      "sub": "Stripe, Adyen",
+      "tone": "blue",
+      "w": 190
+     },
+     {
+      "id": "lg",
+      "type": "box",
+      "x": 520,
+      "y": 310,
+      "label": "Ledger",
+      "sub": "double entry",
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "ps",
+      "id": "u>ps",
+      "label": "key=abc"
+     },
+     {
+      "type": "edge",
+      "from": "ps",
+      "to": "psp",
+      "id": "ps>psp",
+      "label": "charge"
+     },
+     {
+      "type": "edge",
+      "from": "ps",
+      "to": "lg",
+      "id": "ps>lg",
+      "label": "record"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Checkout calls the payment service with an idempotency key.",
+     "hot": [
+      "u",
+      "u>ps"
+     ]
+    },
+    {
+     "say": "The service creates a payment record and calls the provider.",
+     "hot": [
+      "ps",
+      "psp",
+      "ps>psp"
+     ]
+    },
+    {
+     "say": "On success it writes balanced ledger entries.",
+     "hot": [
+      "lg",
+      "ps>lg"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Your service asks a payment company to move the money and writes down every movement in its own book.",
+    "interview": "Don't store card numbers: the provider's hosted fields or tokens keep you out of most PCI scope. Use webhooks to learn final outcomes for async methods."
+   },
+   "takeaway": "Delegate card handling to a provider; your system owns idempotency, state and the ledger.",
+   "interview": {
+    "q": "Why use an idempotency key on a payment API?",
+    "a": "Network timeouts cause retries; the key lets the server recognise a repeated request and return the original result instead of charging again."
+   }
+  },
+  {
+   "title": "Payment state machine",
+   "scene": {
+    "els": [
+     {
+      "id": "cr",
+      "type": "box",
+      "label": "Created",
+      "x": 185,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 120
+     },
+     {
+      "id": "pe",
+      "type": "box",
+      "label": "Pending",
+      "x": 360,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 120
+     },
+     {
+      "id": "su",
+      "type": "box",
+      "label": "Succeeded",
+      "x": 535,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 120
+     },
+     {
+      "type": "edge",
+      "from": "cr",
+      "to": "pe",
+      "id": "cr>pe"
+     },
+     {
+      "type": "edge",
+      "from": "pe",
+      "to": "su",
+      "id": "pe>su"
+     },
+     {
+      "id": "fa",
+      "type": "box",
+      "x": 420,
+      "y": 300,
+      "label": "Failed",
+      "tone": "red"
+     },
+     {
+      "id": "rf",
+      "type": "box",
+      "x": 600,
+      "y": 300,
+      "label": "Refunded",
+      "tone": "peach"
+     },
+     {
+      "type": "edge",
+      "from": "pe",
+      "to": "fa",
+      "id": "pe>fa"
+     },
+     {
+      "type": "edge",
+      "from": "su",
+      "to": "rf",
+      "id": "su>rf"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every payment moves through explicit states.",
+     "hot": [
+      "cr",
+      "pe",
+      "su"
+     ]
+    },
+    {
+     "say": "Only allowed transitions happen, recorded with timestamps.",
+     "hot": [
+      "fa",
+      "rf",
+      "pe>fa",
+      "su>rf"
+     ]
+    },
+    {
+     "say": "Timeouts leave it Pending until a webhook or status check resolves it.",
+     "hot": [
+      "pe"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A payment is always in one clear state, like pending or succeeded, and can only move along allowed paths.",
+    "interview": "Unknown outcomes are the hard case: never retry a charge blindly; query the provider with the same idempotency key. Persist state before calling out (outbox pattern for events)."
+   },
+   "takeaway": "Model payments as a state machine; resolve unknown outcomes by querying, never by blind retries.",
+   "interview": {
+    "q": "The provider call timed out. What do you do?",
+    "a": "Keep the payment Pending, then query the provider (or retry with the same idempotency key, which is safe) until you learn the real result; never create a new charge."
+   }
+  },
+  {
+   "title": "Ledger and reconciliation",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 90,
+      "text": "entry 1: debit  customer_wallet   500",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 126,
+      "text": "entry 2: credit merchant_payable  485",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 162,
+      "text": "entry 3: credit fees_revenue       15",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 198,
+      "text": "sum of debits = sum of credits = 500",
+      "anchor": "start"
+     },
+     {
+      "id": "rc",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "Nightly: our ledger vs provider settlement file",
+      "tone": "yellow",
+      "w": 380
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every movement is written as balanced debits and credits.",
+     "hot": [
+      "k1",
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "The books always balance; entries are append-only, corrections are new entries.",
+     "hot": [
+      "k4"
+     ]
+    },
+    {
+     "say": "Each night, compare our records with the provider's report and flag mismatches.",
+     "hot": [
+      "rc"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Double-entry means every amount taken from one account is added to another, so the totals always match.",
+    "interview": "Reconciliation catches lost webhooks, partial failures and fee differences. Use exact decimal or integer minor units, never floats, for money."
+   },
+   "takeaway": "Double-entry, append-only ledger with integer amounts; reconcile daily against the provider.",
+   "interview": {
+    "q": "Why store money as integers rather than floats?",
+    "a": "Floats can't represent most decimal fractions exactly, so rounding errors accumulate; integer minor units (cents) or decimal types keep amounts exact."
+   }
+  }
+ ]
+}

@@ -1,0 +1,285 @@
+{
+ "slug": "yarn-resource-manager",
+ "part": 7,
+ "order": 5,
+ "title": "YARN: sharing a cluster",
+ "summary": "YARN splits cluster management into a ResourceManager that hands out containers of CPU and memory and per-job ApplicationMasters that run the work.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The players",
+   "scene": {
+    "els": [
+     {
+      "id": "rm",
+      "type": "box",
+      "x": 360,
+      "y": 80,
+      "label": "ResourceManager",
+      "sub": "cluster-wide",
+      "tone": "lav",
+      "w": 190
+     },
+     {
+      "id": "n1",
+      "type": "box",
+      "label": "NodeManager 1",
+      "x": 185,
+      "y": 220.0,
+      "tone": "blue"
+     },
+     {
+      "id": "n2",
+      "type": "box",
+      "label": "NodeManager 2",
+      "x": 360,
+      "y": 220.0,
+      "tone": "blue"
+     },
+     {
+      "id": "n3",
+      "type": "box",
+      "label": "NodeManager 3",
+      "x": 535,
+      "y": 220.0,
+      "tone": "blue"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "Container = a slice of one node: e.g. 2 vCPU + 4 GB"
+     },
+     {
+      "type": "edge",
+      "from": "n1",
+      "to": "rm",
+      "id": "n1>rm"
+     },
+     {
+      "type": "edge",
+      "from": "n2",
+      "to": "rm",
+      "id": "n2>rm"
+     },
+     {
+      "type": "edge",
+      "from": "n3",
+      "to": "rm",
+      "id": "n3>rm"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "One ResourceManager knows the free CPU and memory on every node.",
+     "hot": [
+      "rm"
+     ]
+    },
+    {
+     "say": "A NodeManager on each node launches and watches containers.",
+     "hot": [
+      "n1",
+      "n2",
+      "n3"
+     ]
+    },
+    {
+     "say": "A container is a reserved slice of a node's resources.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "YARN is the cluster's booking office: it tracks free space on every machine and books slices of it for jobs.",
+    "interview": "YARN (Hadoop 2) moved scheduling out of MapReduce's old JobTracker, which did both resource management and job tracking and could not scale past roughly 4,000 nodes."
+   },
+   "takeaway": "ResourceManager books cluster resources; NodeManagers run containers on each node.",
+   "interview": {
+    "q": "What problem did YARN solve over Hadoop 1?",
+    "a": "The JobTracker did both scheduling and job monitoring, limiting scale and tying the cluster to MapReduce. YARN split this into a ResourceManager and per-app ApplicationMasters, so many engines can share one cluster."
+   }
+  },
+  {
+   "title": "Running one job",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 90,
+      "y": 80,
+      "label": "Client",
+      "tone": "yellow"
+     },
+     {
+      "id": "rm",
+      "type": "box",
+      "x": 330,
+      "y": 80,
+      "label": "ResourceManager",
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "id": "am",
+      "type": "box",
+      "x": 330,
+      "y": 230,
+      "label": "ApplicationMaster",
+      "sub": "for this job",
+      "tone": "peach",
+      "w": 170
+     },
+     {
+      "id": "t1",
+      "type": "box",
+      "label": "container",
+      "sub": "task",
+      "x": 382,
+      "y": 340.0,
+      "tone": "blue"
+     },
+     {
+      "id": "t2",
+      "type": "box",
+      "label": "container",
+      "sub": "task",
+      "x": 558,
+      "y": 340.0,
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "rm",
+      "id": "c>rm",
+      "label": "submit"
+     },
+     {
+      "type": "edge",
+      "from": "rm",
+      "to": "am",
+      "id": "rm>am",
+      "label": "start AM"
+     },
+     {
+      "type": "edge",
+      "from": "am",
+      "to": "t1",
+      "id": "am>t1"
+     },
+     {
+      "type": "edge",
+      "from": "am",
+      "to": "t2",
+      "id": "am>t2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client submits a job to the ResourceManager.",
+     "hot": [
+      "c",
+      "c>rm"
+     ]
+    },
+    {
+     "say": "The RM starts an ApplicationMaster for this job in its own container.",
+     "hot": [
+      "am",
+      "rm>am"
+     ]
+    },
+    {
+     "say": "The AM asks for more containers, preferring nodes that hold its data.",
+     "hot": [
+      "am"
+     ]
+    },
+    {
+     "say": "Tasks run in those containers; the AM restarts any that fail.",
+     "hot": [
+      "t1",
+      "t2",
+      "am>t1",
+      "am>t2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each job gets its own little manager that requests machines, runs the work and retries failures.",
+    "interview": "Per-application masters keep the RM light: it only allocates, it does not track tasks. Spark on YARN uses the same flow; in cluster mode the Spark driver runs inside the AM."
+   },
+   "takeaway": "Each job gets its own ApplicationMaster that requests containers and tracks its tasks.",
+   "interview": {
+    "q": "What does an ApplicationMaster do?",
+    "a": "It negotiates containers from the ResourceManager, works with NodeManagers to launch tasks, monitors them and handles retries for one application."
+   }
+  },
+  {
+   "title": "Who gets the cluster",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "Capacity scheduler queues (share)",
+      "items": [
+       [
+        "etl",
+        0.5
+       ],
+       [
+        "analytics",
+        0.3
+       ],
+       [
+        "adhoc",
+        0.2
+       ]
+      ],
+      "max": 1,
+      "fmt": "pct"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Many teams share one cluster through queues.",
+     "hot": [
+      "q"
+     ]
+    },
+    {
+     "say": "The capacity scheduler guarantees each queue a share and lends idle capacity to others.",
+     "hot": [
+      "q"
+     ]
+    },
+    {
+     "say": "The fair scheduler instead evens out resources between running jobs over time.",
+     "hot": [
+      "q"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Queues stop one team's huge job from starving everyone else's.",
+    "interview": "Name the schedulers: FIFO, Capacity (guaranteed shares, elastic) and Fair (equalise over time, with preemption). On Kubernetes the same problem is solved with namespaces, quotas and tools like YuniKorn or Volcano."
+   },
+   "takeaway": "YARN queues split the cluster between teams; Capacity guarantees shares, Fair evens them out.",
+   "interview": {
+    "q": "Capacity scheduler vs fair scheduler?",
+    "a": "Capacity gives each queue a guaranteed fraction and lets it borrow idle capacity; Fair divides resources so running apps get an equal share over time, optionally preempting. Both support hierarchical queues."
+   }
+  }
+ ]
+}

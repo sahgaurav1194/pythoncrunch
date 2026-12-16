@@ -1,0 +1,292 @@
+{
+ "slug": "design-collaborative-editing",
+ "part": 10,
+ "order": 7,
+ "title": "Design collaborative editing",
+ "summary": "Real-time editors like Google Docs send small operations over WebSockets and use operational transforms or CRDTs so everyone converges on the same document.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Concurrent edits",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "x": 140,
+      "y": 110,
+      "label": "Ana: insert 'X' at 0",
+      "tone": "blue",
+      "w": 210
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 140,
+      "y": 290,
+      "label": "Raj: delete char 3",
+      "tone": "blue",
+      "w": 190
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 480,
+      "y": 200,
+      "label": "Server",
+      "sub": "orders ops",
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "s",
+      "id": "a>s"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "s",
+      "id": "b>s"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ana and Raj edit the same text at the same time.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "Applied naively, Raj's position 3 now points at a different character.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Operations must be transformed against each other to keep intent.",
+     "hot": [
+      "s",
+      "a>s",
+      "b>s"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If one person types at the start, everyone else's positions shift by one, and the system must adjust their edits.",
+    "interview": "Operational transformation (OT) with a central server ordering ops is what Google Docs uses. CRDTs give each character a unique, ordered id so edits commute without a central transformer."
+   },
+   "takeaway": "Concurrent edits need OT or CRDTs so positions stay correct and all copies converge.",
+   "interview": {
+    "q": "OT vs CRDT?",
+    "a": "OT transforms operations against concurrent ones, usually with a central server ordering them; CRDTs design data types whose operations commute, so replicas converge without coordination, at some metadata cost."
+   }
+  },
+  {
+   "title": "Architecture",
+   "scene": {
+    "els": [
+     {
+      "id": "u1",
+      "type": "box",
+      "label": "Editor",
+      "x": 130.0,
+      "y": 72,
+      "tone": "blue"
+     },
+     {
+      "id": "u2",
+      "type": "box",
+      "label": "Editor",
+      "x": 130.0,
+      "y": 168,
+      "tone": "blue"
+     },
+     {
+      "id": "ws",
+      "type": "box",
+      "x": 400,
+      "y": 120,
+      "label": "Collab server",
+      "sub": "per document",
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "log",
+      "type": "box",
+      "x": 400,
+      "y": 300,
+      "label": "Op log + snapshots",
+      "tone": "yellow",
+      "w": 190
+     },
+     {
+      "id": "pr",
+      "type": "box",
+      "x": 640,
+      "y": 120,
+      "label": "Presence",
+      "sub": "cursors",
+      "tone": "plain"
+     },
+     {
+      "type": "edge",
+      "from": "u1",
+      "to": "ws",
+      "id": "u1>ws"
+     },
+     {
+      "type": "edge",
+      "from": "u2",
+      "to": "ws",
+      "id": "u2>ws"
+     },
+     {
+      "type": "edge",
+      "from": "ws",
+      "to": "log",
+      "id": "ws>log"
+     },
+     {
+      "type": "edge",
+      "from": "ws",
+      "to": "pr",
+      "id": "ws>pr"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Clients hold a WebSocket to the server responsible for that document.",
+     "hot": [
+      "u1",
+      "u2",
+      "u1>ws",
+      "u2>ws"
+     ]
+    },
+    {
+     "say": "Ops are appended to a log; periodic snapshots make loading fast.",
+     "hot": [
+      "log",
+      "ws>log"
+     ]
+    },
+    {
+     "say": "Cursors and presence travel on the same connection, but aren't stored.",
+     "hot": [
+      "pr",
+      "ws>pr"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Everyone editing a document connects to the same server, which keeps a running list of every change.",
+    "interview": "Route all sessions of one document to one server (consistent hashing on doc id) to order ops simply. Offline edits replay on reconnect."
+   },
+   "takeaway": "One server per document orders ops; op log plus snapshots; presence is ephemeral.",
+   "interview": {
+    "q": "How do you load a document with a million edits quickly?",
+    "a": "Store periodic snapshots and load the latest one, then replay only the operations after it."
+   }
+  },
+  {
+   "title": "Version history and offline",
+   "scene": {
+    "els": [
+     {
+      "id": "v1",
+      "type": "box",
+      "label": "Snapshot",
+      "sub": "10:00",
+      "x": 98,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "v2",
+      "type": "box",
+      "label": "ops ...",
+      "x": 272,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "v3",
+      "type": "box",
+      "label": "Snapshot",
+      "sub": "10:30",
+      "x": 448,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "v4",
+      "type": "box",
+      "label": "ops ...",
+      "x": 622,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "v1",
+      "to": "v2",
+      "id": "v1>v2"
+     },
+     {
+      "type": "edge",
+      "from": "v2",
+      "to": "v3",
+      "id": "v2>v3"
+     },
+     {
+      "type": "edge",
+      "from": "v3",
+      "to": "v4",
+      "id": "v3>v4"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Snapshots plus ops give full version history for free.",
+     "hot": [
+      "v1",
+      "v3"
+     ]
+    },
+    {
+     "say": "Restoring a version means loading a snapshot and replaying to a point.",
+     "hot": [
+      "v2",
+      "v4"
+     ]
+    },
+    {
+     "say": "CRDT-based editors also make offline editing and peer-to-peer sync easier.",
+     "hot": [
+      "v4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Because every change is kept, you can rewind the document to any earlier moment.",
+    "interview": "Libraries: Yjs and Automerge (CRDTs). Compaction of op logs and tombstones matters for long-lived documents."
+   },
+   "takeaway": "Op log + snapshots give history and fast loads; CRDT libraries add offline sync.",
+   "interview": {
+    "q": "What makes offline editing easier with CRDTs?",
+    "a": "Operations commute and merge deterministically, so a client can apply local edits offline and merge with others later without a central server ordering them."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

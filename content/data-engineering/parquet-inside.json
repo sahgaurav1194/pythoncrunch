@@ -1,0 +1,278 @@
+{
+ "slug": "parquet-inside",
+ "part": 8,
+ "order": 3,
+ "title": "Inside a Parquet file",
+ "summary": "Parquet stores data in row groups, each split into column chunks with min/max statistics, so engines read only the columns and row groups a query needs.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The layout",
+   "scene": {
+    "els": [
+     {
+      "id": "f",
+      "type": "box",
+      "x": 360,
+      "y": 60,
+      "label": "sales.parquet",
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "rg1",
+      "type": "box",
+      "label": "Row group 1",
+      "sub": "rows 1 to 1M",
+      "x": 272,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "rg2",
+      "type": "box",
+      "label": "Row group 2",
+      "sub": "rows 1M to 2M",
+      "x": 448,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "c1",
+      "type": "box",
+      "label": "date",
+      "x": 80,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 110
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "store",
+      "x": 190,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 110
+     },
+     {
+      "id": "c3",
+      "type": "box",
+      "label": "amount",
+      "x": 300,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 110
+     },
+     {
+      "id": "d1",
+      "type": "box",
+      "label": "date",
+      "x": 420,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 110
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "store",
+      "x": 530,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 110
+     },
+     {
+      "id": "d3",
+      "type": "box",
+      "label": "amount",
+      "x": 640,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 110
+     },
+     {
+      "id": "ft",
+      "type": "box",
+      "x": 360,
+      "y": 370,
+      "label": "Footer: schema + stats",
+      "tone": "lav",
+      "w": 220,
+      "h": 40
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A file is cut into row groups of many rows each.",
+     "hot": [
+      "rg1",
+      "rg2"
+     ]
+    },
+    {
+     "say": "Inside each row group, every column is stored together as a column chunk.",
+     "hot": [
+      "c1",
+      "c2",
+      "c3",
+      "d1",
+      "d2",
+      "d3"
+     ]
+    },
+    {
+     "say": "The footer holds the schema and per-chunk statistics like min and max.",
+     "hot": [
+      "ft"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Parquet groups rows into big batches, then inside each batch keeps each column's values side by side.",
+    "interview": "Column chunks are split into pages with encodings (dictionary, run-length, bit-packing) and compression (Snappy, Zstd). Typical row group size is 128 MB to 1 GB."
+   },
+   "takeaway": "Parquet = row groups -> column chunks -> pages, with schema and stats in the footer.",
+   "interview": {
+    "q": "Describe the structure of a Parquet file.",
+    "a": "Row groups contain one column chunk per column; chunks contain pages that are encoded and compressed; the footer stores schema, row group locations and per-chunk statistics."
+   }
+  },
+  {
+   "title": "Reading only what you need",
+   "scene": {
+    "els": [
+     {
+      "id": "rg1",
+      "type": "box",
+      "label": "Row group 1",
+      "sub": "max date Nov 30",
+      "x": 272,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "rg2",
+      "type": "box",
+      "label": "Row group 2",
+      "sub": "max date Dec 31",
+      "x": 448,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "SELECT SUM(amount) WHERE date >= Dec 1",
+      "tone": "yellow",
+      "w": 360
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The query needs one column and recent dates.",
+     "hot": [
+      "q"
+     ]
+    },
+    {
+     "say": "Footer stats say row group 1 ends in November, so it is skipped entirely.",
+     "set": {
+      "rg1": {
+       "dim": true
+      }
+     },
+     "hot": [
+      "rg2"
+     ]
+    },
+    {
+     "say": "From row group 2, only the date and amount chunks are read.",
+     "hot": [
+      "rg2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Thanks to the summary in the footer, the reader can skip whole batches and unused columns without opening them.",
+    "interview": "This is projection pushdown (columns) plus predicate pushdown (row group stats, page indexes, Bloom filters). Sorting or clustering data by a filter column makes the min/max ranges tight and pruning effective."
+   },
+   "takeaway": "Column pruning plus min/max stats let engines skip most of a file; sort by filter columns to help.",
+   "interview": {
+    "q": "What is predicate pushdown in Parquet?",
+    "a": "The reader checks each row group's (and page's) min/max statistics against the filter and skips groups that cannot match, so less data is read and decompressed."
+   }
+  },
+  {
+   "title": "Why it compresses so well",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "Same 1 GB CSV stored as (illustrative MB)",
+      "items": [
+       [
+        "CSV",
+        1000
+       ],
+       [
+        "JSON lines",
+        1300
+       ],
+       [
+        "Parquet + Snappy",
+        180
+       ],
+       [
+        "Parquet + Zstd",
+        140
+       ]
+      ],
+      "max": 1000
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Similar values sit next to each other in a column.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Dictionary and run-length encoding shrink repeated values.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Files are often 5 to 10 times smaller than CSV, and faster to scan.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A column of store names repeats the same few names, so Parquet stores the names once and uses small numbers instead.",
+    "interview": "Smaller files mean less I/O and lower cloud scan costs (BigQuery and Athena bill by bytes scanned). Avoid huge numbers of tiny Parquet files; aim for files in the hundreds of MB."
+   },
+   "takeaway": "Columnar encoding makes Parquet several times smaller than CSV and cheaper to scan.",
+   "interview": {
+    "q": "Why does Parquet compress better than row formats?",
+    "a": "Each column's values are stored together and share type and often value ranges, so dictionary, run-length and delta encodings plus general compression work much better than on mixed rows."
+   }
+  }
+ ]
+}

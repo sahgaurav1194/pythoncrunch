@@ -1,0 +1,378 @@
+{
+ "slug": "design-a-web-crawler",
+ "part": 10,
+ "order": 2,
+ "title": "Design a web crawler",
+ "summary": "A crawler pulls URLs from a frontier, fetches pages politely, extracts links, skips duplicates and stores content, at billions of pages a month.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "The crawl loop",
+   "scene": {
+    "els": [
+     {
+      "id": "fr",
+      "type": "box",
+      "label": "URL frontier",
+      "x": 98,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "fe",
+      "type": "box",
+      "label": "Fetchers",
+      "x": 272,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "pa",
+      "type": "box",
+      "label": "Parse",
+      "x": 448,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "ex",
+      "type": "box",
+      "label": "Extract links",
+      "x": 622,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "fr",
+      "to": "fe",
+      "id": "fr>fe"
+     },
+     {
+      "type": "edge",
+      "from": "fe",
+      "to": "pa",
+      "id": "fe>pa"
+     },
+     {
+      "type": "edge",
+      "from": "pa",
+      "to": "ex",
+      "id": "pa>ex"
+     },
+     {
+      "id": "dd",
+      "type": "box",
+      "x": 600,
+      "y": 280,
+      "label": "Seen? Bloom filter",
+      "sub": "+ URL store",
+      "tone": "lav",
+      "w": 200
+     },
+     {
+      "id": "st",
+      "type": "box",
+      "x": 420,
+      "y": 280,
+      "label": "Content store",
+      "tone": "yellow",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "ex",
+      "to": "dd",
+      "id": "ex>dd"
+     },
+     {
+      "type": "edge",
+      "from": "dd",
+      "to": "fr",
+      "id": "dd>fr",
+      "label": "new URLs"
+     },
+     {
+      "type": "edge",
+      "from": "pa",
+      "to": "st",
+      "id": "pa>st"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Fetchers take URLs from the frontier and download pages.",
+     "hot": [
+      "fr",
+      "fe",
+      "fr>fe"
+     ]
+    },
+    {
+     "say": "Pages are parsed and stored; links are extracted.",
+     "hot": [
+      "pa",
+      "st",
+      "ex",
+      "fe>pa",
+      "pa>ex",
+      "pa>st"
+     ]
+    },
+    {
+     "say": "New, unseen URLs go back into the frontier.",
+     "hot": [
+      "dd",
+      "ex>dd",
+      "dd>fr"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The crawler keeps a to-do list of web addresses, visits them, saves the pages and adds any new links it finds.",
+    "interview": "Numbers: 1 billion pages a month is about 400 pages/s; at 500 KB each that is around 500 TB a month of raw HTML before compression. DNS resolution caching matters at this rate."
+   },
+   "takeaway": "Frontier -> fetch -> parse -> extract -> dedupe -> back to frontier.",
+   "interview": {
+    "q": "Estimate storage for crawling 1 billion pages a month.",
+    "a": "At about 500 KB per page, roughly 500 TB a month raw; compression and storing only text cuts it several times. Fetch rate is about 400 pages per second."
+   }
+  },
+  {
+   "title": "Politeness and priority",
+   "scene": {
+    "els": [
+     {
+      "id": "p1",
+      "type": "box",
+      "label": "Priority queues",
+      "sub": "by page rank",
+      "x": 160.0,
+      "y": 152,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "label": "Router",
+      "x": 160.0,
+      "y": 248,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "h1",
+      "type": "box",
+      "label": "Queue: site-a.com",
+      "x": 480.0,
+      "y": 105,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "id": "h2",
+      "type": "box",
+      "label": "Queue: site-b.com",
+      "x": 480.0,
+      "y": 200,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "id": "h3",
+      "type": "box",
+      "label": "Queue: site-c.com",
+      "x": 480.0,
+      "y": 295,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "p1",
+      "to": "p2",
+      "id": "p1>p2"
+     },
+     {
+      "type": "edge",
+      "from": "p2",
+      "to": "h1",
+      "id": "p2>h1"
+     },
+     {
+      "type": "edge",
+      "from": "p2",
+      "to": "h2",
+      "id": "p2>h2"
+     },
+     {
+      "type": "edge",
+      "from": "p2",
+      "to": "h3",
+      "id": "p2>h3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Important pages go into higher-priority queues.",
+     "hot": [
+      "p1"
+     ]
+    },
+    {
+     "say": "A router sends each URL to a per-host queue.",
+     "hot": [
+      "p2",
+      "p2>h1",
+      "p2>h2",
+      "p2>h3"
+     ]
+    },
+    {
+     "say": "Each host queue is drained by one worker with a delay, respecting robots.txt.",
+     "hot": [
+      "h1",
+      "h2",
+      "h3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The crawler visits important pages first and never hammers one website with too many requests at once.",
+    "interview": "This is the classic two-stage frontier: front queues for priority, back queues per host for politeness. Cache robots.txt per host, honour crawl-delay, and identify with a user agent."
+   },
+   "takeaway": "Priority queues decide what to crawl next; per-host queues with delays keep it polite.",
+   "interview": {
+    "q": "How do you make a crawler polite?",
+    "a": "Obey robots.txt, keep one connection per host at a time with a delay between requests, back off on errors, and route URLs to per-host queues so no site is overloaded."
+   }
+  },
+  {
+   "title": "Traps and duplicates",
+   "scene": {
+    "els": [
+     {
+      "id": "tr",
+      "type": "box",
+      "label": "Spider traps",
+      "sub": "endless calendars",
+      "x": 185,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 160
+     },
+     {
+      "id": "du",
+      "type": "box",
+      "label": "Duplicate content",
+      "sub": "mirrors",
+      "x": 360,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 160
+     },
+     {
+      "id": "fail",
+      "type": "box",
+      "label": "Failures",
+      "sub": "timeouts, 5xx",
+      "x": 535,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 160
+     },
+     {
+      "id": "tr2",
+      "type": "box",
+      "label": "Max depth,",
+      "sub": "URL length cap",
+      "x": 185,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "id": "du2",
+      "type": "box",
+      "label": "Content hash",
+      "sub": "SimHash",
+      "x": 360,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "id": "fail2",
+      "type": "box",
+      "label": "Retry with",
+      "sub": "backoff",
+      "x": 535,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 160
+     },
+     {
+      "type": "edge",
+      "from": "tr",
+      "to": "tr2",
+      "id": "tr>tr2"
+     },
+     {
+      "type": "edge",
+      "from": "du",
+      "to": "du2",
+      "id": "du>du2"
+     },
+     {
+      "type": "edge",
+      "from": "fail",
+      "to": "fail2",
+      "id": "fail>fail2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Some sites generate infinite URLs; cap depth and URL length.",
+     "hot": [
+      "tr",
+      "tr2",
+      "tr>tr2"
+     ]
+    },
+    {
+     "say": "Many URLs serve the same page; hash content to skip near-duplicates.",
+     "hot": [
+      "du",
+      "du2",
+      "du>du2"
+     ]
+    },
+    {
+     "say": "Retry transient failures with backoff and record dead links.",
+     "hot": [
+      "fail",
+      "fail2",
+      "fail>fail2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some websites are mazes that never end, and many pages are copies; the crawler needs rules to avoid both.",
+    "interview": "Normalise URLs (lowercase host, strip fragments and tracking params). SimHash or MinHash detects near-duplicates. Recrawl frequency follows each page's change rate."
+   },
+   "takeaway": "Guard against traps with limits, skip duplicates with URL normalisation and content hashing.",
+   "interview": {
+    "q": "How do you detect near-duplicate pages?",
+    "a": "Compute a locality-sensitive fingerprint such as SimHash or MinHash of the content and treat pages whose fingerprints differ by only a few bits as duplicates."
+   }
+  }
+ ]
+}

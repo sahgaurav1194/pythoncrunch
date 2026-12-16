@@ -1,0 +1,378 @@
+{
+ "slug": "mapreduce-step-by-step",
+ "part": 7,
+ "order": 4,
+ "title": "MapReduce, step by step",
+ "summary": "A MapReduce job runs in three phases: map tasks turn records into key-value pairs, the shuffle groups pairs by key, and reduce tasks combine each group.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Word count: map",
+   "scene": {
+    "els": [
+     {
+      "id": "s1",
+      "type": "box",
+      "label": "split 1",
+      "sub": "to be or",
+      "x": 110.0,
+      "y": 152,
+      "tone": "yellow"
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "label": "split 2",
+      "sub": "not to be",
+      "x": 110.0,
+      "y": 248,
+      "tone": "yellow"
+     },
+     {
+      "id": "m1",
+      "type": "box",
+      "label": "map 1",
+      "sub": "to:1 be:1 or:1",
+      "x": 360.0,
+      "y": 152,
+      "tone": "blue"
+     },
+     {
+      "id": "m2",
+      "type": "box",
+      "label": "map 2",
+      "sub": "not:1 to:1 be:1",
+      "x": 360.0,
+      "y": 248,
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "s1",
+      "to": "m1",
+      "id": "s1>m1"
+     },
+     {
+      "type": "edge",
+      "from": "s2",
+      "to": "m2",
+      "id": "s2>m2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each input split, usually one HDFS block, gets its own map task.",
+     "hot": [
+      "s1",
+      "s2"
+     ]
+    },
+    {
+     "say": "A map task reads records and emits key-value pairs: each word with a 1.",
+     "hot": [
+      "m1",
+      "m2",
+      "s1>m1",
+      "s2>m2"
+     ]
+    },
+    {
+     "say": "Map tasks run in parallel and know nothing about each other.",
+     "hot": [
+      "m1",
+      "m2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Mapping means looking at one line at a time and writing out small facts like \"the word to appeared once\".",
+    "interview": "Map is a pure function per record; that is what makes it trivially parallel and safe to retry. A split is a logical chunk, usually aligned to an HDFS block for locality."
+   },
+   "takeaway": "Map tasks run in parallel, one per split, turning each record into key-value pairs.",
+   "interview": {
+    "q": "What does a mapper output?",
+    "a": "Intermediate key-value pairs, for example (word, 1). They are written to local disk, partitioned by key, not to HDFS."
+   }
+  },
+  {
+   "title": "Shuffle and sort",
+   "scene": {
+    "els": [
+     {
+      "id": "m1",
+      "type": "box",
+      "label": "map 1",
+      "sub": "to be or",
+      "x": 110.0,
+      "y": 152,
+      "tone": "blue"
+     },
+     {
+      "id": "m2",
+      "type": "box",
+      "label": "map 2",
+      "sub": "not to be",
+      "x": 110.0,
+      "y": 248,
+      "tone": "blue"
+     },
+     {
+      "id": "g1",
+      "type": "box",
+      "label": "be: 1,1",
+      "x": 360.0,
+      "y": 105,
+      "tone": "lav"
+     },
+     {
+      "id": "g2",
+      "type": "box",
+      "label": "not: 1",
+      "sub": "or: 1",
+      "x": 360.0,
+      "y": 200,
+      "tone": "lav"
+     },
+     {
+      "id": "g3",
+      "type": "box",
+      "label": "to: 1,1",
+      "x": 360.0,
+      "y": 295,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "m1",
+      "to": "g1",
+      "id": "m1>g1"
+     },
+     {
+      "type": "edge",
+      "from": "m2",
+      "to": "g1",
+      "id": "m2>g1"
+     },
+     {
+      "type": "edge",
+      "from": "m1",
+      "to": "g3",
+      "id": "m1>g3"
+     },
+     {
+      "type": "edge",
+      "from": "m2",
+      "to": "g3",
+      "id": "m2>g3"
+     },
+     {
+      "type": "edge",
+      "from": "m2",
+      "to": "g2",
+      "id": "m2>g2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The shuffle sends every pair with the same key to the same reducer.",
+     "hot": [
+      "m1>g1",
+      "m2>g1",
+      "m1>g3",
+      "m2>g3",
+      "m2>g2"
+     ]
+    },
+    {
+     "say": "A partitioner picks the reducer, by default hash(key) mod number of reducers.",
+     "hot": [
+      "g1",
+      "g2",
+      "g3"
+     ]
+    },
+    {
+     "say": "Pairs arrive sorted by key, so each reducer sees one key's values together.",
+     "hot": [
+      "g1",
+      "g3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Shuffling is like sorting mail: every letter for the same address ends up in the same bag.",
+    "interview": "The shuffle is the expensive part: map output is spilled, sorted, copied across the network and merged. Most MapReduce (and Spark) tuning is about shrinking what gets shuffled."
+   },
+   "takeaway": "The shuffle groups all values for one key on one reducer; it is the costly network step.",
+   "interview": {
+    "q": "Why is the shuffle the most expensive phase?",
+    "a": "Map output must be sorted, written to disk, sent over the network to reducers and merged, so it costs disk, network and CPU; reducers can't start their real work until all maps finish."
+   }
+  },
+  {
+   "title": "Reduce, and the combiner trick",
+   "scene": {
+    "els": [
+     {
+      "id": "g1",
+      "type": "box",
+      "label": "be: [1,1]",
+      "x": 272,
+      "y": 140.0,
+      "tone": "lav"
+     },
+     {
+      "id": "r1",
+      "type": "box",
+      "label": "reduce",
+      "sub": "be: 2",
+      "x": 448,
+      "y": 140.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "g1",
+      "to": "r1",
+      "id": "g1>r1"
+     },
+     {
+      "id": "g3",
+      "type": "box",
+      "label": "to: [1,1]",
+      "x": 272,
+      "y": 260.0,
+      "tone": "lav"
+     },
+     {
+      "id": "r3",
+      "type": "box",
+      "label": "reduce",
+      "sub": "to: 2",
+      "x": 448,
+      "y": 260.0,
+      "tone": "lav"
+     },
+     {
+      "type": "edge",
+      "from": "g3",
+      "to": "r3",
+      "id": "g3>r3"
+     },
+     {
+      "id": "out",
+      "type": "box",
+      "x": 600,
+      "y": 200,
+      "label": "HDFS output",
+      "tone": "yellow"
+     },
+     {
+      "type": "edge",
+      "from": "r1",
+      "to": "out",
+      "id": "r1>out"
+     },
+     {
+      "type": "edge",
+      "from": "r3",
+      "to": "out",
+      "id": "r3>out"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each reducer folds its values: here a sum.",
+     "hot": [
+      "r1",
+      "r3",
+      "g1>r1",
+      "g3>r3"
+     ]
+    },
+    {
+     "say": "Results are written back to HDFS as part files.",
+     "hot": [
+      "out",
+      "r1>out",
+      "r3>out"
+     ]
+    },
+    {
+     "say": "A combiner runs a mini-reduce on the map side first, so \"to:1, to:1\" travels as \"to:2\".",
+     "hot": [
+      "g3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Reducing adds up the bag for each word. A combiner pre-adds on each machine so less mail has to travel.",
+    "interview": "A combiner is only safe when the operation is associative and commutative, like sum, count, max. Average is not: combine (sum, count) pairs instead. Skewed keys send too much to one reducer; salting the key spreads it."
+   },
+   "takeaway": "Reducers fold each key's values; combiners pre-aggregate on map side when the operation is associative.",
+   "interview": {
+    "q": "When can you use a combiner?",
+    "a": "When the reduce function is associative and commutative (sum, count, min, max), so partial results can be merged in any order. For an average, emit (sum, count) and divide at the end."
+   }
+  },
+  {
+   "title": "Why Spark replaced it",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "Iterative job: 10 passes (illustrative minutes)",
+      "items": [
+       [
+        "MapReduce, disk each pass",
+        55
+       ],
+       [
+        "Spark, in memory",
+        8
+       ]
+      ],
+      "max": 60
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "MapReduce writes every stage's output to disk and rereads it.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Machine learning and interactive queries loop over the same data many times.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Spark keeps data in memory between steps and plans whole DAGs, so it is far faster for these.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "MapReduce saves to disk after every step, which is safe but slow when you go over the same data again and again.",
+    "interview": "MapReduce is still the mental model behind every shuffle-based engine, and interviewers use it to test distributed thinking. In practice new work uses Spark, Flink or SQL engines; Hive moved to Tez or Spark execution."
+   },
+   "takeaway": "MapReduce is the mental model; Spark replaced it in practice by keeping data in memory across stages.",
+   "interview": {
+    "q": "Why did Spark largely replace MapReduce?",
+    "a": "MapReduce materialises each stage to disk and supports only map then reduce, so multi-step and iterative jobs are slow. Spark builds a DAG of stages, keeps data in memory and offers richer APIs and SQL."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

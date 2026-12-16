@@ -1,0 +1,309 @@
+{
+ "slug": "design-a-notification-system",
+ "part": 10,
+ "order": 3,
+ "title": "Design a notification system",
+ "summary": "A notification service accepts events from many services and delivers push, SMS and email reliably, respecting user preferences, rate limits and retries.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The pipeline",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "box",
+      "x": 100,
+      "y": 200,
+      "label": "Services",
+      "sub": "order, chat",
+      "tone": "blue"
+     },
+     {
+      "id": "ns",
+      "type": "box",
+      "x": 290,
+      "y": 200,
+      "label": "Notification",
+      "sub": "service",
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "q1",
+      "type": "box",
+      "label": "Push queue",
+      "x": 520.0,
+      "y": 105,
+      "tone": "plain"
+     },
+     {
+      "id": "q2",
+      "type": "box",
+      "label": "SMS queue",
+      "x": 520.0,
+      "y": 200,
+      "tone": "plain"
+     },
+     {
+      "id": "q3",
+      "type": "box",
+      "label": "Email queue",
+      "x": 520.0,
+      "y": 295,
+      "tone": "plain"
+     },
+     {
+      "id": "w1",
+      "type": "box",
+      "label": "APNs / FCM",
+      "x": 670.0,
+      "y": 105,
+      "tone": "sage"
+     },
+     {
+      "id": "w2",
+      "type": "box",
+      "label": "SMS provider",
+      "x": 670.0,
+      "y": 200,
+      "tone": "sage"
+     },
+     {
+      "id": "w3",
+      "type": "box",
+      "label": "Email provider",
+      "x": 670.0,
+      "y": 295,
+      "tone": "sage"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "ns",
+      "id": "s>ns"
+     },
+     {
+      "type": "edge",
+      "from": "ns",
+      "to": "q1",
+      "id": "ns>q1"
+     },
+     {
+      "type": "edge",
+      "from": "ns",
+      "to": "q2",
+      "id": "ns>q2"
+     },
+     {
+      "type": "edge",
+      "from": "ns",
+      "to": "q3",
+      "id": "ns>q3"
+     },
+     {
+      "type": "edge",
+      "from": "q1",
+      "to": "w1",
+      "id": "q1>w1"
+     },
+     {
+      "type": "edge",
+      "from": "q2",
+      "to": "w2",
+      "id": "q2>w2"
+     },
+     {
+      "type": "edge",
+      "from": "q3",
+      "to": "w3",
+      "id": "q3>w3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Services send one event: \"order shipped for user 42\".",
+     "hot": [
+      "s",
+      "s>ns"
+     ]
+    },
+    {
+     "say": "The notification service checks preferences, builds the message and picks channels.",
+     "hot": [
+      "ns"
+     ]
+    },
+    {
+     "say": "One queue per channel decouples slow providers from each other.",
+     "hot": [
+      "q1",
+      "q2",
+      "q3",
+      "ns>q1",
+      "ns>q2",
+      "ns>q3"
+     ]
+    },
+    {
+     "say": "Workers call APNs, FCM, SMS and email providers.",
+     "hot": [
+      "w1",
+      "w2",
+      "w3",
+      "q1>w1",
+      "q2>w2",
+      "q3>w3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Apps hand the message to one central service, which decides how to reach the user and puts it in the right line.",
+    "interview": "Separate queues per channel isolate failures and allow different rates. Store templates and device tokens; user settings decide opt-ins and quiet hours."
+   },
+   "takeaway": "One notification service, per-channel queues and workers; providers fail independently.",
+   "interview": {
+    "q": "Why use a separate queue per channel?",
+    "a": "Channels have different throughput, costs and failure modes; separate queues stop a slow SMS provider from delaying push notifications and let each scale on its own."
+   }
+  },
+  {
+   "title": "Reliability",
+   "scene": {
+    "els": [
+     {
+      "id": "id",
+      "type": "box",
+      "label": "Dedupe",
+      "sub": "idempotency key",
+      "x": 98,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "rt",
+      "type": "box",
+      "label": "Retry",
+      "sub": "with backoff",
+      "x": 272,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "dl",
+      "type": "box",
+      "label": "Dead letter",
+      "sub": "queue",
+      "x": 448,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "lg",
+      "type": "box",
+      "label": "Log every",
+      "sub": "attempt",
+      "x": 622,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 150
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each event carries an idempotency key so retries don't send twice.",
+     "hot": [
+      "id"
+     ]
+    },
+    {
+     "say": "Failed sends retry with exponential backoff.",
+     "hot": [
+      "rt"
+     ]
+    },
+    {
+     "say": "After too many failures, messages go to a dead-letter queue for inspection.",
+     "hot": [
+      "dl"
+     ]
+    },
+    {
+     "say": "Every attempt is logged for support and analytics.",
+     "hot": [
+      "lg"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The system tries again if sending fails, but remembers what it already sent so you don't get the same message twice.",
+    "interview": "Exactly-once delivery is impossible end to end; aim for at-least-once with dedupe. Track delivery and open events from providers via webhooks."
+   },
+   "takeaway": "At-least-once delivery with idempotency keys, backoff retries and a dead-letter queue.",
+   "interview": {
+    "q": "How do you avoid sending a user the same notification twice?",
+    "a": "Give each notification an idempotency key and record sent keys (for example in Redis with TTL); check before sending and skip duplicates on retries."
+   }
+  },
+  {
+   "title": "Don't annoy users",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "Notifications sent per user per day",
+      "items": [
+       [
+        "Without limits",
+        9
+       ],
+       [
+        "With rate limit + batching",
+        3
+       ]
+      ],
+      "max": 10
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Rate-limit per user and per type.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Batch low-priority updates into a digest.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Respect quiet hours and time zones; urgent alerts can bypass.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Too many notifications make people turn them all off, so the system limits and groups them.",
+    "interview": "Priority levels (critical, transactional, marketing) with different limits and channels. Unsubscribes and legal rules (for example opt-in for marketing) must be enforced centrally."
+   },
+   "takeaway": "Rate-limit, batch into digests and honour quiet hours; priority decides who can bypass.",
+   "interview": {
+    "q": "How would you stop notification fatigue?",
+    "a": "Per-user rate limits by category, batching into digests, quiet hours in the user's time zone, ranking by importance and easy per-type opt-outs."
+   }
+  }
+ ]
+}
