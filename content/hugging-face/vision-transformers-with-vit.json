@@ -1,0 +1,78 @@
+{
+ "slug": "vision-transformers-with-vit",
+ "part": 2,
+ "order": 4,
+ "title": "Vision transformers with ViT",
+ "summary": "ViT cuts an image into patches, embeds each patch like a token, adds a [CLS] token and positions, and runs a standard transformer encoder.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Patches become tokens",
+   "code": "n_patches = (cfg.image_size // cfg.patch_size) ** 2\nprint(n_patches, \"patches +1 [CLS] =\", n_patches + 1, \"tokens\")\nmodel = ViTForImageClassification(cfg).eval()\nprint(model.vit.embeddings.patch_embeddings.projection)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "A 32x32 image cut into 8x8 patches gives 16 patch tokens."
+    },
+    {
+     "to": 4,
+     "say": "The patch embedding is a strided conv: one 8x8 window per token."
+    }
+   ],
+   "explain": {
+    "beginner": "ViT treats an image like a sentence: each square patch becomes one \"word\".",
+    "interview": "Patch embedding = Conv2d(kernel = stride = patch size). ViT-B/16 on 224×224 images uses 196 patches. Tokens grow with resolution squared, so cost does too."
+   },
+   "takeaway": "ViT turns image patches into tokens with a strided convolution.",
+   "interview": {
+    "q": "How many tokens does ViT-B/16 see for a 224×224 image?",
+    "a": "(224/16)² = 196 patch tokens plus one [CLS] token, 197 in total."
+   }
+  },
+  {
+   "title": "Forward pass",
+   "setup": "model = ViTForImageClassification(cfg).eval()\n",
+   "code": "pixels = torch.rand(2, 3, 32, 32)\nwith torch.no_grad():\n    out = model(pixel_values=pixels, output_hidden_states=True)\nprint(out.hidden_states[-1].shape)\nprint(out.logits.shape)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "(batch, 17 tokens, 48 dims) after the last encoder layer."
+    },
+    {
+     "to": 5,
+     "say": "The classifier reads the [CLS] token: 4 class scores per image."
+    }
+   ],
+   "explain": {
+    "beginner": "The model turns each image into 17 token vectors, then uses the special [CLS] token to score 4 classes.",
+    "interview": "The [CLS] token's final state (or mean-pooled patches) feeds the head. Random weights here; real use loads pretrained weights (e.g. google/vit-base-patch16-224)."
+   },
+   "takeaway": "ViT's classifier reads the [CLS] token's final hidden state.",
+   "interview": {
+    "q": "How does ViT produce a class prediction?",
+    "a": "A linear head on the final hidden state of the [CLS] token, which attends to all patches through the encoder layers."
+   }
+  },
+  {
+   "title": "Train a few steps",
+   "setup": "model = ViTForImageClassification(cfg)\n",
+   "code": "x = torch.rand(16, 3, 32, 32)\ny = torch.arange(16) % 4\nx[y == 1, 0] += 1.0; x[y == 2, 1] += 1.0; x[y == 3, 2] += 1.0\nopt = torch.optim.AdamW(model.parameters(), lr=1e-3)\nfor step in range(30):\n    loss = model(pixel_values=x, labels=y).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 10 == 0 or step == 29:\n        print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Passing labels makes the model return a cross-entropy loss."
+    }
+   ],
+   "explain": {
+    "beginner": "Give the model images and labels and it returns a loss to minimise. Here colour tints make the classes easy.",
+    "interview": "ViTs lack CNN inductive biases (locality), so they need lots of data or pretraining; fine-tuning a pretrained ViT is standard."
+   },
+   "takeaway": "ViT needs big data or pretraining; fine-tune with labels= for built-in loss.",
+   "interview": {
+    "q": "Why do ViTs need more data than CNNs?",
+    "a": "They lack built-in locality and translation equivariance, so they must learn these patterns from data; with pretraining they match or beat CNNs."
+   }
+  }
+ ],
+ "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers import ViTConfig, ViTForImageClassification\ntorch.manual_seed(0)\ncfg = ViTConfig(image_size=32, patch_size=8, num_channels=3, hidden_size=48,\n                num_hidden_layers=2, num_attention_heads=3, intermediate_size=96,\n                num_labels=4)\n"
+}

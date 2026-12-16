@@ -1,0 +1,68 @@
+{
+ "slug": "training-loops-with-accelerate",
+ "part": 3,
+ "order": 6,
+ "title": "Training loops with Accelerate",
+ "summary": "Accelerate runs one plain PyTorch loop on CPU, one GPU, many GPUs or TPUs, with mixed precision, by wrapping model, optimizer and data in prepare().",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "prepare() everything",
+   "code": "acc = Accelerator(cpu=True)\nmodel = nn.Sequential(nn.Linear(8, 16), nn.ReLU(), nn.Linear(16, 1))\nopt = torch.optim.AdamW(model.parameters(), lr=1e-2)\nmodel, opt, dl = acc.prepare(model, opt, loader)\nprint(acc.device, acc.num_processes, acc.mixed_precision)\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "On a real cluster the same code gets DDP, devices and sharded loaders."
+    }
+   ],
+   "explain": {
+    "beginner": "prepare() moves the model and data to the right devices and sets up multi-GPU training if there is more than one.",
+    "interview": "Launch with accelerate launch script.py after accelerate config. Supports DDP, FSDP, DeepSpeed and fp16/bf16 via config, not code changes."
+   },
+   "takeaway": "Accelerator.prepare wraps model, optimizer and loaders for any hardware.",
+   "interview": {
+    "q": "What does Accelerate's prepare() do?",
+    "a": "Places the model and optimizer on the right devices, wraps the model for distributed training, and shards the dataloader across processes."
+   }
+  },
+  {
+   "title": "The loop",
+   "code": "acc = Accelerator(cpu=True)\nmodel = nn.Sequential(nn.Linear(8, 16), nn.ReLU(), nn.Linear(16, 1))\nopt = torch.optim.AdamW(model.parameters(), lr=1e-2)\nmodel, opt, dl = acc.prepare(model, opt, loader)\nlossf = nn.BCEWithLogitsLoss()\nfor epoch in range(5):\n    for xb, yb in dl:\n        loss = lossf(model(xb), yb)\n        acc.backward(loss)\n        opt.step(); opt.zero_grad()\n    acc.print(epoch, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "acc.backward replaces loss.backward so scaling and syncing are handled."
+    }
+   ],
+   "explain": {
+    "beginner": "The loop is ordinary PyTorch except backward goes through the accelerator.",
+    "interview": "acc.print prints once (main process). acc.gather collects predictions from all processes for metrics; acc.accumulate handles gradient accumulation."
+   },
+   "takeaway": "Replace loss.backward() with acc.backward(loss); print and gather via the accelerator.",
+   "interview": {
+    "q": "How do you compute metrics correctly with multiple processes?",
+    "a": "Gather predictions and labels from all processes (accelerator.gather_for_metrics) before computing the metric, so it covers the full dataset."
+   }
+  },
+  {
+   "title": "Gradient accumulation",
+   "code": "acc = Accelerator(cpu=True, gradient_accumulation_steps=4)\nmodel = nn.Linear(8, 1)\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nmodel, opt, dl = acc.prepare(model, opt, loader)\nupdates = 0\nfor xb, yb in dl:\n    with acc.accumulate(model):\n        acc.backward(nn.functional.mse_loss(model(xb), yb))\n        updates += acc.sync_gradients\n        opt.step(); opt.zero_grad()\nprint(len(dl), \"batches,\", updates, \"optimizer updates\")\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Gradients from 4 batches add up before each real update."
+    }
+   ],
+   "explain": {
+    "beginner": "Add up gradients from several small batches before updating, to act like one big batch on limited memory.",
+    "interview": "Effective batch = per-device batch × accumulation steps × devices. Scale the learning rate accordingly."
+   },
+   "takeaway": "Accumulation steps multiply the effective batch size without more memory.",
+   "interview": {
+    "q": "What is the effective batch size with gradient accumulation?",
+    "a": "Per-device batch size × accumulation steps × number of devices."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\nfrom torch.utils.data import DataLoader, TensorDataset\nfrom accelerate import Accelerator\ntorch.manual_seed(0)\nX = torch.randn(256, 8); y = (X.sum(1, keepdim=True) > 0).float()\nloader = DataLoader(TensorDataset(X, y), batch_size=32, shuffle=True)\n"
+}
