@@ -1,0 +1,187 @@
+{
+ "slug": "broadcast-variables-and-accumulators",
+ "part": 4,
+ "order": 3,
+ "title": "Broadcast variables and accumulators",
+ "summary": "Two kinds of shared variables: a broadcast sends a read-only value to every executor once, and an accumulator lets tasks add to a counter the driver reads.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Broadcast a lookup table",
+   "code": "rates = {\"IN\": 0.18, \"US\": 0.07, \"UK\": 0.20}\nb = sc.broadcast(rates)\nsales = sc.parallelize([(\"IN\", 100), (\"US\", 50), (\"UK\", 10)], 2)\ntax = sales.map(lambda r: (r[0], round(r[1] * b.value[r[0]], 2)))\nprint(tax.collect())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Each executor gets one copy of the dict, not one per task.",
+     "out": "[('IN', 18.0), ('US', 3.5), ('UK', 2.0)]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sc",
+       "t": "SparkContext",
+       "v": "pyspark.SparkContext",
+       "ch": true
+      },
+      {
+       "n": "rates",
+       "t": "dict (3)",
+       "v": "{'IN': 0.18, 'US': 0.07, 'UK': 0.2}",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "Broadcast",
+       "v": "pyspark.Broadcast",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "RDD",
+       "v": "ParallelCollectionRDD[0] at readRDDFromFile at PythonRDD.scala:326",
+       "ch": true
+      },
+      {
+       "n": "tax",
+       "t": "PipelinedRDD",
+       "v": "PythonRDD[1] at collect at <lesson-step-1>:5",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A broadcast is a small read-only table, like tax rates, that every worker needs. Spark sends it to each worker once instead of with every piece of work.",
+    "interview": "Without broadcast, a captured variable is serialized into every task closure. sc.broadcast ships it once per executor with a torrent-like protocol and caches it. Keep it small (MBs) and call unpersist() or destroy() when done."
+   },
+   "takeaway": "Broadcast big read-only lookups so each executor receives them once, not once per task.",
+   "interview": {
+    "q": "Why use a broadcast variable instead of a normal Python variable in a closure?",
+    "a": "A closure variable is serialized with every task; a broadcast is sent once per executor and reused, which saves network and memory."
+   }
+  },
+  {
+   "title": "Count bad records with an accumulator",
+   "code": "bad = sc.accumulator(0)\ndef parse(s):\n    try:\n        return [int(s)]\n    except ValueError:\n        bad.add(1)\n        return []\nrows = sc.parallelize([\"4\", \"x\", \"7\", \"\", \"9\"], 2).flatMap(parse)\nprint(rows.sum())\nprint(bad.value)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Tasks can only add. The driver reads the total after the action.",
+     "out": "20\n2\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sc",
+       "t": "SparkContext",
+       "v": "pyspark.SparkContext",
+       "ch": true
+      },
+      {
+       "n": "bad",
+       "t": "Accumulator",
+       "v": "Accumulator<id=0, value=2>",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "PipelinedRDD",
+       "v": "PythonRDD[4] at RDD at PythonRDD.scala:59",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An accumulator is a counter every worker can add to but nobody can read except the driver. It is handy for counting skipped or broken rows.",
+    "interview": "Accumulators are write-only on executors and readable on the driver. Spark merges partial values from each task. Custom AccumulatorParam types can collect sets or stats."
+   },
+   "takeaway": "Accumulators let tasks count things (bad rows, misses) that only the driver reads.",
+   "interview": {
+    "q": "What is an accumulator in Spark?",
+    "a": "A shared variable tasks can only add to and the driver can read, used for counters like malformed records."
+   }
+  },
+  {
+   "title": "The recompute trap",
+   "code": "seen = sc.accumulator(0)\ndef tag(x):\n    seen.add(1)\n    return x\ndata = sc.parallelize(range(10), 2).map(tag)\ndata.count()\ndata.count()\nprint(seen.value)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Two actions ran the map twice, so 10 rows were counted 20 times.",
+     "out": "20\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sc",
+       "t": "SparkContext",
+       "v": "pyspark.SparkContext",
+       "ch": true
+      },
+      {
+       "n": "seen",
+       "t": "Accumulator",
+       "v": "Accumulator<id=1, value=20>",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "PipelinedRDD",
+       "v": "PythonRDD[8] at RDD at PythonRDD.scala:59",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Spark reruns transformations for each action unless the data is cached. A counter inside a map then counts the same rows again.",
+    "interview": "Spark only guarantees exactly-once updates for accumulators used inside actions (foreach). Inside transformations, retries, speculative tasks and recomputation can double count. Cache, or treat the value as approximate."
+   },
+   "takeaway": "Accumulators in transformations can double count on retries or recompute; only actions give exact counts.",
+   "interview": {
+    "q": "Can you trust an accumulator updated inside map()?",
+    "a": "Not exactly: recomputation, task retries and speculation can apply updates twice. Only updates inside actions are applied once per task."
+   }
+  }
+ ],
+ "kind": "code"
+}

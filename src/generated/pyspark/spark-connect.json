@@ -1,0 +1,140 @@
+{
+ "slug": "spark-connect",
+ "part": 4,
+ "order": 12,
+ "title": "Spark Connect: a thin client",
+ "summary": "Spark Connect splits Spark into a server and a thin client. Your Python code builds plans and sends them over gRPC; no JVM runs in your process.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A remote session",
+   "code": "print(type(spark).__module__)\ndf = spark.range(10).filter(\"id % 2 = 0\")\nprint(df.count())\n",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "A Connect client session, not the classic JVM-backed one.",
+     "out": "pyspark.sql.connect.session\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2,
+      3
+     ],
+     "say": "Same DataFrame API; the server did the work.",
+     "out": "5\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With Spark Connect, your program is a small client. It describes the work and sends it to a Spark server, which runs it and sends results back.",
+    "interview": "SparkSession.builder.remote(\"sc://host:15002\") connects to a Spark Connect server; \"local\" starts one for testing. The DataFrame API is the same, so most code runs unchanged. The pyspark-client package is a small pure-Python install."
+   },
+   "takeaway": "Spark Connect makes PySpark a thin gRPC client of a remote Spark server, with the same DataFrame API.",
+   "interview": {
+    "q": "What is Spark Connect?",
+    "a": "A client-server protocol (Spark 3.4+) where clients send unresolved logical plans over gRPC to a Spark server, decoupling apps from the driver JVM."
+   }
+  },
+  {
+   "title": "Plans travel as protobuf",
+   "code": "plan = df._plan.to_proto(spark.client)\nprint(type(plan).__name__, plan.HasField(\"root\"))\nprint(df.columns)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "The query is a small protobuf message until the server runs it.",
+     "out": "Plan True\n['id']\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "plan",
+       "t": "Plan",
+       "v": "root {\n  common {\n    plan_id: 4\n  }\n  filter {\n    input {\n      common {\n        plan_id: 3\n     …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The client doesn't run anything itself. It packs the steps into a compact message, and only the server turns that into real work.",
+    "interview": "The client builds an unresolved plan as protobuf; analysis, optimisation and execution all happen on the server. Even df.columns needs a round trip to resolve the schema, so avoid calling it in tight loops."
+   },
+   "takeaway": "The client sends unresolved plans as protobuf; even schema lookups are server round trips.",
+   "interview": {
+    "q": "Why can calling df.columns in a loop be slow with Spark Connect?",
+    "a": "The client doesn't resolve plans itself, so every schema lookup is a gRPC round trip to the server."
+   }
+  },
+  {
+   "title": "What you can't do",
+   "code": "try:\n    spark.sparkContext\nexcept Exception as e:\n    print(type(e).__name__)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "No SparkContext, so no RDDs or broadcast variables over Connect.",
+     "out": "PySparkAttributeError\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some old features need direct access to Spark's Java side. Over Connect they're not available, so code must stick to DataFrames and SQL.",
+    "interview": "Connect drops the SparkContext: RDD APIs, sc.broadcast and accumulators are unavailable. Benefits: client upgrades separate from the cluster, isolation (a client crash doesn't kill the driver), and clients in Go, Rust and more."
+   },
+   "takeaway": "Spark Connect has no SparkContext or RDDs; DataFrame and SQL code works, low-level RDD code doesn't.",
+   "interview": {
+    "q": "What are the trade-offs of moving PySpark jobs to Spark Connect?",
+    "a": "You gain isolation, independent upgrades and light clients, but lose RDDs, SparkContext, accumulators and some JVM-level hooks."
+   }
+  }
+ ],
+ "kind": "code"
+}

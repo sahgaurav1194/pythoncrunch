@@ -1,0 +1,171 @@
+{
+ "slug": "data-validation",
+ "part": 4,
+ "order": 13,
+ "title": "Validating data in a pipeline",
+ "summary": "Bad data rarely crashes a job; it quietly flows downstream. Compute quality checks in one pass, quarantine bad rows, and stop the pipeline when too many fail.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "All checks in one pass",
+   "code": "checks = orders.agg(\n    F.count(\"*\").alias(\"rows\"),\n    F.sum(F.col(\"cust\").isNull().cast(\"int\")).alias(\"null_cust\"),\n    F.sum((F.col(\"amt\") < 0).cast(\"int\")).alias(\"neg_amt\"),\n    (F.count(\"*\") - F.countDistinct(\"oid\")).alias(\"dup_ids\"))\nstats = checks.first().asDict()\nprint(stats)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "One scan answers every question about the batch.",
+     "out": "{'rows': 5, 'null_cust': 1, 'neg_amt': 2, 'dup_ids': 1}\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "orders",
+       "t": "DataFrame",
+       "v": "DataFrame[oid: int, cust: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "checks",
+       "t": "DataFrame",
+       "v": "DataFrame[rows: bigint, null_cust: bigint, neg_amt: bigint, dup_ids: bigint]",
+       "ch": true
+      },
+      {
+       "n": "stats",
+       "t": "dict (4)",
+       "v": "{'rows': 5, 'null_cust': 1, 'neg_amt': 2, 'dup_ids': 1}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Before using a batch of data, count the problems: missing customers, negative amounts, repeated ids. One aggregate gives all the counts in a single pass.",
+    "interview": "Express rules as aggregate expressions in one agg so Spark scans once. Libraries like Great Expectations, Deequ, Soda or Delta constraints do the same at scale. Record these stats per run to spot drift."
+   },
+   "takeaway": "Put all quality checks in one aggregation so the data is scanned once.",
+   "interview": {
+    "q": "How would you check data quality in a Spark pipeline efficiently?",
+    "a": "Combine checks (nulls, ranges, duplicates, row counts) into one aggregation pass, log the results, and fail or alert on thresholds."
+   }
+  },
+  {
+   "title": "Quarantine bad rows",
+   "code": "ok = (F.col(\"cust\") != \"\") & (F.col(\"amt\") >= 0)\ngood = orders.filter(ok).dropDuplicates([\"oid\"])\nbad = orders.filter(~ok | F.col(\"cust\").isNull())\nprint(good.count(), bad.count())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Good rows go on; bad rows are kept aside to inspect, not lost.",
+     "out": "2 3\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "orders",
+       "t": "DataFrame",
+       "v": "DataFrame[oid: int, cust: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "ok",
+       "t": "Column",
+       "v": "Column<'and(!(=(cust, '')), >=(amt, 0))'>",
+       "ch": true
+      },
+      {
+       "n": "good",
+       "t": "DataFrame",
+       "v": "DataFrame[oid: int, cust: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "bad",
+       "t": "DataFrame",
+       "v": "DataFrame[oid: int, cust: string, amt: int]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Split the batch: clean rows continue, broken rows go to a separate \"quarantine\" table where someone can look at them later.",
+    "interview": "Watch out for SQL null logic: a null in a condition is neither true nor false, so filter(~ok) silently drops rows where ok is null. Add explicit isNull checks to the reject side. Write rejects with a reason column."
+   },
+   "takeaway": "Route failing rows to a quarantine table instead of dropping them; handle nulls explicitly in the reject filter.",
+   "interview": {
+    "q": "Why might filter(~condition) miss some bad rows?",
+    "a": "If the condition evaluates to null (for example a null column), ~null is still null and the row is dropped from both sides; add isNull checks."
+   }
+  },
+  {
+   "title": "Stop the pipeline on a threshold",
+   "code": "def gate(stats, max_bad_pct=10):\n    bad = stats[\"null_cust\"] + stats[\"neg_amt\"] + stats[\"dup_ids\"]\n    pct = 100 * bad / stats[\"rows\"]\n    if pct > max_bad_pct:\n        raise ValueError(f\"{pct:.0f}% bad rows, stopping the load\")\n    return pct\ngate(stats)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Too many bad rows: fail loudly before anything is written.",
+     "out": "ValueError: 80% bad rows, stopping the load\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "orders",
+       "t": "DataFrame",
+       "v": "DataFrame[oid: int, cust: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "stats",
+       "t": "dict (4)",
+       "v": "{'rows': 5, 'null_cust': 1, 'neg_amt': 2, 'dup_ids': 1}",
+       "ch": true
+      }
+     ],
+     "error": true
+    }
+   ],
+   "explain": {
+    "beginner": "If too much of the batch is broken, it's safer to stop and alert someone than to load bad numbers into a report.",
+    "interview": "A quality gate fails the job before the write, so the orchestrator (Airflow and others) marks the run failed and retries or pages. Pair it with tests on transforms (assert DataFrames equal) for logic bugs."
+   },
+   "takeaway": "Fail the run before writing when bad rows pass a threshold; a loud failure beats silent bad data.",
+   "interview": {
+    "q": "Where should data validation sit in a pipeline?",
+    "a": "Right after reading and before writing: compute checks, quarantine bad rows, and fail the run if thresholds are crossed so bad data never lands."
+   }
+  }
+ ],
+ "kind": "code"
+}

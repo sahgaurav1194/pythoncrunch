@@ -1,0 +1,68 @@
+{
+ "slug": "foreachbatch",
+ "part": 4,
+ "order": 11,
+ "title": "foreachBatch: streaming into any sink",
+ "summary": "foreachBatch hands you each micro-batch as a normal DataFrame, so you can upsert into a table, write to two places, or call any batch API.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Each micro-batch is a DataFrame",
+   "code": "seen = []\ndef sink(batch_df, batch_id):\n    seen.append((batch_id, sorted(r.user for r in batch_df.collect())))\nq = (spark.readStream.schema(schema).json(inbox).writeStream\n     .foreachBatch(sink).trigger(availableNow=True).start())\nq.awaitTermination()\nprint(seen)\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Batch 0 held both rows from a.json."
+    }
+   ],
+   "explain": {
+    "beginner": "A stream is processed in small batches. foreachBatch calls your function with each batch as an ordinary DataFrame plus its batch number.",
+    "interview": "Your function runs on the driver once per micro-batch; inside it you can use any batch writer (JDBC, MERGE INTO, multiple sinks). batch_id increases per batch and is the key to making writes idempotent."
+   },
+   "takeaway": "foreachBatch gives each micro-batch to your function as a normal DataFrame with a batch id.",
+   "interview": {
+    "q": "What is foreachBatch in Structured Streaming used for?",
+    "a": "Writing micro-batches with batch APIs, such as sinks with no streaming support, upserts with MERGE, or writing one batch to several places."
+   }
+  },
+  {
+   "title": "Upsert running totals",
+   "code": "totals = {}\ndef upsert(df, bid):\n    for r in df.groupBy(\"user\").agg(F.sum(\"amt\").alias(\"s\")).collect():\n        totals[r.user] = totals.get(r.user, 0) + r.s\nck = tempfile.mkdtemp()\ndef run():\n    (spark.readStream.schema(schema).json(inbox).writeStream\n     .foreachBatch(upsert).option(\"checkpointLocation\", ck)\n     .trigger(availableNow=True).start().awaitTermination())\nrun()\ndrop(\"b.json\", [{\"user\": \"u1\", \"amt\": 3}])\nrun()\nprint(sorted(totals.items()))\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "The checkpoint made the second run read only the new file."
+    }
+   ],
+   "explain": {
+    "beginner": "Each batch adds its sums into a running total. Thanks to the checkpoint, the second run only picks up the new file, so nothing is counted twice.",
+    "interview": "The checkpoint stores source offsets and the batch id. After a crash a batch can be replayed with the same id, so real sinks should be idempotent: MERGE on a key, or record the last batch_id written."
+   },
+   "takeaway": "Checkpoints track what was read; make foreachBatch writes idempotent so replayed batches don't double count.",
+   "interview": {
+    "q": "How do you get exactly-once results with foreachBatch?",
+    "a": "Use a checkpoint and make the write idempotent, for example MERGE on a key or skip batch ids already committed, since a batch may be replayed."
+   }
+  },
+  {
+   "title": "One batch, two sinks",
+   "code": "out = tempfile.mkdtemp()\ndef two_sinks(df, bid):\n    df.persist()\n    df.write.mode(\"append\").parquet(out + \"/raw\")\n    df.filter(\"amt > 5\").write.mode(\"append\").parquet(out + \"/big\")\n    df.unpersist()\n(spark.readStream.schema(schema).json(inbox).writeStream\n .foreachBatch(two_sinks).trigger(availableNow=True).start()\n .awaitTermination())\nraw = spark.read.parquet(out + \"/raw\").count()\nprint(raw, spark.read.parquet(out + \"/big\").count())\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "persist() stops the batch being recomputed once per write."
+    }
+   ],
+   "explain": {
+    "beginner": "Here one batch is saved twice: all rows to one folder, big orders to another. Caching the batch first avoids reading the input twice.",
+    "interview": "Writing a micro-batch to several sinks re-evaluates it per write unless you persist and unpersist inside the function. Each write is its own job and not atomic across sinks."
+   },
+   "takeaway": "Persist the micro-batch when writing it to more than one sink, then unpersist.",
+   "interview": {
+    "q": "Why persist inside foreachBatch when writing to two sinks?",
+    "a": "Each write is a separate action, so without persist the batch is recomputed, reading the source again, for every sink."
+   }
+  }
+ ],
+ "setup": "import tempfile, json, os\nfrom pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"2\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ninbox = tempfile.mkdtemp()\ndef drop(name, rows):\n    with open(os.path.join(inbox, name), \"w\") as f:\n        f.write(\"\\n\".join(json.dumps(r) for r in rows))\nschema = \"user STRING, amt INT\"\ndrop(\"a.json\", [{\"user\": \"u1\", \"amt\": 5}, {\"user\": \"u2\", \"amt\": 7}])\n"
+}

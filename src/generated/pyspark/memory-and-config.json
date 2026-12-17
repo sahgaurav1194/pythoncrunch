@@ -1,0 +1,189 @@
+{
+ "slug": "memory-and-config",
+ "part": 4,
+ "order": 9,
+ "title": "Memory, executors and config",
+ "summary": "Most Spark tuning is memory: how big each executor is, how its heap is split, and which settings you can change at runtime.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "How the heap is split",
+   "code": "heap_mb = 8192\nusable = heap_mb - 300\nunified = usable * 0.6\nstorage = unified * 0.5\nprint(round(unified), round(storage), round(usable - unified))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Execution and storage share 60% of usable heap; the rest is yours.",
+     "out": "4735 2368 3157\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "heap_mb",
+       "t": "int",
+       "v": "8192",
+       "ch": true
+      },
+      {
+       "n": "usable",
+       "t": "int",
+       "v": "7892",
+       "ch": true
+      },
+      {
+       "n": "unified",
+       "t": "float",
+       "v": "4735",
+       "ch": true
+      },
+      {
+       "n": "storage",
+       "t": "float",
+       "v": "2368",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each executor's memory is split up: a slice for Spark's work (joins, sorts, cache) and a slice for your own objects. This math shows the default split for an 8 GB executor.",
+    "interview": "Unified memory: 300 MB reserved, spark.memory.fraction (0.6) of the rest shared by execution and storage, with spark.memory.storageFraction (0.5) protected for cache. Execution can evict cache beyond that. When execution runs out, sorts and shuffles spill to disk."
+   },
+   "takeaway": "Spark's unified memory shares 60% of the usable heap between execution and cache; running short means spills to disk.",
+   "interview": {
+    "q": "What are execution memory and storage memory in Spark?",
+    "a": "Execution holds shuffle, join and sort buffers; storage holds cached data. They share one region, and execution can evict cached blocks."
+   }
+  },
+  {
+   "title": "Sizing executors on a node",
+   "code": "node_cores, node_gb = 16, 64\ncores_each = 5\nexecs = (node_cores - 1) // cores_each\nper_exec = (node_gb - 1) / execs\nheap = per_exec / 1.1\nprint(execs, round(heap, 1), round(per_exec - heap, 1))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "3 executors a node, each with ~19 GB heap and ~2 GB overhead.",
+     "out": "3 19.1 1.9\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "node_cores",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      },
+      {
+       "n": "node_gb",
+       "t": "int",
+       "v": "64",
+       "ch": true
+      },
+      {
+       "n": "cores_each",
+       "t": "int",
+       "v": "5",
+       "ch": true
+      },
+      {
+       "n": "execs",
+       "t": "int",
+       "v": "3",
+       "ch": true
+      },
+      {
+       "n": "per_exec",
+       "t": "float",
+       "v": "21.",
+       "ch": true
+      },
+      {
+       "n": "heap",
+       "t": "float",
+       "v": "19.09",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A common rule of thumb: leave a core and some memory for the machine, give each executor about 5 cores, and keep some memory outside the heap for overhead.",
+    "interview": "About 5 cores per executor balances parallelism and I/O. spark.executor.memoryOverhead (default max(384 MB, 10%)) covers off-heap use: Python workers, Arrow buffers, netty. PySpark jobs often need more overhead, or they get killed by YARN or Kubernetes."
+   },
+   "takeaway": "Leave room for the OS, use about 5 cores an executor, and budget memoryOverhead, especially for Python workers.",
+   "interview": {
+    "q": "Why do PySpark executors get killed for exceeding memory limits even when the JVM heap is fine?",
+    "a": "Python workers and Arrow buffers live outside the heap, in memoryOverhead. If overhead is too small, the container manager kills the executor."
+   }
+  },
+  {
+   "title": "Runtime vs launch-time settings",
+   "code": "spark.conf.set(\"spark.sql.shuffle.partitions\", \"8\")\nprint(spark.conf.get(\"spark.sql.shuffle.partitions\"))\ntry:\n    spark.conf.set(\"spark.executor.memory\", \"4g\")\nexcept Exception as e:\n    print(type(e).__name__)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "SQL settings can change between queries.",
+     "out": "8\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Core settings are fixed at launch: set them in spark-submit.",
+     "out": "AnalysisException\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Some settings, like the number of shuffle partitions, can be changed at any time. Others, like executor memory, only take effect when the app starts.",
+    "interview": "spark.sql.* settings are session-level and mutable at runtime. Core settings (executor memory, cores, overhead, dynamic allocation) must be set at launch via spark-submit --conf, spark-defaults.conf or the builder before the session exists."
+   },
+   "takeaway": "spark.sql.* settings change at runtime; executor memory and cores are fixed when the app launches.",
+   "interview": {
+    "q": "Can you change spark.executor.memory from a running SparkSession?",
+    "a": "No. It's a launch-time core setting; set it via spark-submit or the builder before the session starts. Only SQL settings change at runtime."
+   }
+  }
+ ],
+ "kind": "code"
+}

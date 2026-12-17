@@ -1,0 +1,184 @@
+{
+ "slug": "overwrites-upserts-and-table-formats",
+ "part": 4,
+ "order": 10,
+ "title": "Overwrites, upserts and table formats",
+ "summary": "Plain Parquet folders make updates awkward. See static vs dynamic overwrite, a manual upsert, and why Delta Lake and Iceberg exist.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Static overwrite wipes everything",
+   "code": "out = tempfile.mkdtemp() + \"/sales\"\nday1.write.partitionBy(\"day\").mode(\"overwrite\").parquet(out)\nfix.write.partitionBy(\"day\").mode(\"overwrite\").parquet(out)\nprint(rows(out))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Only d2 was rewritten, but the whole folder was replaced: d1 is gone.",
+     "out": "[('d2', 25)]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "day1",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "fix",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "str",
+       "v": "'/tmp/tmpzbj3e6y6/sales'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We only wanted to fix day 2. But a normal overwrite deletes the whole folder first, so day 1 was lost.",
+    "interview": "Default spark.sql.sources.partitionOverwriteMode is static: overwrite deletes all partitions under the path (or those matching a static partition spec), then writes. A classic data-loss bug in backfills."
+   },
+   "takeaway": "Static overwrite replaces the whole path, even partitions the new data doesn't touch.",
+   "interview": {
+    "q": "What goes wrong when you overwrite a partitioned Parquet path with one day of data?",
+    "a": "In static mode Spark deletes every partition first, so other days vanish. Use dynamic partition overwrite."
+   }
+  },
+  {
+   "title": "Dynamic overwrite replaces only touched days",
+   "code": "spark.conf.set(\"spark.sql.sources.partitionOverwriteMode\", \"dynamic\")\nout = tempfile.mkdtemp() + \"/sales\"\nday1.write.partitionBy(\"day\").mode(\"overwrite\").parquet(out)\nfix.write.partitionBy(\"day\").mode(\"overwrite\").parquet(out)\nprint(rows(out))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Only the d2 folder was swapped; d1 kept its data.",
+     "out": "[('d1', 10), ('d2', 25)]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "day1",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "fix",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "str",
+       "v": "'/tmp/tmp9w2mhnjj/sales'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In dynamic mode Spark only replaces the folders that the new data writes into. Day 1 stays safe.",
+    "interview": "Dynamic mode overwrites just the partitions present in the output, ideal for idempotent daily reruns. It still isn't atomic: readers can see a half-written state, and a failed job can leave partial files."
+   },
+   "takeaway": "Dynamic overwrite replaces only the partitions you write, making reruns safe, but it is still not atomic.",
+   "interview": {
+    "q": "What does dynamic partition overwrite do?",
+    "a": "It replaces only the partitions present in the new data and leaves others untouched, so a single day can be rerun safely."
+   }
+  },
+  {
+   "title": "An upsert by hand",
+   "code": "changes = spark.createDataFrame([(\"d2\", 30), (\"d3\", 5)],\n                                \"day STRING, amt INT\")\ncur = spark.read.parquet(out)\nmerged = cur.join(changes, \"day\", \"left_anti\").unionByName(changes)\nprint(sorted((r.day, r.amt) for r in merged.collect()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Keep rows with no change, add the changes. Then rewrite it all.",
+     "out": "[('d1', 10), ('d2', 30), ('d3', 5)]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "day1",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "fix",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "str",
+       "v": "'/tmp/tmpi8mnucfy/sales'",
+       "ch": true
+      },
+      {
+       "n": "changes",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      },
+      {
+       "n": "cur",
+       "t": "DataFrame",
+       "v": "DataFrame[amt: int, day: string]",
+       "ch": true
+      },
+      {
+       "n": "merged",
+       "t": "DataFrame",
+       "v": "DataFrame[day: string, amt: int]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To update some rows and add new ones in plain files, you rebuild the table yourself: keep the unchanged rows, add the new ones, then write everything back.",
+    "interview": "Table formats (Delta Lake, Apache Iceberg, Hudi) add a transaction log over Parquet files: atomic commits, MERGE INTO for upserts, deletes, time travel, schema evolution and file compaction. Readers always see a consistent snapshot."
+   },
+   "takeaway": "Plain files make upserts a full rewrite; Delta and Iceberg give atomic MERGE, deletes and time travel.",
+   "interview": {
+    "q": "What problems do Delta Lake and Iceberg solve over plain Parquet?",
+    "a": "ACID commits, consistent snapshots for readers, MERGE/UPDATE/DELETE, time travel, schema evolution and compaction of small files."
+   }
+  }
+ ],
+ "kind": "code"
+}
