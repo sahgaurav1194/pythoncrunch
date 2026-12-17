@@ -1,0 +1,68 @@
+{
+ "slug": "bucketing",
+ "part": 4,
+ "order": 2,
+ "title": "Bucketing: joins without a shuffle",
+ "summary": "Bucketing pre-shuffles a table by key when you write it. Two tables bucketed the same way can then be joined again and again with no shuffle at all.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Plain tables shuffle every time",
+   "code": "a.write.mode(\"overwrite\").saveAsTable(\"a_plain\")\nb.write.mode(\"overwrite\").saveAsTable(\"b_plain\")\nj = spark.table(\"a_plain\").join(spark.table(\"b_plain\"), \"k\")\nprint(shuffles(j))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Both sides are reshuffled by k, on every run of this join."
+    }
+   ],
+   "explain": {
+    "beginner": "Spark doesn't know how a plain table's rows are spread out, so it shuffles both tables by the join key each time you join them.",
+    "interview": "A sort-merge join needs both sides hash-partitioned the same way. For unbucketed tables that means an Exchange on each side, every run. For a table joined daily, that is the same shuffle paid over and over."
+   },
+   "takeaway": "Joining plain tables costs a full shuffle of both sides on every run.",
+   "interview": {
+    "q": "Why does a repeated join between two large tables stay expensive?",
+    "a": "Without known partitioning, Spark must shuffle both sides by the key on every run; nothing from the last run is reused."
+   }
+  },
+  {
+   "title": "bucketBy pays the shuffle once",
+   "code": "for name, df in [(\"a_b\", a), (\"b_b\", b)]:\n    (df.write.bucketBy(4, \"k\").sortBy(\"k\")\n       .mode(\"overwrite\").saveAsTable(name))\nj = spark.table(\"a_b\").join(spark.table(\"b_b\"), \"k\")\nprint(shuffles(j))\nprint(j.count())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Same key, same bucket count: rows that match are already together."
+    }
+   ],
+   "explain": {
+    "beginner": "Bucketing sorts rows into a fixed number of files by key when you save. Later joins on that key find matching rows already side by side.",
+    "interview": "bucketBy(n, col) hashes rows into n files per table and records that in the metastore. Spark then knows the output partitioning, so a join on matching buckets skips the Exchange. Only works with saveAsTable (a catalog), not plain paths."
+   },
+   "takeaway": "bucketBy pays the shuffle once at write time; later joins on that key skip it.",
+   "interview": {
+    "q": "What is bucketing in Spark and when does it help?",
+    "a": "Writing a table hashed into a fixed number of buckets by a key. It helps tables joined or grouped on that key many times, because those queries skip the shuffle."
+   }
+  },
+  {
+   "title": "Buckets must line up",
+   "code": "(b.write.bucketBy(8, \"k\").sortBy(\"k\")\n  .mode(\"overwrite\").saveAsTable(\"b_8\"))\nj = spark.table(\"a_b\").join(spark.table(\"b_8\"), \"k\")\nprint(shuffles(j))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "4 vs 8 buckets: Spark reshuffles one side to match."
+    }
+   ],
+   "explain": {
+    "beginner": "If the two tables were bucketed into different numbers of files, their rows don't line up, and Spark has to shuffle one of them again.",
+    "interview": "Bucket counts must match (or one side gets reshuffled), and the join key must be the bucket key. Too many buckets on small data gives tiny files. Delta and Iceberg offer clustering and partition transforms as more flexible options."
+   },
+   "takeaway": "Bucketing only pays off when both tables use the same key and bucket count.",
+   "interview": {
+    "q": "What breaks the benefit of bucketing in a join?",
+    "a": "Different bucket counts, joining on a different column than the bucket key, or writing without the catalog, which forces a shuffle again."
+   }
+  }
+ ],
+ "setup": "import tempfile\nfrom pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.warehouse.dir\", tempfile.mkdtemp())\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .config(\"spark.sql.autoBroadcastJoinThreshold\", \"-1\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ndef shuffles(df):\n    p = df._jdf.queryExecution().executedPlan().toString()\n    return p.count(\"Exchange hashpartitioning\")\na = spark.range(2000).withColumn(\"k\", F.col(\"id\") % 50)\nb = spark.range(500).withColumn(\"k\", F.col(\"id\") % 50)\n"
+}

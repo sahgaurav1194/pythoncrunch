@@ -1,0 +1,68 @@
+{
+ "slug": "arrow-and-pandas-functions",
+ "part": 4,
+ "order": 6,
+ "title": "Arrow, mapInPandas and applyInPandas",
+ "summary": "Apache Arrow moves data between the JVM and Python a column at a time. That makes toPandas fast and lets you run pandas code on batches or groups.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "toPandas over Arrow",
+   "code": "print(spark.conf.get(\"spark.sql.execution.arrow.pyspark.enabled\"))\ndf = spark.range(5).withColumn(\"sq\", F.col(\"id\") * F.col(\"id\"))\npdf = df.toPandas()\nprint(type(pdf).__name__, pdf[\"sq\"].tolist())\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Whole columns cross over at once instead of pickled row by row."
+    }
+   ],
+   "explain": {
+    "beginner": "Spark runs on Java, your code runs in Python. Arrow is a shared column format, so data crosses that gap in big blocks instead of one row at a time.",
+    "interview": "With Arrow enabled, toPandas, createDataFrame(pandas) and pandas UDFs use columnar record batches, often 10x+ faster than row pickling. toPandas still pulls everything to the driver, so only use it on small results."
+   },
+   "takeaway": "Arrow makes JVM-to-Python transfer columnar and fast, but toPandas still collects everything to the driver.",
+   "interview": {
+    "q": "What does Apache Arrow do for PySpark?",
+    "a": "It gives a shared columnar memory format so data moves between the JVM and Python workers in batches, speeding up toPandas and pandas UDFs."
+   }
+  },
+  {
+   "title": "mapInPandas: pandas per batch",
+   "code": "sales = spark.createDataFrame(\n    [(\" Asha \", 120), (\"BEN\", 80), (\"chen \", 95)],\n    \"name STRING, amt INT\")\ndef tidy(batches):\n    for pdf in batches:\n        pdf[\"name\"] = pdf[\"name\"].str.strip().str.title()\n        yield pdf\nout = sales.mapInPandas(tidy, sales.schema)\nprint([(r.name, r.amt) for r in out.orderBy(\"amt\").collect()])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Each batch is a pandas DataFrame; you yield DataFrames back."
+    }
+   ],
+   "explain": {
+    "beginner": "mapInPandas gives your function the data in pandas chunks. You clean each chunk with normal pandas code and hand it back.",
+    "interview": "mapInPandas takes an iterator of pandas DataFrames per partition and returns one, with any number of rows and a schema you declare. Batch size is spark.sql.execution.arrow.maxRecordsPerBatch. Don't compute global stats here: each batch only sees part of the data."
+   },
+   "takeaway": "mapInPandas runs pandas code per Arrow batch; output rows and schema can differ from the input.",
+   "interview": {
+    "q": "When would you use mapInPandas instead of a pandas UDF?",
+    "a": "When the output has a different number of rows or columns than the input, or you need per-partition setup such as loading a model."
+   }
+  },
+  {
+   "title": "applyInPandas: pandas per group",
+   "code": "scores = spark.createDataFrame(\n    [(\"a\", 1.0), (\"a\", 3.0), (\"b\", 10.0), (\"b\", 20.0)],\n    \"g STRING, x DOUBLE\")\ndef center(pdf):\n    pdf[\"x\"] = pdf[\"x\"] - pdf[\"x\"].mean()\n    return pdf\nout = scores.groupBy(\"g\").applyInPandas(center, scores.schema)\nprint(sorted((r.g, r.x) for r in out.collect()))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Each group arrives whole, so the mean is per group."
+    }
+   ],
+   "explain": {
+    "beginner": "applyInPandas gives your function one whole group at a time as a pandas table. Here each group is shifted so its average becomes zero.",
+    "interview": "groupBy().applyInPandas shuffles by key, then gives each group to Python as one DataFrame. It's the split-apply-combine pattern, ideal for per-group model fits, but a huge group must fit in one worker's memory."
+   },
+   "takeaway": "applyInPandas runs pandas on each whole group; beware of skewed groups that don't fit in memory.",
+   "interview": {
+    "q": "What is the risk of groupBy().applyInPandas?",
+    "a": "Each group is loaded fully into one Python worker, so a very large or skewed group can run out of memory."
+   }
+  }
+ ],
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"2\")\n         .config(\"spark.sql.execution.arrow.pyspark.enabled\", \"true\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\n"
+}

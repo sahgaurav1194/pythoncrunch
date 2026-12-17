@@ -1,0 +1,156 @@
+{
+ "slug": "checkpointing",
+ "part": 4,
+ "order": 8,
+ "title": "Checkpointing long lineage",
+ "summary": "Every transformation adds to a DataFrame's plan. In loops the plan can grow huge; checkpointing saves the data and cuts the plan short.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Plans grow in loops",
+   "code": "df = spark.range(4)\nfor i in range(30):\n    df = df.withColumn(\"id\", F.col(\"id\") + 1)\nprint(nodes(df))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "30 loop steps stacked 30 Project nodes on the plan.",
+     "out": "30\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "29",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Spark remembers every step used to build a DataFrame. In a loop that list keeps growing, and planning it gets slower each round.",
+    "interview": "Lineage lets Spark recompute lost partitions, but iterative jobs (graph algorithms, loops of withColumn) produce deep plans. The analyzer and optimizer slow down, and very deep plans can hit stack overflows."
+   },
+   "takeaway": "Iterative code grows the logical plan every round, slowing planning and risking stack overflows.",
+   "interview": {
+    "q": "Why can an iterative PySpark loop get slower each iteration?",
+    "a": "Each round adds to the lineage, so Catalyst has to analyse and optimise an ever-deeper plan, and failures recompute everything."
+   }
+  },
+  {
+   "title": "checkpoint cuts the lineage",
+   "code": "spark.sparkContext.setCheckpointDir(tempfile.mkdtemp())\ncp = df.checkpoint()\nprint(nodes(cp))\nprint([r.id for r in cp.collect()])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "The data was written out; the new plan just reads it back.",
+     "out": "0\n[30, 31, 32, 33]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "29",
+       "ch": true
+      },
+      {
+       "n": "cp",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A checkpoint saves the current data to disk and forgets the long recipe. From then on, Spark starts from the saved data.",
+    "interview": "df.checkpoint() (eager by default) writes partitions to the checkpoint dir, reliable storage like HDFS or S3 on a cluster, and returns a DataFrame whose plan is a scan of that data. Checkpoint every N iterations in loops."
+   },
+   "takeaway": "checkpoint() writes data to reliable storage and replaces the plan with a simple scan.",
+   "interview": {
+    "q": "What is the difference between cache and checkpoint?",
+    "a": "cache keeps data but also the lineage, for reuse; checkpoint writes data to reliable storage and truncates the lineage."
+   }
+  },
+  {
+   "title": "localCheckpoint: faster, less safe",
+   "code": "lc = df.localCheckpoint()\nprint(nodes(lc), lc.count())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Same short plan, but the data lives only on the executors.",
+     "out": "0 4\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "29",
+       "ch": true
+      },
+      {
+       "n": "lc",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A local checkpoint keeps the saved data on the workers instead of shared storage. It's quicker, but if a worker dies that data is gone.",
+    "interview": "localCheckpoint stores blocks in executor storage (no checkpoint dir needed). It cuts lineage cheaply, but with no lineage left, a lost executor fails the job instead of recomputing. Good for short-lived iterative steps."
+   },
+   "takeaway": "localCheckpoint cuts lineage cheaply but can't recover if an executor is lost.",
+   "interview": {
+    "q": "When would you use localCheckpoint over checkpoint?",
+    "a": "When you need to truncate lineage quickly and can accept failure on executor loss, for example in iterative jobs on a stable cluster."
+   }
+  }
+ ],
+ "kind": "code"
+}

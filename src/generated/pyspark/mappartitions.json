@@ -1,0 +1,166 @@
+{
+ "slug": "mappartitions",
+ "part": 4,
+ "order": 4,
+ "title": "mapPartitions: setup once per partition",
+ "summary": "When each record needs an expensive setup, like opening a connection or loading a model, do it once per partition instead of once per row.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Setup per row",
+   "code": "calls = sc.accumulator(0)\nslow = rdd.map(lambda c: connect()[c])\nprint(slow.collect())\nprint(calls.value)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "The pretend connection opened 6 times, once for every row.",
+     "out": "['India', 'USA', 'India', 'USA', 'India', 'USA']\n6\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sc",
+       "t": "SparkContext",
+       "v": "pyspark.SparkContext",
+       "ch": true
+      },
+      {
+       "n": "rdd",
+       "t": "RDD",
+       "v": "ParallelCollectionRDD[0] at readRDDFromFile at PythonRDD.scala:326",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "Accumulator",
+       "v": "Accumulator<id=0, value=6>",
+       "ch": true
+      },
+      {
+       "n": "slow",
+       "t": "PipelinedRDD",
+       "v": "PythonRDD[1] at collect at <lesson-step-1>:3",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Here connect() stands for something slow, like logging into a database. Calling it for every row wastes most of the time on setup.",
+    "interview": "map() calls your function per element, so anything created inside it is created per element. For connections, models or clients, that cost dominates."
+   },
+   "takeaway": "Expensive setup inside map() runs once per row.",
+   "interview": {
+    "q": "Why is opening a database connection inside map() a problem?",
+    "a": "map runs per record, so you open one connection per row, which is slow and can overload the database."
+   }
+  },
+  {
+   "title": "Setup per partition",
+   "code": "calls = sc.accumulator(0)\ndef per_part(codes):\n    lookup = connect()\n    for c in codes:\n        yield lookup[c]\nprint(rdd.mapPartitions(per_part).collect())\nprint(calls.value)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "2 partitions, 2 connections. Rows stream through the same one.",
+     "out": "['India', 'USA', 'India', 'USA', 'India', 'USA']\n2\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sc",
+       "t": "SparkContext",
+       "v": "pyspark.SparkContext",
+       "ch": true
+      },
+      {
+       "n": "rdd",
+       "t": "RDD",
+       "v": "ParallelCollectionRDD[2] at readRDDFromFile at PythonRDD.scala:326",
+       "ch": true
+      },
+      {
+       "n": "calls",
+       "t": "Accumulator",
+       "v": "Accumulator<id=1, value=2>",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "mapPartitions hands your function a whole chunk of rows. You open the connection once, use it for every row in the chunk, then move on.",
+    "interview": "mapPartitions receives an iterator per partition. Yield results lazily instead of building a list, so memory stays flat for large partitions. For writes, foreachPartition is the matching action."
+   },
+   "takeaway": "mapPartitions runs setup once per partition; yield rows from a generator to keep memory flat.",
+   "interview": {
+    "q": "What is the difference between map and mapPartitions?",
+    "a": "map calls a function per record; mapPartitions calls it once per partition with an iterator, so setup cost is paid per partition."
+   }
+  },
+  {
+   "title": "Know which partition you are in",
+   "code": "def sizes(i, codes):\n    yield i, sorted(set(codes))\nprint(rdd.mapPartitionsWithIndex(sizes).collect())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Each partition sees only its own slice of the data.",
+     "out": "[(0, ['IN', 'US']), (1, ['IN', 'US'])]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "sc",
+       "t": "SparkContext",
+       "v": "pyspark.SparkContext",
+       "ch": true
+      },
+      {
+       "n": "rdd",
+       "t": "RDD",
+       "v": "ParallelCollectionRDD[4] at readRDDFromFile at PythonRDD.scala:326",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each chunk only sees its own rows. The index tells you which chunk you are in, which helps when you debug uneven data.",
+    "interview": "mapPartitionsWithIndex adds the partition id, useful for debugging skew or writing per-partition files. On DataFrames, mapInPandas gives the same per-partition pattern with pandas batches."
+   },
+   "takeaway": "mapPartitionsWithIndex shows which partition holds which rows, handy for debugging skew.",
+   "interview": {
+    "q": "How would you load an ML model once per executor task in PySpark?",
+    "a": "Load it inside mapPartitions (or mapInPandas) before looping over the iterator, and broadcast the weights if they are large."
+   }
+  }
+ ],
+ "kind": "code"
+}

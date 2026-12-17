@@ -1,0 +1,143 @@
+{
+ "slug": "python-udtfs",
+ "part": 4,
+ "order": 7,
+ "title": "Python UDTFs: one row in, many rows out",
+ "summary": "A UDF returns one value per row. A Python UDTF (user-defined table function, new in Spark 4) can return a whole table of rows for each input.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A table function",
+   "code": "@udtf(returnType=\"word STRING, n INT\")\nclass Words:\n    def eval(self, text: str):\n        for w in text.split():\n            yield w, len(w)\nWords(lit(\"spark is fast\")).show()\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "One input value, three output rows with two columns each.",
+     "out": "+-----+---+\n| word|  n|\n+-----+---+\n|spark|  5|\n|   is|  2|\n| fast|  4|\n+-----+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "Words",
+       "t": "UserDefinedTableFunction",
+       "v": "pyspark.UserDefinedTableFunction",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A table function takes one input and can hand back many rows. Here one sentence becomes one row per word.",
+    "interview": "@udtf on a class with an eval method that yields tuples matching returnType. Optional __init__ and terminate run per partition, so you can keep state or emit summary rows at the end."
+   },
+   "takeaway": "A Python UDTF is a class whose eval yields rows; one input can produce zero or many output rows.",
+   "interview": {
+    "q": "How is a UDTF different from a UDF?",
+    "a": "A UDF returns one value per input row; a UDTF returns a table, so each input can produce zero or many rows with several columns."
+   }
+  },
+  {
+   "title": "Use it in SQL with LATERAL",
+   "code": "spark.udtf.register(\"words\", Words)\nnotes = spark.createDataFrame([(1, \"hi there\"), (2, \"bye\")],\n                              \"id INT, txt STRING\")\nnotes.createOrReplaceTempView(\"notes\")\nspark.sql(\"\"\"SELECT id, word, n FROM notes, LATERAL words(txt)\n             ORDER BY id, word\"\"\").show()\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Each note row fans out into one row per word.",
+     "out": "+---+-----+---+\n| id| word|  n|\n+---+-----+---+\n|  1|   hi|  2|\n|  1|there|  5|\n|  2|  bye|  3|\n+---+-----+---+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "Words",
+       "t": "UserDefinedTableFunction",
+       "v": "pyspark.UserDefinedTableFunction",
+       "ch": true
+      },
+      {
+       "n": "notes",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, txt: string]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After registering it, SQL can call the function once for every row of a table and join the results back to that row.",
+    "interview": "LATERAL passes columns of the left table into the UDTF per row, like a correlated join. UDTFs can also take TABLE(...) arguments with PARTITION BY to process a whole partition per call."
+   },
+   "takeaway": "Register a UDTF and call it per row in SQL with LATERAL to fan rows out.",
+   "interview": {
+    "q": "How do you call a Python UDTF on each row of a table in SQL?",
+    "a": "Register it with spark.udtf.register, then use FROM t, LATERAL my_udtf(t.col) so it runs per row."
+   }
+  },
+  {
+   "title": "Prefer built-ins when they exist",
+   "code": "notes = spark.table(\"notes\")\nw = notes.select(\"id\", F.explode(F.split(\"txt\", \" \")).alias(\"word\"))\nprint([(r.id, r.word) for r in w.orderBy(\"id\", \"word\").collect()])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Same split, but it stays in the JVM, with no Python worker.",
+     "out": "[(1, 'hi'), (1, 'there'), (2, 'bye')]\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "notes",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, txt: string]",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "DataFrame",
+       "v": "DataFrame[id: int, word: string]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For a simple split, Spark's own explode does the same job without leaving Java, so it's faster. Save UDTFs for logic built-ins can't express.",
+    "interview": "Python UDTFs still pay serialization to Python workers (Arrow optimisation helps). Built-ins like explode, posexplode, inline and from_json run in the JVM and are optimised by Catalyst."
+   },
+   "takeaway": "Use explode and other built-ins first; reach for a Python UDTF only when the logic needs Python.",
+   "interview": {
+    "q": "Why prefer explode over a Python UDTF for splitting strings?",
+    "a": "Built-ins run inside the JVM and are optimised; a Python UDTF moves data to Python workers and back."
+   }
+  }
+ ],
+ "kind": "code"
+}

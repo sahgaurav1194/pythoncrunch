@@ -1,0 +1,76 @@
+{
+ "slug": "join-strategies-and-hints",
+ "part": 4,
+ "order": 1,
+ "title": "Join strategies and hints",
+ "summary": "Spark has five ways to run a join. It picks one from table sizes and the join condition, and a hint lets you overrule that choice.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Spark picks by size",
+   "code": "spark.conf.set(\"spark.sql.autoBroadcastJoinThreshold\", \"-1\")\nprint(joins(big.join(small, \"k\")))\nspark.conf.set(\"spark.sql.autoBroadcastJoinThreshold\", \"10MB\")\nprint(joins(big.join(small, \"k\")))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "With auto-broadcast off, an equi-join shuffles and sorts both sides."
+    },
+    {
+     "to": 4,
+     "say": "The small side is under 10 MB, so Spark copies it to every executor."
+    }
+   ],
+   "explain": {
+    "beginner": "Joining two tables means pairing rows with the same key. If one table is tiny, Spark just hands a copy of it to every worker. If both are big, it has to move and sort both.",
+    "interview": "Spark estimates each side's size from statistics. Below spark.sql.autoBroadcastJoinThreshold (10 MB default) it picks a broadcast hash join; otherwise an equi-join becomes a sort-merge join, with an Exchange and a Sort on each side."
+   },
+   "takeaway": "Small side under the broadcast threshold: broadcast hash join. Two big sides: sort-merge join with a shuffle on both.",
+   "interview": {
+    "q": "How does Spark decide between a broadcast join and a sort-merge join?",
+    "a": "By estimated size. If one side is below spark.sql.autoBroadcastJoinThreshold it is broadcast; otherwise equi-joins default to sort-merge."
+   }
+  },
+  {
+   "title": "Hints overrule the planner",
+   "code": "spark.conf.set(\"spark.sql.autoBroadcastJoinThreshold\", \"-1\")\nfor h in [\"broadcast\", \"merge\", \"shuffle_hash\"]:\n    print(h, joins(big.join(small.hint(h), \"k\")))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Each hint forces a different physical join on the same query."
+    }
+   ],
+   "explain": {
+    "beginner": "A hint is a note to Spark saying \"do it this way\". It is useful when Spark's size guess is wrong, for example after a filter shrank a table.",
+    "interview": "Hints: BROADCAST, MERGE, SHUFFLE_HASH and SHUFFLE_REPLICATE_NL, also usable in SQL as /*+ BROADCAST(t) */. Shuffled hash join skips the sort but builds a hash table per partition, so the build side must fit in memory per task."
+   },
+   "takeaway": "Use hints when statistics mislead Spark: broadcast, merge, shuffle_hash. Check the plan to see they took effect.",
+   "interview": {
+    "q": "When would you prefer a shuffled hash join over a sort-merge join?",
+    "a": "When one side is too big to broadcast but each of its partitions fits in memory: it skips the sort. Sort-merge is safer for two huge sides."
+   }
+  },
+  {
+   "title": "Joins without an equal key",
+   "code": "rng = spark.createDataFrame([(0, 4, \"low\"), (5, 9, \"high\")],\n                            \"lo LONG, hi LONG, band STRING\")\ncond = (big.k >= rng.lo) & (big.k <= rng.hi)\nprint(joins(big.join(rng, cond)))\nspark.conf.set(\"spark.sql.autoBroadcastJoinThreshold\", \"10MB\")\nprint(joins(big.join(rng, cond)))\nout = big.join(rng, cond).groupBy(\"band\").count()\nprint(sorted(out.collect()))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "No key to hash or sort on, so every row is checked against every row."
+    },
+    {
+     "to": 8,
+     "say": "Broadcasting the tiny range table makes the nested loop cheap."
+    }
+   ],
+   "explain": {
+    "beginner": "A range condition like \"k between lo and hi\" has no single key to match on. Spark must compare rows pair by pair, which is fine only if one side is tiny.",
+    "interview": "Non-equi joins fall back to broadcast nested loop join (one side broadcast) or a cartesian product. Both are O(n*m); keep the broadcast side small or turn ranges into equi-join buckets first."
+   },
+   "takeaway": "Range or inequality joins become nested loops or cartesian products. Broadcast the small side or rewrite as an equi-join.",
+   "interview": {
+    "q": "What join strategy does Spark use for a join with no equality condition?",
+    "a": "Broadcast nested loop join if a side can be broadcast, otherwise a cartesian product. Both compare every pair, so they are slow on big data."
+   }
+  }
+ ],
+ "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"4\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ndef joins(df):\n    p = df._jdf.queryExecution().executedPlan().toString()\n    names = [\"BroadcastHashJoin\", \"SortMergeJoin\", \"ShuffledHashJoin\",\n             \"BroadcastNestedLoopJoin\", \"CartesianProduct\"]\n    return [n for n in names if n in p]\nbig = spark.range(1000).withColumn(\"k\", F.col(\"id\") % 10)\nsmall = spark.createDataFrame([(i, f\"name{i}\") for i in range(10)],\n                              \"k LONG, name STRING\")\n"
+}

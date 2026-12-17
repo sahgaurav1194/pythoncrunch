@@ -299,6 +299,7 @@ export const COURSES: Course[] = [
       { title: 'Transformations', topics: ['Filtering and selecting', 'groupBy and aggregations', 'Joins and broadcast joins', 'Window functions'] },
       { title: 'Under the hood', topics: ['Partitions', 'Shuffles and the DAG', 'Caching and persistence', 'Data skew', 'Reading the query plan', 'Adaptive query execution and tuning', 'Writing data: partitionBy and file sizes'] },
       { title: 'Spark for ML', topics: ['UDFs and pandas UDFs', 'Feature pipelines with Spark ML', 'Structured Streaming', 'Spark ML: models, evaluation and tuning', 'Testing PySpark code'] },
+      { title: 'Performance and production', topics: ['Join strategies and hints', 'Bucketing: joins without a shuffle', 'Broadcast variables and accumulators', 'mapPartitions: setup once per partition', 'Sorting within partitions', 'Arrow, mapInPandas and applyInPandas', 'Python UDTFs: one row in, many rows out', 'Checkpointing long lineage', 'Memory, executors and config', 'Overwrites, upserts and table formats', 'foreachBatch: streaming into any sink', 'Spark Connect: a thin client', 'Validating data in a pipeline'] },
     ],
   },
   {
