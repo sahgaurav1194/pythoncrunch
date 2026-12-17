@@ -1,0 +1,70 @@
+{
+ "slug": "word-vectors-from-co-occurrence",
+ "part": 1,
+ "order": 4,
+ "title": "Word vectors from co-occurrence counts",
+ "summary": "Words that appear in similar contexts have similar meanings. Counting neighbours and compressing the counts with SVD gives word vectors, the idea behind GloVe.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Co-occurrence matrix",
+   "code": "C = np.zeros((len(vocab), len(vocab)))\nfor s in toks:\n    for i, w in enumerate(s):\n        for j in range(max(0, i - 2), min(len(s), i + 3)):\n            if j != i:\n                C[ix[w], ix[s[j]]] += 1\nprint(len(vocab), C.shape)\nrow = C[ix[\"cat\"]]\nprint({vocab[j]: int(row[j]) for j in np.nonzero(row)[0]})\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "cat's neighbours within 2 words."
+    }
+   ],
+   "explain": {
+    "beginner": "For each word, count which words appear near it.",
+    "interview": "Window size trades syntax (small) vs topic (large). Raw counts are dominated by frequent words; PPMI reweighting fixes this."
+   },
+   "takeaway": "Co-occurrence counts within a window describe each word by its neighbours.",
+   "interview": {
+    "q": "What is the distributional hypothesis?",
+    "a": "Words that occur in similar contexts tend to have similar meanings, the basis of count-based and neural word embeddings."
+   }
+  },
+  {
+   "title": "Compress with SVD",
+   "setup": "C = np.zeros((len(vocab), len(vocab)))\nfor s in toks:\n    for i, w in enumerate(s):\n        for j in range(max(0, i - 2), min(len(s), i + 3)):\n            if j != i:\n                C[ix[w], ix[s[j]]] += 1\n",
+   "code": "U, S, Vt = np.linalg.svd(np.log1p(C))\nE = U[:, :3] * S[:3]\nE = E / np.linalg.norm(E, axis=1, keepdims=True)\ndef sim(a, b):\n    return round(float(E[ix[a]] @ E[ix[b]]), 2)\nprint(sim(\"cat\", \"dog\"), sim(\"king\", \"queen\"), sim(\"cat\", \"crown\"))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Words used alike end up close; unrelated ones far apart."
+    }
+   ],
+   "explain": {
+    "beginner": "SVD squeezes the big count table into a few numbers per word, keeping the main patterns.",
+    "interview": "Truncated SVD of (log or PPMI) counts = LSA-style embeddings. GloVe fits log counts directly; word2vec implicitly factorises a shifted PMI matrix."
+   },
+   "takeaway": "Truncated SVD of log or PPMI counts gives dense word vectors.",
+   "interview": {
+    "q": "How are GloVe and word2vec related to matrix factorisation?",
+    "a": "GloVe explicitly fits word vectors to log co-occurrence counts; word2vec with negative sampling was shown to implicitly factorise a shifted PMI matrix."
+   }
+  },
+  {
+   "title": "Nearest neighbours",
+   "setup": "C = np.zeros((len(vocab), len(vocab)))\nfor s in toks:\n    for i, w in enumerate(s):\n        for j in range(max(0, i - 2), min(len(s), i + 3)):\n            if j != i:\n                C[ix[w], ix[s[j]]] += 1\nU, S, Vt = np.linalg.svd(np.log1p(C))\nE = U[:, :3] * S[:3]\nE = E / np.linalg.norm(E, axis=1, keepdims=True)\n",
+   "code": "def nearest(w, k=2):\n    sims = E @ E[ix[w]]\n    order = [vocab[i] for i in sims.argsort()[::-1] if vocab[i] != w]\n    return order[:k]\nfor w in [\"cat\", \"king\", \"drinks\"]:\n    print(w, nearest(w))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Neighbours share roles: cat and dog, king and queen, drinks and eats."
+    }
+   ],
+   "explain": {
+    "beginner": "Ask which words are closest to \"cat\" and you get other animals.",
+    "interview": "Static vectors give one vector per word, so \"bank\" mixes its meanings; contextual models (BERT) fix this with a vector per occurrence."
+   },
+   "takeaway": "Static word vectors capture similarity but give one vector per word, mixing senses.",
+   "interview": {
+    "q": "Static vs contextual embeddings?",
+    "a": "Static embeddings (word2vec, GloVe) give each word one vector regardless of context; contextual embeddings (BERT) produce a different vector for each occurrence based on surrounding words."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nsents = [\"the cat drinks milk\", \"the dog drinks water\", \"a cat eats fish\",\n         \"a dog eats meat\", \"the king rules land\", \"the queen rules land\",\n         \"a king wears crown\", \"a queen wears crown\"]\ntoks = [s.split() for s in sents]\nvocab = sorted({w for s in toks for w in s})\nix = {w: i for i, w in enumerate(vocab)}\n"
+}

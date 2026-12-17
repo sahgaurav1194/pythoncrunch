@@ -1,0 +1,73 @@
+{
+ "slug": "rdds-and-the-low-level-api",
+ "part": 0,
+ "order": 6,
+ "title": "RDDs: the low-level API",
+ "summary": "DataFrames sit on top of RDDs, Spark's original distributed collections. RDDs give full control with plain Python functions but skip the optimizer.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "map, filter, reduce",
+   "code": "nums = sc.parallelize(range(1, 11), 2)\nsq = nums.map(lambda x: x * x).filter(lambda x: x % 2 == 0)\nprint(sq.collect())\nprint(sq.reduce(lambda a, b: a + b))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Plain Python lambdas run on each element."
+    }
+   ],
+   "explain": {
+    "beginner": "An RDD is a list split across machines. You apply ordinary Python functions to it.",
+    "interview": "RDD lambdas run in Python worker processes, with serialization between the JVM and Python, and the Catalyst optimizer can't see inside them."
+   },
+   "takeaway": "RDDs apply Python functions element by element, with no query optimizer.",
+   "interview": {
+    "q": "Why are DataFrames usually faster than RDDs in PySpark?",
+    "a": "DataFrame operations are optimized by Catalyst and run inside the JVM with Tungsten, while RDD lambdas ship data to Python workers and can't be optimized."
+   }
+  },
+  {
+   "title": "Word count",
+   "code": "lines = sc.parallelize([\"to be or not\", \"to be is to do\"])\nwc = (lines.flatMap(str.split)\n           .map(lambda w: (w, 1))\n           .reduceByKey(lambda a, b: a + b))\nprint(sorted(wc.collect(), key=lambda kv: (-kv[1], kv[0])))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "flatMap splits, map pairs, reduceByKey sums per word."
+    }
+   ],
+   "explain": {
+    "beginner": "The famous word count: split lines into words, pair each with 1, and add up per word.",
+    "interview": "reduceByKey combines on each partition before the shuffle (a map-side combine), unlike groupByKey, which ships every value."
+   },
+   "takeaway": "reduceByKey combines before shuffling; prefer it over groupByKey.",
+   "interview": {
+    "q": "reduceByKey vs groupByKey?",
+    "a": "reduceByKey pre-aggregates within each partition before the shuffle, sending far less data; groupByKey ships all values and can run out of memory."
+   }
+  },
+  {
+   "title": "Between RDDs and DataFrames",
+   "code": "df = spark.createDataFrame(wc, [\"word\", \"n\"])\nprint(df.orderBy(\"word\").limit(3).collect())\nprint(df.rdd.map(lambda r: r.n).sum())\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "An RDD of tuples becomes a DataFrame with a schema."
+    },
+    {
+     "to": 3,
+     "say": "df.rdd goes back down to Row objects."
+    }
+   ],
+   "setup": "lines = sc.parallelize([\"to be or not\", \"to be is to do\"])\nwc = lines.flatMap(str.split).map(lambda w: (w, 1)).reduceByKey(lambda a, b: a + b)\n",
+   "explain": {
+    "beginner": "You can turn an RDD into a table and back.",
+    "interview": "Use RDDs for unstructured data or custom partitioning logic; otherwise stay in DataFrames. Most modern APIs (Spark Connect) expose only DataFrames."
+   },
+   "takeaway": "Convert with createDataFrame and df.rdd; stay in DataFrames by default.",
+   "interview": {
+    "q": "When would you still use RDDs?",
+    "a": "For low-level control such as custom partitioners, unstructured records, or legacy code; for most work DataFrames are faster and simpler."
+   }
+  }
+ ],
+ "setup": "from pyspark.sql import SparkSession\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nsc = spark.sparkContext\n"
+}

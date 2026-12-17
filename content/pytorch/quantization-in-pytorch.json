@@ -1,0 +1,72 @@
+{
+ "slug": "quantization-in-pytorch",
+ "part": 6,
+ "order": 6,
+ "title": "Quantization in PyTorch",
+ "summary": "Quantization stores weights (and maybe activations) as int8 instead of float32: about 4x smaller and often faster on CPU, with a small accuracy cost.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Quantize a tensor by hand",
+   "code": "w = model[0].weight.detach()\nscale = w.abs().max() / 127\nq = torch.clamp((w / scale).round(), -127, 127).to(torch.int8)\ndeq = q.float() * scale\nprint(q.dtype, round((w - deq).abs().max().item(), 5))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "int8 values times one scale reconstruct the weights closely."
+    }
+   ],
+   "explain": {
+    "beginner": "Map each weight to a whole number between -127 and 127, keeping one scale factor to convert back.",
+    "interview": "Symmetric per-tensor quantization: q = round(w / s). Per-channel scales (one per output row) reduce error. Asymmetric adds a zero point."
+   },
+   "takeaway": "int8 quantization = round(w / scale); per-channel scales reduce error.",
+   "interview": {
+    "q": "What is the scale in int8 quantization?",
+    "a": "The float step size between integer levels, often max|w| / 127 for symmetric quantization, used to map ints back to floats."
+   }
+  },
+  {
+   "title": "Dynamic quantization",
+   "code": "from torch.ao.quantization import quantize_dynamic\nqmodel = quantize_dynamic(model, {nn.Linear}, dtype=torch.qint8)\nprint(size_kb(model), size_kb(qmodel))\nwith torch.no_grad():\n    diff = (model(x) - qmodel(x)).abs().max().item()\nprint(round(diff, 4))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Linear weights stored as int8: roughly 4x smaller."
+    },
+    {
+     "to": 6,
+     "say": "Outputs barely change."
+    }
+   ],
+   "explain": {
+    "beginner": "One call swaps Linear layers for int8 versions. The model shrinks and its outputs stay close.",
+    "interview": "Dynamic: weights int8 ahead of time, activations quantized on the fly; good for Linear/LSTM-heavy models on CPU. Static adds calibration for activations; QAT trains with fake quantization."
+   },
+   "takeaway": "Dynamic quantization: int8 weights, activations quantized at runtime; 4x smaller.",
+   "interview": {
+    "q": "Dynamic vs static quantization vs QAT?",
+    "a": "Dynamic quantizes weights ahead and activations at runtime; static also quantizes activations using calibration data; QAT simulates quantization during training for the best accuracy."
+   }
+  },
+  {
+   "title": "LLM-scale formats",
+   "code": "params = 7e9\nfor name, bits in [(\"fp16\", 16), (\"int8\", 8), (\"int4\", 4)]:\n    print(f\"{name:5} {params * bits / 8 / 1e9:5.1f} GB\")\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A 7B model: 14 GB in fp16, 3.5 GB at 4 bits."
+    }
+   ],
+   "explain": {
+    "beginner": "For big language models, fewer bits per weight means they fit on smaller GPUs or laptops.",
+    "interview": "LLMs use weight-only 4-bit methods (GPTQ, AWQ, bitsandbytes NF4, GGUF) with group-wise scales; activations stay fp16. Outlier channels are the main accuracy risk."
+   },
+   "takeaway": "Weight-only 4-bit cuts a 7B model from 14 GB to about 3.5 GB.",
+   "interview": {
+    "q": "How much memory do a 7B model's weights need in fp16 and int4?",
+    "a": "About 14 GB in fp16 (2 bytes per parameter) and about 3.5 GB in 4-bit, plus overhead for scales, activations and the KV cache."
+   }
+  }
+ ],
+ "setup": "import io\nimport torch\nfrom torch import nn\ntorch.manual_seed(0)\nmodel = nn.Sequential(nn.Linear(256, 512), nn.ReLU(), nn.Linear(512, 10)).eval()\nx = torch.randn(64, 256)\ndef size_kb(m):\n    buf = io.BytesIO()\n    torch.save(m.state_dict(), buf)\n    return round(buf.tell() / 1024)\n"
+}

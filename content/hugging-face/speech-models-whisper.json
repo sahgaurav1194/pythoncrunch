@@ -1,0 +1,70 @@
+{
+ "slug": "speech-models-whisper",
+ "part": 2,
+ "order": 5,
+ "title": "Speech models: Whisper",
+ "summary": "Whisper turns audio into log-mel spectrogram frames, encodes them with a transformer encoder and decodes text tokens with a decoder: an encoder-decoder model for speech.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Audio to log-mel features",
+   "code": "fe = WhisperFeatureExtractor(feature_size=80)\nfeats = fe(audio, sampling_rate=sr, return_tensors=\"pt\").input_features\nprint(feats.shape)\nprint(round(float(feats.min()), 2), round(float(feats.max()), 2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "80 mel bands x 3000 frames: always padded to 30 seconds."
+    }
+   ],
+   "explain": {
+    "beginner": "The audio is turned into a picture of which frequencies are loud at each moment, 100 frames per second, padded to 30 seconds.",
+    "interview": "16 kHz audio, 25 ms windows, 10 ms hop, 80 log-mel bins, normalised. Fixed 30 s windows; longer audio is chunked."
+   },
+   "takeaway": "Whisper input = 80 x 3000 log-mel frames (30 s at 10 ms hops).",
+   "interview": {
+    "q": "What does Whisper's feature extractor produce?",
+    "a": "A log-mel spectrogram with 80 mel bins and 3,000 frames, the audio resampled to 16 kHz and padded or trimmed to 30 seconds."
+   }
+  },
+  {
+   "title": "Encoder-decoder",
+   "setup": "fe = WhisperFeatureExtractor(feature_size=80)\nfeats = fe(audio, sampling_rate=sr, return_tensors=\"pt\").input_features\n",
+   "code": "cfg = WhisperConfig(vocab_size=100, d_model=32, encoder_layers=1,\n                    decoder_layers=1, encoder_attention_heads=2,\n                    decoder_attention_heads=2, encoder_ffn_dim=64,\n                    decoder_ffn_dim=64, max_source_positions=1500,\n                    decoder_start_token_id=1, pad_token_id=0)\nmodel = WhisperForConditionalGeneration(cfg).eval()\nwith torch.no_grad():\n    enc = model.model.encoder(feats).last_hidden_state\nprint(enc.shape)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "The conv front end (stride 2) halves 3000 frames to 1500 positions."
+    }
+   ],
+   "explain": {
+    "beginner": "The encoder reads the spectrogram and makes 1,500 vectors summarising the sound.",
+    "interview": "Two 1-D convolutions (the second with stride 2) downsample before the transformer. The decoder cross-attends to these states while generating tokens."
+   },
+   "takeaway": "Whisper's conv front end halves 3000 frames to 1500 encoder states.",
+   "interview": {
+    "q": "How does the decoder use the audio in Whisper?",
+    "a": "Through cross-attention: each decoder layer attends to the encoder's 1,500 hidden states while predicting the next text token."
+   }
+  },
+  {
+   "title": "Generate tokens",
+   "setup": "fe = WhisperFeatureExtractor(feature_size=80)\nfeats = fe(audio, sampling_rate=sr, return_tensors=\"pt\").input_features\ncfg = WhisperConfig(vocab_size=100, d_model=32, encoder_layers=1, decoder_layers=1, encoder_attention_heads=2, decoder_attention_heads=2, encoder_ffn_dim=64, decoder_ffn_dim=64, max_source_positions=1500, decoder_start_token_id=1, pad_token_id=0)\nmodel = WhisperForConditionalGeneration(cfg).eval()\n",
+   "code": "with torch.no_grad():\n    ids = model.generate(feats, max_new_tokens=5, do_sample=False)\nprint(ids.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A row of token ids (random weights, so they are not real words)."
+    }
+   ],
+   "explain": {
+    "beginner": "The decoder writes tokens one by one, each time looking at the audio and the tokens so far.",
+    "interview": "Real Whisper prepends task tokens (language, transcribe/translate, timestamps). Distilled and turbo variants trade accuracy for speed; faster-whisper uses CTranslate2."
+   },
+   "takeaway": "Whisper decodes text tokens autoregressively with task tokens for language and mode.",
+   "interview": {
+    "q": "Whisper vs CTC models like wav2vec 2.0?",
+    "a": "Whisper is an encoder-decoder that generates text autoregressively with a language model built in; CTC models label each frame and collapse repeats, faster but needing an external LM for best results."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers import WhisperFeatureExtractor, WhisperConfig\nfrom transformers import WhisperForConditionalGeneration\ntorch.manual_seed(0)\nsr = 16000\nt = np.arange(sr * 2) / sr\naudio = (0.5 * np.sin(2 * np.pi * 440 * t)).astype(\"float32\")\n"
+}

@@ -1,0 +1,77 @@
+{
+ "slug": "poisson-regression-and-glms",
+ "part": 5,
+ "order": 4,
+ "title": "Poisson regression and GLMs",
+ "summary": "Counts like orders per day or support tickets need models that respect non-negative, skewed data. Generalized linear models pair a distribution with a link function.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Fit a Poisson GLM",
+   "code": "fit = smf.poisson(\"orders ~ promo + temp\", df).fit(disp=0)\nprint(fit.params.round(3))\nprint(np.exp(fit.params).round(3))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Coefficients are on the log scale, close to the true 1.0, 0.4 and 0.03."
+    },
+    {
+     "to": 3,
+     "say": "Exponentiate: a promo multiplies expected orders by about 1.6."
+    }
+   ],
+   "explain": {
+    "beginner": "Poisson regression predicts counts. Its coefficients say how much each factor multiplies the expected count.",
+    "interview": "GLM = distribution (Poisson) + link (log) + linear predictor. exp(coef) is a rate ratio. Logistic regression is the binomial GLM with a logit link."
+   },
+   "takeaway": "Poisson GLM uses a log link; exp(coef) is the multiplicative effect on the count.",
+   "interview": {
+    "q": "How do you interpret a Poisson regression coefficient of 0.4?",
+    "a": "A one-unit increase multiplies the expected count by exp(0.4) ≈ 1.49, a 49% increase, holding other variables fixed."
+   }
+  },
+  {
+   "title": "Check for overdispersion",
+   "code": "pearson = (fit.resid_pearson ** 2).sum() / fit.df_resid\nprint(round(pearson, 2))\nover = rng.negative_binomial(2, 2 / (2 + df.orders.mean()), n)\nprint(round(over.var() / over.mean(), 1))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Near 1 means the Poisson variance assumption fits these data."
+    },
+    {
+     "to": 4,
+     "say": "Real counts often have variance far above the mean."
+    }
+   ],
+   "setup": "fit = smf.poisson(\"orders ~ promo + temp\", df).fit(disp=0)\n",
+   "explain": {
+    "beginner": "Poisson assumes the spread equals the average. Real data is often more spread out, which makes Poisson too confident.",
+    "interview": "Overdispersion: variance > mean. Use negative binomial or quasi-Poisson (scaled errors). Excess zeros need zero-inflated models."
+   },
+   "takeaway": "Check dispersion; if variance far exceeds the mean, use negative binomial.",
+   "interview": {
+    "q": "What is overdispersion and how do you handle it?",
+    "a": "Count data whose variance exceeds its mean, violating Poisson; use a negative binomial model or robust/quasi-Poisson standard errors."
+   }
+  },
+  {
+   "title": "Exposure: rates, not counts",
+   "code": "import statsmodels.api as sm\nstores = pd.DataFrame({\"tickets\": [30, 12, 55],\n                       \"users\": [3000, 800, 9000], \"new_ui\": [1, 0, 1]})\nfit2 = smf.glm(\"tickets ~ new_ui\", stores, offset=np.log(stores.users),\n               family=sm.families.Poisson()).fit()\nprint(np.exp(fit2.params).round(4).to_dict())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "The offset turns counts into rates per user."
+    }
+   ],
+   "explain": {
+    "beginner": "Bigger stores get more tickets just because they have more users. An offset models tickets per user instead.",
+    "interview": "Add log(exposure) as an offset so the model fits rates. Common for insurance claims, incidents per hour, events per user."
+   },
+   "takeaway": "Use log(exposure) as an offset to model rates rather than raw counts.",
+   "interview": {
+    "q": "What is an offset in a Poisson model?",
+    "a": "A term like log(exposure) with coefficient fixed at 1, so the model predicts counts proportional to exposure, effectively modelling rates."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nimport statsmodels.formula.api as smf\nrng = np.random.default_rng(8)\nn = 400\ndf = pd.DataFrame({\"promo\": rng.integers(0, 2, n), \"temp\": rng.uniform(10, 35, n)})\ndf[\"orders\"] = rng.poisson(np.exp(1.0 + 0.4 * df.promo + 0.03 * df.temp))\n"
+}

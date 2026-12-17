@@ -1,0 +1,277 @@
+{
+ "slug": "hive-tables-on-hdfs",
+ "part": 7,
+ "order": 6,
+ "title": "Hive: SQL on files",
+ "summary": "Hive lets you query files in HDFS or object storage with SQL by storing table definitions in a metastore and turning queries into distributed jobs.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A table is a folder plus a schema",
+   "scene": {
+    "els": [
+     {
+      "id": "ms",
+      "type": "box",
+      "x": 160,
+      "y": 120,
+      "label": "Metastore",
+      "sub": "schema + location",
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 160,
+      "y": 300,
+      "label": "SELECT ... FROM sales",
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 520,
+      "y": 200,
+      "label": "/warehouse/sales/",
+      "sub": "part-0001.parquet, ...",
+      "tone": "blue",
+      "w": 200,
+      "h": 70
+     },
+     {
+      "type": "edge",
+      "from": "ms",
+      "to": "d",
+      "id": "ms>d",
+      "label": "points to"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "ms",
+      "id": "q>ms",
+      "label": "lookup"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The metastore holds each table's columns, format and folder location.",
+     "hot": [
+      "ms",
+      "ms>d"
+     ]
+    },
+    {
+     "say": "The data is just files in a folder.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "A query looks up the table, then reads the files directly.",
+     "hot": [
+      "q",
+      "q>ms"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Hive pretends a folder of files is a database table by keeping a separate note of the columns and where the files are.",
+    "interview": "This is \"schema on read\": the schema is applied when you query, not enforced when files land. The Hive Metastore outlived Hive itself: Spark, Trino and Iceberg catalogs often still use it or its API."
+   },
+   "takeaway": "Hive table = files in a folder + schema in the metastore; schema is applied on read.",
+   "interview": {
+    "q": "What is the Hive Metastore and why does it still matter?",
+    "a": "A database of table metadata (schema, format, partitions, locations). Spark, Trino, Presto and many lake tools read it, so it acts as the catalog for the whole data lake even where Hive's engine is unused."
+   }
+  },
+  {
+   "title": "Partitions skip whole folders",
+   "scene": {
+    "els": [
+     {
+      "id": "p1",
+      "type": "box",
+      "label": "dt=2026-12-14/",
+      "x": 480.0,
+      "y": 105,
+      "tone": "blue"
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "label": "dt=2026-12-15/",
+      "x": 480.0,
+      "y": 200,
+      "tone": "blue"
+     },
+     {
+      "id": "p3",
+      "type": "box",
+      "label": "dt=2026-12-16/",
+      "x": 480.0,
+      "y": 295,
+      "tone": "blue"
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 150,
+      "y": 200,
+      "label": "WHERE dt = '2026-12-16'",
+      "tone": "yellow",
+      "w": 210
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "p3",
+      "id": "q>p3",
+      "label": "reads only this"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Partition columns become folder names.",
+     "hot": [
+      "p1",
+      "p2",
+      "p3"
+     ]
+    },
+    {
+     "say": "A filter on the partition column lets Hive skip every other folder.",
+     "set": {
+      "p1": {
+       "dim": true
+      },
+      "p2": {
+       "dim": true
+      }
+     },
+     "hot": [
+      "q",
+      "q>p3"
+     ]
+    },
+    {
+     "say": "Too many tiny partitions bring back the small files problem.",
+     "hot": [
+      "p3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Partitioning puts each day's data in its own folder, so a query for one day opens only one folder.",
+    "interview": "Partition on low-to-medium cardinality columns you filter by (date, region). Partitioning by user ID creates millions of folders. Bucketing instead hashes a column into a fixed number of files, which helps joins and sampling."
+   },
+   "takeaway": "Partition by columns you filter on and that have few values; bucket by high-cardinality join keys.",
+   "interview": {
+    "q": "Partitioning vs bucketing in Hive?",
+    "a": "Partitioning splits data into folders by column value so filters prune folders; bucketing hashes a column into a fixed number of files per partition, which speeds joins on that key and keeps file counts bounded."
+   }
+  },
+  {
+   "title": "Managed vs external, and engines",
+   "scene": {
+    "els": [
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Managed table",
+      "sub": "DROP deletes files",
+      "x": 272,
+      "y": 140.0,
+      "tone": "sage",
+      "w": 165
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "External table",
+      "sub": "DROP keeps files",
+      "x": 448,
+      "y": 140.0,
+      "tone": "sage",
+      "w": 165
+     },
+     {
+      "id": "mr",
+      "type": "box",
+      "label": "MapReduce",
+      "sub": "(old)",
+      "x": 185,
+      "y": 290.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "tz",
+      "type": "box",
+      "label": "Tez",
+      "x": 360,
+      "y": 290.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "sp",
+      "type": "box",
+      "label": "Spark",
+      "x": 535,
+      "y": 290.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "mr",
+      "to": "tz",
+      "id": "mr>tz"
+     },
+     {
+      "type": "edge",
+      "from": "tz",
+      "to": "sp",
+      "id": "tz>sp"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A managed table owns its data: drop it and the files go too.",
+     "hot": [
+      "m"
+     ]
+    },
+    {
+     "say": "An external table only points at files someone else owns.",
+     "hot": [
+      "e"
+     ]
+    },
+    {
+     "say": "Hive first compiled SQL to MapReduce, later to faster Tez or Spark DAGs.",
+     "hot": [
+      "mr",
+      "tz",
+      "sp"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Choose external tables when other tools also use the files, so deleting the table can't delete shared data.",
+    "interview": "External tables are the norm on data lakes. For low latency, Hive added LLAP daemons, but most teams now query the same tables with Trino, Spark SQL or a warehouse, and moved to Iceberg tables for ACID updates."
+   },
+   "takeaway": "Use external tables for shared lake data; Hive's role today is mostly the metastore and legacy ETL.",
+   "interview": {
+    "q": "When do you use an external Hive table?",
+    "a": "When the files are shared or produced by other systems, so dropping the table removes only the metadata and keeps the data."
+   }
+  }
+ ]
+}

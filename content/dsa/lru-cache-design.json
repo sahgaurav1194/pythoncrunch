@@ -1,0 +1,69 @@
+{
+ "slug": "lru-cache-design",
+ "part": 1,
+ "order": 5,
+ "title": "Design an LRU cache",
+ "summary": "A classic: get and put in O(1), evicting the least recently used key when full. Use a hash map plus a doubly linked list, or OrderedDict.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "With OrderedDict",
+   "code": "class LRU:\n    def __init__(self, cap):\n        self.cap, self.d = cap, OrderedDict()\n    def get(self, k):\n        if k not in self.d:\n            return -1\n        self.d.move_to_end(k)\n        return self.d[k]\n    def put(self, k, v):\n        self.d[k] = v; self.d.move_to_end(k)\n        if len(self.d) > self.cap:\n            self.d.popitem(last=False)\nc = LRU(2); c.put(1, \"a\"); c.put(2, \"b\"); c.get(1); c.put(3, \"c\")\nprint(list(c.d.items()))\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "Key 2 was least recently used, so it was evicted."
+    }
+   ],
+   "explain": {
+    "beginner": "Keep keys in order of use. Touching a key moves it to the end; when full, remove from the front.",
+    "interview": "OrderedDict is a hash map + doubly linked list internally; move_to_end and popitem(last=False) are O(1)."
+   },
+   "takeaway": "LRU = hash map + recency order; OrderedDict gives both in O(1).",
+   "interview": {
+    "q": "What data structures give an O(1) LRU cache?",
+    "a": "A hash map from key to node, plus a doubly linked list ordered by recency, so lookups, moves and evictions are all O(1)."
+   }
+  },
+  {
+   "title": "From scratch: linked list nodes",
+   "code": "class Node:\n    def __init__(self, k=0, v=0):\n        self.k, self.v, self.prev, self.next = k, v, None, None\nclass List:\n    def __init__(self):\n        self.head, self.tail = Node(), Node()\n        self.head.next, self.tail.prev = self.tail, self.head\n    def remove(self, n):\n        n.prev.next, n.next.prev = n.next, n.prev\n    def push_back(self, n):\n        n.prev, n.next = self.tail.prev, self.tail\n        self.tail.prev.next = n; self.tail.prev = n\nprint(\"sentinels:\", List().head.next is not None)\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "Dummy head and tail remove all the edge cases."
+    }
+   ],
+   "explain": {
+    "beginner": "Each item is a node linked to the one before and after it. Two dummy nodes at the ends make adding and removing simple.",
+    "interview": "Sentinel nodes avoid null checks. Interviewers often ask you to write this instead of using OrderedDict."
+   },
+   "takeaway": "Sentinel head and tail nodes make O(1) remove and append simple.",
+   "interview": {
+    "q": "Why use sentinel nodes in a doubly linked list?",
+    "a": "They guarantee every real node has non-null neighbours, removing special cases for empty lists and head or tail updates."
+   }
+  },
+  {
+   "title": "Put it together",
+   "setup": "class Node:\n    def __init__(self, k=0, v=0):\n        self.k, self.v, self.prev, self.next = k, v, None, None\nclass List:\n    def __init__(self):\n        self.head, self.tail = Node(), Node()\n        self.head.next, self.tail.prev = self.tail, self.head\n    def remove(self, n):\n        n.prev.next, n.next.prev = n.next, n.prev\n    def push_back(self, n):\n        n.prev, n.next = self.tail.prev, self.tail\n        self.tail.prev.next = n; self.tail.prev = n\n",
+   "code": "class LRUCache:\n    def __init__(self, cap):\n        self.cap, self.m, self.l = cap, {}, List()\n    def get(self, k):\n        if k not in self.m: return -1\n        n = self.m[k]; self.l.remove(n); self.l.push_back(n)\n        return n.v\n    def put(self, k, v):\n        if k in self.m: self.l.remove(self.m[k])\n        n = self.m[k] = Node(k, v); self.l.push_back(n)\n        if len(self.m) > self.cap:\n            o = self.l.head.next; self.l.remove(o); del self.m[o.k]\nc = LRUCache(2); c.put(1, 1); c.put(2, 2); c.get(1); c.put(3, 3)\nprint(c.get(2), c.get(1))\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "2 was evicted (-1); 1 survives because get(1) refreshed it."
+    }
+   ],
+   "explain": {
+    "beginner": "The map finds nodes instantly; the list tracks recency. Get moves a node to the end; put adds one and evicts the oldest if needed.",
+    "interview": "Follow-ups: thread safety (lock), TTL expiry, LFU (frequency buckets), and distributed caches (Redis with allkeys-lru)."
+   },
+   "takeaway": "Map for lookup + list for order = O(1) get and put.",
+   "interview": {
+    "q": "How would you make an LRU cache thread-safe?",
+    "a": "Guard get and put with a lock (or use a concurrent structure), since both mutate the map and the list together."
+   }
+  }
+ ],
+ "setup": "from collections import OrderedDict\n"
+}

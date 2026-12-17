@@ -1,0 +1,73 @@
+{
+ "slug": "instrumental-variables-and-rdd",
+ "part": 4,
+ "order": 5,
+ "title": "Instrumental variables and regression discontinuity",
+ "summary": "With unmeasured confounders, natural experiments help: an instrument shifts treatment but not the outcome directly, and regression discontinuity compares units either side of a cutoff.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Confounding biases OLS",
+   "code": "skill = rng.normal(0, 1, n)\nnudge = rng.integers(0, 2, n)\ntraining = (0.8 * nudge + skill + rng.normal(0, 1, n) > 0.5).astype(int)\nsalary = 50 + 5 * training + 8 * skill + rng.normal(0, 3, n)\ndf = pd.DataFrame({\"salary\": salary, \"training\": training,\n                   \"nudge\": nudge})\nprint(round(smf.ols(\"salary ~ training\", df).fit().params.training, 2))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "OLS says training adds far more than the true 5: skill confounds it."
+    }
+   ],
+   "explain": {
+    "beginner": "Skilled people both take training and earn more, so a simple comparison credits training for skill.",
+    "interview": "Omitted-variable bias: an unmeasured cause of both treatment and outcome. Controls can't fix what you can't measure."
+   },
+   "takeaway": "Unmeasured confounders bias naive estimates, and controls can't fix them.",
+   "interview": {
+    "q": "What is omitted-variable bias?",
+    "a": "Bias in a coefficient because a variable that affects both the treatment and the outcome is left out of the model."
+   }
+  },
+  {
+   "title": "Two-stage least squares",
+   "setup": "skill = rng.normal(0, 1, n)\nnudge = rng.integers(0, 2, n)\ntraining = (0.8 * nudge + skill + rng.normal(0, 1, n) > 0.5).astype(int)\nsalary = 50 + 5 * training + 8 * skill + rng.normal(0, 3, n)\ndf = pd.DataFrame({\"salary\": salary, \"training\": training, \"nudge\": nudge})\n",
+   "code": "s1 = smf.ols(\"training ~ nudge\", df).fit()\ndf[\"t_hat\"] = s1.fittedvalues\nprint(round(s1.params.nudge, 3))\ns2 = smf.ols(\"salary ~ t_hat\", df).fit()\nprint(round(s2.params.t_hat, 2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Stage 1: the random nudge clearly shifts who trains."
+    },
+    {
+     "to": 5,
+     "say": "Stage 2 gives about 4, far closer to the true 5 than OLS. IV is noisy."
+    }
+   ],
+   "explain": {
+    "beginner": "A random nudge (like an email reminder) changes who takes training but has nothing to do with skill, so it isolates training's real effect.",
+    "interview": "Valid instrument: relevant (affects treatment), exogenous (as good as random) and excludable (affects outcome only through treatment). Manual 2SLS gives wrong standard errors; use a proper IV estimator (linearmodels IV2SLS)."
+   },
+   "takeaway": "An instrument must move the treatment and affect the outcome only through it; 2SLS uses that variation.",
+   "interview": {
+    "q": "What makes a valid instrumental variable?",
+    "a": "It must strongly affect the treatment (relevance), be unrelated to unobserved confounders (exogeneity), and affect the outcome only through the treatment (exclusion)."
+   }
+  },
+  {
+   "title": "Regression discontinuity",
+   "code": "score = rng.uniform(0, 100, n)\nscholar = (score >= 70).astype(int)\ngpa = 2 + 0.015 * score + 0.3 * scholar + rng.normal(0, 0.3, n)\nd = pd.DataFrame({\"gpa\": gpa, \"s\": score - 70, \"scholar\": scholar})\nnear = d[d.s.abs() < 10]\nfit = smf.ols(\"gpa ~ scholar + s + scholar:s\", near).fit()\nprint(round(fit.params.scholar, 3))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "The jump at the cutoff estimates the scholarship effect, about 0.3."
+    }
+   ],
+   "explain": {
+    "beginner": "Students who scored 69 and 71 are nearly identical, so the jump in results right at 70 shows the effect of the scholarship.",
+    "interview": "RDD assumes units can't precisely manipulate the running variable; check density at the cutoff (McCrary test). Use a bandwidth around the cutoff and allow different slopes per side."
+   },
+   "takeaway": "RDD compares units just either side of a cutoff; the jump is the local effect.",
+   "interview": {
+    "q": "What is the key assumption of regression discontinuity?",
+    "a": "That units just above and below the cutoff are comparable, meaning nothing else changes at the cutoff and units can't precisely sort themselves across it."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nimport statsmodels.formula.api as smf\nrng = np.random.default_rng(11)\nn = 5000\n"
+}

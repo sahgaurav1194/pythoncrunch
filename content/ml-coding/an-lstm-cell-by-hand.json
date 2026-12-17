@@ -1,0 +1,69 @@
+{
+ "slug": "an-lstm-cell-by-hand",
+ "part": 2,
+ "order": 6,
+ "title": "An LSTM cell by hand",
+ "summary": "An LSTM keeps a cell state c that gates control: forget what's stale, write what's new, and expose part of it as the hidden state h.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "One step",
+   "code": "def lstm_step(x, h, c):\n    z = np.concatenate([x, h]) @ W + b\n    f, i, o, g = np.split(z, 4)\n    f, i, o, g = sigmoid(f), sigmoid(i), sigmoid(o), np.tanh(g)\n    c = f * c + i * g\n    h = o * np.tanh(c)\n    return h, c, (f, i, o)\nh, c = np.zeros(H), np.zeros(H)\nh, c, gates = lstm_step(np.array([1.0, 0.0, -1.0]), h, c)\nprint(h.round(3), c.round(3))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Forget gate f scales the old cell; input gate i adds new content g."
+    }
+   ],
+   "explain": {
+    "beginner": "Each step the LSTM decides how much to forget, how much new information to write, and how much to show.",
+    "interview": "c_t = f ⊙ c_{t-1} + i ⊙ g; h_t = o ⊙ tanh(c_t). Four gate blocks come from one matrix multiply on [x, h]."
+   },
+   "takeaway": "c = f·c + i·g; h = o·tanh(c).",
+   "interview": {
+    "q": "What do the LSTM gates do?",
+    "a": "The forget gate decides what to drop from the cell state, the input gate what new content to add, and the output gate how much of the cell to expose as the hidden state."
+   }
+  },
+  {
+   "title": "Run a sequence",
+   "setup": "def lstm_step(x, h, c):\n    z = np.concatenate([x, h]) @ W + b\n    f, i, o, g = np.split(z, 4)\n    f, i, o, g = sigmoid(f), sigmoid(i), sigmoid(o), np.tanh(g)\n    c = f * c + i * g\n    return o * np.tanh(c), c\n",
+   "code": "seq = rng.normal(size=(5, D))\nh, c = np.zeros(H), np.zeros(H)\nfor t, x in enumerate(seq):\n    h, c = lstm_step(x, h, c)\n    print(t, h.round(2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "The same weights are reused at every time step."
+    }
+   ],
+   "explain": {
+    "beginner": "The same cell is applied to each item in the sequence, carrying its memory forward.",
+    "interview": "Weight sharing across time; backprop through time unrolls these steps. The final h (or all h's) feeds a classifier or decoder."
+   },
+   "takeaway": "An LSTM reuses one cell across time, carrying h and c forward.",
+   "interview": {
+    "q": "What is backpropagation through time?",
+    "a": "Unrolling the recurrent network across the sequence and backpropagating through each step, summing gradients for the shared weights."
+   }
+  },
+  {
+   "title": "Why the cell helps gradients",
+   "code": "f = 0.95\nprint([round(f ** t, 3) for t in (10, 50, 100)])\nprint([round(0.5 ** t, 6) for t in (10, 20)])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Along the cell path the gradient scales by f each step; f near 1 keeps it alive."
+    }
+   ],
+   "explain": {
+    "beginner": "Gradients flowing back along the cell are multiplied by the forget gate. If it stays near 1, they don't vanish quickly.",
+    "interview": "The additive cell update gives a near-linear gradient path (like a residual connection). Forget-gate bias is often initialised to 1. GRUs merge gates for fewer parameters."
+   },
+   "takeaway": "Forget gates near 1 keep gradients alive across many steps.",
+   "interview": {
+    "q": "How do LSTMs reduce vanishing gradients compared with plain RNNs?",
+    "a": "The cell state is updated additively and scaled by the forget gate, so gradients can flow across many steps without repeated squashing by weight matrices and tanh."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nrng = np.random.default_rng(4)\ndef sigmoid(z):\n    return 1 / (1 + np.exp(-z))\nD, H = 3, 4\nW = rng.normal(0, 0.5, (D + H, 4 * H)); b = np.zeros(4 * H)\n"
+}

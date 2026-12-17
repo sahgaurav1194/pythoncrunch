@@ -1,0 +1,331 @@
+{
+ "slug": "design-a-key-value-store",
+ "part": 10,
+ "order": 4,
+ "title": "Design a distributed key-value store",
+ "summary": "A Dynamo-style key-value store partitions keys with consistent hashing, replicates each to N nodes, and lets clients tune consistency with quorums.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Partition and replicate",
+   "scene": {
+    "els": [
+     {
+      "id": "ring",
+      "type": "box",
+      "x": 300,
+      "y": 200,
+      "label": "Hash ring",
+      "tone": "plain",
+      "shape": "circle",
+      "w": 220,
+      "h": 220
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Node A",
+      "x": 212,
+      "y": 80.0,
+      "tone": "blue",
+      "w": 90
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Node B",
+      "x": 388,
+      "y": 80.0,
+      "tone": "blue",
+      "w": 90
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Node C",
+      "x": 212,
+      "y": 320.0,
+      "tone": "blue",
+      "w": 90
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Node D",
+      "x": 388,
+      "y": 320.0,
+      "tone": "blue",
+      "w": 90
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "x": 600,
+      "y": 200,
+      "label": "key 'user:42'",
+      "sub": "-> B, C, D",
+      "tone": "yellow",
+      "w": 180
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Nodes and keys are hashed onto a ring.",
+     "hot": [
+      "ring"
+     ]
+    },
+    {
+     "say": "A key belongs to the first node clockwise, and the next N-1 nodes hold replicas.",
+     "hot": [
+      "k",
+      "b",
+      "c",
+      "d"
+     ]
+    },
+    {
+     "say": "Virtual nodes spread load evenly and ease adding nodes.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Keys are placed around a circle so each machine owns a slice, and each slice is copied to the next machines too.",
+    "interview": "Requirements: put/get, high availability, tunable consistency, horizontal scale. Consistent hashing moves only about 1/N of keys when a node joins."
+   },
+   "takeaway": "Consistent hashing places keys; each key is replicated to the next N nodes on the ring.",
+   "interview": {
+    "q": "Why use virtual nodes in consistent hashing?",
+    "a": "Each physical node owns many small ring segments, so load spreads more evenly and when a node joins or leaves, its keys move to many nodes instead of one."
+   }
+  },
+  {
+   "title": "Write path on one node",
+   "scene": {
+    "els": [
+     {
+      "id": "wal",
+      "type": "box",
+      "label": "Commit log",
+      "sub": "append",
+      "x": 98,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "mem",
+      "type": "box",
+      "label": "Memtable",
+      "sub": "in RAM",
+      "x": 272,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "sst",
+      "type": "box",
+      "label": "SSTables",
+      "sub": "on disk",
+      "x": 448,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "cmp",
+      "type": "box",
+      "label": "Compaction",
+      "x": 622,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "wal",
+      "to": "mem",
+      "id": "wal>mem"
+     },
+     {
+      "type": "edge",
+      "from": "mem",
+      "to": "sst",
+      "id": "mem>sst"
+     },
+     {
+      "type": "edge",
+      "from": "sst",
+      "to": "cmp",
+      "id": "sst>cmp"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A write is appended to the commit log for durability.",
+     "hot": [
+      "wal"
+     ]
+    },
+    {
+     "say": "It goes into an in-memory sorted table.",
+     "hot": [
+      "mem",
+      "wal>mem"
+     ]
+    },
+    {
+     "say": "When full, the memtable is flushed as an immutable SSTable file.",
+     "hot": [
+      "sst",
+      "mem>sst"
+     ]
+    },
+    {
+     "say": "Background compaction merges SSTables and drops overwritten values.",
+     "hot": [
+      "cmp",
+      "sst>cmp"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Writes are saved to a log and memory first, which is fast, and tidied into files on disk later.",
+    "interview": "This is an LSM tree: fast sequential writes, reads check memtable then SSTables (helped by Bloom filters). B-trees favour reads; LSM trees favour writes."
+   },
+   "takeaway": "LSM write path: commit log, memtable, flush to SSTables, compact; Bloom filters speed reads.",
+   "interview": {
+    "q": "LSM tree vs B-tree?",
+    "a": "LSM trees buffer writes in memory and write sorted files sequentially, great for write-heavy loads but reads may check several files; B-trees update in place, giving predictable reads with more random writes."
+   }
+  },
+  {
+   "title": "Handling conflicts and failures",
+   "scene": {
+    "els": [
+     {
+      "id": "cf",
+      "type": "box",
+      "label": "Conflicts",
+      "sub": "concurrent writes",
+      "x": 185,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "fl",
+      "type": "box",
+      "label": "Node down",
+      "sub": "temporarily",
+      "x": 360,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "pm",
+      "type": "box",
+      "label": "Node gone",
+      "sub": "for good",
+      "x": 535,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "cf2",
+      "type": "box",
+      "label": "Vector clocks",
+      "sub": "or last-write-wins",
+      "x": 185,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "fl2",
+      "type": "box",
+      "label": "Hinted",
+      "sub": "handoff",
+      "x": 360,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "pm2",
+      "type": "box",
+      "label": "Anti-entropy",
+      "sub": "Merkle trees",
+      "x": 535,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "cf",
+      "to": "cf2",
+      "id": "cf>cf2"
+     },
+     {
+      "type": "edge",
+      "from": "fl",
+      "to": "fl2",
+      "id": "fl>fl2"
+     },
+     {
+      "type": "edge",
+      "from": "pm",
+      "to": "pm2",
+      "id": "pm>pm2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Concurrent writes to different replicas can conflict.",
+     "hot": [
+      "cf",
+      "cf2",
+      "cf>cf2"
+     ]
+    },
+    {
+     "say": "If a replica is briefly down, a neighbour holds its writes and hands them over later.",
+     "hot": [
+      "fl",
+      "fl2",
+      "fl>fl2"
+     ]
+    },
+    {
+     "say": "Permanent divergence is repaired by comparing Merkle trees.",
+     "hot": [
+      "pm",
+      "pm2",
+      "pm>pm2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "When copies disagree, the store needs rules for which value wins and ways to bring copies back in line.",
+    "interview": "Last-write-wins is simple but can lose updates; vector clocks detect concurrent versions for the client to merge; CRDTs merge automatically. Choose AP with quorums (Dynamo, Cassandra) or CP with consensus (etcd, Spanner)."
+   },
+   "takeaway": "Resolve conflicts with LWW, vector clocks or CRDTs; repair with hinted handoff and Merkle trees.",
+   "interview": {
+    "q": "What are vector clocks for?",
+    "a": "Tracking causality between versions of a value so the system can tell whether one write supersedes another or whether they are concurrent and need merging."
+   }
+  }
+ ]
+}

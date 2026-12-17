@@ -1,0 +1,293 @@
+{
+ "slug": "permutation-importance-and-pdp",
+ "part": 4,
+ "order": 8,
+ "title": "Permutation importance and partial dependence",
+ "summary": "Impurity-based importances favour high-cardinality features. Permutation importance on held-out data is more honest, and partial dependence shows how a feature moves predictions.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Impurity importance is biased",
+   "code": "imp = rf.feature_importances_.round(3)\nprint({c: float(v) for c, v in zip(X.columns, imp)})\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "row_id is pure noise, yet it still gets a share from training splits.",
+     "out": "{'size': 0.957, 'age': 0.038, 'row_id': 0.005}\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "1500",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "DataFrame 1500×3",
+       "v": "         size        age  row_id\n0  138.283487   2.400871   627.0\n1   75.863741  32.816890  1389.0\n2   36.965499   0.594267  1098.0\n3   32.809698   2.620146  1060.0",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Series 1500",
+       "v": "{0: 438.8881641427892, 1: 156.40605301201356, 2: 126.60570782499771, 3: 132.7048610089956…",
+       "ch": true
+      },
+      {
+       "n": "Xtr",
+       "t": "DataFrame 1125×3",
+       "v": "           size        age  row_id\n247  185.327430   5.520001  1129.0\n678  127.991431  28.817347   575.0\n722   76.105136  21.045691  1211.0\n590  187.684998  28.255377   160.0",
+       "ch": true
+      },
+      {
+       "n": "Xte",
+       "t": "DataFrame 375×3",
+       "v": "            size        age  row_id\n471    42.772558  35.368819   170.0\n9     188.962312  18.958975   529.0\n1499   95.909843  15.026432  1309.0\n54     87.139900  45.391015   927.0",
+       "ch": true
+      },
+      {
+       "n": "ytr",
+       "t": "Series 1125",
+       "v": "{247: 539.0773690823609, 678: 314.11978784522825, 722: 160.00117940827795, 590: 508.23703…",
+       "ch": true
+      },
+      {
+       "n": "yte",
+       "t": "Series 375",
+       "v": "{471: 62.660720288367514, 9: 536.4931410913467, 1499: 246.65883803277677, 54: 167.6117785…",
+       "ch": true
+      },
+      {
+       "n": "rf",
+       "t": "RandomForestRegressor",
+       "v": "RandomForestRegressor(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "imp",
+       "t": "ndarray float64 [3]",
+       "v": "[0.957, 0.038, 0.005]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The forest's built-in importance gives some credit to a random id column, which can't really matter.",
+    "interview": "Mean decrease in impurity is computed on training data and favours continuous or high-cardinality features with many split points."
+   },
+   "takeaway": "Impurity importance can credit noise features with many unique values.",
+   "interview": {
+    "q": "Why can impurity-based feature importance mislead?",
+    "a": "It's measured on training data and biased toward features with many unique values, so noisy high-cardinality features can look important."
+   }
+  },
+  {
+   "title": "Permutation importance",
+   "code": "r = permutation_importance(rf, Xte, yte, n_repeats=10, random_state=0)\nfor name, m, s in zip(X.columns, r.importances_mean, r.importances_std):\n    print(name, round(m, 3), \"+/-\", round(s, 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Shuffling row_id on test data barely hurts: it's useless.",
+     "out": "size 1.889 +/- 0.128\nage 0.065 +/- 0.005\nrow_id 0.0 +/- 0.0\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "1500",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "DataFrame 1500×3",
+       "v": "         size        age  row_id\n0  138.283487   2.400871   627.0\n1   75.863741  32.816890  1389.0\n2   36.965499   0.594267  1098.0\n3   32.809698   2.620146  1060.0",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Series 1500",
+       "v": "{0: 438.8881641427892, 1: 156.40605301201356, 2: 126.60570782499771, 3: 132.7048610089956…",
+       "ch": true
+      },
+      {
+       "n": "Xtr",
+       "t": "DataFrame 1125×3",
+       "v": "           size        age  row_id\n247  185.327430   5.520001  1129.0\n678  127.991431  28.817347   575.0\n722   76.105136  21.045691  1211.0\n590  187.684998  28.255377   160.0",
+       "ch": true
+      },
+      {
+       "n": "Xte",
+       "t": "DataFrame 375×3",
+       "v": "            size        age  row_id\n471    42.772558  35.368819   170.0\n9     188.962312  18.958975   529.0\n1499   95.909843  15.026432  1309.0\n54     87.139900  45.391015   927.0",
+       "ch": true
+      },
+      {
+       "n": "ytr",
+       "t": "Series 1125",
+       "v": "{247: 539.0773690823609, 678: 314.11978784522825, 722: 160.00117940827795, 590: 508.23703…",
+       "ch": true
+      },
+      {
+       "n": "yte",
+       "t": "Series 375",
+       "v": "{471: 62.660720288367514, 9: 536.4931410913467, 1499: 246.65883803277677, 54: 167.6117785…",
+       "ch": true
+      },
+      {
+       "n": "rf",
+       "t": "RandomForestRegressor",
+       "v": "RandomForestRegressor(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "Bunch (3)",
+       "v": "{'importances_mean': array([1.88915430e+00, 6.50111976e-02, 4.26006726e-04]), 'importances_std': array([0.12772062, 0.0…",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'row_id'",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "float64",
+       "v": "0.000426",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "float64",
+       "v": "0.000204",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Shuffle one column in the test data and see how much worse the model gets. Useless columns don't hurt when shuffled.",
+    "interview": "Model-agnostic and computed on held-out data. Correlated features share importance (shuffling one, the model uses the other), so drop or group them."
+   },
+   "takeaway": "Permutation importance on held-out data measures the real drop in score.",
+   "interview": {
+    "q": "What's a weakness of permutation importance?",
+    "a": "With correlated features, shuffling one leaves the other to carry the signal, so both can look unimportant; group correlated features."
+   }
+  },
+  {
+   "title": "Partial dependence",
+   "code": "pd_res = partial_dependence(rf, Xte, [\"size\"], grid_resolution=6)\ngrid = pd_res[\"grid_values\"][0].round(0)\nprint(grid)\nprint(pd_res[\"average\"][0].round(0))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Predictions rise with size, with a wiggle from the sine term.",
+     "out": "[ 39.  70. 100. 130. 160. 191.]\n[ 82. 153. 232. 355. 457. 525.]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "1500",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "DataFrame 1500×3",
+       "v": "         size        age  row_id\n0  138.283487   2.400871   627.0\n1   75.863741  32.816890  1389.0\n2   36.965499   0.594267  1098.0\n3   32.809698   2.620146  1060.0",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Series 1500",
+       "v": "{0: 438.8881641427892, 1: 156.40605301201356, 2: 126.60570782499771, 3: 132.7048610089956…",
+       "ch": true
+      },
+      {
+       "n": "Xtr",
+       "t": "DataFrame 1125×3",
+       "v": "           size        age  row_id\n247  185.327430   5.520001  1129.0\n678  127.991431  28.817347   575.0\n722   76.105136  21.045691  1211.0\n590  187.684998  28.255377   160.0",
+       "ch": true
+      },
+      {
+       "n": "Xte",
+       "t": "DataFrame 375×3",
+       "v": "            size        age  row_id\n471    42.772558  35.368819   170.0\n9     188.962312  18.958975   529.0\n1499   95.909843  15.026432  1309.0\n54     87.139900  45.391015   927.0",
+       "ch": true
+      },
+      {
+       "n": "ytr",
+       "t": "Series 1125",
+       "v": "{247: 539.0773690823609, 678: 314.11978784522825, 722: 160.00117940827795, 590: 508.23703…",
+       "ch": true
+      },
+      {
+       "n": "yte",
+       "t": "Series 375",
+       "v": "{471: 62.660720288367514, 9: 536.4931410913467, 1499: 246.65883803277677, 54: 167.6117785…",
+       "ch": true
+      },
+      {
+       "n": "rf",
+       "t": "RandomForestRegressor",
+       "v": "RandomForestRegressor(random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "pd_res",
+       "t": "Bunch (2)",
+       "v": "{'grid_values': [array([ 39.43114149,  69.6666828 ,  99.90222411, 130.13776542,\n       160.37330673, 190.60884804])], '…",
+       "ch": true
+      },
+      {
+       "n": "grid",
+       "t": "ndarray float64 [6]",
+       "v": "[39., 70., 100., 130., 160., 191.]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Partial dependence shows the average prediction as one feature changes and others stay as they are.",
+    "interview": "PDPs average over the data, hiding interactions; ICE curves show per-row lines. SHAP gives local, additive attributions. Correlated features make PDPs extrapolate."
+   },
+   "takeaway": "Partial dependence shows the average effect of one feature; ICE and SHAP show per-row effects.",
+   "interview": {
+    "q": "What does a partial dependence plot show and what can it hide?",
+    "a": "The average predicted outcome as one feature varies; it hides heterogeneous effects and interactions, which ICE plots reveal."
+   }
+  }
+ ],
+ "kind": "code"
+}

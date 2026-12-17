@@ -1,0 +1,68 @@
+{
+ "slug": "merge-asof",
+ "part": 2,
+ "order": 7,
+ "title": "merge_asof: join on the nearest time",
+ "summary": "merge_asof joins each row to the most recent matching row at or before its time. It's the tool for \"what was the price when this trade happened?\"",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "An exact merge fails",
+   "code": "print(trades.merge(quotes, on=[\"t\", \"stock\"], how=\"left\"))\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "No trade time exactly equals a quote time, so every price is NaN."
+    }
+   ],
+   "explain": {
+    "beginner": "A normal join needs exact matches. Trades and quotes rarely happen at the same instant.",
+    "interview": "Point-in-time joins are everywhere: prices, feature values at prediction time, exchange rates."
+   },
+   "takeaway": "Exact joins fail on event times; you need the latest value before each event.",
+   "interview": {
+    "q": "Why does an exact join on timestamps usually fail for event data?",
+    "a": "Events from different sources rarely share identical timestamps, so you need an as-of join that takes the latest earlier value."
+   }
+  },
+  {
+   "title": "merge_asof backward",
+   "code": "m = pd.merge_asof(trades.sort_values(\"t\"), quotes.sort_values(\"t\"),\n                  on=\"t\", by=\"stock\", direction=\"backward\")\nprint(m)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Each trade takes the last quote for its stock at or before its time."
+    }
+   ],
+   "explain": {
+    "beginner": "For each trade, pandas looks back to the latest quote for the same stock.",
+    "interview": "Both frames must be sorted by the on key. by= matches within groups. Backward direction prevents leakage of future data into features."
+   },
+   "takeaway": "merge_asof(on=time, by=key) takes the latest earlier row per key; sort first.",
+   "interview": {
+    "q": "How do you build point-in-time correct features in pandas?",
+    "a": "Use merge_asof with direction=\"backward\" on the event timestamp, by entity, so each row only sees feature values known at that time."
+   }
+  },
+  {
+   "title": "Tolerance",
+   "code": "m = pd.merge_asof(trades, quotes.sort_values(\"t\"), on=\"t\", by=\"stock\",\n                  tolerance=pd.Timedelta(\"2s\"))\nprint(m)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The first trade's quote is 3 seconds old, too stale, so its price is NaN."
+    }
+   ],
+   "explain": {
+    "beginner": "You can refuse matches that are too old, so a stale price doesn't sneak in.",
+    "interview": "tolerance bounds staleness; allow_exact_matches=False excludes same-time rows when they could leak the label."
+   },
+   "takeaway": "tolerance stops stale matches; exclude exact matches when they would leak.",
+   "interview": {
+    "q": "What does tolerance do in merge_asof?",
+    "a": "It sets the maximum time gap for a match; rows with no match inside the window get NaN."
+   }
+  }
+ ],
+ "setup": "import pandas as pd\ntrades = pd.DataFrame({\n    \"t\": pd.to_datetime([\"2026-03-02 09:00:03\", \"2026-03-02 09:00:07\",\n                        \"2026-03-02 09:00:12\"]),\n    \"stock\": [\"A\", \"A\", \"B\"], \"qty\": [10, 5, 8]})\nquotes = pd.DataFrame({\n    \"t\": pd.to_datetime([\"2026-03-02 09:00:00\", \"2026-03-02 09:00:05\",\n                        \"2026-03-02 09:00:01\", \"2026-03-02 09:00:10\"]),\n    \"stock\": [\"A\", \"A\", \"B\", \"B\"], \"price\": [100.0, 101.5, 50.0, 49.5]})\n"
+}

@@ -1,0 +1,143 @@
+{
+ "slug": "testing-spark-code",
+ "part": 3,
+ "order": 5,
+ "title": "Testing PySpark code",
+ "summary": "Put transformations in plain functions that take and return DataFrames, then test them on tiny inputs with a local session and assertDataFrameEqual.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Write testable transforms",
+   "code": "def add_revenue(df: DataFrame) -> DataFrame:\n    return df.withColumn(\"revenue\", F.col(\"price\") * F.col(\"qty\"))\ndef big_orders(df: DataFrame, min_rev: float) -> DataFrame:\n    return df.filter(F.col(\"revenue\") >= min_rev)\ninp = spark.createDataFrame([(10.0, 2), (5.0, 1)], [\"price\", \"qty\"])\ninp.transform(add_revenue).transform(big_orders, 10.0).show()\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Pure functions chain with DataFrame.transform.",
+     "out": "+-----+---+-------+\n|price|qty|revenue|\n+-----+---+-------+\n| 10.0|  2|   20.0|\n+-----+---+-------+\n\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "inp",
+       "t": "DataFrame",
+       "v": "DataFrame[price: double, qty: bigint]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each step is a small function that takes a table and returns a table, so you can test it alone.",
+    "interview": "Keep I/O (read/write) at the edges and logic in pure functions. DataFrame.transform chains them like pandas pipe."
+   },
+   "takeaway": "Put logic in DataFrame -> DataFrame functions; keep I/O at the edges.",
+   "interview": {
+    "q": "How do you structure PySpark code for testing?",
+    "a": "Separate reading and writing from transformations, and write transformations as pure functions of DataFrames that can run on tiny in-memory inputs."
+   }
+  },
+  {
+   "title": "Assert DataFrames are equal",
+   "code": "inp = spark.createDataFrame([(10.0, 2), (5.0, 1)], [\"price\", \"qty\"])\nexpected = spark.createDataFrame([(10.0, 2, 20.0), (5.0, 1, 5.0)],\n                                 [\"price\", \"qty\", \"revenue\"])\nassertDataFrameEqual(add_revenue(inp), expected)\nprint(\"passed\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Compares schema and rows; row order is ignored by default.",
+     "out": "passed\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "inp",
+       "t": "DataFrame",
+       "v": "DataFrame[price: double, qty: bigint]",
+       "ch": true
+      },
+      {
+       "n": "expected",
+       "t": "DataFrame",
+       "v": "DataFrame[price: double, qty: bigint, revenue: double]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Build the input and the expected output by hand, then check they match.",
+    "interview": "Spark 3.5+ ships pyspark.testing.assertDataFrameEqual (used here through a tiny stand-in with the same idea); chispa is a popular alternative. Options cover row order and float tolerance."
+   },
+   "takeaway": "assertDataFrameEqual compares schema and rows with readable diffs.",
+   "interview": {
+    "q": "What does assertDataFrameEqual check?",
+    "a": "That two DataFrames have matching schemas and the same rows, ignoring order by default, with tolerance options for floats."
+   }
+  },
+  {
+   "title": "A failing test shows the diff",
+   "code": "try:\n    assertDataFrameEqual(add_revenue(inp), expected)\nexcept AssertionError as e:\n    print(str(e)[:60])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "A bug (+ instead of *) is caught with a row-level message.",
+     "out": "Rows differ: [Row(price=5.0, qty=1, revenue=6.0), Row(price=\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "inp",
+       "t": "DataFrame",
+       "v": "DataFrame[price: double, qty: bigint]",
+       "ch": true
+      },
+      {
+       "n": "expected",
+       "t": "DataFrame",
+       "v": "DataFrame[price: double, qty: bigint, revenue: double]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If someone breaks the function, the test fails and says which rows differ.",
+    "interview": "Share one SparkSession per test session (pytest fixture with scope=\"session\"), use local[1] and few shuffle partitions so tests run fast."
+   },
+   "takeaway": "Use a session-scoped local SparkSession fixture so tests stay fast.",
+   "interview": {
+    "q": "How do you keep PySpark unit tests fast?",
+    "a": "Reuse one local SparkSession across tests via a session-scoped fixture, set shuffle partitions low, and use tiny inputs."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,68 @@
+{
+ "slug": "background-tasks-and-queues",
+ "part": 0,
+ "order": 9,
+ "title": "Background tasks and job queues",
+ "summary": "Slow work (emails, embeddings, reports) shouldn't block a response. FastAPI background tasks run after the reply; real systems use a job queue with workers.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "BackgroundTasks",
+   "code": "log = []\ndef send_email(to: str):\n    log.append(f\"emailed {to}\")\napp = FastAPI()\n@app.post(\"/signup\")\ndef signup(email: str, tasks: BackgroundTasks):\n    tasks.add_task(send_email, email)\n    log.append(\"responded\")\n    return {\"ok\": True}\nr = TestClient(app).post(\"/signup\", params={\"email\": \"a@x.io\"})\nprint(r.json())\nprint(log)\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "The response is built first; the task runs right after it is sent."
+    }
+   ],
+   "explain": {
+    "beginner": "The user gets an answer straight away, and the email is sent just after.",
+    "interview": "BackgroundTasks run in the same process after the response; if the process dies, the task is lost. Fine for small, best-effort work."
+   },
+   "takeaway": "BackgroundTasks run after the response in the same process: best-effort only.",
+   "interview": {
+    "q": "When are FastAPI BackgroundTasks not enough?",
+    "a": "For long, heavy or must-not-lose work; they run in the web process with no retries or persistence, so use a job queue (Celery, RQ, Arq, cloud queues)."
+   }
+  },
+  {
+   "title": "A job queue with workers",
+   "code": "async def main():\n    q, done = asyncio.Queue(), []\n    async def worker(name):\n        while True:\n            job = await q.get()\n            await asyncio.sleep(0)\n            done.append(f\"{name}:{job}\")\n            q.task_done()\n    ws = [asyncio.create_task(worker(f\"w{i}\")) for i in range(2)]\n    for j in [\"embed-1\", \"embed-2\", \"embed-3\"]:\n        q.put_nowait(j)\n    await q.join(); [w.cancel() for w in ws]\n    return sorted(done)\nprint(asyncio.run(main()))\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "Producers enqueue jobs; workers pull and process them independently."
+    }
+   ],
+   "explain": {
+    "beginner": "The API drops jobs into a queue. Separate workers pick them up and do them.",
+    "interview": "Real queues (Redis, SQS, RabbitMQ) persist jobs, retry with backoff, and send poison messages to a dead-letter queue. Workers scale independently of the API."
+   },
+   "takeaway": "Queues decouple producers and workers, with persistence, retries and dead-letter queues.",
+   "interview": {
+    "q": "What is a dead-letter queue?",
+    "a": "Where messages go after failing a set number of times, so they don't block the queue and can be inspected or replayed."
+   }
+  },
+  {
+   "title": "Job status pattern",
+   "code": "jobs = {}\napp = FastAPI()\n@app.post(\"/reports\")\ndef start(tasks: BackgroundTasks):\n    jid = f\"job{len(jobs) + 1}\"\n    jobs[jid] = \"queued\"\n    tasks.add_task(lambda: jobs.__setitem__(jid, \"done\"))\n    return {\"id\": jid, \"status_url\": f\"/reports/{jid}\"}\n@app.get(\"/reports/{jid}\")\ndef status(jid: str):\n    return {\"id\": jid, \"status\": jobs[jid]}\nc = TestClient(app)\nr = c.post(\"/reports\").json()\nprint(r, c.get(r[\"status_url\"]).json())\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "Return 202-style job ids and let clients poll (or get a webhook)."
+    }
+   ],
+   "explain": {
+    "beginner": "For long jobs, reply with a job id right away and give the client a link to check progress.",
+    "interview": "The async request-reply pattern: 202 Accepted + status endpoint, or webhooks/SSE for push. Make jobs idempotent with client-supplied keys."
+   },
+   "takeaway": "Long work: return a job id, then poll a status endpoint or push via webhook.",
+   "interview": {
+    "q": "How should an API handle a request that takes minutes?",
+    "a": "Accept it, enqueue the work, return 202 with a job id and status URL, and let the client poll or receive a webhook when done."
+   }
+  }
+ ],
+ "setup": "import asyncio\nfrom fastapi import FastAPI, BackgroundTasks\nfrom fastapi.testclient import TestClient\n"
+}

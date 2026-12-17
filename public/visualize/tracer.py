@@ -119,6 +119,7 @@ def safe_repr(obj):
     except Exception:  # noqa: BLE001 - e.g. a dataclass repr while __init__ is running
         return f"{type(obj).__name__} object"
     s = re.sub(r" at 0x[0-9a-fA-F]+", "", s)
+    s = re.sub(r" id='[0-9]+'", "", s)
     s = re.sub(r"\b(started|stopped|initial)( daemon)? \d+", r"\1", s)
     s = re.sub(r"\b(Thread|Task|ForkProcess|Process)-\d+", r"\1", s)
     s = re.sub(r"\b(pid|parent)=\d+ ?", "", s)

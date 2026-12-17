@@ -1,0 +1,281 @@
+{
+ "slug": "training-loops-with-accelerate",
+ "part": 3,
+ "order": 6,
+ "title": "Training loops with Accelerate",
+ "summary": "Accelerate runs one plain PyTorch loop on CPU, one GPU, many GPUs or TPUs, with mixed precision, by wrapping model, optimizer and data in prepare().",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "prepare() everything",
+   "code": "acc = Accelerator(cpu=True)\nmodel = nn.Sequential(nn.Linear(8, 16), nn.ReLU(), nn.Linear(16, 1))\nopt = torch.optim.AdamW(model.parameters(), lr=1e-2)\nmodel, opt, dl = acc.prepare(model, opt, loader)\nprint(acc.device, acc.num_processes, acc.mixed_precision)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "On a real cluster the same code gets DDP, devices and sharded loaders.",
+     "out": "cpu 1 no\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "Tensor float32 [256, 8]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [256, 1]",
+       "v": "[0., 1., 0., 1., 1., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "loader",
+       "t": "DataLoader",
+       "v": "8 batches of 32",
+       "ch": true
+      },
+      {
+       "n": "acc",
+       "t": "Accelerator",
+       "v": "accelerate.Accelerator",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 161 params",
+       "v": "Sequential( (0): Linear(in_features=8, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AcceleratedOptimizer",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "8 batches of None",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "prepare() moves the model and data to the right devices and sets up multi-GPU training if there is more than one.",
+    "interview": "Launch with accelerate launch script.py after accelerate config. Supports DDP, FSDP, DeepSpeed and fp16/bf16 via config, not code changes."
+   },
+   "takeaway": "Accelerator.prepare wraps model, optimizer and loaders for any hardware.",
+   "interview": {
+    "q": "What does Accelerate's prepare() do?",
+    "a": "Places the model and optimizer on the right devices, wraps the model for distributed training, and shards the dataloader across processes."
+   }
+  },
+  {
+   "title": "The loop",
+   "code": "acc = Accelerator(cpu=True)\nmodel = nn.Sequential(nn.Linear(8, 16), nn.ReLU(), nn.Linear(16, 1))\nopt = torch.optim.AdamW(model.parameters(), lr=1e-2)\nmodel, opt, dl = acc.prepare(model, opt, loader)\nlossf = nn.BCEWithLogitsLoss()\nfor epoch in range(5):\n    for xb, yb in dl:\n        loss = lossf(model(xb), yb)\n        acc.backward(loss)\n        opt.step(); opt.zero_grad()\n    acc.print(epoch, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "acc.backward replaces loss.backward so scaling and syncing are handled.",
+     "out": "0 0.594\n1 0.475\n2 0.37\n3 0.144\n4 0.213\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "Tensor float32 [256, 8]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [256, 1]",
+       "v": "[0., 1., 0., 1., 1., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "loader",
+       "t": "DataLoader",
+       "v": "8 batches of 32",
+       "ch": true
+      },
+      {
+       "n": "acc",
+       "t": "Accelerator",
+       "v": "accelerate.Accelerator",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 161 params",
+       "v": "Sequential( (0): Linear(in_features=8, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AcceleratedOptimizer",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "8 batches of None",
+       "ch": true
+      },
+      {
+       "n": "lossf",
+       "t": "BCEWithLogitsLoss · 0 params",
+       "v": "BCEWithLogitsLoss()",
+       "ch": true
+      },
+      {
+       "n": "epoch",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "xb",
+       "t": "Tensor float32 [32, 8]",
+       "v": "[0.1451, 0.2272, -1.026, 1.864, 2.747, 0.2426, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "Tensor float32 [32, 1]",
+       "v": "[1., 0., 0., 0., 0., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.2126",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The loop is ordinary PyTorch except backward goes through the accelerator.",
+    "interview": "acc.print prints once (main process). acc.gather collects predictions from all processes for metrics; acc.accumulate handles gradient accumulation."
+   },
+   "takeaway": "Replace loss.backward() with acc.backward(loss); print and gather via the accelerator.",
+   "interview": {
+    "q": "How do you compute metrics correctly with multiple processes?",
+    "a": "Gather predictions and labels from all processes (accelerator.gather_for_metrics) before computing the metric, so it covers the full dataset."
+   }
+  },
+  {
+   "title": "Gradient accumulation",
+   "code": "acc = Accelerator(cpu=True, gradient_accumulation_steps=4)\nmodel = nn.Linear(8, 1)\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nmodel, opt, dl = acc.prepare(model, opt, loader)\nupdates = 0\nfor xb, yb in dl:\n    with acc.accumulate(model):\n        acc.backward(nn.functional.mse_loss(model(xb), yb))\n        updates += acc.sync_gradients\n        opt.step(); opt.zero_grad()\nprint(len(dl), \"batches,\", updates, \"optimizer updates\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Gradients from 4 batches add up before each real update.",
+     "out": "8 batches, 2 optimizer updates\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "Tensor float32 [256, 8]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor float32 [256, 1]",
+       "v": "[0., 1., 0., 1., 1., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "loader",
+       "t": "DataLoader",
+       "v": "8 batches of 32",
+       "ch": true
+      },
+      {
+       "n": "acc",
+       "t": "Accelerator",
+       "v": "accelerate.Accelerator",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Linear · 9 params",
+       "v": "Linear(in_features=8, out_features=1, bias=True)",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AcceleratedOptimizer",
+       "v": "lr=0.1",
+       "ch": true
+      },
+      {
+       "n": "dl",
+       "t": "DataLoader",
+       "v": "8 batches of None",
+       "ch": true
+      },
+      {
+       "n": "updates",
+       "t": "int",
+       "v": "2",
+       "ch": true
+      },
+      {
+       "n": "xb",
+       "t": "Tensor float32 [32, 8]",
+       "v": "[0.2771, -0.9812, 0.8888, 1.569, -0.08185, -0.3494, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "Tensor float32 [32, 1]",
+       "v": "[1., 0., 0., 0., 1., 0., …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Add up gradients from several small batches before updating, to act like one big batch on limited memory.",
+    "interview": "Effective batch = per-device batch × accumulation steps × devices. Scale the learning rate accordingly."
+   },
+   "takeaway": "Accumulation steps multiply the effective batch size without more memory.",
+   "interview": {
+    "q": "What is the effective batch size with gradient accumulation?",
+    "a": "Per-device batch size × accumulation steps × number of devices."
+   }
+  }
+ ],
+ "kind": "code"
+}

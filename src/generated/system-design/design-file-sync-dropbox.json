@@ -1,0 +1,276 @@
+{
+ "slug": "design-file-sync-dropbox",
+ "part": 10,
+ "order": 6,
+ "title": "Design file sync like Dropbox",
+ "summary": "File sync splits files into chunks, uploads only chunks that changed, stores metadata separately and notifies other devices to pull the new version.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Chunk and deduplicate",
+   "scene": {
+    "els": [
+     {
+      "id": "f",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "report.pdf",
+      "sub": "20 MB",
+      "tone": "yellow"
+     },
+     {
+      "id": "c1",
+      "type": "box",
+      "label": "chunk 1",
+      "x": 280,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 100
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "chunk 2",
+      "x": 380,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 100
+     },
+     {
+      "id": "c3",
+      "type": "box",
+      "label": "chunk 3",
+      "x": 480,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 100
+     },
+     {
+      "id": "c4",
+      "type": "box",
+      "label": "chunk 4",
+      "x": 580,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 100
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 430,
+      "y": 300,
+      "label": "Block store",
+      "sub": "keyed by hash",
+      "tone": "lav",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "f",
+      "to": "c1",
+      "id": "f>c1"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Files are split into chunks of about 4 MB, each named by its content hash.",
+     "hot": [
+      "f",
+      "c1",
+      "c2",
+      "c3",
+      "c4"
+     ]
+    },
+    {
+     "say": "Only chunks the server doesn't already have are uploaded.",
+     "hot": [
+      "s",
+      "c3"
+     ]
+    },
+    {
+     "say": "Edit one page and only that chunk is sent again.",
+     "hot": [
+      "c3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Splitting files into pieces means a small edit only re-sends one small piece.",
+    "interview": "Content-addressed chunks give dedupe across users and versions. Compression per chunk; resumable uploads. Some systems use content-defined chunking so inserts don't shift every chunk boundary."
+   },
+   "takeaway": "Content-hashed chunks: upload only new chunks, dedupe across files and versions.",
+   "interview": {
+    "q": "Why chunk files by content hash?",
+    "a": "Unchanged chunks are recognised and skipped, saving bandwidth and storage, and identical chunks across files or users are stored once."
+   }
+  },
+  {
+   "title": "Metadata and notifications",
+   "scene": {
+    "els": [
+     {
+      "id": "d1",
+      "type": "box",
+      "x": 100,
+      "y": 120,
+      "label": "Laptop",
+      "tone": "blue"
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "x": 100,
+      "y": 290,
+      "label": "Phone",
+      "tone": "blue"
+     },
+     {
+      "id": "md",
+      "type": "box",
+      "x": 360,
+      "y": 120,
+      "label": "Metadata DB",
+      "sub": "file -> chunk list, version",
+      "tone": "lav",
+      "w": 230
+     },
+     {
+      "id": "nt",
+      "type": "box",
+      "x": 360,
+      "y": 290,
+      "label": "Notification",
+      "sub": "long poll",
+      "tone": "plain",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "d1",
+      "to": "md",
+      "id": "d1>md",
+      "label": "commit v7"
+     },
+     {
+      "type": "edge",
+      "from": "md",
+      "to": "nt",
+      "id": "md>nt"
+     },
+     {
+      "type": "edge",
+      "from": "nt",
+      "to": "d2",
+      "id": "nt>d2",
+      "label": "changed"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The laptop commits a new version: the ordered list of chunk hashes.",
+     "hot": [
+      "d1",
+      "md",
+      "d1>md"
+     ]
+    },
+    {
+     "say": "The notification service tells the other devices.",
+     "hot": [
+      "nt",
+      "md>nt",
+      "nt>d2"
+     ]
+    },
+    {
+     "say": "The phone fetches the new chunk list and downloads missing chunks.",
+     "hot": [
+      "d2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A small database remembers which pieces make up each file; other devices get a nudge to fetch the new pieces.",
+    "interview": "Metadata needs strong consistency (relational DB, sharded by user or namespace); block storage is object storage. Long polling or WebSockets push change notifications."
+   },
+   "takeaway": "Strongly consistent metadata, object storage for chunks, push notifications for changes.",
+   "interview": {
+    "q": "Why separate metadata from block storage?",
+    "a": "Metadata is small, relational and must be strongly consistent; blocks are large, immutable and fit cheap object storage. They scale differently."
+   }
+  },
+  {
+   "title": "Conflicts",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Laptop edits",
+      "sub": "from v6",
+      "x": 272,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Phone edits",
+      "sub": "from v6",
+      "x": 448,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 360,
+      "y": 310,
+      "label": "v7 accepted, other saved as",
+      "sub": "'report (conflicted copy).pdf'",
+      "tone": "peach",
+      "w": 330
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two devices edit the same version offline.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "The first commit wins as v7; the second sees its base is stale.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "Instead of merging binary files, keep both and let the user decide.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If two people change the same file at once, the app keeps both versions rather than losing work.",
+    "interview": "Optimistic concurrency with version numbers detects conflicts at commit. Collaborative documents need operational transforms or CRDTs instead."
+   },
+   "takeaway": "Detect conflicts with version checks; for binary files, keep both copies.",
+   "interview": {
+    "q": "How do you handle two devices editing the same file offline?",
+    "a": "Each commit includes its base version; the server accepts the first and rejects the second as conflicting, and the client saves it as a conflicted copy for the user."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

@@ -1,0 +1,281 @@
+{
+ "slug": "design-ticket-booking",
+ "part": 10,
+ "order": 8,
+ "title": "Design ticket booking",
+ "summary": "Booking seats for a hot concert means preventing double booking under huge spikes: hold seats briefly, confirm with payment, and queue users fairly.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "No double booking",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "x": 120,
+      "y": 120,
+      "label": "User A",
+      "sub": "seat 12F",
+      "tone": "blue"
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 120,
+      "y": 290,
+      "label": "User B",
+      "sub": "seat 12F",
+      "tone": "blue"
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 430,
+      "y": 200,
+      "label": "UPDATE seats SET held_by=A",
+      "sub": "WHERE id=12F AND status='free'",
+      "tone": "lav",
+      "w": 320
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "db",
+      "id": "a>db"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "db",
+      "id": "b>db"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two users click the same seat at the same moment.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "A conditional update succeeds for only one: the row must still be free.",
+     "hot": [
+      "db",
+      "a>db"
+     ]
+    },
+    {
+     "say": "The other gets \"seat taken\" and picks again.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The database only lets the seat change from free to held once, so only one person can grab it.",
+    "interview": "Options: conditional updates (optimistic), SELECT ... FOR UPDATE (pessimistic), or a distributed lock per seat in Redis. Strong consistency matters here; availability can wait."
+   },
+   "takeaway": "Use an atomic conditional update or lock so only one booking can claim a seat.",
+   "interview": {
+    "q": "How do you prevent double booking?",
+    "a": "Make the claim atomic: a conditional update on the seat row (status = free), a row lock, or a unique constraint on (event, seat) in the bookings table."
+   }
+  },
+  {
+   "title": "Hold, then pay",
+   "scene": {
+    "els": [
+     {
+      "id": "fr",
+      "type": "box",
+      "label": "Free",
+      "x": 185,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "hd",
+      "type": "box",
+      "label": "Held",
+      "sub": "10 min TTL",
+      "x": 360,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "pd",
+      "type": "box",
+      "label": "Paid",
+      "sub": "booked",
+      "x": 535,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "fr",
+      "to": "hd",
+      "id": "fr>hd"
+     },
+     {
+      "type": "edge",
+      "from": "hd",
+      "to": "pd",
+      "id": "hd>pd"
+     },
+     {
+      "id": "ex",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "TTL expires -> back to free",
+      "tone": "peach",
+      "w": 260
+     },
+     {
+      "type": "edge",
+      "from": "hd",
+      "to": "ex",
+      "id": "hd>ex"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Picking a seat holds it for 10 minutes.",
+     "hot": [
+      "hd",
+      "fr>hd"
+     ]
+    },
+    {
+     "say": "Paying within the window confirms it.",
+     "hot": [
+      "pd",
+      "hd>pd"
+     ]
+    },
+    {
+     "say": "If the hold expires, the seat is released for others.",
+     "hot": [
+      "ex",
+      "hd>ex"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Your seat is saved for a few minutes while you pay; if you leave, someone else can have it.",
+    "interview": "Store holds with expiry (Redis TTL or a held_until column with a sweeper). Make payment idempotent and confirm the hold is still yours before charging."
+   },
+   "takeaway": "Temporary holds with a TTL, confirmed by payment, keep seats from being locked forever.",
+   "interview": {
+    "q": "What if payment succeeds just after the hold expired?",
+    "a": "Check and extend the hold atomically before charging; if it truly expired and the seat was taken, refund automatically. Short grace periods reduce this."
+   }
+  },
+  {
+   "title": "Surviving the rush",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "label": "Millions",
+      "sub": "of fans",
+      "x": 98,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "wr",
+      "type": "box",
+      "label": "Waiting room",
+      "sub": "virtual queue",
+      "x": 272,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "ap",
+      "type": "box",
+      "label": "Booking app",
+      "sub": "controlled rate",
+      "x": 448,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "label": "Seat DB",
+      "x": 622,
+      "y": 200.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "wr",
+      "id": "u>wr"
+     },
+     {
+      "type": "edge",
+      "from": "wr",
+      "to": "ap",
+      "id": "wr>ap"
+     },
+     {
+      "type": "edge",
+      "from": "ap",
+      "to": "db",
+      "id": "ap>db"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "At sale time, traffic is 100 times normal.",
+     "hot": [
+      "u"
+     ]
+    },
+    {
+     "say": "A virtual waiting room admits users at a rate the system can handle.",
+     "hot": [
+      "wr",
+      "u>wr",
+      "wr>ap"
+     ]
+    },
+    {
+     "say": "Seat maps are cached; only writes hit the database.",
+     "hot": [
+      "ap",
+      "db",
+      "ap>db"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A waiting room lets people in a few at a time so the booking system doesn't collapse.",
+    "interview": "Also: bot detection, per-user limits, pre-scaling, and read-only seat maps from cache with short TTL. Fairness: random order for those arriving before the start, then FIFO."
+   },
+   "takeaway": "A virtual waiting room meters traffic; cache reads, protect the write path.",
+   "interview": {
+    "q": "How do you handle a flash crowd for a ticket sale?",
+    "a": "Put users in a virtual queue admitting them at a safe rate, cache seat maps, rate-limit per user, block bots and pre-scale the booking service."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

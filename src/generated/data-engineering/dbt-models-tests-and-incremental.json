@@ -1,0 +1,256 @@
+{
+ "slug": "dbt-models-tests-and-incremental",
+ "part": 8,
+ "order": 5,
+ "title": "dbt: models, tests and incremental loads",
+ "summary": "dbt turns SELECT statements into versioned, tested warehouse tables, builds them in dependency order and can load only new rows.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A model is a SELECT",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 90,
+      "text": "-- models/fct_orders.sql",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 122,
+      "text": "select o.id, o.ordered_at, c.region, o.amount",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 154,
+      "text": "from {{ ref('stg_orders') }} o",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 186,
+      "text": "join {{ ref('dim_customers') }} c using (customer_id)",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each model is one SQL file with one SELECT.",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    },
+    {
+     "say": "ref() names other models instead of hard-coded tables.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    },
+    {
+     "say": "dbt reads the refs to build a dependency graph and runs models in order.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You only write the SELECT; dbt wraps it in CREATE TABLE or VIEW and runs everything in the right order.",
+    "interview": "ref() gives lineage, environment switching (dev vs prod schemas) and a DAG for free. Materializations: view, table, incremental, ephemeral."
+   },
+   "takeaway": "dbt models are SELECTs; ref() builds the DAG and lineage, and dbt handles the DDL.",
+   "interview": {
+    "q": "What does ref() do in dbt?",
+    "a": "It references another model, letting dbt resolve the right schema per environment and infer dependencies so models build in order and lineage is documented."
+   }
+  },
+  {
+   "title": "Tests live next to models",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 100,
+      "text": "models:",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 130,
+      "text": "- name: fct_orders",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 160,
+      "text": "columns:",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 190,
+      "text": "- name: id",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 220,
+      "text": "tests: [unique, not_null]",
+      "anchor": "start"
+     },
+     {
+      "id": "k6",
+      "type": "text",
+      "x": 40,
+      "y": 250,
+      "text": "- name: region",
+      "anchor": "start"
+     },
+     {
+      "id": "k7",
+      "type": "text",
+      "x": 40,
+      "y": 280,
+      "text": "tests: [{accepted_values: {values: [N, S, W]}}]",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Tests are declared in YAML beside the model.",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    },
+    {
+     "say": "unique and not_null guard the key.",
+     "hot": [
+      "k4",
+      "k5"
+     ]
+    },
+    {
+     "say": "accepted_values catches unexpected categories.",
+     "hot": [
+      "k6",
+      "k7"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each test is a query that should return no rows. If it finds rows, the build fails before bad data reaches dashboards.",
+    "interview": "Generic tests (unique, not_null, relationships, accepted_values) plus custom singular tests. Add packages like dbt-expectations, and freshness checks on sources."
+   },
+   "takeaway": "dbt tests are queries that must return zero rows; run them on every build.",
+   "interview": {
+    "q": "How are dbt tests implemented?",
+    "a": "Each test compiles to a SELECT that returns failing rows; dbt runs it and fails (or warns) if any rows come back."
+   }
+  },
+  {
+   "title": "Incremental models",
+   "scene": {
+    "els": [
+     {
+      "id": "old",
+      "type": "box",
+      "label": "Target table",
+      "sub": "up to yesterday",
+      "x": 272,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "new",
+      "type": "box",
+      "label": "New rows",
+      "sub": "since max(ts)",
+      "x": 448,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 360,
+      "y": 310,
+      "label": "MERGE on unique_key",
+      "tone": "lav",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "old",
+      "to": "m",
+      "id": "old>m"
+     },
+     {
+      "type": "edge",
+      "from": "new",
+      "to": "m",
+      "id": "new>m"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The first run builds the full table.",
+     "hot": [
+      "old"
+     ]
+    },
+    {
+     "say": "Later runs select only rows newer than the target's max timestamp.",
+     "hot": [
+      "new"
+     ]
+    },
+    {
+     "say": "dbt merges them on a unique key, so late updates overwrite instead of duplicating.",
+     "hot": [
+      "m",
+      "old>m",
+      "new>m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of rebuilding a huge table every night, dbt adds just the new rows.",
+    "interview": "Use is_incremental() in the model to filter, set unique_key for upserts, and add a lookback window for late-arriving data. Keep a --full-refresh path for schema changes or backfills."
+   },
+   "takeaway": "Incremental models filter new rows with is_incremental() and merge on a unique key; add a lookback for late data.",
+   "interview": {
+    "q": "How do you handle late-arriving data in a dbt incremental model?",
+    "a": "Filter with a lookback window (for example the last 3 days instead of strictly after max timestamp) and set unique_key so re-selected rows are merged, not duplicated."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

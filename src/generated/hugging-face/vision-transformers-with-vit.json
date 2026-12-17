@@ -1,0 +1,234 @@
+{
+ "slug": "vision-transformers-with-vit",
+ "part": 2,
+ "order": 4,
+ "title": "Vision transformers with ViT",
+ "summary": "ViT cuts an image into patches, embeds each patch like a token, adds a [CLS] token and positions, and runs a standard transformer encoder.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Patches become tokens",
+   "code": "n_patches = (cfg.image_size // cfg.patch_size) ** 2\nprint(n_patches, \"patches +1 [CLS] =\", n_patches + 1, \"tokens\")\nmodel = ViTForImageClassification(cfg).eval()\nprint(model.vit.embeddings.patch_embeddings.projection)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "A 32x32 image cut into 8x8 patches gives 16 patch tokens.",
+     "out": "16 patches +1 [CLS] = 17 tokens\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "ViTConfig",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "n_patches",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "The patch embedding is a strided conv: one 8x8 window per token.",
+     "out": "Conv2d(3, 48, kernel_size=(8, 8), stride=(8, 8))\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "ViTConfig",
+       "v": "hidden 48, layers 2",
+       "ch": false
+      },
+      {
+       "n": "n_patches",
+       "t": "int",
+       "v": "16",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "ViTForImageClassification · 48,340 params",
+       "v": "ViTForImageClassification( (vit): ViTModel( (embeddings): ViTEmbeddings( (patch_embeddings): ViTPatchEmbeddings( (proje…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "ViT treats an image like a sentence: each square patch becomes one \"word\".",
+    "interview": "Patch embedding = Conv2d(kernel = stride = patch size). ViT-B/16 on 224×224 images uses 196 patches. Tokens grow with resolution squared, so cost does too."
+   },
+   "takeaway": "ViT turns image patches into tokens with a strided convolution.",
+   "interview": {
+    "q": "How many tokens does ViT-B/16 see for a 224×224 image?",
+    "a": "(224/16)² = 196 patch tokens plus one [CLS] token, 197 in total."
+   }
+  },
+  {
+   "title": "Forward pass",
+   "code": "pixels = torch.rand(2, 3, 32, 32)\nwith torch.no_grad():\n    out = model(pixel_values=pixels, output_hidden_states=True)\nprint(out.hidden_states[-1].shape)\nprint(out.logits.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "(batch, 17 tokens, 48 dims) after the last encoder layer.",
+     "out": "torch.Size([2, 17, 48])\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "ViTConfig",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "ViTForImageClassification · 48,340 params",
+       "v": "ViTForImageClassification( (vit): ViTModel( (embeddings): ViTEmbeddings( (patch_embeddings): ViTPatchEmbeddings( (proje…",
+       "ch": true
+      },
+      {
+       "n": "pixels",
+       "t": "Tensor float32 [2, 3, 32, 32]",
+       "v": "[0.4963, 0.7682, 0.08848, 0.132, 0.3074, 0.6341, …]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "ImageClassifierOutput (2)",
+       "v": "ImageClassifierOutput(loss=None, logits=tensor([[ 0.0766, -0.1371,  0.1444,  0.0027],\n        [ 0.1029, -0.1141,  0.159…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5
+     ],
+     "say": "The classifier reads the [CLS] token: 4 class scores per image.",
+     "out": "torch.Size([2, 4])\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "ViTConfig",
+       "v": "hidden 48, layers 2",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "ViTForImageClassification · 48,340 params",
+       "v": "ViTForImageClassification( (vit): ViTModel( (embeddings): ViTEmbeddings( (patch_embeddings): ViTPatchEmbeddings( (proje…",
+       "ch": false
+      },
+      {
+       "n": "pixels",
+       "t": "Tensor float32 [2, 3, 32, 32]",
+       "v": "[0.4963, 0.7682, 0.08848, 0.132, 0.3074, 0.6341, …]",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "ImageClassifierOutput (2)",
+       "v": "ImageClassifierOutput(loss=None, logits=tensor([[ 0.0766, -0.1371,  0.1444,  0.0027],\n        [ 0.1029, -0.1141,  0.159…",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model turns each image into 17 token vectors, then uses the special [CLS] token to score 4 classes.",
+    "interview": "The [CLS] token's final state (or mean-pooled patches) feeds the head. Random weights here; real use loads pretrained weights (e.g. google/vit-base-patch16-224)."
+   },
+   "takeaway": "ViT's classifier reads the [CLS] token's final hidden state.",
+   "interview": {
+    "q": "How does ViT produce a class prediction?",
+    "a": "A linear head on the final hidden state of the [CLS] token, which attends to all patches through the encoder layers."
+   }
+  },
+  {
+   "title": "Train a few steps",
+   "code": "x = torch.rand(16, 3, 32, 32)\ny = torch.arange(16) % 4\nx[y == 1, 0] += 1.0; x[y == 2, 1] += 1.0; x[y == 3, 2] += 1.0\nopt = torch.optim.AdamW(model.parameters(), lr=1e-3)\nfor step in range(30):\n    loss = model(pixel_values=x, labels=y).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 10 == 0 or step == 29:\n        print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Passing labels makes the model return a cross-entropy loss.",
+     "out": "0 1.391\n10 0.627\n20 0.408\n29 0.263\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "ViTConfig",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "ViTForImageClassification · 48,340 params",
+       "v": "ViTForImageClassification( (vit): ViTModel( (embeddings): ViTEmbeddings( (patch_embeddings): ViTPatchEmbeddings( (proje…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [16, 3, 32, 32]",
+       "v": "[0.4963, 0.7682, 0.08848, 0.132, 0.3074, 0.6341, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [16]",
+       "v": "[0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.001",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "29",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.2627",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Give the model images and labels and it returns a loss to minimise. Here colour tints make the classes easy.",
+    "interview": "ViTs lack CNN inductive biases (locality), so they need lots of data or pretraining; fine-tuning a pretrained ViT is standard."
+   },
+   "takeaway": "ViT needs big data or pretraining; fine-tune with labels= for built-in loss.",
+   "interview": {
+    "q": "Why do ViTs need more data than CNNs?",
+    "a": "They lack built-in locality and translation equivariance, so they must learn these patterns from data; with pretraining they match or beat CNNs."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,314 @@
+{
+ "slug": "design-typeahead",
+ "part": 10,
+ "order": 1,
+ "title": "Design search autocomplete",
+ "summary": "Typeahead suggests the top completions for a prefix within about 100 ms, using a precomputed trie of popular queries served from memory and rebuilt from logs.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Requirements and numbers",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 90,
+      "text": "Top 5 suggestions per prefix, under 100 ms",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 130,
+      "text": "10M daily users x 10 searches x ~6 keystrokes",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 170,
+      "text": "= 600M lookups/day, ~7k/s, peaks ~20k/s",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 210,
+      "text": "Ranked by popularity; refreshed hourly is fine",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each keystroke is a request, so reads dominate heavily.",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    },
+    {
+     "say": "About 20,000 lookups a second at peak.",
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "Suggestions can be slightly stale, which allows precomputing.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every letter you type sends a tiny question, so the system must answer millions of small reads very quickly.",
+    "interview": "Clarify: languages, personalisation, filtering offensive terms, freshness (trending news needs minutes, not days). Staleness tolerance is the key unlock: precompute everything."
+   },
+   "takeaway": "Typeahead is read-heavy and latency-critical but tolerates staleness, so precompute answers.",
+   "interview": {
+    "q": "Why can typeahead suggestions be precomputed?",
+    "a": "Popularity changes slowly relative to lookups and users accept suggestions that are minutes to hours old, so top-k per prefix can be built offline and served from memory."
+   }
+  },
+  {
+   "title": "A trie with top-k at each node",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "x": 360,
+      "y": 60,
+      "label": "root",
+      "tone": "lav",
+      "w": 90
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "c",
+      "x": 272,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 110
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "t",
+      "x": 448,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 110
+     },
+     {
+      "id": "ca",
+      "type": "box",
+      "label": "ca",
+      "sub": "cat, car, cake",
+      "x": 185,
+      "y": 260.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "ch",
+      "type": "box",
+      "label": "ch",
+      "sub": "chat, cheap",
+      "x": 360,
+      "y": 260.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "tr",
+      "type": "box",
+      "label": "tr",
+      "sub": "trip, train",
+      "x": 535,
+      "y": 260.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "c",
+      "id": "r>c"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "t",
+      "id": "r>t"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "ca",
+      "id": "c>ca"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "ch",
+      "id": "c>ch"
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "tr",
+      "id": "t>tr"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each node is a prefix; children extend it by one letter.",
+     "hot": [
+      "r",
+      "c",
+      "t"
+     ]
+    },
+    {
+     "say": "Each node stores its top 5 completions, precomputed.",
+     "hot": [
+      "ca",
+      "ch",
+      "tr"
+     ]
+    },
+    {
+     "say": "A lookup walks the prefix and returns the stored list: no search at query time.",
+     "hot": [
+      "c>ca",
+      "ca"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The trie is a tree of letters. Each stop on the tree already has its best five answers written down.",
+    "interview": "Storing top-k per node trades memory for O(prefix length) lookups. Cap prefix length (say 20). Shard the trie by prefix range, and cache hot prefixes at the edge or in the browser."
+   },
+   "takeaway": "Store top-k completions at every trie node so a lookup is a walk, not a search.",
+   "interview": {
+    "q": "Why store top-k at each trie node instead of searching the subtree?",
+    "a": "Searching a subtree for the most popular completions is slow for short prefixes with huge subtrees; precomputing top-k makes each lookup constant time after walking the prefix."
+   }
+  },
+  {
+   "title": "The data pipeline",
+   "scene": {
+    "els": [
+     {
+      "id": "lg",
+      "type": "box",
+      "label": "Query logs",
+      "x": 98,
+      "y": 140.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "ag",
+      "type": "box",
+      "label": "Aggregate",
+      "sub": "counts per hour",
+      "x": 272,
+      "y": 140.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "bd",
+      "type": "box",
+      "label": "Build trie",
+      "sub": "top-k",
+      "x": 448,
+      "y": 140.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "id": "sv",
+      "type": "box",
+      "label": "Trie servers",
+      "sub": "in memory",
+      "x": 622,
+      "y": 140.0,
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "lg",
+      "to": "ag",
+      "id": "lg>ag"
+     },
+     {
+      "type": "edge",
+      "from": "ag",
+      "to": "bd",
+      "id": "ag>bd"
+     },
+     {
+      "type": "edge",
+      "from": "bd",
+      "to": "sv",
+      "id": "bd>sv"
+     },
+     {
+      "id": "cdn",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "Client debounce + CDN/browser cache",
+      "tone": "yellow",
+      "w": 300
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Logs of searches are aggregated into counts, with time decay.",
+     "hot": [
+      "lg",
+      "ag",
+      "lg>ag"
+     ]
+    },
+    {
+     "say": "A batch job builds a new trie and ships it to servers.",
+     "hot": [
+      "bd",
+      "sv",
+      "ag>bd",
+      "bd>sv"
+     ]
+    },
+    {
+     "say": "Clients wait 100 ms between keystrokes and cache results, cutting load.",
+     "hot": [
+      "cdn"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Searches are counted, a fresh tree is built every hour, and servers swap to the new tree.",
+    "interview": "Swap tries atomically (blue-green). For trending terms, a small streaming layer can merge recent counts. Filter blocklisted terms during build."
+   },
+   "takeaway": "Build tries offline from aggregated logs, swap atomically, and cut traffic with debounce and caching.",
+   "interview": {
+    "q": "How would you add trending queries within minutes?",
+    "a": "Keep the hourly trie for stable popularity and a small real-time counter (stream processing over recent queries) whose top results are merged at serve time."
+   }
+  }
+ ]
+}

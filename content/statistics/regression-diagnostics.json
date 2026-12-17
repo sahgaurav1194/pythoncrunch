@@ -1,0 +1,81 @@
+{
+ "slug": "regression-diagnostics",
+ "part": 5,
+ "order": 3,
+ "title": "Regression diagnostics",
+ "summary": "A regression's coefficients are only trustworthy if its assumptions roughly hold: check residuals, constant variance, influential points and multicollinearity.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Residuals should look like noise",
+   "code": "x = rng.uniform(0, 10, 200)\ny = 3 + 2 * x + 0.4 * x**2 + rng.normal(0, 2, 200)\nfit = sm.OLS(y, sm.add_constant(x)).fit()\nr = fit.resid\nprint(round(fit.rsquared, 3))\nmid = (x > 4) & (x < 7)\nprint(np.round([r[x < 3].mean(), r[mid].mean(), r[x > 8].mean()], 2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "A straight line still scores a high R squared."
+    },
+    {
+     "to": 7,
+     "say": "But residuals are positive at both ends and negative in the middle: a missed curve."
+    }
+   ],
+   "explain": {
+    "beginner": "If the leftover errors follow a pattern, the model is missing something, even when R squared looks good.",
+    "interview": "Plot residuals vs fitted values: curves mean missing non-linearity; funnels mean heteroscedasticity. High R squared doesn't validate a model."
+   },
+   "takeaway": "Patterned residuals reveal a misspecified model, whatever the R squared.",
+   "interview": {
+    "q": "What do curved residuals tell you?",
+    "a": "The relationship is non-linear in a way the model doesn't capture; add terms (squares, splines) or transform variables."
+   }
+  },
+  {
+   "title": "Non-constant variance",
+   "setup": "x = rng.uniform(1, 10, 300)\ny = 5 + 2 * x + rng.normal(0, 0.5 * x)\n",
+   "code": "from statsmodels.stats.diagnostic import het_breuschpagan\nX = sm.add_constant(x)\nfit = sm.OLS(y, X).fit()\nprint(round(het_breuschpagan(fit.resid, X)[1], 4))\nrobust = sm.OLS(y, X).fit(cov_type=\"HC3\")\nprint(np.round([fit.bse[1], robust.bse[1]], 4))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "A tiny p-value: the spread of errors grows with x."
+    },
+    {
+     "to": 6,
+     "say": "Robust (HC3) standard errors correct the uncertainty."
+    }
+   ],
+   "explain": {
+    "beginner": "When errors get bigger as x grows, the usual error bars are wrong. Robust standard errors fix them.",
+    "interview": "Heteroscedasticity leaves coefficients unbiased but standard errors wrong. Use HC3 robust errors, or transform the target (log), or weighted least squares."
+   },
+   "takeaway": "Heteroscedasticity breaks standard errors; use robust (HC3) errors or transform.",
+   "interview": {
+    "q": "What does heteroscedasticity break in OLS?",
+    "a": "The coefficient estimates stay unbiased, but the usual standard errors, t-stats and p-values become unreliable; use robust standard errors."
+   }
+  },
+  {
+   "title": "Multicollinearity",
+   "code": "n = 300\nsqft = rng.uniform(500, 2500, n)\nrooms = sqft / 400 + rng.normal(0, 0.3, n)\nX = sm.add_constant(pd.DataFrame({\"sqft\": sqft, \"rooms\": rooms}))\nprint([round(float(vif(X.values, i)), 1) for i in (1, 2)])\nfit = sm.OLS(5 + 0.1 * sqft + rng.normal(0, 20, n), X).fit()\nprint(fit.bse.round(3).to_dict())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "VIF far above 10: rooms is almost a copy of sqft."
+    },
+    {
+     "to": 7,
+     "say": "Standard errors balloon because the model can't separate the two."
+    }
+   ],
+   "explain": {
+    "beginner": "When two inputs carry the same information, the model can't tell which one matters, so its estimates become shaky.",
+    "interview": "VIF = 1 / (1 - R squared of a feature on the others); above 5 to 10 is a warning. Predictions are fine; interpretation suffers. Drop, combine or regularise."
+   },
+   "takeaway": "High VIF means inflated standard errors; predictions survive but coefficients become unstable.",
+   "interview": {
+    "q": "Does multicollinearity hurt predictions?",
+    "a": "Usually not much; it inflates coefficient standard errors and makes individual effects unstable and hard to interpret."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nimport statsmodels.api as sm\nfrom statsmodels.stats.outliers_influence import variance_inflation_factor as vif\nrng = np.random.default_rng(5)\n"
+}

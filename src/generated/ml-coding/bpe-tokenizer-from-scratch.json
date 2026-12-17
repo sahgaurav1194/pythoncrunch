@@ -1,0 +1,207 @@
+{
+ "slug": "bpe-tokenizer-from-scratch",
+ "part": 2,
+ "order": 7,
+ "title": "A BPE tokenizer from scratch",
+ "summary": "Byte-pair encoding builds a subword vocabulary by repeatedly merging the most frequent adjacent pair. GPT-style tokenizers work this way.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Count pairs",
+   "code": "words = {tuple(w) + (\"</w>\",): n for w, n in corpus.items()}\ndef pair_counts(words):\n    c = Counter()\n    for sym, n in words.items():\n        for a, b in zip(sym, sym[1:]):\n            c[a, b] += n\n    return c\nprint(pair_counts(words).most_common(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Start from characters; (\"e\", \"s\") and (\"s\", \"t\") appear 9 times each.",
+     "out": "[(('e', 's'), 9), (('s', 't'), 9), (('t', '</w>'), 9)]\n",
+     "vars": [
+      {
+       "n": "corpus",
+       "t": "dict (4)",
+       "v": "{'low': 5, 'lower': 2, 'newest': 6, 'widest': 3}",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "dict (4)",
+       "v": "{('l', 'o', 'w', '</w>'): 5, ('l', 'o', 'w', 'e', 'r', '</w>'): 2, ('n', 'e', 'w', 'e', 's', 't', '</w>'): 6, ('w', 'i'…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Split each word into letters and count which neighbouring pairs appear most often, weighted by word frequency.",
+    "interview": "</w> marks word ends so suffixes differ from prefixes. Byte-level BPE (GPT-2+) starts from 256 bytes so no input is ever unknown."
+   },
+   "takeaway": "BPE starts from characters (or bytes) and counts adjacent pairs.",
+   "interview": {
+    "q": "Why do modern tokenizers use byte-level BPE?",
+    "a": "Starting from 256 bytes means any text, including emoji and rare scripts, can be encoded without unknown tokens."
+   }
+  },
+  {
+   "title": "Merge one pair",
+   "code": "def merge(words, pair):\n    out = {}\n    for sym, n in words.items():\n        s, i = [], 0\n        while i < len(sym):\n            if sym[i:i + 2] == pair:\n                s.append(sym[i] + sym[i + 1]); i += 2\n            else:\n                s.append(sym[i]); i += 1\n        out[tuple(s)] = n\n    return out\nprint(list(merge(words, (\"e\", \"s\"))))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Every adjacent \"e\",\"s\" becomes one symbol \"es\".",
+     "out": "[('l', 'o', 'w', '</w>'), ('l', 'o', 'w', 'e', 'r', '</w>'), ('n', 'e', 'w', 'es', 't', '</w>'), ('w', 'i', 'd', 'es', 't', '</w>')]\n",
+     "vars": [
+      {
+       "n": "corpus",
+       "t": "dict (4)",
+       "v": "{'low': 5, 'lower': 2, 'newest': 6, 'widest': 3}",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "dict (4)",
+       "v": "{('l', 'o', 'w', '</w>'): 5, ('l', 'o', 'w', 'e', 'r', '</w>'): 2, ('n', 'e', 'w', 'e', 's', 't', '</w>'): 6, ('w', 'i'…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Merging a pair glues those two symbols together everywhere they appear next to each other.",
+    "interview": "Each merge adds one token to the vocabulary and shortens sequences. Merges are applied greedily left to right."
+   },
+   "takeaway": "A merge replaces every adjacent occurrence of a pair with one new symbol.",
+   "interview": {
+    "q": "What does one BPE merge step do?",
+    "a": "Finds the most frequent adjacent symbol pair in the corpus and replaces every occurrence with a single new symbol, adding it to the vocabulary."
+   }
+  },
+  {
+   "title": "Merge repeatedly",
+   "code": "merges = []\nfor _ in range(5):\n    pc = pair_counts(words)\n    best = max(pc, key=lambda p: (pc[p], p))\n    words = merge(words, best); merges.append(best)\nprint(merges)\nprint(list(words))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Frequent pieces like \"est</w>\" become single tokens.",
+     "out": "[('t', '</w>'), ('s', 't</w>'), ('e', 'st</w>'), ('o', 'w'), ('l', 'ow')]\n[('low', '</w>'), ('low', 'e', 'r', '</w>'), ('n', 'e', 'w', 'est</w>'), ('w', 'i', 'd', 'est</w>')]\n",
+     "vars": [
+      {
+       "n": "corpus",
+       "t": "dict (4)",
+       "v": "{'low': 5, 'lower': 2, 'newest': 6, 'widest': 3}",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "dict (4)",
+       "v": "{('low', '</w>'): 5, ('low', 'e', 'r', '</w>'): 2, ('n', 'e', 'w', 'est</w>'): 6, ('w', 'i', 'd', 'est</w>'): 3}",
+       "ch": true
+      },
+      {
+       "n": "merges",
+       "t": "list (5)",
+       "v": "[('t', '</w>'), ('s', 't</w>'), ('e', 'st</w>'), ('o', 'w'), ('l', 'ow')]",
+       "ch": true
+      },
+      {
+       "n": "pc",
+       "t": "Counter (11)",
+       "v": "Counter({('l', 'ow'): 7, ('n', 'e'): 6, ('e', 'w'): 6, ('w', 'est</w>'): 6, ('ow', '</w>'): 5, ('w', 'i'): 3, ('i', 'd'…",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "tuple (2)",
+       "v": "('l', 'ow')",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Merge the most common pair into one symbol, recount, and repeat. Common chunks like \"est\" become single tokens.",
+    "interview": "The ordered merge list is the tokenizer. Vocabulary size = base symbols + number of merges, a key hyperparameter (32k-200k in LLMs)."
+   },
+   "takeaway": "BPE's learned merge list, applied in order, is the tokenizer.",
+   "interview": {
+    "q": "How does the vocabulary size of a BPE tokenizer affect a model?",
+    "a": "Larger vocabularies give shorter sequences and better coverage of words but a bigger embedding table and rarer tokens; smaller ones mean longer sequences."
+   }
+  },
+  {
+   "title": "Tokenise a new word",
+   "code": "def encode(word):\n    sym = list(word) + [\"</w>\"]\n    for a, b in merges:\n        i = 0\n        while i < len(sym) - 1:\n            if sym[i] == a and sym[i + 1] == b:\n                sym[i:i + 2] = [a + b]\n            else:\n                i += 1\n    return sym\nprint(encode(\"lowest\"), encode(\"slow\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Unseen words split into known subwords: no unknown tokens.",
+     "out": "['low', 'est</w>'] ['s', 'low', '</w>']\n",
+     "vars": [
+      {
+       "n": "corpus",
+       "t": "dict (4)",
+       "v": "{'low': 5, 'lower': 2, 'newest': 6, 'widest': 3}",
+       "ch": true
+      },
+      {
+       "n": "merges",
+       "t": "list (5)",
+       "v": "[('t', '</w>'), ('s', 't</w>'), ('e', 'st</w>'), ('o', 'w'), ('l', 'ow')]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A new word is split into letters, then the learned merges are applied in order.",
+    "interview": "Apply merges in training order. Unseen words decompose into subwords, which is why BPE handles rare words and typos gracefully."
+   },
+   "takeaway": "Encoding applies learned merges in order; unseen words become known subwords.",
+   "interview": {
+    "q": "How does a subword tokenizer handle a word it has never seen?",
+    "a": "It breaks the word into smaller known pieces (down to characters or bytes) using its merge rules, so nothing is out of vocabulary."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,53 @@
+{
+ "slug": "dates-and-times-in-sql",
+ "part": 10,
+ "order": 4,
+ "title": "Dates and times in SQL",
+ "summary": "Date functions bucket timestamps by day or month, compute differences and shift dates, which nearly every reporting query needs.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Bucket by day and month",
+   "sql": "SELECT DATE(ts) AS day, STRFTIME('%Y-%m', ts) AS month, COUNT(*) AS n\nFROM events\nGROUP BY day\nORDER BY day;",
+   "show": [
+    "events"
+   ],
+   "explain": {
+    "beginner": "DATE cuts the time off; STRFTIME formats a date any way you like, such as year and month.",
+    "interview": "Other engines use DATE_TRUNC('month', ts). Store timestamps in UTC; convert to local time only for display or local-day reports."
+   },
+   "takeaway": "Bucket with DATE / STRFTIME (or DATE_TRUNC elsewhere); store UTC.",
+   "interview": {
+    "q": "How do you count events per month?",
+    "a": "GROUP BY a truncated date: DATE_TRUNC('month', ts) in Postgres or Snowflake, STRFTIME('%Y-%m', ts) in SQLite."
+   }
+  },
+  {
+   "title": "Differences between dates",
+   "sql": "SELECT id, ts,\n       JULIANDAY('2026-12-16') - JULIANDAY(DATE(ts)) AS days_ago\nFROM events\nORDER BY id;",
+   "explain": {
+    "beginner": "Subtracting day numbers gives how many days apart two dates are.",
+    "interview": "Engines differ: DATEDIFF('day', a, b) in Snowflake, b::date - a::date in Postgres, DATE_DIFF in BigQuery. Use a fixed reference date in tests, not \"now\"."
+   },
+   "takeaway": "Date differences use engine-specific functions; fix \"today\" in tests.",
+   "interview": {
+    "q": "How do you find users inactive for 30 days?",
+    "a": "Group by user, take MAX(event time), and keep users whose last activity is more than 30 days before the reference date."
+   }
+  },
+  {
+   "title": "Shift and weekdays",
+   "sql": "SELECT id, DATE(ts) AS day,\n       DATE(ts, '+7 days') AS next_week,\n       CASE STRFTIME('%w', ts) WHEN '0' THEN 'Sun' WHEN '6' THEN 'Sat'\n            ELSE 'weekday' END AS kind\nFROM events;",
+   "explain": {
+    "beginner": "You can add days to a date and check which day of the week it is.",
+    "interview": "Weekday numbering differs by engine (0 = Sunday in SQLite). For calendars with holidays and fiscal periods, join a date dimension instead."
+   },
+   "takeaway": "Shift dates with modifiers or INTERVAL; use a date dimension for business calendars.",
+   "interview": {
+    "q": "Why use a date dimension table instead of date functions?",
+    "a": "It precomputes attributes such as fiscal periods, holidays and week numbers once, keeping queries simple and consistent across engines."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE events (id INTEGER, user_id INTEGER, ts TEXT);\nINSERT INTO events VALUES (1,1,'2026-11-28 09:15:00'),(2,2,'2026-11-30 22:40:00'),(3,1,'2026-12-01 08:05:00'),(4,3,'2026-12-03 14:00:00'),(5,2,'2026-12-15 19:30:00');\n"
+}

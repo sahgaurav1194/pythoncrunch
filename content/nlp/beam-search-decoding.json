@@ -1,0 +1,72 @@
+{
+ "slug": "beam-search-decoding",
+ "part": 1,
+ "order": 5,
+ "title": "Greedy, beam search and sampling",
+ "summary": "Generating text means choosing tokens one at a time. Greedy picks the top token, beam search keeps several partial sentences, and sampling adds controlled randomness.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Greedy decoding",
+   "code": "seq, logp = [\"<s>\"], 0.0\nwhile seq[-1] != \"end\":\n    nxt, pr = max(P[seq[-1]].items(), key=lambda kv: kv[1])\n    seq.append(nxt); logp += math.log(pr)\nprint(seq, round(math.exp(logp), 3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Greedy takes \"the\" (0.5) first and ends with probability 0.2."
+    }
+   ],
+   "explain": {
+    "beginner": "Greedy picks the most likely next word every time.",
+    "interview": "Greedy is fast but myopic: a lower-probability first token can lead to a much better sequence."
+   },
+   "takeaway": "Greedy picks the top token each step and can miss better whole sequences.",
+   "interview": {
+    "q": "Why can greedy decoding miss the most likely sequence?",
+    "a": "It commits to the best token at each step; a slightly less likely early token may lead to much more likely continuations."
+   }
+  },
+  {
+   "title": "Beam search",
+   "code": "beams = [([\"<s>\"], 0.0)]\nfor _ in range(3):\n    cand = []\n    for seq, lp in beams:\n        if seq[-1] == \"end\":\n            cand.append((seq, lp)); continue\n        for w, pr in P[seq[-1]].items():\n            cand.append((seq + [w], lp + math.log(pr)))\n    beams = sorted(cand, key=lambda c: -c[1])[:2]\nfor seq, lp in beams:\n    print(seq, round(math.exp(lp), 3))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Beam width 2 keeps \"a\" alive and finds \"a tiger\" (0.36)."
+    }
+   ],
+   "explain": {
+    "beginner": "Beam search keeps the two best partial sentences at each step, so a good path that starts slower isn't thrown away.",
+    "interview": "Width k trades cost for search quality. Add length normalisation, or longer outputs get penalised. Common in translation and speech; less so for open-ended chat."
+   },
+   "takeaway": "Beam search keeps the top k partial sequences; normalise by length.",
+   "interview": {
+    "q": "Why use length normalisation in beam search?",
+    "a": "Log probabilities add up negatively with each token, so unnormalised beam search favours short outputs; dividing by length (or a penalty) balances this."
+   }
+  },
+  {
+   "title": "Temperature and top-p sampling",
+   "code": "logits = np.log(np.array([0.5, 0.3, 0.15, 0.05]))\nfor T in [0.5, 1.0, 2.0]:\n    p = np.exp(logits / T); p /= p.sum()\n    print(T, p.round(2))\np = np.exp(logits); p /= p.sum()\ncum = np.cumsum(np.sort(p)[::-1])\nprint(\"top-p 0.75 keeps\", int(np.searchsorted(cum, 0.75)) + 1, \"tokens\")\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Low temperature sharpens, high temperature flattens."
+    },
+    {
+     "to": 7,
+     "say": "The two top tokens already cover 80%, so only they can be sampled."
+    }
+   ],
+   "explain": {
+    "beginner": "Temperature controls how adventurous the model is. Top-p keeps only the most likely words that together reach the chosen share (here 75%) of the probability.",
+    "interview": "Divide logits by T before softmax. Top-p (nucleus) adapts the candidate set size; top-k fixes it. Use low T for factual tasks, higher for creative ones."
+   },
+   "takeaway": "Temperature reshapes the distribution; top-p samples from the smallest set covering p.",
+   "interview": {
+    "q": "What do temperature and top-p do?",
+    "a": "Temperature scales logits (lower = more deterministic, higher = more random); top-p restricts sampling to the smallest set of tokens whose cumulative probability exceeds p."
+   }
+  }
+ ],
+ "setup": "import math\nimport numpy as np\nP = {\"<s>\": {\"the\": 0.5, \"a\": 0.4, \"my\": 0.1},\n     \"the\": {\"cat\": 0.4, \"dog\": 0.35, \"end\": 0.25},\n     \"a\": {\"tiger\": 0.9, \"end\": 0.1},\n     \"my\": {\"end\": 1.0}, \"cat\": {\"end\": 1.0}, \"dog\": {\"end\": 1.0},\n     \"tiger\": {\"end\": 1.0}}\n"
+}

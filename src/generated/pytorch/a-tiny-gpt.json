@@ -1,0 +1,340 @@
+{
+ "slug": "a-tiny-gpt",
+ "part": 5,
+ "order": 6,
+ "title": "A tiny GPT from scratch",
+ "summary": "A GPT is token embeddings plus position embeddings, a stack of causal transformer blocks and a linear head that predicts the next token. Here is one small enough to train in seconds.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "The model",
+   "code": "class TinyGPT(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.tok, self.pos = nn.Embedding(V, D), nn.Embedding(T, D)\n        layer = nn.TransformerEncoderLayer(D, 4, 64, batch_first=True,\n                                           dropout=0.0, norm_first=True)\n        self.blocks = nn.TransformerEncoder(layer, 2)\n        self.head = nn.Linear(D, V)\n    def forward(self, idx):\n        t = idx.shape[1]\n        h = self.tok(idx) + self.pos(torch.arange(t))\n        mask = nn.Transformer.generate_square_subsequent_mask(t)\n        return self.head(self.blocks(h, mask=mask, is_causal=True))\nprint(V, sum(p.numel() for p in TinyGPT().parameters()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "11 distinct characters and about 18k parameters.",
+     "out": "11 18315\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'hello world. hello papa. hello world. hello world. hello papa. hello world. hello world.…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (11)",
+       "v": "[' ', '.', 'a', 'd', 'e', 'h', 'l', 'o', 'p', 'r', 'w']",
+       "ch": true
+      },
+      {
+       "n": "stoi",
+       "t": "dict (11)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'd': 3, 'e': 4, 'h': 5, 'l': 6, 'o': 7, 'p': 8, 'r': 9, 'w': 10}",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [760]",
+       "v": "[5, 4, 6, 6, 7, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "int",
+       "v": "11",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      },
+      {
+       "n": "D",
+       "t": "int",
+       "v": "32",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each character becomes a vector, plus a vector for its position. Transformer blocks mix information from earlier characters, and a final layer guesses the next one.",
+    "interview": "The causal mask stops each position from attending to the future. Pre-norm (norm_first) trains more stably. Real GPTs tie embedding and head weights."
+   },
+   "takeaway": "GPT = token + position embeddings, causal transformer blocks, next-token head.",
+   "interview": {
+    "q": "What does the causal mask do in a GPT?",
+    "a": "It blocks attention to later positions, so each token's prediction uses only earlier tokens, matching left-to-right generation."
+   }
+  },
+  {
+   "title": "Train on next-token prediction",
+   "code": "model = TinyGPT()\nopt = torch.optim.AdamW(model.parameters(), lr=3e-3)\nfor step in range(150):\n    ix = torch.randint(0, len(data) - T - 1, (32,))\n    xb = torch.stack([data[i:i + T] for i in ix])\n    yb = torch.stack([data[i + 1:i + T + 1] for i in ix])\n    loss = F.cross_entropy(model(xb).reshape(-1, V), yb.reshape(-1))\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 50 == 0 or step == 149:\n        print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Targets are inputs shifted by one; loss falls fast on this tiny text.",
+     "out": "0 2.957\n50 0.217\n100 0.071\n149 0.063\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'hello world. hello papa. hello world. hello world. hello papa. hello world. hello world.…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (11)",
+       "v": "[' ', '.', 'a', 'd', 'e', 'h', 'l', 'o', 'p', 'r', 'w']",
+       "ch": true
+      },
+      {
+       "n": "stoi",
+       "t": "dict (11)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'd': 3, 'e': 4, 'h': 5, 'l': 6, 'o': 7, 'p': 8, 'r': 9, 'w': 10}",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [760]",
+       "v": "[5, 4, 6, 6, 7, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "int",
+       "v": "11",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      },
+      {
+       "n": "D",
+       "t": "int",
+       "v": "32",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "TinyGPT · 18,315 params",
+       "v": "TinyGPT( (tok): Embedding(11, 32) (pos): Embedding(16, 32) (blocks): TransformerEncoder( (layers): ModuleList( (0-1): 2…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.003",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "149",
+       "ch": true
+      },
+      {
+       "n": "ix",
+       "t": "Tensor int64 [32]",
+       "v": "[20, 653, 512, 739, 386, 343, …]",
+       "ch": true
+      },
+      {
+       "n": "xb",
+       "t": "Tensor int64 [32, 16]",
+       "v": "[2, 8, 2, 1, 0, 5, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "Tensor int64 [32, 16]",
+       "v": "[8, 2, 1, 0, 5, 4, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.06328",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model sees 16 characters and must predict each next character. Its error drops quickly.",
+    "interview": "Cross-entropy over every position at once (teacher forcing). Starting loss ≈ ln(V). AdamW with weight decay is standard."
+   },
+   "takeaway": "Train GPTs with cross-entropy on inputs shifted by one token.",
+   "interview": {
+    "q": "What should a language model's initial loss be?",
+    "a": "About ln(vocabulary size), the loss of a uniform guess; a much higher start suggests an initialisation bug."
+   }
+  },
+  {
+   "title": "Generate",
+   "code": "model.eval()\nidx = torch.tensor([[stoi[c] for c in \"hello \"]])\nwith torch.no_grad():\n    for _ in range(20):\n        logits = model(idx[:, -T:])[:, -1]\n        nxt = logits.argmax(-1, keepdim=True)\n        idx = torch.cat([idx, nxt], dim=1)\nprint(\"\".join(chars[i] for i in idx[0].tolist()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Greedy decoding: append the most likely next character, repeat.",
+     "out": "hello world. hello world. \n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'hello world. hello papa. hello world. hello world. hello papa. hello world. hello world.…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (11)",
+       "v": "[' ', '.', 'a', 'd', 'e', 'h', 'l', 'o', 'p', 'r', 'w']",
+       "ch": true
+      },
+      {
+       "n": "stoi",
+       "t": "dict (11)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'd': 3, 'e': 4, 'h': 5, 'l': 6, 'o': 7, 'p': 8, 'r': 9, 'w': 10}",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [760]",
+       "v": "[5, 4, 6, 6, 7, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "int",
+       "v": "11",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      },
+      {
+       "n": "D",
+       "t": "int",
+       "v": "32",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "TinyGPT · 18,315 params",
+       "v": "TinyGPT( (tok): Embedding(11, 32) (pos): Embedding(16, 32) (blocks): TransformerEncoder( (layers): ModuleList( (0-1): 2…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.003",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "149",
+       "ch": true
+      },
+      {
+       "n": "ix",
+       "t": "Tensor int64 [32]",
+       "v": "[20, 653, 512, 739, 386, 343, …]",
+       "ch": true
+      },
+      {
+       "n": "xb",
+       "t": "Tensor int64 [32, 16]",
+       "v": "[2, 8, 2, 1, 0, 5, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "Tensor int64 [32, 16]",
+       "v": "[8, 2, 1, 0, 5, 4, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.06328",
+       "ch": true
+      },
+      {
+       "n": "idx",
+       "t": "Tensor int64 [1, 26]",
+       "v": "[5, 4, 6, 6, 7, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [1, 11]",
+       "v": "[[14.97, 0.7577, -1.818, -12.58, 1.965, -2.432, -4.176, -1.088, 2.674, 2.854, -1.977]]",
+       "ch": true
+      },
+      {
+       "n": "nxt",
+       "t": "Tensor int64 [1, 1]",
+       "v": "[[0]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Start with \"hello \" and keep adding the most likely next character.",
+    "interview": "Real generation adds a KV cache so past keys and values aren't recomputed, plus sampling (temperature, top-p)."
+   },
+   "takeaway": "Generation loops: predict, append, repeat; KV caching makes it fast.",
+   "interview": {
+    "q": "Why use a KV cache during generation?",
+    "a": "Keys and values for past tokens don't change, so caching them avoids recomputing attention inputs for the whole prefix at every step."
+   }
+  }
+ ],
+ "kind": "code"
+}

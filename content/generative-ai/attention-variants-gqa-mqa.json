@@ -1,0 +1,201 @@
+{
+ "slug": "attention-variants-gqa-mqa",
+ "part": 0,
+ "order": 7,
+ "title": "Multi-query and grouped-query attention",
+ "summary": "Standard multi-head attention gives every head its own keys and values; MQA and GQA share them across heads to shrink the KV cache and speed up decoding.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Three layouts",
+   "scene": {
+    "els": [
+     {
+      "id": "mha",
+      "type": "box",
+      "label": "MHA",
+      "sub": "4 K/V sets",
+      "x": 185,
+      "y": 250.0,
+      "tone": "lav",
+      "w": 165
+     },
+     {
+      "id": "gqa",
+      "type": "box",
+      "label": "GQA",
+      "sub": "2 K/V sets",
+      "x": 360,
+      "y": 250.0,
+      "tone": "lav",
+      "w": 165
+     },
+     {
+      "id": "mqa",
+      "type": "box",
+      "label": "MQA",
+      "sub": "1 K/V set",
+      "x": 535,
+      "y": 250.0,
+      "tone": "lav",
+      "w": 165
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Multi-head attention: each query head has its own key and value head.",
+     "hot": [
+      "mha"
+     ]
+    },
+    {
+     "say": "Grouped-query: groups of query heads share one key-value head.",
+     "hot": [
+      "gqa"
+     ]
+    },
+    {
+     "say": "Multi-query: all heads share a single key-value head.",
+     "hot": [
+      "mqa"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of each attention head keeping its own memory, heads can share memory to save space.",
+    "interview": "GQA (Llama 2 70B, Llama 3, Mistral) keeps quality close to MHA while cutting KV cache size by the group factor. MQA saves most but can lose quality."
+   },
+   "takeaway": "MHA: one K/V per head; GQA: shared per group; MQA: one shared K/V. Sharing shrinks the KV cache.",
+   "interview": {
+    "q": "What problem does grouped-query attention solve?",
+    "a": "During decoding the KV cache for all heads dominates memory and bandwidth; sharing K/V heads across groups shrinks it with little quality loss."
+   }
+  },
+  {
+   "title": "KV cache size",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "KV cache per 8k-token request (illustrative GB)",
+      "items": [
+       [
+        "MHA",
+        4
+       ],
+       [
+        "GQA (8 groups)",
+        0.5
+       ],
+       [
+        "MQA",
+        0.06
+       ]
+      ],
+      "max": 4
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every generated token reads the whole KV cache.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Smaller caches mean more concurrent requests per GPU.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "And faster decoding, which is memory-bandwidth bound.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Less memory per conversation means the same GPU can serve more people at once.",
+    "interview": "KV size = 2 x layers x kv_heads x head_dim x seq_len x bytes. Other levers: KV quantization, sliding-window attention, multi-head latent attention (DeepSeek)."
+   },
+   "takeaway": "KV cache = 2 x layers x kv_heads x head_dim x tokens x bytes; fewer kv_heads, smaller cache.",
+   "interview": {
+    "q": "How do you estimate KV cache memory?",
+    "a": "2 (K and V) x layers x KV heads x head dimension x sequence length x bytes per value, times batch size."
+   }
+  },
+  {
+   "title": "FlashAttention",
+   "scene": {
+    "els": [
+     {
+      "id": "hbm",
+      "type": "box",
+      "label": "GPU HBM",
+      "sub": "slow, big",
+      "x": 272,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 165
+     },
+     {
+      "id": "sram",
+      "type": "box",
+      "label": "On-chip SRAM",
+      "sub": "fast, tiny",
+      "x": 448,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 165
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "Attention in tiles; no full N x N matrix",
+      "tone": "yellow",
+      "w": 400
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Naive attention writes the full N by N score matrix to slow memory.",
+     "hot": [
+      "hbm"
+     ]
+    },
+    {
+     "say": "FlashAttention computes it tile by tile in fast on-chip memory.",
+     "hot": [
+      "sram",
+      "t"
+     ]
+    },
+    {
+     "say": "Exact same result, much less memory traffic, so faster and longer contexts.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "FlashAttention does the same maths in small pieces that fit in the GPU's fastest memory.",
+    "interview": "It is IO-aware: the bottleneck is memory bandwidth, not FLOPs. Memory becomes linear in sequence length. It is exact, unlike sparse or linear attention approximations."
+   },
+   "takeaway": "FlashAttention tiles exact attention in fast memory, cutting memory traffic and use.",
+   "interview": {
+    "q": "Is FlashAttention an approximation?",
+    "a": "No. It computes exact attention, reorganised into tiles with an online softmax so the full score matrix never leaves fast on-chip memory."
+   }
+  }
+ ]
+}

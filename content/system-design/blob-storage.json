@@ -1,0 +1,246 @@
+{
+ "slug": "blob-storage",
+ "part": 9,
+ "order": 8,
+ "title": "Blob and object storage",
+ "summary": "Large files like images, videos and backups go in object storage such as S3, addressed by key, while the database stores only metadata and the key.",
+ "minutes": 4,
+ "steps": [
+  {
+   "title": "Metadata here, bytes there",
+   "scene": {
+    "els": [
+     {
+      "id": "app",
+      "type": "box",
+      "x": 150,
+      "y": 200,
+      "label": "App server",
+      "tone": "blue"
+     },
+     {
+      "id": "db",
+      "type": "box",
+      "x": 420,
+      "y": 100,
+      "label": "Database",
+      "sub": "photo id, owner, key",
+      "tone": "lav",
+      "w": 200
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "x": 420,
+      "y": 300,
+      "label": "Object store",
+      "sub": "photos/2026/abc.jpg",
+      "tone": "yellow",
+      "w": 220
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "db",
+      "id": "app>db"
+     },
+     {
+      "type": "edge",
+      "from": "app",
+      "to": "s3",
+      "id": "app>s3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Databases are bad at storing huge binary files.",
+     "hot": [
+      "db"
+     ]
+    },
+    {
+     "say": "Put the bytes in object storage, keyed by a path.",
+     "hot": [
+      "s3",
+      "app>s3"
+     ]
+    },
+    {
+     "say": "Keep searchable metadata and the key in the database.",
+     "hot": [
+      "app>db"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Store the photo in a giant file locker and write the locker number in your database.",
+    "interview": "Object stores are flat key namespaces with HTTP APIs, 11 nines of durability, cheap tiers and lifecycle rules. They are not file systems: no in-place edits, and listing is slow."
+   },
+   "takeaway": "Bytes go to object storage, metadata and keys to the database.",
+   "interview": {
+    "q": "Why not store images in the database?",
+    "a": "It bloats the database, slows backups and replication, and wastes expensive storage and memory, while object storage is cheaper, more durable and serves bytes directly via CDN."
+   }
+  },
+  {
+   "title": "Uploads that skip your servers",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 110,
+      "y": 200,
+      "label": "Client",
+      "tone": "yellow",
+      "shape": "user"
+     },
+     {
+      "id": "api",
+      "type": "box",
+      "x": 360,
+      "y": 90,
+      "label": "API",
+      "sub": "signs URL",
+      "tone": "lav"
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "x": 360,
+      "y": 310,
+      "label": "Object store",
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "api",
+      "id": "c>api",
+      "label": "1. ask"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s3",
+      "id": "c>s3",
+      "label": "2. PUT file"
+     },
+     {
+      "type": "edge",
+      "from": "s3",
+      "to": "api",
+      "id": "s3>api",
+      "label": "3. event"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client asks the API for a pre-signed upload URL.",
+     "hot": [
+      "c>api",
+      "api"
+     ]
+    },
+    {
+     "say": "It uploads straight to storage, so big files never pass through your servers.",
+     "hot": [
+      "c>s3"
+     ]
+    },
+    {
+     "say": "A storage event tells the backend the upload finished, to start processing.",
+     "hot": [
+      "s3>api"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The server gives the user a one-time pass to upload directly into storage.",
+    "interview": "Pre-signed URLs expire and limit size and type. Use multipart uploads for large files and resumable uploads on mobile. Serve downloads through a CDN, also with signed URLs for private content."
+   },
+   "takeaway": "Use pre-signed URLs so clients upload and download directly; process on storage events.",
+   "interview": {
+    "q": "How do you let users upload 2 GB videos efficiently?",
+    "a": "Issue pre-signed multipart upload URLs so the client uploads parts directly to object storage in parallel and can resume, then trigger processing from the completion event."
+   }
+  },
+  {
+   "title": "Durability and cost",
+   "scene": {
+    "els": [
+     {
+      "id": "st",
+      "type": "box",
+      "label": "Standard",
+      "sub": "hot",
+      "x": 185,
+      "y": 180.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "ia",
+      "type": "box",
+      "label": "Infrequent",
+      "sub": "cheaper",
+      "x": 360,
+      "y": 180.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "ar",
+      "type": "box",
+      "label": "Archive",
+      "sub": "cheapest, slow",
+      "x": 535,
+      "y": 180.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 300,
+      "text": "Data spread over 3+ zones; erasure coded"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Objects are stored redundantly across several data centres.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "Lifecycle rules move old objects to cheaper tiers automatically.",
+     "hot": [
+      "st",
+      "ia",
+      "ar"
+     ]
+    },
+    {
+     "say": "Archive tiers can take hours to restore.",
+     "hot": [
+      "ar"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The store keeps many hidden copies so files are not lost, and old files can move to cheaper shelves.",
+    "interview": "Most object stores now give strong read-after-write consistency (S3 since 2020). Versioning plus object lock protect against accidental deletes and ransomware."
+   },
+   "takeaway": "Object stores are highly durable across zones; use lifecycle tiers and versioning.",
+   "interview": {
+    "q": "How do you protect object storage from accidental deletion?",
+    "a": "Enable versioning, use object lock or retention policies for critical data, restrict delete permissions and replicate to another region or account."
+   }
+  }
+ ]
+}

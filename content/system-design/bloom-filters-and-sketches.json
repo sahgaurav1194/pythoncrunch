@@ -1,0 +1,228 @@
+{
+ "slug": "bloom-filters-and-sketches",
+ "part": 9,
+ "order": 4,
+ "title": "Bloom filters and other sketches",
+ "summary": "Probabilistic structures answer \"have I seen this?\" or \"how many distinct?\" in tiny memory by accepting a small, known error.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A Bloom filter",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 125.0,
+      "y": 100.0,
+      "label": "Bit array (m = 10)",
+      "cols": [
+       "0",
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8",
+       "9"
+      ],
+      "rows": [
+       "bits"
+      ],
+      "values": [
+       [
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ]
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 180,
+      "y": 290,
+      "label": "add('cat')",
+      "sub": "h1=1 h2=4 h3=7",
+      "tone": "blue",
+      "w": 190
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 520,
+      "y": 290,
+      "label": "contains('dog')?",
+      "sub": "h1=1 h2=5 h3=7",
+      "tone": "yellow",
+      "w": 200
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Adding an item sets the bits chosen by k hash functions.",
+     "hot": [
+      "a",
+      "g"
+     ]
+    },
+    {
+     "say": "To check an item, look at its k bits.",
+     "hot": [
+      "q"
+     ]
+    },
+    {
+     "say": "Bit 5 is 0, so dog is definitely not in the set.",
+     "hot": [
+      "q"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A Bloom filter is a row of switches. Adding something flips a few switches on; if any of its switches is off, it was never added.",
+    "interview": "No false negatives, some false positives. Used before expensive lookups: LSM-tree databases skip SSTables, CDNs skip one-hit wonders, crawlers skip seen URLs. Standard Bloom filters can't delete; counting or cuckoo filters can."
+   },
+   "takeaway": "Bloom filter: never a false negative, small tunable false-positive rate, tiny memory.",
+   "interview": {
+    "q": "Can a Bloom filter return a false negative?",
+    "a": "No. If an item was added, all its bits are set. It can return false positives when other items happened to set the same bits."
+   }
+  },
+  {
+   "title": "Tuning the error",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "Bits per item for false-positive rate",
+      "items": [
+       [
+        "10%",
+        4.8
+       ],
+       [
+        "1%",
+        9.6
+       ],
+       [
+        "0.1%",
+        14.4
+       ]
+      ],
+      "max": 15
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "About 10 bits per item gives roughly a 1% false-positive rate.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Each 10x lower error costs about 4.8 more bits per item.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "A billion URLs at 1% fits in about 1.2 GB instead of tens of GB.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "More switches per item means fewer false alarms.",
+    "interview": "Optimal k = (m/n) ln 2. Size the filter from expected item count; overfilling raises the error rate quickly."
+   },
+   "takeaway": "About 10 bits per item gives ~1% false positives; size it from the expected count.",
+   "interview": {
+    "q": "How big is a Bloom filter for 100 million items at 1% error?",
+    "a": "About 9.6 bits per item, so roughly 960 million bits, around 120 MB, with about 7 hash functions."
+   }
+  },
+  {
+   "title": "Counting and frequency sketches",
+   "scene": {
+    "els": [
+     {
+      "id": "hll",
+      "type": "box",
+      "label": "HyperLogLog",
+      "sub": "distinct count",
+      "x": 185,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "cms",
+      "type": "box",
+      "label": "Count-min sketch",
+      "sub": "item frequency",
+      "x": 360,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "td",
+      "type": "box",
+      "label": "t-digest",
+      "sub": "percentiles",
+      "x": 535,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 170
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "HyperLogLog counts distinct users in about 12 KB with around 1% error.",
+     "hot": [
+      "hll"
+     ]
+    },
+    {
+     "say": "Count-min sketch estimates how often each item appears, for heavy hitters.",
+     "hot": [
+      "cms"
+     ]
+    },
+    {
+     "say": "t-digest estimates p99 latency across many servers.",
+     "hot": [
+      "td"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Sketches give close-enough answers about huge streams using very little memory.",
+    "interview": "All are mergeable: compute per shard or per minute and combine, which is why Redis, BigQuery (APPROX_COUNT_DISTINCT) and metrics systems use them."
+   },
+   "takeaway": "HyperLogLog for distinct counts, count-min for frequencies, t-digest for percentiles; all mergeable.",
+   "interview": {
+    "q": "How would you count daily unique visitors across 100 servers cheaply?",
+    "a": "Keep a HyperLogLog per server per day and merge them; each is a few KB and the merged estimate has about 1% error."
+   }
+  }
+ ]
+}

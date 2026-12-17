@@ -1,0 +1,424 @@
+{
+ "slug": "design-a-recommendation-system",
+ "part": 11,
+ "order": 2,
+ "title": "Design a recommendation system",
+ "summary": "A video or product recommender retrieves candidates with collaborative filtering and embeddings, ranks them with a model trained on engagement, and handles cold start and freshness.",
+ "minutes": 7,
+ "steps": [
+  {
+   "title": "Frame it",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 100,
+      "text": "Goal: more satisfied watch time",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 144,
+      "text": "Label: watched > 50% (or liked), per user-item",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 188,
+      "text": "Online: watch time, retention; guardrail: diversity",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 232,
+      "text": "Scale: 100M users, 10M videos, < 200 ms",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The business goal is long-term engagement, not clicks alone.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "The label is a positive interaction such as a meaningful watch.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "Track online watch time and guard diversity and latency.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Before building anything, decide what counts as a good recommendation and how you'll measure it.",
+    "interview": "Clicks alone reward clickbait; combine signals (watch completion, likes, shares, dislikes) into a weighted objective. Implicit feedback is plentiful; explicit ratings are rare."
+   },
+   "takeaway": "Pick a label that reflects real satisfaction, not raw clicks; measure watch time with guardrails.",
+   "interview": {
+    "q": "Why not optimise a recommender purely for click-through rate?",
+    "a": "It rewards clickbait and short-term curiosity; blending completion, likes and long-term retention better matches user satisfaction."
+   }
+  },
+  {
+   "title": "Candidate generation",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 110,
+      "y": 200,
+      "label": "User embedding",
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "cf",
+      "type": "box",
+      "label": "Two-tower ANN",
+      "sub": "similar to history",
+      "x": 380.0,
+      "y": 105,
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "id": "co",
+      "type": "box",
+      "label": "Co-watched",
+      "sub": "item-item",
+      "x": 380.0,
+      "y": 200,
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "id": "tr",
+      "type": "box",
+      "label": "Trending",
+      "sub": "and fresh",
+      "x": 380.0,
+      "y": 295,
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 620,
+      "y": 200,
+      "label": "~2,000",
+      "sub": "candidates",
+      "tone": "yellow"
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "cf",
+      "id": "u>cf"
+     },
+     {
+      "type": "edge",
+      "from": "cf",
+      "to": "m",
+      "id": "cf>m"
+     },
+     {
+      "type": "edge",
+      "from": "co",
+      "to": "m",
+      "id": "co>m"
+     },
+     {
+      "type": "edge",
+      "from": "tr",
+      "to": "m",
+      "id": "tr>m"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A two-tower model embeds users and items into the same space.",
+     "hot": [
+      "u",
+      "cf",
+      "u>cf"
+     ]
+    },
+    {
+     "say": "An approximate nearest-neighbour index finds items close to the user.",
+     "hot": [
+      "cf",
+      "cf>m"
+     ]
+    },
+    {
+     "say": "Other sources add co-watched items and trending content.",
+     "hot": [
+      "co",
+      "tr",
+      "co>m",
+      "tr>m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Several quick methods each suggest a few hundred items, and their lists are combined.",
+    "interview": "Two-tower: user tower (history, context) and item tower (content, ids), trained with in-batch negatives; item vectors indexed in FAISS or ScaNN. Multiple retrieval sources improve coverage."
+   },
+   "takeaway": "Combine several retrieval sources; two-tower embeddings + ANN is the workhorse.",
+   "interview": {
+    "q": "How does a two-tower model serve fast?",
+    "a": "Item embeddings are precomputed and indexed in an ANN index; at request time only the user tower runs and the index returns nearest items in milliseconds."
+   }
+  },
+  {
+   "title": "Ranking and features",
+   "scene": {
+    "els": [
+     {
+      "id": "uf",
+      "type": "box",
+      "label": "User features",
+      "sub": "history, locale",
+      "x": 98,
+      "y": 140.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "itf",
+      "type": "box",
+      "label": "Item features",
+      "sub": "age, topic",
+      "x": 272,
+      "y": 140.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "cx",
+      "type": "box",
+      "label": "Context",
+      "sub": "time, device",
+      "x": 448,
+      "y": 140.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "xf",
+      "type": "box",
+      "label": "Cross",
+      "sub": "user x topic",
+      "x": 622,
+      "y": 140.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "rk",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "Ranker",
+      "sub": "predicts P(watch), P(like)",
+      "tone": "lav",
+      "w": 250
+     },
+     {
+      "type": "edge",
+      "from": "uf",
+      "to": "rk",
+      "id": "uf>rk"
+     },
+     {
+      "type": "edge",
+      "from": "itf",
+      "to": "rk",
+      "id": "itf>rk"
+     },
+     {
+      "type": "edge",
+      "from": "cx",
+      "to": "rk",
+      "id": "cx>rk"
+     },
+     {
+      "type": "edge",
+      "from": "xf",
+      "to": "rk",
+      "id": "xf>rk"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The ranker scores each candidate using user, item, context and cross features.",
+     "hot": [
+      "uf",
+      "itf",
+      "cx",
+      "xf",
+      "rk"
+     ]
+    },
+    {
+     "say": "It predicts several outcomes; a weighted sum gives the final score.",
+     "hot": [
+      "rk"
+     ]
+    },
+    {
+     "say": "Train on logged impressions, with negatives the user saw but skipped.",
+     "hot": [
+      "rk"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The ranker looks at many clues about you, the video and the moment, and predicts how likely you are to enjoy it.",
+    "interview": "Multi-task models (shared bottom, MMoE) predict several engagement types. Watch for position bias in training data; add position as a feature at train time and fix it at serve time."
+   },
+   "takeaway": "Rank with rich features and multi-task predictions; correct for position bias.",
+   "interview": {
+    "q": "What are good negative examples for a ranker?",
+    "a": "Items that were shown (impressed) but not engaged with, rather than random unseen items, plus some random negatives for calibration."
+   }
+  },
+  {
+   "title": "Cold start and freshness",
+   "scene": {
+    "els": [
+     {
+      "id": "nu",
+      "type": "box",
+      "label": "New user",
+      "x": 185,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "ni",
+      "type": "box",
+      "label": "New item",
+      "x": 360,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "fb",
+      "type": "box",
+      "label": "Feedback loop",
+      "x": 535,
+      "y": 170.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "nu2",
+      "type": "box",
+      "label": "Popular + ask",
+      "sub": "interests",
+      "x": 185,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "ni2",
+      "type": "box",
+      "label": "Content features",
+      "sub": "+ explore slot",
+      "x": 360,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "fb2",
+      "type": "box",
+      "label": "Exploration",
+      "sub": "diversity rules",
+      "x": 535,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "nu",
+      "to": "nu2",
+      "id": "nu>nu2"
+     },
+     {
+      "type": "edge",
+      "from": "ni",
+      "to": "ni2",
+      "id": "ni>ni2"
+     },
+     {
+      "type": "edge",
+      "from": "fb",
+      "to": "fb2",
+      "id": "fb>fb2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "New users get popular items and quick onboarding questions.",
+     "hot": [
+      "nu",
+      "nu2",
+      "nu>nu2"
+     ]
+    },
+    {
+     "say": "New items use content embeddings and a small exploration budget.",
+     "hot": [
+      "ni",
+      "ni2",
+      "ni>ni2"
+     ]
+    },
+    {
+     "say": "Exploration and diversity stop the system only showing what it already knows.",
+     "hot": [
+      "fb",
+      "fb2",
+      "fb>fb2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "With no history, the system leans on what's popular and what the item is about, and keeps trying new things.",
+    "interview": "Bandit-style exploration (epsilon or Thompson sampling) for new items; near-real-time feature updates so a trending video gets picked up within minutes."
+   },
+   "takeaway": "Handle cold start with popularity and content features; reserve exploration to avoid feedback loops.",
+   "interview": {
+    "q": "How do you recommend a brand-new video with no views?",
+    "a": "Use content-based embeddings (title, thumbnail, audio, creator) to place it near similar items, and give it a controlled exploration budget to collect engagement data."
+   }
+  }
+ ]
+}

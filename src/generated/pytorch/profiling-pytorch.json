@@ -1,0 +1,184 @@
+{
+ "slug": "profiling-pytorch",
+ "part": 6,
+ "order": 5,
+ "title": "Profiling PyTorch code",
+ "summary": "Before optimising, measure. torch.profiler shows which operators take the time, and simple timing shows the effect of batching and data loading.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Profile a forward pass",
+   "code": "with profile(activities=[ProfilerActivity.CPU]) as prof:\n    for _ in range(5):\n        model(x)\nnames = [e.key for e in prof.key_averages()]\nprint(\"aten::addmm\" in names, \"aten::relu\" in names)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "The profiler records every operator: matrix multiply-add and ReLU.",
+     "out": "True True\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 535,562 params",
+       "v": "Sequential( (0): Linear(in_features=512, out_features=1024, bias=True) (1): ReLU() (2): Linear(in_features=1024, out_fe…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [256, 512]",
+       "v": "[-1.105, 0.1218, 0.8131, 0.722, 2.029, -1.045, …]",
+       "ch": true
+      },
+      {
+       "n": "prof",
+       "t": "profile",
+       "v": "torch.profile",
+       "ch": true
+      },
+      {
+       "n": "names",
+       "t": "list (10)",
+       "v": "['aten::linear', 'aten::t', 'aten::transpose', 'aten::as_strided', 'aten::addmm', 'aten::expand', 'aten::copy_', 'aten:…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The profiler records each low-level operation and how long it takes.",
+    "interview": "key_averages().table(sort_by=\"cpu_time_total\") ranks operators. On GPU add ProfilerActivity.CUDA and export a Chrome trace to see gaps."
+   },
+   "takeaway": "torch.profiler ranks operators by time; start there.",
+   "interview": {
+    "q": "How do you find the bottleneck in a PyTorch model?",
+    "a": "Run torch.profiler over a few steps, sort operators by total time, and check traces for idle gaps from data loading or CPU-GPU syncs."
+   }
+  },
+  {
+   "title": "Matmul dominates",
+   "code": "ev = {e.key: e.cpu_time_total for e in prof.key_averages()}\nmm, relu = ev[\"aten::addmm\"], ev[\"aten::relu\"]\nprint(mm > relu)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "The two matrix multiplies cost far more than the ReLU.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 535,562 params",
+       "v": "Sequential( (0): Linear(in_features=512, out_features=1024, bias=True) (1): ReLU() (2): Linear(in_features=1024, out_fe…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [256, 512]",
+       "v": "[-1.105, 0.1218, 0.8131, 0.722, 2.029, -1.045, …]",
+       "ch": true
+      },
+      {
+       "n": "prof",
+       "t": "profile",
+       "v": "torch.profile",
+       "ch": true
+      },
+      {
+       "n": "ev",
+       "t": "dict (10)",
+       "v": "{'aten::linear': 15557.115999999996, 'aten::t': 156.05699999999896, 'aten::transpose': 63.831999999998374, 'aten::as_st…",
+       "ch": true
+      },
+      {
+       "n": "mm",
+       "t": "float",
+       "v": "1.533e+04",
+       "ch": true
+      },
+      {
+       "n": "relu",
+       "t": "float",
+       "v": "1190",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The big matrix multiplications take most of the time, as you'd expect.",
+    "interview": "Matmul FLOPs = 2·batch·in·out. Element-wise ops are memory-bound; fusing them (torch.compile) helps more than micro-tuning matmuls."
+   },
+   "takeaway": "Matmuls are compute-bound; element-wise ops are memory-bound and benefit from fusion.",
+   "interview": {
+    "q": "Compute-bound vs memory-bound operations?",
+    "a": "Compute-bound ops like large matmuls are limited by arithmetic throughput; memory-bound ops like element-wise activations are limited by reading and writing memory, so fusion helps them."
+   }
+  },
+  {
+   "title": "Common culprits",
+   "code": "tips = {\"data loading\": \"num_workers, pin_memory, prefetch\",\n        \"tiny batches\": \"bigger batch, gradient accumulation\",\n        \"CPU-GPU sync\": \"avoid .item() and print in the loop\",\n        \"Python overhead\": \"torch.compile, fused optimizers\"}\nfor k, v in tips.items():\n    print(f\"{k:16} -> {v}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The usual suspects, in the order to check them.",
+     "out": "data loading     -> num_workers, pin_memory, prefetch\ntiny batches     -> bigger batch, gradient accumulation\nCPU-GPU sync     -> avoid .item() and print in the loop\nPython overhead  -> torch.compile, fused optimizers\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "Sequential · 535,562 params",
+       "v": "Sequential( (0): Linear(in_features=512, out_features=1024, bias=True) (1): ReLU() (2): Linear(in_features=1024, out_fe…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [256, 512]",
+       "v": "[-1.105, 0.1218, 0.8131, 0.722, 2.029, -1.045, …]",
+       "ch": true
+      },
+      {
+       "n": "tips",
+       "t": "dict (4)",
+       "v": "{'data loading': 'num_workers, pin_memory, prefetch', 'tiny batches': 'bigger batch, gradient accumulation', 'CPU-GPU s…",
+       "ch": true
+      },
+      {
+       "n": "k",
+       "t": "str",
+       "v": "'Python overhead'",
+       "ch": true
+      },
+      {
+       "n": "v",
+       "t": "str",
+       "v": "'torch.compile, fused optimizers'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Slow training is usually caused by data loading, small batches, needless syncing or Python overhead.",
+    "interview": "GPU utilisation below ~80% usually means an input pipeline or sync problem, not slow kernels. .item() forces a sync each step."
+   },
+   "takeaway": "Check data loading, batch size, syncs (.item()) and Python overhead before kernels.",
+   "interview": {
+    "q": "Why can calling loss.item() every step slow GPU training?",
+    "a": "It forces the CPU to wait for the GPU to finish (a synchronisation), breaking the asynchronous pipeline."
+   }
+  }
+ ],
+ "kind": "code"
+}

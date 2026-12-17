@@ -1,0 +1,321 @@
+{
+ "slug": "kafka-connect-and-debezium",
+ "part": 9,
+ "order": 1,
+ "title": "Kafka Connect and Debezium",
+ "summary": "Kafka Connect moves data between Kafka and other systems with configuration instead of code; Debezium is a set of connectors that stream database changes from the transaction log.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Sources and sinks",
+   "scene": {
+    "els": [
+     {
+      "id": "db",
+      "type": "box",
+      "label": "Postgres",
+      "x": 60,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "src",
+      "type": "box",
+      "label": "Source",
+      "sub": "connector",
+      "x": 210,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "label": "Kafka",
+      "x": 360,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "snk",
+      "type": "box",
+      "label": "Sink",
+      "sub": "connector",
+      "x": 510,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "label": "S3 / Snowflake",
+      "x": 660,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "db",
+      "to": "src",
+      "id": "db>src"
+     },
+     {
+      "type": "edge",
+      "from": "src",
+      "to": "k",
+      "id": "src>k"
+     },
+     {
+      "type": "edge",
+      "from": "k",
+      "to": "snk",
+      "id": "k>snk"
+     },
+     {
+      "type": "edge",
+      "from": "snk",
+      "to": "s3",
+      "id": "snk>s3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A source connector reads from a system and writes to Kafka topics.",
+     "hot": [
+      "db",
+      "src",
+      "db>src",
+      "src>k"
+     ]
+    },
+    {
+     "say": "A sink connector reads topics and writes to a target.",
+     "hot": [
+      "snk",
+      "s3",
+      "k>snk",
+      "snk>s3"
+     ]
+    },
+    {
+     "say": "Workers run connectors, track offsets and restart failed tasks.",
+     "hot": [
+      "src",
+      "snk"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Connectors are ready-made adapters, so you configure a pipe instead of writing a program.",
+    "interview": "Mention single message transforms (SMTs) for light changes, dead-letter queues for bad records, and distributed mode for fault tolerance. Converters (Avro, JSON, Protobuf) work with a schema registry."
+   },
+   "takeaway": "Kafka Connect: source and sink connectors configured, not coded; offsets and retries handled for you.",
+   "interview": {
+    "q": "What is Kafka Connect for?",
+    "a": "A framework for reliably streaming data between Kafka and external systems with reusable connectors, managing offsets, scaling and fault tolerance through configuration."
+   }
+  },
+  {
+   "title": "Debezium reads the log",
+   "scene": {
+    "els": [
+     {
+      "id": "db",
+      "type": "box",
+      "x": 140,
+      "y": 200,
+      "label": "Postgres",
+      "sub": "WAL",
+      "tone": "blue",
+      "shape": "db"
+     },
+     {
+      "id": "dz",
+      "type": "box",
+      "x": 360,
+      "y": 200,
+      "label": "Debezium",
+      "tone": "lav"
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "x": 590,
+      "y": 200,
+      "label": "orders topic",
+      "tone": "plain",
+      "shape": "queue",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "db",
+      "to": "dz",
+      "id": "db>dz",
+      "label": "reads log"
+     },
+     {
+      "type": "edge",
+      "from": "dz",
+      "to": "k",
+      "id": "dz>k"
+     },
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 330,
+      "text": "{\"op\":\"u\",\"before\":{\"status\":\"new\"},",
+      "anchor": "start",
+      "size": 12
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 356,
+      "text": "\"after\":{\"status\":\"paid\"},\"ts_ms\":...}",
+      "anchor": "start",
+      "size": 12
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Debezium tails the database's write-ahead log, not the tables.",
+     "hot": [
+      "db",
+      "dz",
+      "db>dz"
+     ]
+    },
+    {
+     "say": "Every insert, update and delete becomes an event with before and after values.",
+     "hot": [
+      "k1",
+      "k2",
+      "dz>k"
+     ]
+    },
+    {
+     "say": "No extra load from polling queries, and deletes are captured too.",
+     "hot": [
+      "dz"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Databases keep a diary of every change. Debezium reads that diary and turns each entry into a message.",
+    "interview": "Log-based CDC beats query-based polling: it catches deletes, preserves order per key and adds little load. It starts with an initial snapshot, then streams. Watch for schema changes and replication slot growth in Postgres."
+   },
+   "takeaway": "Debezium turns the database log into change events with before and after values, deletes included.",
+   "interview": {
+    "q": "Why prefer log-based CDC over polling with updated_at?",
+    "a": "It captures deletes and every intermediate change in order, needs no timestamp column, and puts little load on the source, while polling misses deletes and rapid updates."
+   }
+  },
+  {
+   "title": "The outbox pattern",
+   "scene": {
+    "els": [
+     {
+      "id": "svc",
+      "type": "box",
+      "label": "Order service",
+      "x": 185,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "tx",
+      "type": "box",
+      "label": "One transaction",
+      "sub": "orders + outbox",
+      "x": 360,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "dz",
+      "type": "box",
+      "label": "Debezium",
+      "sub": "reads outbox",
+      "x": 535,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "svc",
+      "to": "tx",
+      "id": "svc>tx"
+     },
+     {
+      "type": "edge",
+      "from": "tx",
+      "to": "dz",
+      "id": "tx>dz"
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "x": 600,
+      "y": 300,
+      "label": "order-events topic",
+      "tone": "plain",
+      "shape": "queue",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "dz",
+      "to": "k",
+      "id": "dz>k"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The service writes its row and an event row in the same database transaction.",
+     "hot": [
+      "svc",
+      "tx",
+      "svc>tx"
+     ]
+    },
+    {
+     "say": "Debezium publishes the outbox rows to Kafka.",
+     "hot": [
+      "dz",
+      "k",
+      "tx>dz",
+      "dz>k"
+     ]
+    },
+    {
+     "say": "No dual-write problem: the event exists exactly when the data change commits.",
+     "hot": [
+      "tx"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Writing the message into the same database as the data means you never save one without the other.",
+    "interview": "The outbox pattern solves the dual-write problem (DB commit succeeds, Kafka publish fails, or vice versa) common in microservices. Consumers must still be idempotent."
+   },
+   "takeaway": "Outbox pattern: write data and event in one transaction, let CDC publish the event.",
+   "interview": {
+    "q": "What is the dual-write problem and how does the outbox pattern fix it?",
+    "a": "Writing to a database and a broker separately can leave them inconsistent if one fails. Writing the event to an outbox table in the same transaction and publishing it via CDC makes both happen or neither."
+   }
+  }
+ ]
+}

@@ -1,0 +1,156 @@
+{
+ "slug": "dropout-and-batchnorm-by-hand",
+ "part": 2,
+ "order": 5,
+ "title": "Dropout and batch norm by hand",
+ "summary": "Two layers behave differently in training and inference. Coding them shows why model.eval() matters.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Inverted dropout",
+   "code": "def dropout(x, p, train):\n    if not train:\n        return x\n    mask = (rng.random(x.shape) > p) / (1 - p)\n    return x * mask\nx = np.ones((1, 10))\nprint(dropout(x, 0.5, train=True))\nprint(dropout(np.ones((1000, 100)), 0.5, True).mean().round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Kept units are scaled by 1/(1-p), so the expected value stays 1.",
+     "out": "[[0. 0. 2. 2. 0. 0. 0. 0. 2. 0.]]\n1.0\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "ndarray float64 [1, 10]",
+       "v": "[[1., 1., 1., 1., 1., 1., 1., 1., 1., 1.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Dropout switches off random units during training and boosts the rest, so the average signal stays the same.",
+    "interview": "Inverted dropout scales at train time, so inference is a no-op. Forgetting eval() leaves dropout on and makes predictions noisy."
+   },
+   "takeaway": "Inverted dropout: zero with prob p, scale survivors by 1/(1-p); identity at inference.",
+   "interview": {
+    "q": "Why scale by 1/(1-p) in dropout?",
+    "a": "To keep each unit's expected activation the same during training and inference, so no rescaling is needed at test time."
+   }
+  },
+  {
+   "title": "Batch norm forward",
+   "code": "class BatchNorm:\n    def __init__(self, d, mom=0.9):\n        self.g, self.b = np.ones(d), np.zeros(d)\n        self.rm, self.rv, self.mom = np.zeros(d), np.ones(d), mom\n    def __call__(self, x, train):\n        if train:\n            mu, var = x.mean(0), x.var(0)\n            self.rm = self.mom * self.rm + (1 - self.mom) * mu\n            self.rv = self.mom * self.rv + (1 - self.mom) * var\n        else:\n            mu, var = self.rm, self.rv\n        return self.g * (x - mu) / np.sqrt(var + 1e-5) + self.b\nbn = BatchNorm(3); out = bn(rng.normal(5, 2, (64, 3)), train=True)\nprint(out.mean(0).round(2), out.std(0).round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "Each feature is normalised to mean 0, std 1 using the batch's statistics.",
+     "out": "[ 0. -0. -0.] [1. 1. 1.]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "bn",
+       "t": "BatchNorm",
+       "v": "<__main__.BatchNorm object>",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "ndarray float64 [64, 3]",
+       "v": "[1.826, -2.46, 0.4286, -0.5828, -0.5114, -0.2406, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Batch norm rescales each feature in a batch to average 0 and spread 1, then lets the model learn its own scale and shift.",
+    "interview": "γ and β are learned; running mean/var (EMA) are used at inference. Small batches make batch statistics noisy; use LayerNorm or GroupNorm then."
+   },
+   "takeaway": "Batch norm uses batch stats in training and running averages at inference.",
+   "interview": {
+    "q": "Why does batch norm behave differently at inference?",
+    "a": "At inference there may be a single example, so it uses running averages of mean and variance collected during training instead of batch statistics."
+   }
+  },
+  {
+   "title": "Inference uses running stats",
+   "code": "bn = BatchNorm(1)\nfor _ in range(50):\n    bn(rng.normal(5, 2, (64, 1)), train=True)\nprint(bn.rm.round(2), np.sqrt(bn.rv).round(2))\none = np.array([[7.0]])\nprint(bn(one, train=False).round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Running stats approach mean 5, std 2; a single 7 maps to about 1.",
+     "out": "[5.] [2.04]\n[[0.98]]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "bn",
+       "t": "BatchNorm",
+       "v": "<__main__.BatchNorm object>",
+       "ch": true
+      },
+      {
+       "n": "one",
+       "t": "ndarray float64 [1, 1]",
+       "v": "[[7.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After training, batch norm remembers the typical mean and spread, and uses them for single predictions.",
+    "interview": "Wrong mode at inference is a classic bug: batch stats on a batch of one give zero output. Fine-tuning with frozen BN layers keeps running stats fixed."
+   },
+   "takeaway": "In eval mode, batch norm uses running mean and variance.",
+   "interview": {
+    "q": "What goes wrong if batch norm stays in training mode at inference?",
+    "a": "It normalises using the current batch's statistics, so predictions depend on batch composition, and a batch of one normalises to zero."
+   }
+  }
+ ],
+ "kind": "code"
+}

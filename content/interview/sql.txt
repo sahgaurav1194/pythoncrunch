@@ -423,3 +423,47 @@ GROUP BY c.customer_id, c.cutoff;
 
 Never use whole-history aggregates, and split train and test by cut-off date.
 @ machine-learning/data-leakage
+
+=== 51
+UNION combines result sets and removes duplicate rows, which needs a sort or hash step. UNION ALL keeps every row and is faster, so use it unless you need deduplication. INTERSECT returns rows in both results, EXCEPT rows in the first but not the second. Column counts and types must line up.
+@ sql/union-intersect-except
+
+=== 52
+A view is a saved query that runs every time you select from it, always fresh but no faster. A materialized view stores the query's result, making reads fast, but it must be refreshed (on a schedule or incrementally) and can be stale. Use views for abstraction and access control, materialized views for expensive, repeated aggregations.
+@ sql/views-and-materialized-views
+
+=== 53
+Use conditional aggregation: SELECT key, SUM(CASE WHEN month = 'Jan' THEN amount END) AS jan, SUM(CASE WHEN month = 'Feb' THEN amount END) AS feb FROM t GROUP BY key. It works in every database; some offer a PIVOT keyword. Unpivot with UNION ALL or a lateral VALUES join.
+@ sql/pivoting-with-case
+
+=== 54
+GROUP BY ROLLUP(region, product) returns rows per region and product, subtotals per region and a grand total; GROUPING SETS lists exactly the levels you want and CUBE gives all combinations. The GROUPING() function tells subtotal rows apart from real NULLs. Without ROLLUP (e.g. SQLite), UNION ALL the separate aggregations.
+@ sql/subtotals-and-grand-totals
+
+=== 55
+Use the database's JSON functions: json_extract or the ->> operator to pull a field as text, and json_each (SQLite), jsonb_array_elements (Postgres) or UNNEST/FLATTEN in warehouses to turn arrays into rows. Index frequently filtered JSON fields (generated columns or GIN indexes), and promote stable fields to real columns.
+@ sql/json-in-sql
+
+=== 56
+SELECT customer_id, spend, NTILE(4) OVER (ORDER BY spend DESC) AS quartile FROM customers; NTILE splits ordered rows into n nearly equal buckets. For exact percentile values use PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY spend) where supported, or PERCENT_RANK and CUME_DIST for each row's relative position.
+@ sql/ntile-and-percentiles
+
+=== 57
+Use FIRST_VALUE(item) OVER (PARTITION BY user_id ORDER BY ts) for the first, and LAST_VALUE(item) OVER (PARTITION BY user_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) for the last. The default frame ends at the current row, so LAST_VALUE without the frame just returns the current row.
+@ sql/first-value-last-value
+
+=== 58
+Truncate timestamps to periods for grouping (date_trunc('month', ts) or strftime('%Y-%m', ts)), use date arithmetic for windows (ts >= CURRENT_DATE - INTERVAL '7 days'), and compute differences with date functions. Store timestamps in UTC and convert for reporting. Beware filtering with functions on indexed columns, which can block index use.
+@ sql/dates-and-times-in-sql
+
+=== 59
+A trigger runs automatically on INSERT, UPDATE or DELETE (for audit logs, derived columns); a stored procedure is named server-side logic called explicitly. They keep rules close to data but hide side effects, are harder to test, version and debug, and tie you to one database. Use them sparingly, e.g. for auditing or integrity that must hold for every writer.
+@ sql/triggers-and-procedures
+
+=== 60
+SELECT customer_id FROM orders WHERE month = 'Jan' EXCEPT SELECT customer_id FROM orders WHERE month = 'Feb'. Equivalent: a NOT EXISTS subquery or a LEFT JOIN where the February side IS NULL. Avoid NOT IN with a subquery that can return NULLs, which makes the whole condition unknown.
+@ sql/union-intersect-except
+
+=== 61
+Normalise with TRIM and LOWER, fix characters with REPLACE, extract parts with SUBSTR and INSTR (or SPLIT_PART), match patterns with LIKE or regex functions, and fill blanks with COALESCE or NULLIF(col, ''). Clean in a staging model so every downstream query uses the same rules.
+@ sql/string-functions

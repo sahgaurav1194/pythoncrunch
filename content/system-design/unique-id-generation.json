@@ -1,0 +1,239 @@
+{
+ "slug": "unique-id-generation",
+ "part": 9,
+ "order": 3,
+ "title": "Unique ID generation at scale",
+ "summary": "Distributed systems need unique IDs without one database handing them out; UUIDs, Snowflake-style IDs and ticket ranges each trade size, order and coordination.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Why auto-increment breaks",
+   "scene": {
+    "els": [
+     {
+      "id": "s1",
+      "type": "box",
+      "label": "Shard 1",
+      "sub": "next id 1001",
+      "x": 185,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "label": "Shard 2",
+      "sub": "next id 1001",
+      "x": 360,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "label": "Shard 3",
+      "sub": "next id 1001",
+      "x": 535,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 300,
+      "text": "Three shards, three rows with id 1001"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each shard counting on its own produces duplicates.",
+     "hot": [
+      "s1",
+      "s2",
+      "s3",
+      "t"
+     ]
+    },
+    {
+     "say": "One central counter is a bottleneck and single point of failure.",
+     "hot": [
+      "s2"
+     ]
+    },
+    {
+     "say": "We need IDs that are unique without coordination.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If every machine counts from 1 on its own, they will hand out the same numbers.",
+    "interview": "Requirements to clarify: uniqueness, roughly time-sortable, 64-bit fits in a BIGINT, throughput (for example 10k/s per node), no single point of failure."
+   },
+   "takeaway": "Per-shard counters collide and a single counter bottlenecks; generate IDs without coordination.",
+   "interview": {
+    "q": "Why not use database auto-increment in a sharded system?",
+    "a": "Each shard would issue the same values, and a single central sequence becomes a throughput bottleneck and single point of failure."
+   }
+  },
+  {
+   "title": "Snowflake IDs",
+   "scene": {
+    "els": [
+     {
+      "id": "ts",
+      "type": "box",
+      "label": "41 bits",
+      "sub": "timestamp ms",
+      "x": 98,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "dc",
+      "type": "box",
+      "label": "10 bits",
+      "sub": "machine id",
+      "x": 272,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "sq",
+      "type": "box",
+      "label": "12 bits",
+      "sub": "sequence",
+      "x": 448,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 140
+     },
+     {
+      "id": "sg",
+      "type": "box",
+      "label": "1 bit",
+      "sub": "sign",
+      "x": 622,
+      "y": 180.0,
+      "tone": "lav",
+      "w": 140
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The top bits are a millisecond timestamp, so IDs sort by time.",
+     "hot": [
+      "ts"
+     ]
+    },
+    {
+     "say": "Machine id bits keep different nodes from colliding.",
+     "hot": [
+      "dc"
+     ]
+    },
+    {
+     "say": "A per-millisecond sequence allows 4,096 IDs per ms per machine.",
+     "hot": [
+      "sq"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A Snowflake ID packs the time, the machine number and a counter into one 64-bit number.",
+    "interview": "41 bits of ms is about 69 years from a custom epoch. Watch for clock skew: if the clock moves backwards, wait or refuse. ULID and UUIDv7 give similar time-ordered IDs in 128 bits."
+   },
+   "takeaway": "Snowflake = timestamp + machine id + sequence in 64 bits: unique, time-sortable, no coordination.",
+   "interview": {
+    "q": "What happens if a Snowflake generator's clock goes backwards?",
+    "a": "It could reuse IDs, so implementations detect it and wait until the clock passes the last timestamp, or fail the request."
+   }
+  },
+  {
+   "title": "Comparing options",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "label": "UUIDv4",
+      "sub": "128-bit random",
+      "x": 98,
+      "y": 180.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "u7",
+      "type": "box",
+      "label": "UUIDv7 / ULID",
+      "sub": "time-ordered",
+      "x": 272,
+      "y": 180.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "sf",
+      "type": "box",
+      "label": "Snowflake",
+      "sub": "64-bit",
+      "x": 448,
+      "y": 180.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "tk",
+      "type": "box",
+      "label": "Ticket server",
+      "sub": "ranges",
+      "x": 622,
+      "y": 180.0,
+      "tone": "blue",
+      "w": 150
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Random UUIDs need no coordination but are large and scatter index inserts.",
+     "hot": [
+      "u"
+     ]
+    },
+    {
+     "say": "Time-ordered UUIDv7 or ULID keep inserts in order.",
+     "hot": [
+      "u7"
+     ]
+    },
+    {
+     "say": "Snowflake fits in 64 bits; ticket servers hand out ranges of numbers to each node.",
+     "hot": [
+      "sf",
+      "tk"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Different ID schemes trade size, ordering and how much the machines need to talk to each other.",
+    "interview": "Random keys hurt B-tree locality in databases. Range allocation (each node takes 1,000 IDs at a time from a DB) is simple and dense but needs that central store."
+   },
+   "takeaway": "Prefer time-ordered IDs (Snowflake, UUIDv7) for databases; random UUIDs fragment indexes.",
+   "interview": {
+    "q": "Why can random UUID primary keys slow a database?",
+    "a": "Inserts land at random places in the B-tree index, causing page splits and poor cache locality; time-ordered IDs append at the end."
+   }
+  }
+ ]
+}

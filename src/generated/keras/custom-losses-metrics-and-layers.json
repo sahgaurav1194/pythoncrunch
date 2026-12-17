@@ -1,0 +1,183 @@
+{
+ "slug": "custom-losses-metrics-and-layers",
+ "part": 1,
+ "order": 4,
+ "title": "Custom losses, metrics and layers",
+ "summary": "When built-ins don't fit, write your own: a loss is a function of (y_true, y_pred), a metric keeps state across batches, and a layer owns weights.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "A custom loss",
+   "code": "def huber(y_true, y_pred, delta=1.0):\n    err = y_true - y_pred\n    small = ops.abs(err) <= delta\n    quad = 0.5 * ops.square(err)\n    lin = delta * (ops.abs(err) - 0.5 * delta)\n    return ops.mean(ops.where(small, quad, lin), axis=-1)\nyt = np.array([[0.0], [0.0]]); yp = np.array([[0.5], [3.0]])\nprint(np.round(ops.convert_to_numpy(huber(yt, yp)), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Squared for small errors, linear for big ones: robust to outliers.",
+     "out": "[0.125 2.5  ]\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "ndarray float32 [256, 4]",
+       "v": "[0.5488, 0.7152, 0.6028, 0.5449, 0.4237, 0.6459, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float32 [256]",
+       "v": "[1.154, 2.126, 2.279, -0.8862, 1.454, 2.053, …]",
+       "ch": true
+      },
+      {
+       "n": "yt",
+       "t": "ndarray float64 [2, 1]",
+       "v": "[[0.], [0.]]",
+       "ch": true
+      },
+      {
+       "n": "yp",
+       "t": "ndarray float64 [2, 1]",
+       "v": "[[0.5], [3.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Huber loss acts like squared error for small mistakes and like absolute error for big ones, so outliers don't dominate.",
+    "interview": "Use keras.ops so the loss works on any backend (TensorFlow, JAX, PyTorch). Return per-sample losses; Keras averages and applies sample weights."
+   },
+   "takeaway": "A custom loss is fn(y_true, y_pred) written with keras.ops, returning per-sample values.",
+   "interview": {
+    "q": "Why use Huber loss instead of MSE?",
+    "a": "It's quadratic for small errors and linear for large ones, so it's less sensitive to outliers while staying smooth near zero."
+   }
+  },
+  {
+   "title": "A stateful metric",
+   "code": "class MaxAbsError(keras.metrics.Metric):\n    def __init__(self, name=\"max_abs_err\", **kw):\n        super().__init__(name=name, **kw)\n        self.worst = self.add_variable(shape=(), initializer=\"zeros\")\n    def update_state(self, y_true, y_pred, sample_weight=None):\n        m = ops.max(ops.abs(y_true - y_pred))\n        self.worst.assign(ops.maximum(self.worst, m))\n    def result(self):\n        return self.worst\n    def reset_state(self):\n        self.worst.assign(0.0)\nm = MaxAbsError(); m.update_state(yt, yp); m.update_state(yt, yt)\nprint(float(m.result()))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "State persists across batches: the worst error so far is 3.0.",
+     "out": "3.0\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "ndarray float32 [256, 4]",
+       "v": "[0.5488, 0.7152, 0.6028, 0.5449, 0.4237, 0.6459, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float32 [256]",
+       "v": "[1.154, 2.126, 2.279, -0.8862, 1.454, 2.053, …]",
+       "ch": true
+      },
+      {
+       "n": "yt",
+       "t": "ndarray float64 [2, 1]",
+       "v": "[[0.], [0.]]",
+       "ch": true
+      },
+      {
+       "n": "yp",
+       "t": "ndarray float64 [2, 1]",
+       "v": "[[0.5], [3.]]",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "MaxAbsError",
+       "v": "<MaxAbsError name=max_abs_err>",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A metric remembers values across batches, so it can report the worst error over a whole epoch.",
+    "interview": "Metrics hold variables updated per batch; result() reads them and reset_state() clears them each epoch. Averaging per-batch values is wrong for non-additive metrics like AUC."
+   },
+   "takeaway": "Stateful metrics accumulate across batches; reset each epoch.",
+   "interview": {
+    "q": "Why are metrics stateful classes rather than functions?",
+    "a": "Many metrics (precision, AUC, max error) can't be computed by averaging per-batch values, so they accumulate counts or state across batches."
+   }
+  },
+  {
+   "title": "A custom layer with weights",
+   "code": "class Scale(layers.Layer):\n    def build(self, input_shape):\n        self.w = self.add_weight(shape=(input_shape[-1],),\n                                 initializer=\"ones\", name=\"w\")\n    def call(self, x):\n        return x * self.w\nmodel = keras.Sequential([keras.Input((4,)), Scale(), layers.Dense(1)])\nmodel.compile(\"adam\", loss=\"huber\")\nmodel.fit(X, y, epochs=40, verbose=0)\nprint([w.name for w in model.layers[0].weights], model.count_params())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "build creates weights once the input shape is known; they train normally.",
+     "out": "['w'] 9\n",
+     "vars": [
+      {
+       "n": "X",
+       "t": "ndarray float32 [256, 4]",
+       "v": "[0.5488, 0.7152, 0.6028, 0.5449, 0.4237, 0.6459, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float32 [256]",
+       "v": "[1.154, 2.126, 2.279, -0.8862, 1.454, 2.053, …]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 9 params",
+       "v": "2 layers",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A layer creates its weights in build, when it first sees the input size, and uses them in call.",
+    "interview": "Lazy build means you don't need input sizes up front. Implement get_config for saving. add_weight registers trainable variables automatically."
+   },
+   "takeaway": "Layers create weights in build() and compute in call(); add get_config to save them.",
+   "interview": {
+    "q": "Why do Keras layers create weights in build() rather than __init__()?",
+    "a": "build runs when the input shape is first known, so the layer can size its weights without the user specifying input dimensions."
+   }
+  }
+ ],
+ "kind": "code"
+}

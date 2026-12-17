@@ -1,0 +1,55 @@
+{
+ "slug": "triggers-and-procedures",
+ "part": 10,
+ "order": 10,
+ "title": "Triggers and stored procedures",
+ "summary": "Triggers run SQL automatically when rows change, for audit logs or derived values; stored procedures package logic in the database. Both are powerful and easy to overuse.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "An audit trigger",
+   "sql": "CREATE TRIGGER log_balance AFTER UPDATE OF balance ON accounts\nBEGIN\n  INSERT INTO audit VALUES (OLD.id, OLD.balance, NEW.balance);\nEND;\nUPDATE accounts SET balance = balance - 100 WHERE id = 1;\nSELECT * FROM audit;",
+   "show": [
+    "accounts",
+    "audit"
+   ],
+   "explain": {
+    "beginner": "A trigger is a rule: whenever a balance changes, write the old and new values to the audit table.",
+    "interview": "OLD and NEW refer to the row before and after. Triggers fire in the same transaction, so the audit row commits or rolls back with the change."
+   },
+   "takeaway": "Triggers react to INSERT, UPDATE or DELETE in the same transaction; OLD and NEW hold row versions.",
+   "interview": {
+    "q": "What are triggers good for?",
+    "a": "Audit trails, enforcing complex invariants, maintaining derived columns or summary tables, and change capture in some systems."
+   }
+  },
+  {
+   "title": "Guard rules",
+   "sql": "CREATE TRIGGER no_overdraft BEFORE UPDATE OF balance ON accounts\nWHEN NEW.balance < 0\nBEGIN\n  SELECT RAISE(ABORT, 'insufficient funds');\nEND;\nUPDATE accounts SET balance = balance - 1000 WHERE id = 2;",
+   "expectError": true,
+   "explain": {
+    "beginner": "This trigger refuses any update that would make a balance negative.",
+    "interview": "A CHECK (balance >= 0) constraint is simpler for single-row rules; use triggers for rules spanning tables."
+   },
+   "takeaway": "Prefer CHECK constraints for simple rules; triggers for cross-table rules.",
+   "interview": {
+    "q": "CHECK constraint or trigger for \"balance can't go negative\"?",
+    "a": "A CHECK constraint: it is declarative, faster and visible in the schema; triggers are for rules a constraint can't express."
+   }
+  },
+  {
+   "title": "Procedures and the trade-off",
+   "sql": "SELECT owner, balance FROM accounts ORDER BY id;",
+   "explain": {
+    "beginner": "Stored procedures (in Postgres, SQL Server, Snowflake) bundle several statements into one callable routine, like transfer(from, to, amount).",
+    "interview": "Pros: fewer round trips, logic near data, permissions. Cons: hidden behaviour, hard to test and version, vendor lock-in. Many teams keep business logic in application code and use procedures for data-heavy batch work. SQLite has no procedures."
+   },
+   "takeaway": "Procedures and triggers hide logic in the database: use them deliberately, version and test them.",
+   "interview": {
+    "q": "What are the downsides of heavy trigger and procedure use?",
+    "a": "Hidden side effects, harder debugging and testing, migration and versioning pain, performance surprises and vendor lock-in."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT, balance INTEGER);\nINSERT INTO accounts VALUES (1,'Ana',500),(2,'Raj',300);\nCREATE TABLE audit (account_id INTEGER, old_balance INTEGER, new_balance INTEGER);\n"
+}

@@ -11,4 +11,5 @@ export const PARTS: Record<number, string> = {
   8: 'Concurrency',
   9: 'Data structures and complexity',
   10: 'Idioms and interview patterns',
+  11: 'Standard library in practice',
 };

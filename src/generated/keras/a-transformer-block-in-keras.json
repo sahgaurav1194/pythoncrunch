@@ -1,0 +1,175 @@
+{
+ "slug": "a-transformer-block-in-keras",
+ "part": 4,
+ "order": 5,
+ "title": "A transformer block in Keras",
+ "summary": "A transformer encoder block is multi-head self-attention plus a feed-forward network, each wrapped with a residual connection and layer normalisation.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Multi-head attention",
+   "code": "x = np.random.rand(2, 5, 16).astype(\"float32\")\nmha = layers.MultiHeadAttention(num_heads=4, key_dim=4)\nout, scores = mha(x, x, return_attention_scores=True)\nprint(out.shape, scores.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Output keeps (batch, tokens, dim); scores are (batch, heads, tokens, tokens).",
+     "out": "(2, 5, 16) (2, 4, 5, 5)\n",
+     "vars": [
+      {
+       "n": "x",
+       "t": "ndarray float32 [2, 5, 16]",
+       "v": "[0.5488, 0.7152, 0.6028, 0.5449, 0.4237, 0.6459, …]",
+       "ch": true
+      },
+      {
+       "n": "mha",
+       "t": "Layer MultiHeadAttention",
+       "v": "multi_head_attention",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [2, 5, 16]",
+       "v": "[0.1629, -0.1076, -0.7029, -0.4415, 0.2198, -0.3833, …]",
+       "ch": true
+      },
+      {
+       "n": "scores",
+       "t": "Tensor float32 [2, 4, 5, 5]",
+       "v": "[0.2845, 0.1974, 0.2348, 0.1491, 0.1342, 0.2573, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Self-attention lets every token look at every other token. Four heads look in four different ways.",
+    "interview": "Q, K, V projections per head; softmax(QKᵀ/√d)V; heads concatenated and projected. Pass use_causal_mask=True for decoders."
+   },
+   "takeaway": "MultiHeadAttention(x, x) is self-attention; scores are heads × tokens × tokens.",
+   "interview": {
+    "q": "Why use multiple attention heads?",
+    "a": "Each head learns its own projections, so different heads can attend to different relationships (syntax, position, meaning) in parallel."
+   }
+  },
+  {
+   "title": "The block",
+   "code": "class EncoderBlock(layers.Layer):\n    def __init__(self, dim, heads, ff):\n        super().__init__()\n        self.att = layers.MultiHeadAttention(heads, dim // heads)\n        self.ff = keras.Sequential([layers.Dense(ff, activation=\"gelu\"),\n                                    layers.Dense(dim)])\n        self.n1 = layers.LayerNormalization()\n        self.n2 = layers.LayerNormalization()\n    def call(self, x):\n        x = x + self.att(self.n1(x), self.n1(x))\n        return x + self.ff(self.n2(x))\nblk = EncoderBlock(16, 4, 32)\nprint(blk(np.random.rand(2, 5, 16).astype(\"float32\")).shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "Pre-norm residual block: shape in equals shape out, so blocks stack.",
+     "out": "(2, 5, 16)\n",
+     "vars": [
+      {
+       "n": "blk",
+       "t": "Layer EncoderBlock",
+       "v": "encoder_block",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The block mixes tokens with attention, then processes each token with a small network. Adding the input back (residual) helps training.",
+    "interview": "Pre-norm (norm before each sublayer) trains more stably than the original post-norm. Same in/out shape lets you stack N blocks."
+   },
+   "takeaway": "Encoder block = residual(attention) + residual(feed-forward), with layer norms.",
+   "interview": {
+    "q": "Why do transformer blocks use residual connections?",
+    "a": "They give gradients a direct path through deep stacks and let each block learn a refinement of its input, making very deep models trainable."
+   }
+  },
+  {
+   "title": "Classify sequences",
+   "code": "inp = keras.Input((10,), dtype=\"int32\")\nh = layers.Embedding(50, 16)(inp)\nh = h + layers.Embedding(10, 16)(keras.ops.arange(10))\nh = EncoderBlock(16, 4, 32)(h)\nh = layers.GlobalAveragePooling1D()(h)\nout = layers.Dense(2, activation=\"softmax\")(h)\nmodel = keras.Model(inp, out)\nX = np.random.randint(0, 50, (200, 10)); y = (X[:, 0] > 25).astype(int)\nmodel.compile(\"adam\", \"sparse_categorical_crossentropy\",\n              metrics=[\"accuracy\"])\nh = model.fit(X, y, epochs=15, verbose=0)\nprint(round(h.history[\"accuracy\"][-1], 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Token + position embeddings, one block, pooling, then a classifier.",
+     "out": "0.95\n",
+     "vars": [
+      {
+       "n": "inp",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "h",
+       "t": "History",
+       "v": "{'accuracy': [0.435, 0.61, 0.63, 0.705, 0.735, 0.735, 0.76, 0.795, 0.815, 0.825, 0.85, 0.875, 0.89, 0.905, 0.955], 'los…",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 3,058 params",
+       "v": "5 layers",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray int64 [200, 10]",
+       "v": "[44, 47, 0, 3, 3, 39, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [200]",
+       "v": "[1, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Turn tokens and positions into vectors, run one block, average over tokens and classify.",
+    "interview": "Attention is order-blind, so position embeddings are required. For long sequences, cost grows with tokens squared."
+   },
+   "takeaway": "Add position embeddings; pool the block's output for sequence classification.",
+   "interview": {
+    "q": "Why does a transformer need positional information?",
+    "a": "Self-attention treats inputs as a set, so without position embeddings it can't tell token order."
+   }
+  }
+ ],
+ "kind": "code"
+}

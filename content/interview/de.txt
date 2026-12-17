@@ -134,3 +134,79 @@ WHERE excluded.updated_at > target.updated_at;
 ```
 The WHERE guard keeps replays and out-of-order loads from overwriting newer rows. Warehouses use MERGE INTO with the same condition.
 @ sql/incremental-loads-with-upsert
+
+=== 31
+Hadoop made it practical to store and process data too big for one machine on clusters of cheap commodity servers. HDFS stores files as replicated blocks across nodes, YARN schedules work on the cluster, and MapReduce runs batch jobs that move computation to where the data lives instead of shipping data around. Hive, HBase and later Spark built on top.
+@ data-engineering/the-hadoop-idea
+
+=== 32
+HDFS splits a file into large blocks (128 MB by default) and stores each block on several DataNodes, three copies by default, placed across racks so one rack failure can't lose all copies. When a node dies, the NameNode notices missing heartbeats and re-replicates its blocks from surviving copies.
+@ data-engineering/hdfs-blocks-and-replication
+
+=== 33
+The NameNode keeps the filesystem namespace and block locations in memory and tells clients which DataNodes hold each block; DataNodes store the data and send heartbeats. Early Hadoop had one NameNode, a single point of failure, and its memory limits the number of files (the small-files problem). HDFS HA adds a standby NameNode with shared edit logs and ZooKeeper failover.
+@ data-engineering/namenode-and-datanodes
+
+=== 34
+Mappers read input splits and emit (word, 1) for each word, optionally pre-summed by a combiner. The shuffle sorts and groups pairs by key and sends each key to one reducer, which sums the counts and writes the result. Intermediate results go to disk between stages, which is why MapReduce is reliable but slow for iterative work.
+@ data-engineering/mapreduce-step-by-step
+
+=== 35
+YARN is Hadoop's cluster resource manager. The ResourceManager allocates containers (CPU and memory) on NodeManagers; each application gets an ApplicationMaster that requests containers and tracks its tasks. Separating resource management from MapReduce let other engines like Spark and Tez share the same cluster.
+@ data-engineering/yarn-resource-manager
+
+=== 36
+Hive keeps table definitions in a metastore that maps tables, columns and partitions to directories of files in HDFS or object storage. Queries are compiled into MapReduce, Tez or Spark jobs, and the schema is applied when reading (schema on read). The Hive metastore became the standard catalog that Spark, Trino and Iceberg still use.
+@ data-engineering/hive-tables-on-hdfs
+
+=== 37
+HBase is a wide-column store on HDFS for fast random reads and writes by row key, like user profiles or time series lookups. Hive tables suit large batch scans and aggregations. Row-key design is everything in HBase: avoid hotspotting by salting or hashing sequential keys.
+@ data-engineering/hbase-and-the-hadoop-ecosystem
+
+=== 38
+Spark keeps intermediate data in memory and offers DataFrame and SQL APIs, making iterative and interactive work far faster and simpler than chained MapReduce jobs. Cloud object storage (S3, GCS, ADLS) separated storage from compute, so clusters could be sized per job and shut down, instead of running large always-on HDFS clusters.
+@ data-engineering/from-hadoop-to-spark-and-cloud
+
+=== 39
+Inmon builds a normalised enterprise warehouse first and derives data marts from it. Kimball builds business-process star schemas (facts and conformed dimensions) directly for analytics. Data Vault models hubs (business keys), links (relationships) and satellites (history) for auditable, easily extended raw layers, usually with star schemas on top for reporting.
+@ data-engineering/inmon-kimball-and-data-vault
+
+=== 40
+Parquet stores data by column within row groups, so queries read only the columns they need and compress well with dictionary and run-length encoding. Each column chunk keeps min/max statistics, letting engines skip row groups that can't match a filter (predicate pushdown). Sorting data on common filter columns makes skipping much more effective.
+@ data-engineering/parquet-inside
+
+=== 41
+Avro is row-based with an embedded schema and strong schema-evolution rules, ideal for Kafka messages and write-heavy pipelines. Parquet and ORC are columnar for analytics; Parquet is the most widely supported, ORC is strong in the Hive ecosystem. Evolve schemas compatibly: add fields with defaults, don't change types or reuse names.
+@ data-engineering/avro-orc-and-schema-evolution
+
+=== 42
+A dbt model is a SELECT that dbt materialises as a view, table or incremental table, with ref() building the dependency graph. Tests like unique, not_null, accepted_values and relationships run as queries that must return zero rows. Incremental models process only new rows using an is_incremental() filter and a unique_key to merge updates.
+@ data-engineering/dbt-models-tests-and-incremental
+
+=== 43
+Trino is a distributed SQL query engine that reads data where it lives (Hive/Iceberg tables on object storage, databases, Kafka) through connectors, using a coordinator and workers with in-memory pipelined execution. It suits interactive analytics and federated queries across sources; very long batch transformations often fit Spark better.
+@ data-engineering/query-engines-trino-and-presto
+
+=== 44
+Debezium runs as a Kafka Connect source connector that reads a database's transaction log (binlog, WAL) and emits insert, update and delete events to Kafka topics, with before and after row images. Sink connectors then write those events to warehouses, lakes or search indexes. Log-based CDC captures every change, including deletes, with low load on the source.
+@ data-engineering/kafka-connect-and-debezium
+
+=== 45
+Data mesh is an organisational approach where domain teams own and publish their data as products with clear owners, SLAs and documentation, built on a self-serve data platform, under federated governance standards. It addresses central-team bottlenecks in large organisations; it adds coordination cost and suits mature, multi-domain companies.
+@ data-engineering/data-mesh
+
+=== 46
+Reverse ETL syncs modelled data from the warehouse back into operational systems like CRMs, ad platforms and support tools, so teams act on metrics such as churn risk or lifetime value. It needs idempotent upserts, field mapping, rate-limit handling and monitoring like any pipeline.
+@ data-engineering/reverse-etl-and-serving
+
+=== 47
+First attribute cost by team, pipeline and query. Then reduce scanned data (partitioning, clustering, selecting columns, incremental models), right-size and auto-suspend warehouses and clusters, use spot instances for batch, move cold data to cheaper storage tiers, and delete unused tables and duplicate pipelines. Set budgets and alerts so costs stay visible.
+@ data-engineering/data-platform-costs
+
+=== 48
+Storage: S3, GCS, ADLS. Warehouses: Redshift, BigQuery, Synapse (plus Snowflake and Databricks on all three). Streaming: Kinesis or MSK, Pub/Sub, Event Hubs. Spark: EMR or Glue, Dataproc, Databricks or Synapse Spark. Orchestration: MWAA, Cloud Composer, Data Factory. The concepts transfer even when names change.
+@ data-engineering/cloud-data-services-map
+
+=== 49
+An OLAP cube organises measures (revenue, count) by dimensions (time, region, product) with operations like roll-up, drill-down, slice and dice. Modern warehouses compute most aggregations on the fly, but materialised aggregate tables or views still help dashboards that hit the same heavy queries many times.
+@ data-engineering/olap-cubes-and-aggregates

@@ -1,0 +1,309 @@
+{
+ "slug": "avro-orc-and-schema-evolution",
+ "part": 8,
+ "order": 4,
+ "title": "Avro, ORC and schema evolution",
+ "summary": "Avro is a compact row format with a schema, ideal for messages and streaming; ORC is Parquet's columnar cousin. Schema rules decide which changes are safe.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Pick the format by job",
+   "scene": {
+    "els": [
+     {
+      "id": "av",
+      "type": "box",
+      "label": "Avro",
+      "sub": "row, schema in header",
+      "x": 185,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "pq",
+      "type": "box",
+      "label": "Parquet",
+      "sub": "columnar",
+      "x": 360,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "orc",
+      "type": "box",
+      "label": "ORC",
+      "sub": "columnar, Hive",
+      "x": 535,
+      "y": 170.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "Kafka messages,",
+      "sub": "write-heavy",
+      "x": 185,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "label": "Lake and warehouse",
+      "sub": "analytics",
+      "x": 360,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "o2",
+      "type": "box",
+      "label": "Hive-heavy",
+      "sub": "stacks",
+      "x": 535,
+      "y": 300.0,
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "av",
+      "to": "a2",
+      "id": "av>a2"
+     },
+     {
+      "type": "edge",
+      "from": "pq",
+      "to": "p2",
+      "id": "pq>p2"
+     },
+     {
+      "type": "edge",
+      "from": "orc",
+      "to": "o2",
+      "id": "orc>o2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Avro writes whole records fast and carries its schema: great for Kafka and landing zones.",
+     "hot": [
+      "av",
+      "a2",
+      "av>a2"
+     ]
+    },
+    {
+     "say": "Parquet is the default for analytics on lakes.",
+     "hot": [
+      "pq",
+      "p2",
+      "pq>p2"
+     ]
+    },
+    {
+     "say": "ORC does the same job and is common in Hive-centred stacks.",
+     "hot": [
+      "orc",
+      "o2",
+      "orc>o2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Use a row format when you write records one at a time, a column format when you read lots of rows to compute totals.",
+    "interview": "JSON and CSV have no enforced schema and parse slowly; Avro and Protobuf give compact, typed rows; Parquet and ORC give columnar scans. A common pattern: Avro in Kafka, Parquet in the lake."
+   },
+   "takeaway": "Avro or Protobuf for messages and writes, Parquet or ORC for analytical scans.",
+   "interview": {
+    "q": "Why use Avro for Kafka and Parquet for the lake?",
+    "a": "Avro serializes single records compactly with a schema, suiting streams; Parquet's columnar layout suits large analytical scans and compression."
+   }
+  },
+  {
+   "title": "Safe and unsafe changes",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Add field",
+      "sub": "with a default",
+      "x": 272,
+      "y": 120.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Remove field",
+      "sub": "that had a default",
+      "x": 448,
+      "y": 120.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "id": "n",
+      "type": "box",
+      "label": "Rename field",
+      "x": 272,
+      "y": 270.0,
+      "tone": "red",
+      "w": 200
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Change int",
+      "sub": "to string",
+      "x": 448,
+      "y": 270.0,
+      "tone": "red",
+      "w": 200
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Adding a field with a default lets new readers read old data.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Removing a field that had a default is also fine for compatible readers.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Renaming or changing a type breaks readers unless you use aliases or a migration.",
+     "hot": [
+      "n",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Schemas change over time. Some changes are harmless, others break the programs that read the data.",
+    "interview": "Know the modes: backward (new reader, old data), forward (old reader, new data), full (both). Defaults are what make adds and removes compatible."
+   },
+   "takeaway": "Add or remove fields with defaults; avoid renames and type changes without a migration plan.",
+   "interview": {
+    "q": "Backward vs forward compatibility?",
+    "a": "Backward: consumers using the new schema can read data written with the old one. Forward: consumers on the old schema can read data written with the new one. Full means both."
+   }
+  },
+  {
+   "title": "A schema registry enforces it",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "x": 130,
+      "y": 200,
+      "label": "Producer",
+      "tone": "blue"
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 360,
+      "y": 90,
+      "label": "Schema registry",
+      "sub": "v1, v2, v3",
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "x": 360,
+      "y": 290,
+      "label": "Kafka topic",
+      "sub": "schema id + bytes",
+      "tone": "plain",
+      "w": 170
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "x": 600,
+      "y": 200,
+      "label": "Consumer",
+      "tone": "blue"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "r",
+      "id": "p>r",
+      "label": "register"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "k",
+      "id": "p>k"
+     },
+     {
+      "type": "edge",
+      "from": "k",
+      "to": "c",
+      "id": "k>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "r",
+      "id": "c>r",
+      "label": "fetch schema"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The producer registers its schema; the registry rejects incompatible changes.",
+     "hot": [
+      "p",
+      "r",
+      "p>r"
+     ]
+    },
+    {
+     "say": "Each message carries only a small schema id, not the full schema.",
+     "hot": [
+      "k",
+      "p>k"
+     ]
+    },
+    {
+     "say": "Consumers fetch the schema by id to decode.",
+     "hot": [
+      "c",
+      "k>c",
+      "c>r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The registry is a gatekeeper that refuses schema changes that would break readers.",
+    "interview": "Confluent Schema Registry, AWS Glue Schema Registry, Apicurio. Combined with data contracts, it stops upstream teams from silently breaking pipelines."
+   },
+   "takeaway": "A schema registry stores versions and blocks incompatible changes before they reach consumers.",
+   "interview": {
+    "q": "What does a schema registry do?",
+    "a": "Stores versioned schemas per topic, checks new versions against a compatibility rule, and lets messages carry a schema id so consumers decode correctly."
+   }
+  }
+ ]
+}

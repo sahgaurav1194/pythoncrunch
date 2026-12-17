@@ -1,0 +1,210 @@
+{
+ "slug": "design-a-leaderboard",
+ "part": 10,
+ "order": 9,
+ "title": "Design a real-time leaderboard",
+ "summary": "A game leaderboard ranks millions of players by score in real time using an in-memory sorted set, with sharding and periodic snapshots for scale.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Sorted sets",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 90,
+      "text": "ZINCRBY board:2026-12 50 player:42",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 130,
+      "text": "ZREVRANGE board:2026-12 0 9 WITHSCORES",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 170,
+      "text": "ZREVRANK board:2026-12 player:42",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each score update is O(log n) in a Redis sorted set.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "The top 10 is a range read from the top.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "Any player's rank is also O(log n).",
+     "hot": [
+      "k3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A sorted set keeps players in score order all the time, so the top ten and your own rank are instant.",
+    "interview": "Redis sorted sets are skip lists plus a hash map. 25 million players fit in a few GB of memory. Persist scores in a database too; Redis is the fast view."
+   },
+   "takeaway": "A sorted set gives O(log n) updates, top-k and rank; keep the source of truth in a database.",
+   "interview": {
+    "q": "Why not compute ranks with SQL ORDER BY?",
+    "a": "Ranking millions of rows on every request is expensive; a sorted set maintains order incrementally so rank and top-k are logarithmic."
+   }
+  },
+  {
+   "title": "Scaling past one node",
+   "scene": {
+    "els": [
+     {
+      "id": "s1",
+      "type": "box",
+      "label": "Shard: 0-999",
+      "x": 185,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "label": "Shard: 1000-1999",
+      "x": 360,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "label": "Shard: 2000+",
+      "x": 535,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "mg",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "Top-k = merge each shard's top-k",
+      "tone": "lav",
+      "w": 280
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "One sorted set handles a lot, but very large boards can shard by score range.",
+     "hot": [
+      "s1",
+      "s2",
+      "s3"
+     ]
+    },
+    {
+     "say": "A player's rank = players in higher shards + rank within their shard.",
+     "hot": [
+      "s2"
+     ]
+    },
+    {
+     "say": "Global top 10 is a merge of each shard's top 10.",
+     "hot": [
+      "mg"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Split the board into score bands; to find your place, count everyone in higher bands and add your place within your band.",
+    "interview": "Hashing players to shards breaks rank queries; score-range shards need rebalancing as scores grow. Approximate ranks (percentiles) are often acceptable beyond the top 1,000."
+   },
+   "takeaway": "Shard by score range for exact ranks; merge shard top-k for the global top.",
+   "interview": {
+    "q": "How would you show rank for 500 million players?",
+    "a": "Exact ranks for the top few thousand from a sorted set; for everyone else, approximate percentile rank from score histograms or score-range shard counts."
+   }
+  },
+  {
+   "title": "Ties and time windows",
+   "scene": {
+    "els": [
+     {
+      "id": "tie",
+      "type": "box",
+      "label": "Ties",
+      "sub": "earlier wins",
+      "x": 185,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "wk",
+      "type": "box",
+      "label": "Weekly boards",
+      "sub": "new key",
+      "x": 360,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "snap",
+      "type": "box",
+      "label": "Snapshots",
+      "sub": "history",
+      "x": 535,
+      "y": 200.0,
+      "tone": "sage",
+      "w": 150
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Break ties by encoding time into the score.",
+     "hot": [
+      "tie"
+     ]
+    },
+    {
+     "say": "Use a new key per period; old boards expire.",
+     "hot": [
+      "wk"
+     ]
+    },
+    {
+     "say": "Snapshot final boards to the database for history and prizes.",
+     "hot": [
+      "snap"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each week gets a fresh board, and the old one is saved for the record.",
+    "interview": "Composite score trick: score * 1e10 + (maxTime - timestamp), so higher score wins and earlier time breaks ties."
+   },
+   "takeaway": "Encode tie-breaks in the score; use a key per period and snapshot to storage.",
+   "interview": {
+    "q": "How do you break ties by who got the score first?",
+    "a": "Combine score and time into one sortable number, such as score times a large factor plus (max timestamp minus achieved time)."
+   }
+  }
+ ]
+}

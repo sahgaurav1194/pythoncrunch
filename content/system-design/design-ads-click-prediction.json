@@ -1,0 +1,233 @@
+{
+ "slug": "design-ads-click-prediction",
+ "part": 11,
+ "order": 4,
+ "title": "Design ads click prediction",
+ "summary": "Ads ranking predicts the probability a user clicks each ad, multiplies by the bid to rank in an auction, and must be well calibrated and retrained constantly.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Ranking by expected value",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 100,
+      "text": "score = bid x P(click) x quality",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 144,
+      "text": "Ad A: $2.00 x 0.010 = 0.020",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 188,
+      "text": "Ad B: $0.50 x 0.060 = 0.030  <- wins",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 232,
+      "text": "price paid set by the runner-up (second price)",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ads are ranked by expected value, not by bid alone.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "A cheap ad that users actually click can beat a high bid.",
+     "hot": [
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "So predicted click probabilities must be accurate, not just well ordered.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The system shows ads people are likely to click, weighted by how much the advertiser pays.",
+    "interview": "Because P(click) feeds pricing, calibration matters (predicted 2% must mean 2%). Metrics: log loss and calibration offline, revenue and CTR online."
+   },
+   "takeaway": "Ads rank by bid x predicted CTR, so the model must be calibrated, not just accurate.",
+   "interview": {
+    "q": "Why does calibration matter for ad click models?",
+    "a": "Predicted probabilities are multiplied by bids to rank and price ads; miscalibration directly misprices auctions and hurts revenue and advertiser trust."
+   }
+  },
+  {
+   "title": "Features and model",
+   "scene": {
+    "els": [
+     {
+      "id": "id",
+      "type": "box",
+      "label": "Sparse ids",
+      "sub": "user, ad, site",
+      "x": 185,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "ct",
+      "type": "box",
+      "label": "Context",
+      "sub": "time, device",
+      "x": 360,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "hs",
+      "type": "box",
+      "label": "History",
+      "sub": "past CTR",
+      "x": 535,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "md",
+      "type": "box",
+      "x": 360,
+      "y": 300,
+      "label": "Embeddings + deep cross net",
+      "sub": "or GBDT + LR",
+      "tone": "lav",
+      "w": 290
+     },
+     {
+      "type": "edge",
+      "from": "id",
+      "to": "md",
+      "id": "id>md"
+     },
+     {
+      "type": "edge",
+      "from": "ct",
+      "to": "md",
+      "id": "ct>md"
+     },
+     {
+      "type": "edge",
+      "from": "hs",
+      "to": "md",
+      "id": "hs>md"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Huge sparse ID features are embedded.",
+     "hot": [
+      "id",
+      "md"
+     ]
+    },
+    {
+     "say": "Feature crosses (user interest x ad topic) carry much of the signal.",
+     "hot": [
+      "md"
+     ]
+    },
+    {
+     "say": "Historical CTRs of the ad and advertiser are strong features.",
+     "hot": [
+      "hs"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model uses who you are, what the ad is and where you are to guess if you'll click.",
+    "interview": "Classic: logistic regression with hashed cross features, GBDT plus LR (Facebook 2014). Modern: DLRM, DCN, two-tower for retrieval. Class imbalance (CTR about 1%) needs negative downsampling, then re-calibration."
+   },
+   "takeaway": "Sparse embeddings, feature crosses and historical CTRs; downsample negatives then recalibrate.",
+   "interview": {
+    "q": "You downsampled negatives by 10x. What must you fix?",
+    "a": "Predicted probabilities are inflated; recalibrate with q = p / (p + (1 - p) / w) where w is the sampling rate, or fit a calibration layer."
+   }
+  },
+  {
+   "title": "Freshness",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 320,
+      "label": "Log loss vs model age (illustrative)",
+      "items": [
+       [
+        "1 hour old",
+        0.4
+       ],
+       [
+        "1 day old",
+        0.42
+       ],
+       [
+        "1 week old",
+        0.47
+       ]
+      ],
+      "max": 0.5
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "New ads and campaigns appear constantly.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Models go stale within days, so they are trained continuously on fresh logs.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Online learning updates weights in near real time.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "What people click changes quickly, so the model is refreshed all the time.",
+    "interview": "Pipeline: impressions and clicks are joined (with a wait window for delayed clicks) to create labels, then fed to incremental training; feature stores give consistent online and offline features."
+   },
+   "takeaway": "Ads models decay fast; train continuously on joined impression and click logs.",
+   "interview": {
+    "q": "How do you create training labels for click prediction?",
+    "a": "Join impression logs with click logs within an attribution window (for example 30 minutes) so each impression is labelled clicked or not, handling late clicks."
+   }
+  }
+ ]
+}

@@ -1,0 +1,139 @@
+{
+ "slug": "method-chaining-and-pipe",
+ "part": 3,
+ "order": 6,
+ "title": "Method chaining, assign and pipe",
+ "summary": "Chaining steps with assign, query and pipe reads top to bottom like a recipe and avoids half-finished temporary frames.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Temporary variables everywhere",
+   "code": "df = orders.copy()\ndf[\"revenue\"] = df[\"price\"] * df[\"qty\"]\ndf = df[df[\"revenue\"] > 20]\nout = df.groupby(\"user\")[\"revenue\"].sum()\nprint(out)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "It works, but each line mutates or replaces df.",
+     "out": "user\na    60.0\nb    61.0\nc    40.0\nName: revenue, dtype: float64\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 6×3",
+       "v": "  user  price  qty\n0    a   10.0    2\n1    b   25.0    1\n2    a    7.5    4\n3    c   40.0    1",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 5×4",
+       "v": "  user  price  qty  revenue\n1    b   25.0    1     25.0\n2    a    7.5    4     30.0\n3    c   40.0    1     40.0\n4    b   12.0    3     36.0",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Series 3",
+       "v": "{'a': 60.0, 'b': 61.0, 'c': 40.0}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Step-by-step code with one reused variable is easy to break when you re-run cells out of order.",
+    "interview": "Reassigning and mutating invites SettingWithCopy-style bugs and notebook state confusion."
+   },
+   "takeaway": "Mutating one frame step by step is fragile in notebooks.",
+   "interview": {
+    "q": "What is a downside of mutating a DataFrame across many cells?",
+    "a": "Re-running cells out of order changes results, and slices can raise SettingWithCopy warnings or silently not update."
+   }
+  },
+  {
+   "title": "The same as a chain",
+   "code": "out = (orders\n       .assign(revenue=lambda d: d.price * d.qty)\n       .query(\"revenue > 20\")\n       .groupby(\"user\")[\"revenue\"].sum()\n       .sort_values(ascending=False))\nprint(out)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "One expression: create, filter, group, sort.",
+     "out": "user\nb    61.0\na    60.0\nc    40.0\nName: revenue, dtype: float64\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 6×3",
+       "v": "  user  price  qty\n0    a   10.0    2\n1    b   25.0    1\n2    a    7.5    4\n3    c   40.0    1",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Series 3",
+       "v": "{'b': 61.0, 'a': 60.0, 'c': 40.0}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A chain reads like a recipe: add revenue, keep big orders, total per user, sort.",
+    "interview": "assign with a lambda refers to the frame at that point in the chain. query strings keep filters short."
+   },
+   "takeaway": "assign + query + groupby in one chain reads top to bottom with no temp frames.",
+   "interview": {
+    "q": "Why use a lambda inside assign in a chain?",
+    "a": "The lambda receives the intermediate DataFrame, so new columns can depend on columns created earlier in the same chain."
+   }
+  },
+  {
+   "title": "pipe your own steps",
+   "code": "def top_users(d, n):\n    return d.nlargest(n, \"revenue\")\nout = (orders\n       .assign(revenue=lambda d: d.price * d.qty)\n       .pipe(top_users, n=2))\nprint(out)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "pipe drops any function into the chain.",
+     "out": "  user  price  qty  revenue\n3    c   40.0    1     40.0\n4    b   12.0    3     36.0\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "DataFrame 6×3",
+       "v": "  user  price  qty\n0    a   10.0    2\n1    b   25.0    1\n2    a    7.5    4\n3    c   40.0    1",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "DataFrame 2×4",
+       "v": "  user  price  qty  revenue\n3    c   40.0    1     40.0\n4    b   12.0    3     36.0",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "pipe lets you plug your own function into the middle of a chain.",
+    "interview": "Small named functions plus pipe make cleaning steps testable and reusable."
+   },
+   "takeaway": "pipe(func, ...) inserts your own function into a chain.",
+   "interview": {
+    "q": "What does DataFrame.pipe do?",
+    "a": "Calls a function with the DataFrame as its first argument, letting custom steps sit inside a method chain."
+   }
+  }
+ ],
+ "kind": "code"
+}

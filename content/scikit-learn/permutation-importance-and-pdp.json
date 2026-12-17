@@ -1,0 +1,68 @@
+{
+ "slug": "permutation-importance-and-pdp",
+ "part": 4,
+ "order": 8,
+ "title": "Permutation importance and partial dependence",
+ "summary": "Impurity-based importances favour high-cardinality features. Permutation importance on held-out data is more honest, and partial dependence shows how a feature moves predictions.",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Impurity importance is biased",
+   "code": "imp = rf.feature_importances_.round(3)\nprint({c: float(v) for c, v in zip(X.columns, imp)})\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "row_id is pure noise, yet it still gets a share from training splits."
+    }
+   ],
+   "explain": {
+    "beginner": "The forest's built-in importance gives some credit to a random id column, which can't really matter.",
+    "interview": "Mean decrease in impurity is computed on training data and favours continuous or high-cardinality features with many split points."
+   },
+   "takeaway": "Impurity importance can credit noise features with many unique values.",
+   "interview": {
+    "q": "Why can impurity-based feature importance mislead?",
+    "a": "It's measured on training data and biased toward features with many unique values, so noisy high-cardinality features can look important."
+   }
+  },
+  {
+   "title": "Permutation importance",
+   "code": "r = permutation_importance(rf, Xte, yte, n_repeats=10, random_state=0)\nfor name, m, s in zip(X.columns, r.importances_mean, r.importances_std):\n    print(name, round(m, 3), \"+/-\", round(s, 3))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Shuffling row_id on test data barely hurts: it's useless."
+    }
+   ],
+   "explain": {
+    "beginner": "Shuffle one column in the test data and see how much worse the model gets. Useless columns don't hurt when shuffled.",
+    "interview": "Model-agnostic and computed on held-out data. Correlated features share importance (shuffling one, the model uses the other), so drop or group them."
+   },
+   "takeaway": "Permutation importance on held-out data measures the real drop in score.",
+   "interview": {
+    "q": "What's a weakness of permutation importance?",
+    "a": "With correlated features, shuffling one leaves the other to carry the signal, so both can look unimportant; group correlated features."
+   }
+  },
+  {
+   "title": "Partial dependence",
+   "code": "pd_res = partial_dependence(rf, Xte, [\"size\"], grid_resolution=6)\ngrid = pd_res[\"grid_values\"][0].round(0)\nprint(grid)\nprint(pd_res[\"average\"][0].round(0))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Predictions rise with size, with a wiggle from the sine term."
+    }
+   ],
+   "explain": {
+    "beginner": "Partial dependence shows the average prediction as one feature changes and others stay as they are.",
+    "interview": "PDPs average over the data, hiding interactions; ICE curves show per-row lines. SHAP gives local, additive attributions. Correlated features make PDPs extrapolate."
+   },
+   "takeaway": "Partial dependence shows the average effect of one feature; ICE and SHAP show per-row effects.",
+   "interview": {
+    "q": "What does a partial dependence plot show and what can it hide?",
+    "a": "The average predicted outcome as one feature varies; it hides heterogeneous effects and interactions, which ICE plots reveal."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.inspection import permutation_importance, partial_dependence\nfrom sklearn.model_selection import train_test_split\nrng = np.random.default_rng(0)\nn = 1500\nX = pd.DataFrame({\"size\": rng.uniform(30, 200, n), \"age\": rng.uniform(0, 50, n),\n                  \"row_id\": rng.permutation(n).astype(float)})\ny = 3 * X[\"size\"] - 2 * X[\"age\"] + 20 * np.sin(X[\"size\"] / 20) + rng.normal(0, 20, n)\nXtr, Xte, ytr, yte = train_test_split(X, y, random_state=0)\nrf = RandomForestRegressor(n_estimators=100, random_state=0).fit(Xtr, ytr)\n"
+}

@@ -1,0 +1,202 @@
+{
+ "slug": "writing-with-partitionby",
+ "part": 2,
+ "order": 7,
+ "title": "Writing data: partitionBy and file sizes",
+ "summary": "How you write data decides how fast it can be read. partitionBy creates one folder per value so readers can skip folders; file counts and sizes matter too.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "partitionBy folders",
+   "code": "path = os.path.join(out, \"sales\")\nsales.write.mode(\"overwrite\").partitionBy(\"country\").parquet(path)\ndirs = [d for d in os.listdir(path) if not d.startswith((\".\", \"_\"))]\nprint(sorted(dirs))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "One folder per country value: Hive-style partitioning.",
+     "out": "['country=IN', 'country=UK', 'country=US']\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (30)",
+       "v": "[(0, 'IN', 0), (1, 'US', 10), (2, 'UK', 20), (3, 'IN', 30), (4, 'US', 40), (5, 'UK', 50), (6, 'IN', 60), (7, 'US', 70),…",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, country: string, amount: bigint]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "str",
+       "v": "'/tmp/tmp2faj1nn6'",
+       "ch": true
+      },
+      {
+       "n": "path",
+       "t": "str",
+       "v": "'/tmp/tmp2faj1nn6/sales'",
+       "ch": true
+      },
+      {
+       "n": "dirs",
+       "t": "list (3)",
+       "v": "['country=UK', 'country=IN', 'country=US']",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Spark writes a separate folder for each country, so a reader who wants only India opens one folder.",
+    "interview": "Partition by low-cardinality columns that queries filter on (date, country). High-cardinality partitioning (user_id) creates millions of tiny files."
+   },
+   "takeaway": "partitionBy writes one folder per value; choose low-cardinality filter columns.",
+   "interview": {
+    "q": "What column would you partition a large events table by?",
+    "a": "A low-cardinality column used in most filters, typically event date; never a high-cardinality key like user_id."
+   }
+  },
+  {
+   "title": "Partition pruning on read",
+   "code": "back = spark.read.parquet(path).filter(F.col(\"country\") == \"IN\")\nplan = back._jdf.queryExecution().executedPlan().toString()\nprint(\"PartitionFilters\" in plan, back.count())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "The filter becomes a partition filter: only the IN folder is read.",
+     "out": "True 10\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (30)",
+       "v": "[(0, 'IN', 0), (1, 'US', 10), (2, 'UK', 20), (3, 'IN', 30), (4, 'US', 40), (5, 'UK', 50), (6, 'IN', 60), (7, 'US', 70),…",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, country: string, amount: bigint]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "str",
+       "v": "'/tmp/tmps2d2k02m'",
+       "ch": true
+      },
+      {
+       "n": "path",
+       "t": "str",
+       "v": "'/tmp/tmps2d2k02m/sales'",
+       "ch": true
+      },
+      {
+       "n": "back",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, amount: bigint, country: string]",
+       "ch": true
+      },
+      {
+       "n": "plan",
+       "t": "str",
+       "v": "'*(1) ColumnarToRow\\n+- FileScan parquet [id#8L,amount#9L,country#10] Batched: true, Data…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Filtering on the partition column lets Spark skip the other folders entirely.",
+    "interview": "Partition pruning happens at file listing; predicate pushdown into Parquet row groups is a second layer that uses min/max stats."
+   },
+   "takeaway": "Filters on partition columns prune whole folders before reading.",
+   "interview": {
+    "q": "Partition pruning vs predicate pushdown?",
+    "a": "Pruning skips whole partition directories based on partition columns; pushdown skips row groups inside files using column statistics."
+   }
+  },
+  {
+   "title": "Controlling file counts",
+   "code": "def nfiles(p):\n    files = [f for _, _, fs in os.walk(p) for f in fs]\n    return sum(f.endswith(\".parquet\") for f in files)\nsales.repartition(6).write.mode(\"overwrite\").parquet(path)\nprint(nfiles(path))\nsales.coalesce(1).write.mode(\"overwrite\").parquet(path)\nprint(nfiles(path))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Six partitions in memory give six files.",
+     "out": "6\n1\n",
+     "vars": [
+      {
+       "n": "spark",
+       "t": "SparkSession",
+       "v": "pyspark.SparkSession",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (30)",
+       "v": "[(0, 'IN', 0), (1, 'US', 10), (2, 'UK', 20), (3, 'IN', 30), (4, 'US', 40), (5, 'UK', 50), (6, 'IN', 60), (7, 'US', 70),…",
+       "ch": true
+      },
+      {
+       "n": "sales",
+       "t": "DataFrame",
+       "v": "DataFrame[id: bigint, country: string, amount: bigint]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "str",
+       "v": "'/tmp/tmpni3_awrd'",
+       "ch": true
+      },
+      {
+       "n": "path",
+       "t": "str",
+       "v": "'/tmp/tmpni3_awrd/sales'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each in-memory piece becomes a file. Too many small files slow down readers, so merge pieces before writing.",
+    "interview": "Aim for files of roughly 128 MB to 1 GB. Use coalesce/repartition, maxRecordsPerFile, or table formats with compaction (Delta OPTIMIZE, Iceberg rewrite)."
+   },
+   "takeaway": "Files written = partitions; compact to avoid the small-files problem.",
+   "interview": {
+    "q": "What is the small files problem?",
+    "a": "Many tiny files make listing and opening dominate read time and stress metadata stores; fix by repartitioning before write or compacting."
+   }
+  }
+ ],
+ "kind": "code"
+}
