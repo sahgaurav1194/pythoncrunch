@@ -6,8 +6,9 @@
 // - a short slide-in when the step changes, swipe left/right on phones, a focus (full screen) view
 // - confetti when the last frame of the last step is reached
 // - the free-preview gate: after 5 steps of a course, sign up / sign in to go on (src/lib/gate.ts)
-// - voice narration (lessons with clips from scripts/voice.py): 🔊 reads each step's explanation; autoplay
-//   waits for the clip before moving to the next step. Off by default (pc-voice).
+// - voice narration (lessons with clips from scripts/voice.py): a volume slider (lowest = mute, the default;
+//   pc-voice-vol) reads each step's explanation aloud; autoplay waits for the clip before the next step.
+//   Volume goes through a Web Audio gain node, because iPhones ignore <audio>.volume.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import Inline from './Inline';
 import { finishLesson, visitLesson } from '../lib/progress';
@@ -50,10 +51,12 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const speed = +speedS, predict = predictS === 'on';
   // narration: one <audio> reused for every clip, so a phone unlocks it once on the first tap
   const [voiceBase, setVoiceBase] = useState<string | null>(null);
-  const [voiceS, setVoiceS] = useStored<string>('pc-voice', (v) => v === 'on' || v === 'off', 'off');
+  const [volS, setVolS] = useStored<string>('pc-voice-vol', (v) => /^\d+$/.test(v) && +v <= 100, '0');
+  const gain = useRef<GainNode | null>(null);
   const [heard, setHeard] = useState(true);   // current step's clip finished (or none is playing)
   const audio = useRef<HTMLAudioElement | null>(null);
-  const voice = !!voiceBase && voiceS === 'on';
+  const vol = +volS / 100;
+  const voice = !!voiceBase && vol > 0;
 
   const step = steps[stepIdx];
   const last = frames(step) - 1;
@@ -67,12 +70,19 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const hidden = predict && !!reveal?.(step, f) && !shown.has(key);
 
   const clipUrl = () => `${voiceBase}${stepIdx}-${mode === 'beginner' ? 'b' : 'i'}.mp3`;
-  const playClip = () => {
+  const playClip = (v = vol) => {
     let a = audio.current;
     if (!a) {
       a = audio.current = new Audio();
       a.onended = a.onerror = () => setHeard(true);
+      try {
+        const ctx = new AudioContext(), g = ctx.createGain();
+        ctx.createMediaElementSource(a).connect(g).connect(ctx.destination);
+        gain.current = g;
+      } catch {}
     }
+    setGain(v);
+    (gain.current?.context as AudioContext | undefined)?.resume();
     const url = new URL(clipUrl(), location.href).href;
     if (a.src !== url) a.src = url;
     else if (a.ended) a.currentTime = 0;
@@ -81,9 +91,16 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     a.play().catch(() => setHeard(true));
   };
   const stopClip = () => { audio.current?.pause(); setHeard(true); };
-  const toggleVoice = () => {
-    if (voice) { setVoiceS('off'); stopClip(); }
-    else { setVoiceS('on'); if (!gated) playClip(); }
+  const setGain = (v: number) => {
+    if (gain.current) gain.current.gain.value = v;
+    else if (audio.current) audio.current.volume = v;
+  };
+  // 0 mutes and stops the clip; moving up from 0 starts the step's clip (inside the tap, so phones allow it)
+  const changeVol = (n: number) => {
+    const was = voice;
+    setVolS(String(n)); setGain(n / 100);
+    if (n === 0) stopClip();
+    else if (!was && voiceBase && !gated) playClip(n / 100);
   };
   const show = () => setShown((s) => new Set(s).add(key));
   const goStep = (i: number, keepPlaying = false) => { setStepIdx(i); setFrameIdx(0); if (!keepPlaying) setPlaying(false); };
@@ -119,6 +136,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     if (audio.current?.src !== new URL(clipUrl(), location.href).href) playClip();
   }, [voice, stepIdx, mode, gated]);
   useEffect(() => { if (audio.current) audio.current.playbackRate = speed; }, [speed]);
+  useEffect(() => setGain(vol), [vol]);
   // free-preview gate: check each step as it opens; unlock when the learner signs in (or sign-in is unavailable)
   useEffect(() => {
     if (bare) return;
@@ -272,10 +290,13 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
               </select>
             </label>
             {voiceBase && (
-              <button type="button" className="predict-btn voice-btn" aria-pressed={voice} onClick={toggleVoice}
-                title="Papa reads each step's explanation aloud">
-                {voice ? '🔊' : '🔇'}<span className="lbl"> Voice {voice ? 'on' : 'off'}</span>
-              </button>
+              <span className="voice-vol" title="Papa reads each step's explanation aloud. Slide to the left end to mute.">
+                <button type="button" onClick={() => changeVol(voice ? 0 : 80)} aria-label={voice ? 'Mute voice' : 'Turn voice on'}>
+                  {!voice ? '🔇' : vol < 0.5 ? '🔉' : '🔊'}
+                </button>
+                <input type="range" min={0} max={100} step={5} value={voiceBase ? +volS : 0} aria-label="Voice volume"
+                  onChange={(e) => changeVol(+e.target.value)} />
+              </span>
             )}
             {reveal && (
               <button type="button" className="predict-btn" aria-pressed={predict} onClick={() => setPredictS(predict ? 'off' : 'on')}
