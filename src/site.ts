@@ -22,3 +22,6 @@ export const CF_ANALYTICS_TOKEN = env.CF_ANALYTICS_TOKEN || '';
 export const KIT_FORM_ID = env.KIT_FORM_ID || '';
 
 export const abs = (path: string) => SITE_URL + (path.startsWith('/') ? path : '/' + path);
+
+/** Amazon Associates (amazon.in) tag, e.g. "papacode-21", added to the book links (empty = plain links). */
+export const AMAZON_AFFILIATE_TAG = env.AMAZON_AFFILIATE_TAG || '';
