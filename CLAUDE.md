@@ -30,6 +30,7 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - "X vs Y" pages at `/compare/<slug>/`, authored in `src/lib/compare.ts` (original text; link the lessons that animate it).
 - Progress, "continue where you left off" and the daily streak live in localStorage `pc-progress` (`src/lib/progress.ts`, called by the players; read by the inline script in `Base.astro`). No login.
 - Players: every player (incl. Python's `LessonPlayer`) sits on `PlayerShell.tsx`: autoplay across steps, speed 0.5x-2x (`pc-speed`), lesson-wide slider, predict-the-output (`reveal` prop; `pc-predict`), step slide-in, swipe, Focus view, confetti on finish (`src/lib/confetti.ts`, dynamic import; also on correct practice Submit). Hub demo is CSS-only (`.demo` in `global.css`).
+- Voice: every lesson has narration clips (`scripts/voice.py`, Kokoro `af_heart`, free, CPU; `public/voice/<course>/<slug>/<step>-b|i.mp3` + `src/generated/voice/manifest.json`). After editing a lesson's `explain` text, re-run `../voice-venv/bin/python -I scripts/voice.py <course>/<slug>` (or `--all --jobs 4`; only changed clips are re-made).
 - Speed: `.github/workflows/lighthouse.yml` + `lighthouserc.cjs` (mobile budgets) on every PR. Keep new JS lazy (`client:visible`, dynamic import) and tiny.
 
 ## Engagement (batch 3)
