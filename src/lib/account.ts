@@ -13,7 +13,7 @@ import { FREE_STEPS, signedIn } from './gate';
 type Me = { user: { name: string; email: string; picture: string } | null; google: boolean; email: boolean };
 type Data = Record<string, string>;
 
-const SYNC_KEYS = ['pc-progress', 'pc-quiz', 'pc-games', 'pc-daily', 'pc-mock', 'pc-paths', 'pc-name', 'pc-gate'];
+const SYNC_KEYS = ['pc-progress', 'pc-quiz', 'pc-games', 'pc-daily', 'pc-mock', 'pc-paths', 'pc-name', 'pc-gate', 'pc-certs'];
 const SYNC_PREFIXES = ['pc-practice:', 'pc-iq:', 'pc-iq-mc:'];
 const LAST = 'pc-sync'; // what we last saved to the account (to skip needless uploads)
 

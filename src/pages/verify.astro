@@ -1,0 +1,46 @@
+---
+// Public check for a paid certificate: /verify/?id=PC-XXXXXXXXXX (the LinkedIn credential URL).
+// Static and noindex; the script asks GET /api/cert/status (worker/certs.ts).
+import Base from '../layouts/Base.astro';
+---
+<Base title="Verify a certificate · PapaCode" description="Check that a PapaCode course certificate is genuine." home noindex>
+  <article class="prose">
+    <h1>Verify a certificate</h1>
+    <p>Type the certificate id (it starts with PC-) to check that it was issued by PapaCode.</p>
+    <form id="verify-form" class="verify-form">
+      <label class="sr" for="verify-id">Certificate id</label>
+      <input id="verify-id" class="iq-input" name="id" maxlength="13" placeholder="PC-XXXXXXXXXX" autocomplete="off" spellcheck="false" required />
+      <button type="submit" class="iq-btn">Check</button>
+    </form>
+    <div id="verify-out" class="verify-out" aria-live="polite"></div>
+    <p><a href="/">← Back to all courses</a></p>
+  </article>
+</Base>
+<style>
+  .verify-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .verify-form .iq-input { flex: 1 1 220px; font: 16px var(--mono); padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); text-transform: uppercase; }
+  .verify-out { margin: 8px 0 16px; }
+  .verify-out :global(.ok) { border: 2px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+</style>
+<script>
+  const form = document.getElementById('verify-form') as HTMLFormElement;
+  const input = document.getElementById('verify-id') as HTMLInputElement;
+  const out = document.getElementById('verify-out')!;
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  async function check(raw: string) {
+    const id = raw.trim().toUpperCase();
+    if (!/^PC-[A-Z2-9]{10}$/.test(id)) { out.textContent = 'That doesn\'t look like a PapaCode certificate id (PC- and 10 letters or digits).'; return; }
+    out.textContent = 'Checking…';
+    try {
+      const r = await fetch(`/api/cert/status?id=${encodeURIComponent(id)}`);
+      const s = r.ok ? await r.json() : null;
+      if (s?.status === 'paid') {
+        const when = new Date(s.issued).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+        out.innerHTML = `<div class="ok"><p>✅ <b>Valid certificate</b></p><p><b>${esc(s.name)}</b> completed every lesson of <a href="/${esc(s.course)}/">${esc(s.courseName)}</a>.</p><p>Issued ${esc(when)} · id ${esc(s.id)}</p></div>`;
+      } else out.textContent = 'No certificate with this id was found.';
+    } catch { out.textContent = 'You seem to be offline. Please try again.'; }
+  }
+  form.addEventListener('submit', (e) => { e.preventDefault(); history.replaceState(null, '', `?id=${encodeURIComponent(input.value.trim().toUpperCase())}`); check(input.value); });
+  const id = new URLSearchParams(location.search).get('id');
+  if (id) { input.value = id; check(id); }
+</script>

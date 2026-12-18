@@ -8,10 +8,12 @@
 //   ASK_BURST        rate-limit binding: a few questions a minute per visitor
 // The counts live in one SQLite Durable Object (AskQuota). Chats themselves are never stored.
 import { DurableObject } from 'cloudflare:workers';
-import { handleAuth, type AuthEnv } from './auth';
+import { handleAuth, sameSite, type AuthEnv } from './auth';
+import { handleCerts, type CertEnv } from './certs';
 export { Accounts } from './auth';
+export { Certs } from './certs';
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, CertEnv {
   ASSETS: Fetcher;
   AI: Ai;
   ASK_QUOTA: DurableObjectNamespace<AskQuota>;
@@ -171,6 +173,13 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/ask') return ask(request, env);
     if (url.pathname.startsWith('/api/')) {
+      // Paid certificates; the Dodo webhook comes from Dodo's servers, every other POST must be same-site.
+      if (url.pathname.startsWith('/api/cert/') || url.pathname === '/api/dodo/webhook') {
+        if (request.method === 'POST' && url.pathname !== '/api/dodo/webhook' && !sameSite(request)) return new Response('Not allowed', { status: 403 });
+        const res = await handleCerts(request, env, url);
+        if (res) return res;
+        return new Response('Not found', { status: 404 });
+      }
       const res = await handleAuth(request, env, url);
       if (res) return res;
       return new Response('Not found', { status: 404 });
