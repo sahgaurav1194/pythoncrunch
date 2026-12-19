@@ -74,6 +74,13 @@ export const BOOKS: Record<string, Book[]> = {
   ],
   nlp: [nlpT, B('Speech and Language Processing', 'Dan Jurafsky and James H. Martin', 'The standard NLP textbook.')],
   'llm-frameworks': [langchain, llmEng, aiEng],
+  'business-analyst': [
+    B('Business Analysis (4th edition)', 'Debra Paul and James Cadle', 'The all-round BA handbook: strategy, stakeholders, processes, requirements.'),
+    B('Software Requirements (3rd edition)', 'Karl Wiegers and Joy Beatty', 'The classic on eliciting and writing requirements.'),
+    B('A Guide to the Business Analysis Body of Knowledge (BABOK Guide v3)', 'IIBA', 'The standard behind the ECBA, CCBA and CBAP certifications.'),
+    B('Lean Analytics', 'Alistair Croll and Benjamin Yoskovitz', 'Picking the metrics that matter for each business and stage.'),
+    B('Data Analysis and Decision Making', 'S. Christian Albright and Wayne L. Winston', 'Excel-based statistics, forecasting, optimization and simulation.'),
+  ],
   'problem-framing': [
     B('Storytelling with Data', 'Cole Nussbaumer Knaflic', 'Communicating results so people act.'),
     B('Data Science for Business', 'Foster Provost and Tom Fawcett', 'Turning business problems into data problems.'),
