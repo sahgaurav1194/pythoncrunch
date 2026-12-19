@@ -1,0 +1,1059 @@
+# Practice for the framework courses. PyTorch, Keras, Hugging Face, LangGraph, PySpark, FastAPI, spaCy, DSPy and
+# LlamaIndex can't run in the browser (Pyodide), so each exercise practises the lesson's idea in plain Python,
+# NumPy, pandas or scikit-learn, and its prompt says so. Results are rounded so they compare exactly.
+
+=== pytorch tensors-shapes-and-dtypes
+title: Shapes after a matrix multiply
+level: Easy
+prompt: PyTorch can't run in the browser, so this uses NumPy, which follows the same shape rules. Write `matmul_shape(a, b)` that returns the shape of `a @ b` as a tuple for two shapes given as tuples, or `None` when the inner sizes don't match. Handle 2-D shapes only.
+starter:
+def matmul_shape(a, b):
+    # your code here
+    pass
+
+print(matmul_shape((32, 10), (10, 4)))
+solution:
+def matmul_shape(a, b):
+    return (a[0], b[1]) if a[1] == b[0] else None
+tests:
+matmul_shape((32, 10), (10, 4))
+matmul_shape((3, 2), (3, 2))
+matmul_shape((1, 7), (7, 1))
+hint: (n, k) @ (k, m) gives (n, m). The two inner sizes must be equal.
+
+=== pytorch broadcasting
+title: Will these shapes broadcast?
+level: Medium
+prompt: PyTorch and NumPy share the same broadcasting rule. Write `broadcast(a, b)` that returns the result shape of combining two shapes, or `None` if they can't broadcast. Line them up from the right; each pair must be equal or contain a 1.
+starter:
+def broadcast(a, b):
+    # your code here
+    pass
+
+print(broadcast((8, 1, 3), (4, 3)))
+solution:
+def broadcast(a, b):
+    out = []
+    for i in range(1, max(len(a), len(b)) + 1):
+        x = a[-i] if i <= len(a) else 1
+        y = b[-i] if i <= len(b) else 1
+        if x != y and 1 not in (x, y):
+            return None
+        out.append(max(x, y))
+    return tuple(reversed(out))
+tests:
+broadcast((8, 1, 3), (4, 3))
+broadcast((2, 3), (3, 2))
+broadcast((5,), (1,))
+broadcast((), (2, 2))
+hint: Walk from the last dimension backwards. A missing dimension counts as 1. Sizes must match unless one of them is 1.
+
+=== pytorch loss-functions
+title: Cross-entropy from logits
+level: Medium
+prompt: This is what `nn.CrossEntropyLoss` computes, written in NumPy. Write `cross_entropy(logits, targets)`: log-softmax each row of logits, take the value at each row's target class, and return the negative mean, rounded to 4 places.
+starter:
+import numpy as np
+
+def cross_entropy(logits, targets):
+    # your code here
+    pass
+
+print(cross_entropy(np.array([[2.0, 0.5, 0.1], [0.2, 0.3, 3.0]]), np.array([0, 2])))
+solution:
+import numpy as np
+
+def cross_entropy(logits, targets):
+    z = logits - logits.max(axis=1, keepdims=True)
+    logp = z - np.log(np.exp(z).sum(axis=1, keepdims=True))
+    return round(float(-logp[np.arange(len(targets)), targets].mean()), 4)
+tests:
+cross_entropy(np.array([[2.0, 0.5, 0.1], [0.2, 0.3, 3.0]]), np.array([0, 2]))
+cross_entropy(np.array([[0.0, 0.0]]), np.array([1]))
+hint: log-softmax = z - log(sum(exp(z))) after subtracting the row max. Pick each row's target column with `logp[np.arange(n), targets]`.
+
+=== pytorch optimizers
+title: SGD with momentum
+level: Medium
+prompt: This is the update `torch.optim.SGD(momentum=0.9)` makes. Write `sgd_momentum(w, grads, lr, mu)` that starts velocity at 0, and for each gradient in `grads` does `v = mu * v + g` then `w = w - lr * v`. Return the final `w` rounded to 4 places.
+starter:
+def sgd_momentum(w, grads, lr, mu):
+    # your code here
+    pass
+
+print(sgd_momentum(1.0, [0.5, 0.5, 0.5], 0.1, 0.9))
+solution:
+def sgd_momentum(w, grads, lr, mu):
+    v = 0.0
+    for g in grads:
+        v = mu * v + g
+        w = w - lr * v
+    return round(w, 4)
+tests:
+sgd_momentum(1.0, [0.5, 0.5, 0.5], 0.1, 0.9)
+sgd_momentum(0.0, [1.0, -1.0], 0.5, 0.0)
+hint: Velocity remembers past gradients; each step moves w by lr × velocity.
+
+=== pytorch the-training-loop
+title: A training loop in NumPy
+level: Hard
+prompt: The PyTorch loop is: forward, loss, backward, step. Do the same by hand for `y ≈ w·x`: start `w = 0.0`, and for `epochs` passes compute predictions, the mean squared error and its gradient `2·mean((w·x - y)·x)`, then step `w -= lr * grad`. Return `(w, last_loss)` rounded to 3 places.
+starter:
+import numpy as np
+
+def train(x, y, lr=0.05, epochs=50):
+    # your code here
+    pass
+
+x = np.array([1.0, 2.0, 3.0])
+print(train(x, 3 * x))
+solution:
+import numpy as np
+
+def train(x, y, lr=0.05, epochs=50):
+    w, loss = 0.0, None
+    for _ in range(epochs):
+        p = w * x
+        loss = float(((p - y) ** 2).mean())
+        grad = float(2 * ((p - y) * x).mean())
+        w -= lr * grad
+    return round(w, 3), round(loss, 3)
+tests:
+train(np.array([1.0, 2.0, 3.0]), np.array([3.0, 6.0, 9.0]))
+train(np.array([1.0, -1.0]), np.array([2.0, -2.0]), lr=0.1, epochs=5)
+hint: Compute the loss before the step so `last_loss` belongs to the final weights you trained from.
+
+=== keras the-sequential-api
+title: Count a dense network's parameters
+level: Easy
+prompt: Keras can't run in the browser, so count by hand what `model.summary()` shows. Write `params(sizes)` for a stack of Dense layers, where `sizes` lists the input size then each layer's units. Each layer has inputs × units weights plus units biases.
+starter:
+def params(sizes):
+    # your code here
+    pass
+
+print(params([784, 128, 10]))
+solution:
+def params(sizes):
+    return sum(a * b + b for a, b in zip(sizes, sizes[1:]))
+tests:
+params([784, 128, 10])
+params([3, 1])
+params([10, 10, 10, 10])
+hint: Pair each size with the next one. A Dense layer from a inputs to b units has a·b + b parameters.
+
+=== keras dropout-and-batch-normalisation
+title: Batch normalisation by hand
+level: Medium
+prompt: Write `batch_norm(x, gamma, beta, eps=1e-5)` in NumPy: normalise each column of `x` with its batch mean and variance, then scale by `gamma` and shift by `beta`. Round to 3 places.
+starter:
+import numpy as np
+
+def batch_norm(x, gamma, beta, eps=1e-5):
+    # your code here
+    pass
+
+print(batch_norm(np.array([[1.0, 2.0], [3.0, 6.0]]), np.array([1.0, 1.0]), np.array([0.0, 0.0])))
+solution:
+import numpy as np
+
+def batch_norm(x, gamma, beta, eps=1e-5):
+    xn = (x - x.mean(axis=0)) / np.sqrt(x.var(axis=0) + eps)
+    return np.round(gamma * xn + beta, 3)
+tests:
+batch_norm(np.array([[1.0, 2.0], [3.0, 6.0]]), np.array([1.0, 1.0]), np.array([0.0, 0.0])).tolist()
+batch_norm(np.array([[0.0], [2.0], [4.0]]), np.array([2.0]), np.array([1.0])).tolist()
+hint: Per column: subtract the mean, divide by sqrt(variance + eps), then `gamma * x + beta`.
+
+=== keras callbacks
+title: Early stopping
+level: Medium
+prompt: This is what the `EarlyStopping(patience=...)` callback decides. Write `stop_epoch(val_losses, patience)` that returns the epoch number (from 1) where training stops: when the loss hasn't improved for `patience` epochs in a row. If it never stops, return the last epoch.
+starter:
+def stop_epoch(val_losses, patience):
+    # your code here
+    pass
+
+print(stop_epoch([0.9, 0.7, 0.6, 0.62, 0.61, 0.65, 0.5], 3))
+solution:
+def stop_epoch(val_losses, patience):
+    best, wait = float('inf'), 0
+    for i, loss in enumerate(val_losses, 1):
+        if loss < best:
+            best, wait = loss, 0
+        else:
+            wait += 1
+            if wait >= patience:
+                return i
+    return len(val_losses)
+tests:
+stop_epoch([0.9, 0.7, 0.6, 0.62, 0.61, 0.65, 0.5], 3)
+stop_epoch([0.5, 0.4, 0.3], 2)
+stop_epoch([0.5, 0.6, 0.7], 1)
+hint: Track the best loss and how many epochs since it improved. Stop the moment that count reaches `patience`.
+
+=== keras shuffle-batch-and-prefetch
+title: Batches of a dataset
+level: Easy
+prompt: Like `tf.data.Dataset.batch(n)`, write `batches(items, n, drop_remainder=False)` that splits a list into batches of `n`. With `drop_remainder=True`, leave out a last batch that is smaller than `n`.
+starter:
+def batches(items, n, drop_remainder=False):
+    # your code here
+    pass
+
+print(batches(list(range(7)), 3))
+solution:
+def batches(items, n, drop_remainder=False):
+    out = [items[i:i + n] for i in range(0, len(items), n)]
+    if drop_remainder and out and len(out[-1]) < n:
+        out.pop()
+    return out
+tests:
+batches(list(range(7)), 3)
+batches(list(range(7)), 3, drop_remainder=True)
+batches([], 2)
+hint: Slice in steps of n. Drop the last slice only if asked and it is short.
+
+=== hugging-face what-a-tokenizer-returns
+title: input_ids and attention_mask
+level: Easy
+prompt: Hugging Face can't run in the browser, so build what a tokenizer returns by hand. Write `encode(words, vocab, max_len)` that maps each word to its id (`vocab['[UNK]']` if unknown), pads with `vocab['[PAD]']` up to `max_len` (or cuts to it) and returns `{'input_ids': [...], 'attention_mask': [...]}`.
+starter:
+def encode(words, vocab, max_len):
+    # your code here
+    pass
+
+vocab = {'[PAD]': 0, '[UNK]': 1, 'i': 2, 'love': 3, 'tea': 4}
+print(encode(['i', 'love', 'coffee'], vocab, 5))
+solution:
+def encode(words, vocab, max_len):
+    ids = [vocab.get(w, vocab['[UNK]']) for w in words][:max_len]
+    mask = [1] * len(ids)
+    pad = max_len - len(ids)
+    return {'input_ids': ids + [vocab['[PAD]']] * pad, 'attention_mask': mask + [0] * pad}
+tests:
+encode(['i', 'love', 'coffee'], {'[PAD]': 0, '[UNK]': 1, 'i': 2, 'love': 3, 'tea': 4}, 5)
+encode(['tea', 'tea', 'tea'], {'[PAD]': 0, '[UNK]': 1, 'tea': 4}, 2)
+hint: The attention mask is 1 for real tokens and 0 for padding, so the model ignores the padding.
+
+=== hugging-face training-a-bpe-tokenizer
+title: The most common pair
+level: Medium
+prompt: BPE training repeatedly merges the most frequent pair of neighbouring symbols. Write `best_pair(words)` where `words` maps a word (written as space-separated symbols) to its count. Return the most frequent pair as a tuple; on a tie, the pair that sorts first.
+starter:
+def best_pair(words):
+    # your code here
+    pass
+
+print(best_pair({'l o w': 5, 'l o w e r': 2, 'n e w': 6}))
+solution:
+from collections import Counter
+
+def best_pair(words):
+    pairs = Counter()
+    for w, n in words.items():
+        s = w.split()
+        for a, b in zip(s, s[1:]):
+            pairs[(a, b)] += n
+    return min(pairs, key=lambda p: (-pairs[p], p))
+tests:
+best_pair({'l o w': 5, 'l o w e r': 2, 'n e w': 6})
+best_pair({'a b': 1, 'b c': 1})
+hint: Count every neighbouring pair, weighted by the word's count. Sort by (highest count, then the pair itself).
+
+=== hugging-face padding-truncation-and-batches
+title: Pad a batch to its longest sequence
+level: Easy
+prompt: Like `padding='longest'`, write `pad_batch(seqs, pad_id=0)` that pads every list of ids to the length of the longest one and returns `(padded, mask)`.
+starter:
+def pad_batch(seqs, pad_id=0):
+    # your code here
+    pass
+
+print(pad_batch([[5, 6, 7], [8], [9, 10]]))
+solution:
+def pad_batch(seqs, pad_id=0):
+    n = max((len(s) for s in seqs), default=0)
+    padded = [s + [pad_id] * (n - len(s)) for s in seqs]
+    mask = [[1] * len(s) + [0] * (n - len(s)) for s in seqs]
+    return padded, mask
+tests:
+pad_batch([[5, 6, 7], [8], [9, 10]])
+pad_batch([[1, 2]], pad_id=-1)
+hint: Find the longest length first, then add pad ids (and mask zeros) to every shorter sequence.
+
+=== hugging-face generating-text
+title: Greedy decoding
+level: Medium
+prompt: Write `greedy(next_probs, start, eos, max_new)` where `next_probs(tokens)` returns a dict of next-token probabilities. Keep adding the most likely token until `eos` or `max_new` new tokens. Return the whole token list.
+starter:
+def greedy(next_probs, start, eos, max_new):
+    # your code here
+    pass
+
+table = {'<s>': {'the': 0.6, 'a': 0.4}, 'the': {'cat': 0.7, 'end': 0.3}, 'cat': {'end': 0.9, 'sat': 0.1}}
+print(greedy(lambda t: table[t[-1]], ['<s>'], 'end', 5))
+solution:
+def greedy(next_probs, start, eos, max_new):
+    tokens = list(start)
+    for _ in range(max_new):
+        p = next_probs(tokens)
+        tok = max(p, key=p.get)
+        tokens.append(tok)
+        if tok == eos:
+            break
+    return tokens
+tests:
+table = {'<s>': {'the': 0.6, 'a': 0.4}, 'the': {'cat': 0.7, 'end': 0.3}, 'cat': {'end': 0.9, 'sat': 0.1}}; greedy(lambda t: table[t[-1]], ['<s>'], 'end', 5)
+table = {'x': {'x': 1.0}}; greedy(lambda t: table[t[-1]], ['x'], 'end', 3)
+hint: At each step pick `max(p, key=p.get)`, append it, and stop on the end token or when you've added max_new tokens.
+
+=== langgraph fields-constraints-and-validators
+title: Validate a record by hand
+level: Easy
+prompt: Pydantic does this for you in the lesson; here, write the checks yourself. Write `validate(user)` that returns a list of error strings: `'name: required'` if the name is missing or empty, `'age: must be 0-130'` if age isn't an int in that range, and `'email: invalid'` if it has no `@`. Return `[]` when all is well.
+starter:
+def validate(user):
+    # your code here
+    pass
+
+print(validate({'name': 'Asha', 'age': 200, 'email': 'asha.example.com'}))
+solution:
+def validate(user):
+    errors = []
+    if not user.get('name'):
+        errors.append('name: required')
+    age = user.get('age')
+    if not isinstance(age, int) or isinstance(age, bool) or not 0 <= age <= 130:
+        errors.append('age: must be 0-130')
+    if '@' not in str(user.get('email', '')):
+        errors.append('email: invalid')
+    return errors
+tests:
+validate({'name': 'Asha', 'age': 200, 'email': 'asha.example.com'})
+validate({'name': 'Ravi', 'age': 30, 'email': 'ravi@example.com'})
+validate({})
+hint: Check each field in turn and collect messages instead of stopping at the first problem, as Pydantic does.
+
+=== langgraph validating-llm-output-with-retries
+title: Retry until the output parses
+level: Medium
+prompt: Write `ask_json(replies)` that tries each reply string in turn with `json.loads` and returns `(data, tries)` for the first one that parses into a dict with a `'answer'` key. Return `(None, len(replies))` if none do.
+starter:
+import json
+
+def ask_json(replies):
+    # your code here
+    pass
+
+print(ask_json(['Sure! {answer: 4}', '{"answer": 4}']))
+solution:
+import json
+
+def ask_json(replies):
+    for i, r in enumerate(replies, 1):
+        try:
+            data = json.loads(r)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and 'answer' in data:
+            return data, i
+    return None, len(replies)
+tests:
+ask_json(['Sure! {answer: 4}', '{"answer": 4}'])
+ask_json(['[1, 2]', 'nope'])
+ask_json(['{"answer": "yes", "why": "x"}'])
+hint: Wrap `json.loads` in try/except, and also check the parsed value is a dict that has the key you need.
+
+=== langgraph state-nodes-and-edges
+title: Run a tiny state graph
+level: Medium
+prompt: LangGraph can't run in the browser, so build the idea in plain Python. `nodes` maps a name to a function that takes the state dict and returns updates; `edges` maps a name to the next name. Write `run(nodes, edges, start, state)` that runs from `start` until it reaches `'END'`, merging each node's updates into the state, and returns the final state.
+starter:
+def run(nodes, edges, start, state):
+    # your code here
+    pass
+
+nodes = {'add': lambda s: {'n': s['n'] + 1}, 'double': lambda s: {'n': s['n'] * 2}}
+print(run(nodes, {'add': 'double', 'double': 'END'}, 'add', {'n': 3}))
+solution:
+def run(nodes, edges, start, state):
+    state, node = dict(state), start
+    while node != 'END':
+        state.update(nodes[node](state))
+        node = edges[node]
+    return state
+tests:
+run({'add': lambda s: {'n': s['n'] + 1}, 'double': lambda s: {'n': s['n'] * 2}}, {'add': 'double', 'double': 'END'}, 'add', {'n': 3})
+run({'hi': lambda s: {'msg': 'hello'}}, {'hi': 'END'}, 'hi', {})
+hint: Keep the current node name. Call it, merge its updates with `state.update(...)`, then follow its edge.
+
+=== langgraph conditional-edges-and-loops
+title: Loop until a condition
+level: Medium
+prompt: Write `run(nodes, route, start, state, limit=20)` where `route(name, state)` returns the next node name or `'END'`. Run until `'END'`, or stop after `limit` node runs. Return `(state, steps)`.
+starter:
+def run(nodes, route, start, state, limit=20):
+    # your code here
+    pass
+
+nodes = {'try': lambda s: {'tries': s['tries'] + 1}}
+route = lambda name, s: 'END' if s['tries'] >= 3 else 'try'
+print(run(nodes, route, 'try', {'tries': 0}))
+solution:
+def run(nodes, route, start, state, limit=20):
+    state, node, steps = dict(state), start, 0
+    while node != 'END' and steps < limit:
+        state.update(nodes[node](state))
+        steps += 1
+        node = route(node, state)
+    return state, steps
+tests:
+run({'try': lambda s: {'tries': s['tries'] + 1}}, lambda name, s: 'END' if s['tries'] >= 3 else 'try', 'try', {'tries': 0})
+run({'spin': lambda s: {}}, lambda name, s: 'spin', 'spin', {}, limit=5)
+hint: After each node, ask the router where to go. Count steps so a graph that never ends still stops (LangGraph's recursion limit does the same).
+
+=== pyspark lazy-evaluation-and-actions
+title: Lazy steps, one action
+level: Medium
+prompt: PySpark can't run in the browser, so model its laziness in plain Python. Write a class `Lazy(data)` with `map(f)` and `filter(f)` that only record the step and return a new `Lazy`, and `collect()` that runs all recorded steps and returns a list. Count how many times functions are called.
+starter:
+class Lazy:
+    def __init__(self, data, steps=()):
+        self.data, self.steps = data, steps
+
+    def map(self, f):
+        return self
+
+    def filter(self, f):
+        return self
+
+    def collect(self):
+        return list(self.data)
+solution:
+class Lazy:
+    def __init__(self, data, steps=()):
+        self.data, self.steps = data, steps
+
+    def map(self, f):
+        return Lazy(self.data, self.steps + (('map', f),))
+
+    def filter(self, f):
+        return Lazy(self.data, self.steps + (('filter', f),))
+
+    def collect(self):
+        out = list(self.data)
+        for kind, f in self.steps:
+            out = [f(x) for x in out] if kind == 'map' else [x for x in out if f(x)]
+        return out
+tests:
+Lazy([1, 2, 3, 4]).map(lambda x: x * 10).filter(lambda x: x > 15).collect()
+calls = []; d = Lazy([1, 2]).map(lambda x: calls.append(x) or x); len(calls)
+calls = []; d = Lazy([1, 2]).map(lambda x: calls.append(x) or x); d.collect(); len(calls)
+hint: Transformations just add `(kind, function)` to a tuple of steps. Only `collect` (an action) runs them.
+
+=== pyspark groupby-and-aggregations
+title: groupBy and agg, in pandas
+level: Easy
+prompt: In PySpark you'd write `df.groupBy('city').agg(F.sum('amount'), F.count('*'))`. Do the same in pandas: return a dict `{city: [total, count]}`.
+starter:
+import pandas as pd
+
+df = pd.DataFrame({'city': ['Pune', 'Goa', 'Pune', 'Goa', 'Pune'], 'amount': [10, 5, 20, 5, 30]})
+
+def totals(df):
+    # your code here
+    pass
+solution:
+import pandas as pd
+
+df = pd.DataFrame({'city': ['Pune', 'Goa', 'Pune', 'Goa', 'Pune'], 'amount': [10, 5, 20, 5, 30]})
+
+def totals(df):
+    g = df.groupby('city')['amount'].agg(['sum', 'count'])
+    return {c: [int(r['sum']), int(r['count'])] for c, r in g.iterrows()}
+tests:
+totals(df)
+hint: `groupby('city')['amount'].agg(['sum', 'count'])` is pandas' version of groupBy plus agg.
+
+=== pyspark window-functions
+title: Running total per user
+level: Medium
+prompt: In PySpark this is `F.sum('amount').over(Window.partitionBy('user').orderBy('day'))`. In pandas, add a column `running` with each user's running total in day order, and return it as a list in the original row order.
+starter:
+import pandas as pd
+
+df = pd.DataFrame({'user': ['a', 'b', 'a', 'a', 'b'], 'day': [1, 1, 3, 2, 2], 'amount': [5, 7, 1, 2, 3]})
+
+def running(df):
+    # your code here
+    pass
+solution:
+import pandas as pd
+
+df = pd.DataFrame({'user': ['a', 'b', 'a', 'a', 'b'], 'day': [1, 1, 3, 2, 2], 'amount': [5, 7, 1, 2, 3]})
+
+def running(df):
+    s = df.sort_values('day').groupby('user')['amount'].cumsum()
+    return s.reindex(df.index).tolist()
+tests:
+running(df)
+hint: Sort by day, take `groupby('user')['amount'].cumsum()`, then put the rows back in their original order with `reindex`.
+
+=== pyspark partitions
+title: Hash partitioning
+level: Easy
+prompt: Spark sends each key to partition `hash(key) % n`. Python's string hash changes between runs, so use the sum of character codes as the hash. Write `partition(keys, n)` that returns a list of `n` lists, keeping the keys' order inside each.
+starter:
+def partition(keys, n):
+    # your code here
+    pass
+
+print(partition(['a', 'b', 'c', 'ab'], 2))
+solution:
+def partition(keys, n):
+    parts = [[] for _ in range(n)]
+    for k in keys:
+        parts[sum(map(ord, k)) % n].append(k)
+    return parts
+tests:
+partition(['a', 'b', 'c', 'ab'], 2)
+partition(['x'], 3)
+hint: Make n empty lists, then append each key to the list at `sum(map(ord, key)) % n`.
+
+=== pyspark data-skew
+title: Spot a skewed key
+level: Medium
+prompt: Write `skewed(keys, factor=3)` that returns the keys whose count is more than `factor` times the average count per key, sorted. These are the keys that make one Spark task run far longer than the rest.
+starter:
+from collections import Counter
+
+def skewed(keys, factor=3):
+    # your code here
+    pass
+
+print(skewed(['a'] * 50 + ['b', 'c', 'd', 'e', 'f'] * 2))
+solution:
+from collections import Counter
+
+def skewed(keys, factor=3):
+    c = Counter(keys)
+    avg = len(keys) / len(c) if c else 0
+    return sorted(k for k, n in c.items() if n > factor * avg)
+tests:
+skewed(['a'] * 50 + ['b', 'c', 'd', 'e', 'f'] * 2)
+skewed(['x', 'y', 'x', 'y'])
+skewed([])
+hint: Count each key, work out the average count per distinct key, and keep the keys far above it.
+
+=== data-viz bars-and-histograms
+title: Histogram counts
+level: Easy
+prompt: A histogram is counts per bin. Write `hist(values, bins, lo, hi)` that returns the counts in `bins` equal-width bins from `lo` to `hi`, using `np.histogram`.
+starter:
+import numpy as np
+
+def hist(values, bins, lo, hi):
+    # your code here
+    pass
+
+print(hist([1, 2, 2, 3, 7, 8, 9], 3, 0, 9))
+solution:
+import numpy as np
+
+def hist(values, bins, lo, hi):
+    counts, _ = np.histogram(values, bins=bins, range=(lo, hi))
+    return counts.tolist()
+tests:
+hist([1, 2, 2, 3, 7, 8, 9], 3, 0, 9)
+hist([0.5, 0.5, 0.5], 2, 0, 1)
+hint: `np.histogram(values, bins=bins, range=(lo, hi))` returns the counts and the bin edges. This is what `plt.hist` draws.
+
+=== data-viz time-series-charts
+title: Smooth a noisy line
+level: Easy
+prompt: Before plotting a noisy daily series, people often add a 7-day rolling average. Write `smooth(values, window)` that returns the centred rolling mean, rounded to 2 places, with `None` where the window doesn't fit.
+starter:
+import pandas as pd
+
+def smooth(values, window):
+    # your code here
+    pass
+
+print(smooth([1, 9, 2, 8, 3, 7, 4], 3))
+solution:
+import pandas as pd
+
+def smooth(values, window):
+    s = pd.Series(values, dtype=float).rolling(window, center=True).mean().round(2)
+    return [None if pd.isna(v) else float(v) for v in s]
+tests:
+smooth([1, 9, 2, 8, 3, 7, 4], 3)
+smooth([2, 4], 3)
+hint: `rolling(window, center=True).mean()` lines each average up with the middle day, so the smoothed line doesn't lag.
+
+=== data-viz seaborn-and-tidy-data
+title: Wide to long (tidy) data
+level: Medium
+prompt: Seaborn wants tidy data: one row per observation. Write `tidy(df)` that melts the wide table into columns `month`, `city`, `temp`, and returns its rows as lists sorted by month then city.
+starter:
+import pandas as pd
+
+wide = pd.DataFrame({'month': ['Jan', 'Feb'], 'Pune': [22, 25], 'Goa': [26, 27]})
+
+def tidy(df):
+    # your code here
+    pass
+solution:
+import pandas as pd
+
+wide = pd.DataFrame({'month': ['Jan', 'Feb'], 'Pune': [22, 25], 'Goa': [26, 27]})
+
+def tidy(df):
+    long = df.melt(id_vars='month', var_name='city', value_name='temp')
+    return long.sort_values(['month', 'city']).values.tolist()
+tests:
+tidy(wide)
+hint: `df.melt(id_vars='month', var_name='city', value_name='temp')` turns each city column into rows.
+
+=== data-viz heatmaps-and-correlation
+title: The correlation matrix behind a heatmap
+level: Easy
+prompt: A correlation heatmap colours `df.corr()`. Write `corr_matrix(df)` that returns it rounded to 2 places as a list of lists.
+starter:
+import pandas as pd
+
+df = pd.DataFrame({'hours': [1, 2, 3, 4], 'score': [52, 60, 71, 80], 'naps': [3, 3, 1, 0]})
+
+def corr_matrix(df):
+    # your code here
+    pass
+solution:
+import pandas as pd
+
+df = pd.DataFrame({'hours': [1, 2, 3, 4], 'score': [52, 60, 71, 80], 'naps': [3, 3, 1, 0]})
+
+def corr_matrix(df):
+    return df.corr().round(2).values.tolist()
+tests:
+corr_matrix(df)
+hint: `df.corr()` gives Pearson correlations between every pair of columns; the diagonal is always 1.
+
+=== ai-apps errors-and-status-codes
+title: Pick the right status code
+level: Easy
+prompt: FastAPI can't run in the browser, so write the decision yourself. Write `status_for(found, valid, allowed)` that returns 422 if the input isn't valid, 403 if the user isn't allowed, 404 if the item isn't found, otherwise 200. Check them in that order.
+starter:
+def status_for(found, valid, allowed):
+    # your code here
+    pass
+
+print(status_for(found=False, valid=True, allowed=True))
+solution:
+def status_for(found, valid, allowed):
+    if not valid:
+        return 422
+    if not allowed:
+        return 403
+    if not found:
+        return 404
+    return 200
+tests:
+status_for(found=False, valid=True, allowed=True)
+status_for(found=True, valid=False, allowed=False)
+status_for(found=True, valid=True, allowed=False)
+status_for(found=True, valid=True, allowed=True)
+hint: 422 means the request body is wrong, 403 means not allowed, 404 means not found. Return as soon as one applies.
+
+=== ai-apps request-bodies-with-pydantic
+title: Parse and clean a request body
+level: Medium
+prompt: Write `parse_order(body)` for a dict from JSON. It needs `item` (non-empty string) and `qty` (whole number from 1 to 99; strings like `"3"` are allowed and turned into ints). Return `(order, None)` with the cleaned order, or `(None, error)` with the first error as `'item'` or `'qty'`.
+starter:
+def parse_order(body):
+    # your code here
+    pass
+
+print(parse_order({'item': 'tea', 'qty': '3'}))
+solution:
+def parse_order(body):
+    item = body.get('item')
+    if not isinstance(item, str) or not item.strip():
+        return None, 'item'
+    qty = body.get('qty')
+    try:
+        qty = int(qty)
+    except (TypeError, ValueError):
+        return None, 'qty'
+    if not 1 <= qty <= 99:
+        return None, 'qty'
+    return {'item': item.strip(), 'qty': qty}, None
+tests:
+parse_order({'item': 'tea', 'qty': '3'})
+parse_order({'item': '  ', 'qty': 1})
+parse_order({'item': 'tea', 'qty': 0})
+parse_order({'item': 'tea', 'qty': 'lots'})
+hint: Check `item` first, then try `int(qty)` inside try/except, then the range.
+
+=== ai-apps pagination-retries-and-rate-limits
+title: Retry with exponential backoff
+level: Medium
+prompt: Write `waits(attempts, base=1.0, cap=10.0)` that returns the wait before each retry: `base × 2^i` for retry i (from 0), never more than `cap`.
+starter:
+def waits(attempts, base=1.0, cap=10.0):
+    # your code here
+    pass
+
+print(waits(5))
+solution:
+def waits(attempts, base=1.0, cap=10.0):
+    return [min(cap, base * 2 ** i) for i in range(attempts)]
+tests:
+waits(5)
+waits(3, base=0.5)
+waits(0)
+hint: Double the wait each time and stop it growing past the cap, so a long outage doesn't mean minute-long sleeps.
+
+=== ai-apps calling-a-rest-api-with-httpx
+title: Follow every page
+level: Medium
+prompt: Write `fetch_all(get_page)` where `get_page(cursor)` returns a dict `{'items': [...], 'next': cursor_or_None}`. Start with cursor `None` and collect items from every page until `next` is `None`.
+starter:
+def fetch_all(get_page):
+    # your code here
+    pass
+
+pages = {None: {'items': [1, 2], 'next': 'p2'}, 'p2': {'items': [3], 'next': None}}
+print(fetch_all(lambda c: pages[c]))
+solution:
+def fetch_all(get_page):
+    items, cursor = [], None
+    while True:
+        page = get_page(cursor)
+        items += page['items']
+        cursor = page['next']
+        if cursor is None:
+            return items
+tests:
+pages = {None: {'items': [1, 2], 'next': 'p2'}, 'p2': {'items': [3], 'next': None}}; fetch_all(lambda c: pages[c])
+fetch_all(lambda c: {'items': [], 'next': None})
+hint: Loop: fetch a page, add its items, move to its `next` cursor, and stop when there is none.
+
+=== ai-apps jwt-auth-for-apis
+title: Check a token's claims
+level: Medium
+prompt: After a JWT's signature is checked, the API checks its claims. Write `check(claims, now, audience)` that returns `'expired'` if `now >= exp`, `'not yet'` if `now < nbf` (when `nbf` is present), `'wrong audience'` if `aud` differs, else `'ok'`.
+starter:
+def check(claims, now, audience):
+    # your code here
+    pass
+
+print(check({'exp': 100, 'aud': 'papacode'}, 150, 'papacode'))
+solution:
+def check(claims, now, audience):
+    if now >= claims['exp']:
+        return 'expired'
+    if 'nbf' in claims and now < claims['nbf']:
+        return 'not yet'
+    if claims.get('aud') != audience:
+        return 'wrong audience'
+    return 'ok'
+tests:
+check({'exp': 100, 'aud': 'papacode'}, 150, 'papacode')
+check({'exp': 200, 'nbf': 120, 'aud': 'papacode'}, 110, 'papacode')
+check({'exp': 200, 'aud': 'other'}, 150, 'papacode')
+check({'exp': 200, 'aud': 'papacode'}, 150, 'papacode')
+hint: Times are seconds since 1970. `exp` is when the token stops working and `nbf` is when it starts.
+
+=== nlp tokens-stems-and-lemmas
+title: A tiny tokenizer
+level: Easy
+prompt: spaCy can't run in the browser, so tokenize with a regex. Write `tokens(text)` that lowercases the text and returns its words, keeping apostrophes inside words (like `don't`) and dropping punctuation.
+starter:
+import re
+
+def tokens(text):
+    # your code here
+    pass
+
+print(tokens("Don't panic! It's only NLP."))
+solution:
+import re
+
+def tokens(text):
+    return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", text.lower())
+tests:
+tokens("Don't panic! It's only NLP.")
+tokens("  ")
+tokens("3 cats, 2 dogs.")
+hint: `re.findall` with a pattern for letters and digits, optionally followed by an apostrophe and more letters.
+
+=== nlp tf-idf
+title: TF-IDF with scikit-learn
+level: Medium
+prompt: Fit a `TfidfVectorizer(stop_words='english')` on `docs` (so words like `the` are dropped) and return the word with the highest TF-IDF weight in each document, as a list.
+starter:
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+docs = ['the cat sat on the mat with the cat', 'the dog barked at the dog', 'the cat and the dog played']
+
+def top_words(docs):
+    # your code here
+    pass
+solution:
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+docs = ['the cat sat on the mat with the cat', 'the dog barked at the dog', 'the cat and the dog played']
+
+def top_words(docs):
+    vec = TfidfVectorizer(stop_words='english')
+    X = vec.fit_transform(docs).toarray()
+    words = vec.get_feature_names_out()
+    return [str(words[row.argmax()]) for row in X]
+tests:
+top_words(docs)
+hint: `fit_transform` gives one row per document; `get_feature_names_out()` names the columns; `argmax` finds each row's biggest weight.
+
+=== nlp text-classification-with-tf-idf
+title: A spam filter in a pipeline
+level: Medium
+prompt: Build `clf`, a pipeline of `TfidfVectorizer()` and `MultinomialNB()`, fit it on the messages, and make `preds`, its predictions for the two new messages.
+starter:
+from sklearn.pipeline import make_pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+texts = ['win cash now', 'free prize win', 'lunch at noon?', 'see you at the meeting', 'claim your free cash', 'notes from the meeting']
+labels = ['spam', 'spam', 'ham', 'ham', 'spam', 'ham']
+clf = None
+preds = None
+solution:
+from sklearn.pipeline import make_pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+texts = ['win cash now', 'free prize win', 'lunch at noon?', 'see you at the meeting', 'claim your free cash', 'notes from the meeting']
+labels = ['spam', 'spam', 'ham', 'ham', 'spam', 'ham']
+clf = make_pipeline(TfidfVectorizer(), MultinomialNB()).fit(texts, labels)
+preds = clf.predict(['free cash prize', 'meeting at noon']).tolist()
+tests:
+preds
+hint: `make_pipeline(TfidfVectorizer(), MultinomialNB())`, then `.fit(texts, labels)` and `.predict([...])`.
+
+=== nlp n-gram-language-models
+title: Bigram probabilities
+level: Medium
+prompt: Write `bigram_prob(text, a, b)` that returns P(b | a) from bigram counts in the lowercased, space-split text: count of `a b` divided by count of `a` followed by any word. Round to 3 places; return 0.0 if `a` is never followed by a word.
+starter:
+def bigram_prob(text, a, b):
+    # your code here
+    pass
+
+print(bigram_prob('the cat sat the cat ran the dog sat', 'the', 'cat'))
+solution:
+from collections import Counter
+
+def bigram_prob(text, a, b):
+    w = text.lower().split()
+    pairs = Counter(zip(w, w[1:]))
+    total = sum(n for (x, _), n in pairs.items() if x == a)
+    return round(pairs[(a, b)] / total, 3) if total else 0.0
+tests:
+bigram_prob('the cat sat the cat ran the dog sat', 'the', 'cat')
+bigram_prob('a b a c', 'a', 'b')
+bigram_prob('hello', 'hello', 'world')
+hint: Count neighbouring word pairs with `zip(words, words[1:])`. Divide the count of (a, b) by all pairs that start with a.
+
+=== nlp semantic-search
+title: Rank documents by cosine similarity
+level: Medium
+prompt: Write `search(query_vec, doc_vecs, k)` that returns the indexes of the `k` documents most similar to the query by cosine similarity, best first.
+starter:
+import numpy as np
+
+def search(query_vec, doc_vecs, k):
+    # your code here
+    pass
+
+docs = np.array([[1.0, 0.0], [0.7, 0.7], [0.0, 1.0]])
+print(search(np.array([1.0, 0.2]), docs, 2))
+solution:
+import numpy as np
+
+def search(query_vec, doc_vecs, k):
+    sims = doc_vecs @ query_vec / (np.linalg.norm(doc_vecs, axis=1) * np.linalg.norm(query_vec))
+    return np.argsort(-sims, kind='stable')[:k].tolist()
+tests:
+search(np.array([1.0, 0.2]), np.array([[1.0, 0.0], [0.7, 0.7], [0.0, 1.0]]), 2)
+search(np.array([0.0, 1.0]), np.array([[1.0, 0.0], [0.7, 0.7], [0.0, 1.0]]), 1)
+hint: Cosine = dot product divided by both lengths. `np.argsort(-sims)` lists the most similar first.
+
+=== llm-frameworks metrics-and-optimizers
+title: An exact-match metric
+level: Easy
+prompt: DSPy optimizers need a metric. Write `exact_match(pred, gold)` that returns `True` when the answers match after lowercasing, trimming spaces and dropping a final full stop. Then write `score(preds, golds)`, the share that match, rounded to 2 places.
+starter:
+def exact_match(pred, gold):
+    # your code here
+    pass
+
+def score(preds, golds):
+    # your code here
+    pass
+
+print(score(['Paris.', 'rome', 'Berlin'], ['paris', 'Rome', 'Madrid']))
+solution:
+def norm(s):
+    s = s.strip().lower()
+    return s[:-1] if s.endswith('.') else s
+
+def exact_match(pred, gold):
+    return norm(pred) == norm(gold)
+
+def score(preds, golds):
+    return round(sum(exact_match(p, g) for p, g in zip(preds, golds)) / len(golds), 2)
+tests:
+score(['Paris.', 'rome', 'Berlin'], ['paris', 'Rome', 'Madrid'])
+exact_match('  Yes ', 'yes.')
+exact_match('no', 'yes')
+hint: Normalise both strings the same way first, then compare. True counts as 1 when you sum.
+
+=== llm-frameworks best-of-n-and-refine
+title: Best of N
+level: Easy
+prompt: Like DSPy's BestOfN, write `best_of_n(candidates, reward, threshold)` that tries candidates in order and returns the first whose `reward` reaches `threshold`; if none does, return the one with the highest reward.
+starter:
+def best_of_n(candidates, reward, threshold):
+    # your code here
+    pass
+
+print(best_of_n(['ok', 'better answer', 'best answer here'], len, 12))
+solution:
+def best_of_n(candidates, reward, threshold):
+    best = None
+    for c in candidates:
+        if reward(c) >= threshold:
+            return c
+        if best is None or reward(c) > reward(best):
+            best = c
+    return best
+tests:
+best_of_n(['ok', 'better answer', 'best answer here'], len, 12)
+best_of_n(['a', 'abc', 'ab'], len, 10)
+hint: Stop early as soon as one is good enough; otherwise remember the best one seen.
+
+=== llm-frameworks documents-and-nodes
+title: Split a document into overlapping chunks
+level: Medium
+prompt: LlamaIndex splits documents into nodes. Write `chunk(words, size, overlap)` that returns lists of `size` words, each starting `size - overlap` words after the last, ending when the last word is covered.
+starter:
+def chunk(words, size, overlap):
+    # your code here
+    pass
+
+print(chunk(list('abcdefg'), 3, 1))
+solution:
+def chunk(words, size, overlap):
+    step, out = size - overlap, []
+    for i in range(0, len(words), step):
+        out.append(words[i:i + size])
+        if i + size >= len(words):
+            break
+    return out
+tests:
+chunk(list('abcdefg'), 3, 1)
+chunk(list('abcd'), 4, 2)
+chunk([], 3, 1)
+hint: Step forward by size - overlap so neighbouring chunks share `overlap` words. Stop once a chunk reaches the end.
+
+=== scikit-learn encoding-categories
+title: One-hot encoding
+level: Easy
+prompt: Fit a `OneHotEncoder(handle_unknown='ignore')` on the training colours, then make `encoded`, the encoding of `['red', 'purple']` (purple was never seen) as a list of lists of ints.
+starter:
+import numpy as np
+from sklearn.preprocessing import OneHotEncoder
+
+train = np.array([['red'], ['green'], ['blue'], ['green']])
+encoded = None
+solution:
+import numpy as np
+from sklearn.preprocessing import OneHotEncoder
+
+train = np.array([['red'], ['green'], ['blue'], ['green']])
+enc = OneHotEncoder(handle_unknown='ignore').fit(train)
+encoded = enc.transform([['red'], ['purple']]).toarray().astype(int).tolist()
+tests:
+encoded
+hint: The columns are the categories in sorted order (blue, green, red). An unknown category becomes all zeros with `handle_unknown='ignore'`.
+
+=== scikit-learn filling-missing-values
+title: SimpleImputer
+level: Easy
+prompt: Fit a `SimpleImputer(strategy='median')` on `X` and make `filled`, the transformed array as a list of lists.
+starter:
+import numpy as np
+from sklearn.impute import SimpleImputer
+
+X = np.array([[1.0, np.nan], [3.0, 4.0], [np.nan, 8.0], [5.0, 6.0]])
+filled = None
+solution:
+import numpy as np
+from sklearn.impute import SimpleImputer
+
+X = np.array([[1.0, np.nan], [3.0, 4.0], [np.nan, 8.0], [5.0, 6.0]])
+filled = SimpleImputer(strategy='median').fit_transform(X).tolist()
+tests:
+filled
+hint: Each column's gaps get that column's median, learned from the rows that have a value.
+
+=== scikit-learn trees-and-random-forests
+title: Depth versus overfitting
+level: Medium
+prompt: Train a `DecisionTreeClassifier(random_state=0)` with `max_depth=1` and one with no depth limit on the training split. Make `scores`, a dict `{'shallow': [train, test], 'deep': [train, test]}` of accuracies rounded to 2 places.
+starter:
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)
+scores = None
+solution:
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)
+scores = {}
+for name, depth in [('shallow', 1), ('deep', None)]:
+    m = DecisionTreeClassifier(max_depth=depth, random_state=0).fit(X_tr, y_tr)
+    scores[name] = [round(m.score(X_tr, y_tr), 2), round(m.score(X_te, y_te), 2)]
+tests:
+scores
+hint: A tree with no depth limit usually scores 1.0 on its training data; compare that with its test score.
+
+=== scikit-learn clustering-and-pca
+title: How much variance does PCA keep?
+level: Medium
+prompt: Fit `PCA(n_components=2)` on the iris features and make `kept`, the share of variance each component explains, rounded to 3 places, and `total`, their sum rounded to 3 places.
+starter:
+from sklearn.datasets import load_iris
+from sklearn.decomposition import PCA
+
+X, _ = load_iris(return_X_y=True)
+kept = None
+total = None
+solution:
+from sklearn.datasets import load_iris
+from sklearn.decomposition import PCA
+
+X, _ = load_iris(return_X_y=True)
+pca = PCA(n_components=2).fit(X)
+kept = [round(float(v), 3) for v in pca.explained_variance_ratio_]
+total = round(float(pca.explained_variance_ratio_.sum()), 3)
+tests:
+kept
+total
+hint: After `fit`, `explained_variance_ratio_` holds each component's share of the total variance.
