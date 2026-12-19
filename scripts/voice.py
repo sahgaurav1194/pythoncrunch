@@ -9,7 +9,9 @@ Engine: Kokoro 82M (Apache-2.0) through kokoro-onnx, CPU only, free: the full-pr
 "af_heart" voice, Kokoro's most natural one. The model files (~350 MB) are downloaded once from the
 kokoro-onnx GitHub release into .cache/voice/ (git-ignored).
 
-Writes public/voice/<course>/<slug>/<step>-b.mp3 (beginner text) and -i.mp3 (interview text), and
+Writes public/voice/<course>/<slug>/<step>-b.mp3 (beginner text) and -i.mp3 (interview text), -h.mp3 for
+lessons with Hinglish text (src/generated/hinglish/lessons.json; Kokoro's Hindi voice, phonemes from
+scripts/hinglish_g2p.py), and
 src/generated/voice/manifest.json, which the lesson pages read to switch the 🔊 button on.
 A clip is re-made only when its text, model, voice or speed changes (hash kept in the manifest), so re-running
 is cheap. The manifest is saved after every lesson, so a stopped run picks up where it left off.
@@ -18,6 +20,11 @@ Python lessons are "python/<slug>" (from src/generated/<slug>.json); others "<co
 import hashlib, json, os, re, subprocess, sys, tempfile, urllib.request
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hinglish_g2p  # noqa: E402
+
+G2P = hashlib.sha1(Path(hinglish_g2p.__file__).read_bytes()).hexdigest()[:8]  # re-voice Hinglish when the rules change
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN = ROOT / 'src' / 'generated'
@@ -28,6 +35,8 @@ REL = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files
 MODEL, VOICES = 'kokoro-v1.0.onnx', 'voices-v1.0.bin'
 VOICE, SPEED = 'af_heart', 1.0
 LEVELS = {'b': 'beginner', 'i': 'interview'}
+HI_VOICE = 'hf_alpha'
+HINGLISH = GEN / 'hinglish' / 'lessons.json'
 
 
 def lesson_path(key: str) -> Path:
@@ -102,18 +111,27 @@ def voice_lesson(key: str, old: dict) -> tuple[str, dict]:
     """Makes the missing or changed clips of one lesson; returns its manifest entry."""
     global _tts
     lesson = json.loads(lesson_path(key).read_text())
+    hi = json.loads(HINGLISH.read_text()).get(key) if HINGLISH.exists() else None
     new = {}
     for i, step in enumerate(lesson['steps']):
-        for tag, level in LEVELS.items():
-            text = speakable(step['explain'][level])
+        texts = {tag: step['explain'][level] for tag, level in LEVELS.items()}
+        if hi:
+            texts['h'] = hi[i][0]
+        for tag, raw in texts.items():
+            text = speakable(raw)
             name = f'{i}-{tag}'
-            h = hashlib.sha1(f'{MODEL}|{VOICE}|{SPEED}|{text}'.encode()).hexdigest()[:12]
+            v = HI_VOICE if tag == 'h' else VOICE
+            h = hashlib.sha1(f'{MODEL}|{v}|{SPEED}|{text}|g2p{G2P}'.encode() if tag == 'h' else f'{MODEL}|{VOICE}|{SPEED}|{text}'.encode()).hexdigest()[:12]
             new[name] = h
             dest = OUT / key / f'{name}.mp3'
             if old.get(name) == h and dest.exists():
                 continue
             _tts = _tts or model(_threads)
-            samples, rate = _tts.create(text, voice=VOICE, speed=SPEED, lang='en-us')
+            if tag == 'h':
+                ph = hinglish_g2p.phonemize(text, lambda s: _tts.tokenizer.phonemize(s, 'en-us'))
+                samples, rate = _tts.create(ph, voice=HI_VOICE, speed=SPEED, is_phonemes=True)
+            else:
+                samples, rate = _tts.create(text, voice=VOICE, speed=SPEED, lang='en-us')
             to_mp3(samples, rate, dest)
     for stale in (OUT / key).glob('*.mp3'):
         if stale.stem not in new:

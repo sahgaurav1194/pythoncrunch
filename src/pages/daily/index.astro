@@ -1,0 +1,206 @@
+---
+// "Daily 5": five interview questions, five minutes, once a day. Wordle-style share grid, streak
+// (localStorage 'pc-challenge', synced) and today's leaderboard for signed-in learners (/api/challenge,
+// worker/auth.ts). Sets come from src/lib/challenge.ts as /daily/set/<k>.json; the page fetches today's.
+import Base from '../../layouts/Base.astro';
+import HubTabs from '../../components/HubTabs.astro';
+import { SETS } from '../../lib/challenge';
+import { SITE_NAME } from '../../site';
+---
+<Base title={`Daily 5: a 5-minute coding interview challenge | ${SITE_NAME}`} description={`Five interview questions, five minutes, every day. Keep your streak, share your score grid and climb today's leaderboard. Free, ${SETS.length} days of questions.`} home>
+  <section class="iq d5" data-sets={SETS.length}>
+    <HubTabs active="interview" />
+    <header class="iq-head" style="--card:var(--yellow-soft)">
+      <h1>🔥 Daily 5</h1>
+      <p>Five interview questions on Python, SQL, ML, system design and more. Five minutes. Everyone gets the same five today, and a new set at midnight. Keep your streak going and share your grid.</p>
+      <div class="d5-stats">
+        <span class="pill" id="d5-num">Today's set</span>
+        <span class="pill" id="d5-streak">🔥 Streak: 0</span>
+        <span class="pill" id="d5-max" hidden></span>
+      </div>
+      <button type="button" class="iq-btn d5-start" id="d5-start">Start today's 5 ▶</button>
+      <p class="d5-next" id="d5-next" hidden></p>
+    </header>
+
+    <div class="d5-run iq-item" id="d5-run" hidden>
+      <div class="iq-bar">
+        <span class="d5-dots" id="d5-dots" aria-hidden="true">{[0, 1, 2, 3, 4].map(() => <i />)}</span>
+        <span class="pill mock-clock" id="d5-clock" role="timer" aria-live="off">⏱ 5:00</span>
+      </div>
+      <p class="mock-topic" id="d5-topic"></p>
+      <form class="iq-quiz" id="d5-q">
+        <fieldset><legend></legend>
+          {[0, 1, 2, 3].map((k) => (
+            <label class="iq-opt"><input type="radio" name="d5" value={k} /><span class="iq-letter" aria-hidden="true">{'ABCD'[k]}</span><span class="iq-otext"></span></label>
+          ))}
+        </fieldset>
+        <button type="submit" class="iq-btn iq-submit">Lock in →</button>
+        <p class="iq-result" role="status" aria-live="polite"></p>
+        <button type="button" class="iq-btn" id="d5-nextq" hidden>Next question →</button>
+      </form>
+    </div>
+
+    <div class="d5-end" id="d5-end" hidden>
+      <div class="quiz-end">
+        <p class="quiz-big" id="d5-score"></p>
+        <p class="d5-grid" id="d5-grid" aria-label="Your result grid"></p>
+        <div class="d5-share">
+          <button type="button" class="iq-btn" id="d5-copy">📋 Copy result</button>
+          <button type="button" class="iq-btn" id="d5-card">📷 Share image</button>
+        </div>
+        <p class="aim-note" id="d5-copied" role="status"></p>
+      </div>
+      <section class="d5-board" aria-labelledby="d5-bh">
+        <h2 id="d5-bh">🏆 Today's leaderboard</h2>
+        <p class="aim-note" id="d5-bnote">Loading…</p>
+        <ol class="d5-top" id="d5-top"></ol>
+        <button type="button" class="iq-btn" id="d5-signin" hidden>Sign in to join the leaderboard</button>
+      </section>
+      <h2>Review</h2>
+      <ol class="mock-review" id="d5-review"></ol>
+    </div>
+  </section>
+  <script>
+    import { store, cheer } from '../../lib/mcq';
+    type CQ = { q: string; options: string[]; correct: number; href: string; role: string };
+    type Hist = { s: number; ms: number; m: (number | null)[]; p?: number; posted?: boolean };
+    type State = { day?: number; streak?: number; max?: number; hist?: Record<string, Hist> };
+    const KEY = 'pc-challenge', LIMIT = 300_000;
+    const $ = (id: string) => document.getElementById(id)!;
+    const now = new Date(), day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
+    const EPOCH = Math.floor(Date.UTC(2026, 11, 19) / 864e5), num = day - EPOCH + 1;
+    const sets = Number(document.querySelector<HTMLElement>('.d5')!.dataset.sets);
+    const signed = () => /(?:^|;\s*)pc_in=1/.test(document.cookie);
+    let st: State = store.get<State>(KEY, {});
+    const streakNow = () => (st.day === day || st.day === day - 1 ? st.streak || 0 : 0);
+    const paint = () => {
+      $('d5-num').textContent = `#${num} · ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+      $('d5-streak').textContent = `🔥 Streak: ${streakNow()}`;
+      const m = $('d5-max'); m.hidden = !(st.max && st.max > 1); m.textContent = `Best: ${st.max} days`;
+    };
+    paint();
+
+    const form = $('d5-q') as HTMLFormElement, clock = $('d5-clock');
+    let qs: CQ[] = [], picks: (number | null)[] = [], i = 0, t0 = 0, timer = 0, over = false;
+    const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+    const load = async () => (qs = qs.length ? qs : await (await fetch(`/daily/set/${day % sets}.json`)).json());
+
+    const dots = (marks: (boolean | null)[], cur = -1) => $('d5-dots').querySelectorAll('i').forEach((d, k) => {
+      d.className = marks[k] === true ? 'ok' : marks[k] === false ? 'no' : k === cur ? 'cur' : '';
+    });
+    const marks = () => qs.map((q, k) => (picks[k] == null ? (over || k < i ? false : null) : picks[k] === q.correct));
+    const show = () => {
+      const q = qs[i];
+      dots(marks(), i);
+      $('d5-topic').textContent = `Question ${i + 1} of 5 · ${q.role}`;
+      form.dataset.correct = String(q.correct);
+      form.querySelector('legend')!.innerHTML = q.q;
+      form.querySelectorAll<HTMLElement>('.iq-opt').forEach((o, k) => {
+        o.hidden = k >= q.options.length; o.classList.remove('right', 'wrong');
+        const r = o.querySelector('input')!; r.checked = false; r.disabled = false;
+        o.querySelector('.iq-otext')!.innerHTML = q.options[k] ?? '';
+      });
+      form.querySelector<HTMLElement>('.iq-submit')!.hidden = false;
+      $('d5-nextq').hidden = true;
+      const res = form.querySelector('.iq-result')!; res.className = 'iq-result'; res.textContent = '';
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = form.querySelector<HTMLInputElement>('input:checked');
+      if (!r) { form.querySelector('.iq-result')!.textContent = 'Pick an option first.'; return; }
+      const pick = Number(r.value), c = qs[i].correct;
+      picks[i] = pick;
+      form.querySelectorAll<HTMLElement>('.iq-opt').forEach((o, k) => {
+        o.querySelector('input')!.disabled = true; o.classList.toggle('right', k === c); o.classList.toggle('wrong', k === pick && k !== c);
+      });
+      const res = form.querySelector('.iq-result')!;
+      res.className = 'iq-result ' + (pick === c ? 'ok' : 'no');
+      res.textContent = pick === c ? '✓ Correct!' : `✗ The answer is ${'ABCD'[c]}.`;
+      form.querySelector<HTMLElement>('.iq-submit')!.hidden = true;
+      dots(marks(), i);
+      if (i === 4) finish(); else { const n = $('d5-nextq'); n.hidden = false; n.focus(); }
+    });
+    $('d5-nextq').addEventListener('click', () => { i++; show(); });
+
+    const finish = () => {
+      if (over && !qs.length) return;
+      clearInterval(timer); over = true;
+      const ms = Math.min(LIMIT, Date.now() - t0), m = picks.map((p) => p);
+      const s = qs.reduce((n, q, k) => n + (picks[k] === q.correct ? 1 : 0), 0);
+      st = store.get<State>(KEY, {});
+      const hist = st.hist || {};
+      if (!hist[day]) {
+        const streak = st.day === day - 1 ? (st.streak || 0) + 1 : st.day === day ? st.streak || 1 : 1;
+        hist[day] = { s, ms, m };
+        for (const k of Object.keys(hist)) if (+k < day - 60) delete hist[k];
+        st = { day, streak, max: Math.max(st.max || 0, streak), hist };
+        store.set(KEY, st);
+      }
+      if (s >= 4) cheer();
+      ended();
+    };
+
+    const ended = async () => {
+      const h = st.hist![day];
+      await load();
+      $('d5-run').hidden = true; $('d5-end').hidden = false;
+      $('d5-start').hidden = true; paint();
+      const mk = qs.map((q, k) => (h.m[k] == null ? false : h.m[k] === q.correct));
+      $('d5-score').textContent = `${h.s}/5 in ${fmt(h.ms)}. ${h.s === 5 ? 'Perfect! 🎉' : h.s >= 3 ? 'Nice work.' : 'Review the misses below.'}`;
+      $('d5-grid').textContent = mk.map((x) => (x ? '🟩' : '🟥')).join('') + (streakNow() > 1 ? ` 🔥${streakNow()}` : '');
+      $('d5-review').innerHTML = qs.map((q, k) => `<li class="${mk[k] ? 'ok' : 'no'}"><b>${mk[k] ? '✓' : '✗'}</b> <a href="${q.href}">${q.q}</a><br><span>${h.m[k] == null ? 'Not answered' : 'Your answer: ' + 'ABCD'[h.m[k]!]} · Correct: ${'ABCD'[q.correct]}. ${q.options[q.correct]}</span></li>`).join('');
+      const result = { n: num, marks: mk, ms: h.ms, streak: streakNow() };
+      $('d5-copy').onclick = async () => {
+        const { shareText } = await import('../../lib/challengeCard');
+        try { await navigator.clipboard.writeText(shareText(result)); $('d5-copied').textContent = 'Copied. Paste it in WhatsApp, LinkedIn or X.'; }
+        catch { $('d5-copied').textContent = shareText(result); }
+      };
+      $('d5-card').onclick = () => import('../../lib/challengeCard').then((m) => m.shareCard(result));
+      tick();
+      board(h);
+    };
+
+    const board = async (h: Hist) => {
+      const note = $('d5-bnote'), top = $('d5-top'), btn = $('d5-signin') as HTMLButtonElement;
+      try {
+        let d;
+        if (signed() && !h.posted) {
+          const r = await fetch('/api/challenge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ day, picks: h.m, ms: Math.max(3000, h.ms) }) });
+          d = await r.json();
+          if (r.ok) { h.posted = true; store.set(KEY, st); }
+        }
+        if (!d || !d.top) d = await (await fetch(`/api/challenge?day=${day}`)).json();
+        if (!d.top) throw new Error();
+        top.innerHTML = d.top.map((r: { name: string; score: number; ms: number; me: boolean }) =>
+          `<li class="${r.me ? 'me' : ''}"><span>${r.name.replace(/[<>&]/g, '')}${r.me ? ' (you)' : ''}</span><b>${r.score}/5</b><i>${fmt(r.ms)}</i></li>`).join('');
+        note.textContent = d.players ? `${d.players} player${d.players === 1 ? '' : 's'} today. Ranked by score, then time.${d.me && d.me.rank > 20 ? ` You're #${d.me.rank}.` : ''}` : 'Be the first on today\'s board!';
+        btn.hidden = signed();
+        if (!signed()) note.textContent += ' Sign in to add your score (your first try counts).';
+      } catch { note.textContent = 'The leaderboard is offline right now. Your streak is saved on this device.'; }
+      btn.onclick = () => import('../../lib/account').then((m) => m.openSignIn());
+    };
+
+    const tick = () => {
+      const n = $('d5-next'), t = new Date(); t.setHours(24, 0, 0, 0);
+      const left = Math.max(0, t.getTime() - Date.now());
+      n.hidden = false;
+      n.textContent = `Next Daily 5 in ${Math.floor(left / 3600000)} h ${Math.floor(left / 60000) % 60} min.`;
+    };
+
+    if (st.hist?.[day]) ended();
+    $('d5-start').addEventListener('click', async () => {
+      const b = $('d5-start') as HTMLButtonElement; b.disabled = true;
+      try { await load(); } catch { b.disabled = false; b.textContent = 'Could not load. Try again ▶'; return; }
+      picks = qs.map(() => null); i = 0; over = false; t0 = Date.now();
+      b.hidden = true; $('d5-run').hidden = false;
+      clock.classList.remove('low');
+      timer = window.setInterval(() => {
+        const left = LIMIT - (Date.now() - t0);
+        clock.textContent = `⏱ ${fmt(Math.max(0, left))}`; clock.classList.toggle('low', left <= 30_000);
+        if (left <= 0) finish();
+      }, 250);
+      show();
+      $('d5-run').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  </script>
+</Base>
