@@ -290,7 +290,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
               </select>
             </label>
             {voiceBase && (
-              <span className="voice-vol" title="Papa reads each step's explanation aloud. Slide to the left end to mute.">
+              <span className="voice-vol" title="A voice reads each step's explanation aloud. Slide to the left end to mute.">
                 <button type="button" onClick={() => changeVol(voice ? 0 : 80)} aria-label={voice ? 'Mute voice' : 'Turn voice on'}>
                   {!voice ? '🔇' : vol < 0.5 ? '🔉' : '🔊'}
                 </button>
