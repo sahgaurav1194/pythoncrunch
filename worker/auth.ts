@@ -345,7 +345,8 @@ async function emailVerify(request: Request, env: AuthEnv) {
 
 /** Shown on the board: first name and last initial, never the email. */
 export const boardName = (u: User) => {
-  const [first = '', ...rest] = u.name.trim().split(/\s+/);
+  const name = u.name.trim() === u.email.split('@')[0] ? '' : u.name.trim(); // email sign-ups start with the email's name part: keep it private
+  const [first = '', ...rest] = name.split(/\s+/);
   const last = rest.length ? ` ${rest[rest.length - 1][0]}.` : '';
   return (first ? first.slice(0, 16) + last : 'Learner ' + u.id.slice(0, 3).toUpperCase());
 };
@@ -371,7 +372,7 @@ async function challenge(request: Request, env: AuthEnv & { ASSETS?: Fetcher }, 
   const set = await get(`/daily/set/${day % meta.sets}.json`) as { correct: number }[];
   const score = set.reduce((n, q, k) => n + (picks[k] === q.correct ? 1 : 0), 0);
   await accounts(env).addScore(day, user.id, boardName(user), score, ms);
-  return json({ ok: true, score, ...(await accounts(env).board(day, user.id)) });
+  return json({ ok: true, graded: score, ...(await accounts(env).board(day, user.id)) });
 }
 
 export async function handleAuth(request: Request, env: AuthEnv, url: URL): Promise<Response | null> {
