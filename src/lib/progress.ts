@@ -1,12 +1,13 @@
 // Lesson progress, "continue where you left off" and the daily streak. Browser only (localStorage), no login.
-// Shape of localStorage 'pc-progress': { done: { '<course>/<slug>': 1 }, last: { path, title }, days: ['YYYY-MM-DD', ...] }
+// Shape of localStorage 'pc-progress': { done: { '<course>/<slug>': 1 }, last: { path, title }, days: ['YYYY-MM-DD', ...],
+//   fin: ['YYYY-MM-DD <course>/<slug>', ...] }  (fin = the day each lesson was first finished, for the weekly goal)
 // The hub and course pages read the same key in tiny inline scripts (see Base.astro).
 const KEY = 'pc-progress';
-interface P { done: Record<string, 1>; last?: { path: string; title: string }; days: string[] }
+interface P { done: Record<string, 1>; last?: { path: string; title: string }; days: string[]; fin?: string[] }
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function load(): P {
-  try { const p = JSON.parse(localStorage.getItem(KEY) || '{}'); return { done: p.done || {}, last: p.last, days: p.days || [] }; } catch { return { done: {}, days: [] }; }
+  try { const p = JSON.parse(localStorage.getItem(KEY) || '{}'); return { done: p.done || {}, last: p.last, days: p.days || [], fin: p.fin || [] }; } catch { return { done: {}, days: [] }; }
 }
 function save(p: P) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} }
 const here = () => location.pathname.split('/').filter(Boolean).slice(0, 2).join('/');
@@ -22,7 +23,8 @@ export function visitLesson() {
 
 /** Call when the learner reaches the last step of a lesson. */
 export function finishLesson() {
-  const p = load();
-  p.done[here()] = 1;
+  const p = load(), k = here();
+  if (!p.done[k]) p.fin = [...(p.fin || []), `${today()} ${k}`].slice(-1000);
+  p.done[k] = 1;
   save(p);
 }

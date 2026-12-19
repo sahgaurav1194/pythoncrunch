@@ -75,8 +75,8 @@ function Panes({ step, f, guess }: { step: SqlStep; f: number; guess: ReactNode 
       </div>
       <div className="pane">
         <div className="pane-title">TABLES IN THE DATABASE</div>
-        {frame.tables.map((t: Table) => (
-          <Grid key={t.name} caption={t.name} cols={t.cols} rows={t.rows.map((row) => ({ row }))} changed={frame.changed?.[t.name]} />
+        {(guess && prev ? prev : frame).tables.map((t: Table) => (
+          <Grid key={t.name} caption={t.name} cols={t.cols} rows={t.rows.map((row) => ({ row }))} changed={guess ? undefined : frame.changed?.[t.name]} />
         ))}
         {frame.tables.length === 0 && <p className="empty">(no tables yet)</p>}
       </div>
@@ -86,5 +86,7 @@ function Panes({ step, f, guess }: { step: SqlStep; f: number; guess: ReactNode 
 
 export default function SqlPlayer({ lesson }: { lesson: CourseLesson<SqlStep> }) {
   return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={(s, f) => !s.frames[f].label && (!!s.frames[f].result || !!s.frames[f].error)}
+    part={lesson.part} ask="How many rows will this give?"
+    answer={(s, f) => { const fr = s.frames[f]; return fr.error ? 'An error' : fr.result ? `${fr.result.total} row${fr.result.total === 1 ? '' : 's'}` : null; }}
     render={(s, f, guess) => <Panes step={s} f={f} guess={guess} />} />;
 }
