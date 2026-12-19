@@ -9,8 +9,8 @@ export interface Week { n: number; minutes: number; groups: { skill: string; les
 export interface Plan { weeks: Week[]; more: { skill: string; left: number; href: string }[]; total: number }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-const norm = (t: string) => ' ' + t.toLowerCase().replace(/[‘’]/g, "'").replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ') + ' ';
-const hits = (text: string, term: string) => (text.match(new RegExp(`(?<![a-z0-9+#])${esc(term)}(?![a-z0-9+#])`, 'g')) || []).length;
+export const norm = (t: string) => ' ' + t.toLowerCase().replace(/[‘’]/g, "'").replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ') + ' ';
+export const hits = (text: string, term: string) => (text.match(new RegExp(`(?<![a-z0-9+#])${esc(term)}(?![a-z0-9+#])`, 'g')) || []).length;
 
 /** Skills a posting asks for, plus the skills they build on (score 0.5), and the role it is most likely for. */
 export function match(posting: string, d: PlanData): { picked: Picked; role: string } {

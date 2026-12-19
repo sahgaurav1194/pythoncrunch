@@ -10,7 +10,7 @@ export default function pwa() {
     hooks: {
       'astro:build:done': ({ dir }) => {
         const out = fileURLToPath(dir);
-        const assets = readdirSync(out + '_astro').sort().map((f) => '/_astro/' + f);
+        const assets = readdirSync(out + '_astro').sort().filter((f) => !f.startsWith('pdf')).map((f) => '/_astro/' + f); // pdf.js (resume checker) is online-only
         const src = readFileSync(new URL('./sw.js', import.meta.url), 'utf8');
         const version = createHash('sha256').update(assets.join('\n') + src).digest('hex').slice(0, 12);
         writeFileSync(out + 'sw.js', `self.__PC = ${JSON.stringify({ version })};\n` + src);
