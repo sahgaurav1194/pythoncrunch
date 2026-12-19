@@ -103,6 +103,23 @@ export const COURSES: Course[] = [
       { title: 'seaborn', topics: ['seaborn and tidy data', 'Distributions', 'Relationships and hue', 'Comparing categories', 'Heatmaps and correlation', 'Facets and pair plots'] },
       { title: 'Charts that work', topics: ['Picking the right chart', 'Decluttering a chart', 'Plots every ML engineer draws', 'Telling a story with data', 'Showing uncertainty', 'Colour and accessibility', 'Interactive charts with Plotly'] },
     ],
+  },  {
+    key: 'business-analyst', group: 'data', icon: 'BA', name: 'Papa Business Analyst', subject: 'Business Analyst', color: 'var(--sky)', status: 'live',
+    needs: 'Nothing; Papa SQL helps for the data parts',
+    tagline: 'Requirements, KPIs, Excel and Power BI, one diagram at a time.',
+    blurb: 'The core business analyst job, drawn step by step: stakeholders and elicitation, BRDs and user stories, process maps, KPIs and metric trees, Excel, Power BI and DAX, decision analysis and BA case interviews.',
+    outline: [
+      { title: 'The BA role', topics: ['What a business analyst does', 'The six areas of BA work', 'Strategy analysis: PESTLE and SWOT', 'The business case and options'] },
+      { title: 'Stakeholders and elicitation', topics: ['Stakeholder mapping: power and interest', 'RACI: who does what', 'Elicitation interviews', 'Workshops, observation and surveys', 'Root cause: five whys and fishbone'] },
+      { title: 'Requirements', topics: ['Business, user, functional and non-functional', 'Writing good requirements', 'User stories and INVEST', 'Acceptance criteria: Given, When, Then', 'Use cases', 'The BRD: business requirements document', 'Prioritizing with MoSCoW and Kano', 'Traceability and change control', 'Reviews, validation and UAT'] },
+      { title: 'Process and data modeling', topics: ['As-is and to-be process maps', 'BPMN basics', 'SIPOC and value streams', 'Gap analysis', 'Data models for BAs (ERDs)'] },
+      { title: 'Business metrics and KPIs', topics: ['Metrics, KPIs and CSFs', 'Vanity vs actionable metrics', 'North star and the one metric that matters', 'The AARRR funnel', 'Cohorts and retention', 'Unit economics: CAC and LTV', 'Metrics by business model', 'Metric trees: why did it drop?'] },
+      { title: 'Excel for analysts', topics: ['Cell references and formulas', 'Lookups: XLOOKUP and VLOOKUP', 'IF, SUMIFS and COUNTIFS', 'Pivot tables', 'Cleaning data in Excel', 'What-if: Goal Seek and data tables'] },
+      { title: 'Power BI dashboards', topics: ['The Power BI workflow (and Tableau)', 'Power Query: shaping data', 'Star schema and relationships', 'DAX: measures vs calculated columns', 'CALCULATE and filter context', 'Time intelligence: YTD and last year', 'Designing a KPI dashboard', 'Sharing and row-level security'] },
+      { title: 'Decision analysis', topics: ['NPV, payback and ROI', 'Decision trees and expected value', 'Sensitivity and scenarios', 'Simple forecasting: moving averages and smoothing', 'Optimization with Solver', 'Monte Carlo simulation for risk'] },
+      { title: 'Communicating and delivering', topics: ['A stakeholder communication plan', 'Presenting findings and recommendations', 'The BA in agile teams', 'Change management and benefits realization'] },
+      { title: 'BA interview cases', topics: ['Case: revenue dropped 15%', 'Case: gather requirements for a feature', 'Case: design a sales dashboard'] },
+    ],
   },
   {
     key: 'data-engineering', group: 'data', icon: 'DE', name: 'Papa Data Engineering', subject: 'Data Engineering', color: 'var(--sage)', status: 'live',
@@ -407,7 +424,7 @@ export const COURSES: Course[] = [
 
 // ---- Levels, "Start here" courses, card pictures, one-line descriptions and overlaps (review fixes 11 and 12) ----
 const LEVELS: Record<Level, string[]> = {
-  Beginner: ['python', 'sql', 'statistics', 'data-viz', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools'],
+  Beginner: ['python', 'sql', 'statistics', 'data-viz', 'business-analyst', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools'],
   Intermediate: ['system-design', 'data-engineering', 'ai-agents', 'ai-apps', 'mlops', 'pytorch', 'keras', 'hugging-face', 'langgraph', 'pyspark', 'nlp', 'llm-frameworks', 'responsible-ai', 'dsa'],
   Advanced: ['llmops', 'ml-coding'],
 };
@@ -416,7 +433,7 @@ const PICS: Record<string, string> = {
   python: '🐍', sql: '🗃️', 'system-design': '🏗️', statistics: '📊', 'data-viz': '📈', 'data-engineering': '🚰',
   'machine-learning': '🤖', 'generative-ai': '✨', 'ai-agents': '🕵️', llmops: '📟', mlops: '🚢', 'ai-apps': '🧩',
   'scikit-learn': '🔬', pytorch: '🔥', keras: '🧱', 'hugging-face': '🤗', langgraph: '🕸️', pandas: '🐼', pyspark: '⚡',
-  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'responsible-ai': '⚖️', 'dev-tools': '🔧', dsa: '🧮', 'ml-coding': '⌨️',
+  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'business-analyst': '📋', 'responsible-ai': '⚖️', 'dev-tools': '🔧', dsa: '🧮', 'ml-coding': '⌨️',
 };
 const SHORT: Record<string, string> = {
   python: 'See what your code does in memory, line by line.',
@@ -441,6 +458,7 @@ const SHORT: Record<string, string> = {
   nlp: 'Text and audio models, from tokens to transcripts.',
   'llm-frameworks': 'DSPy, LlamaIndex and other LLM toolkits in code.',
   'problem-framing': 'Turn a business ask into the right ML problem.',
+  'business-analyst': 'Requirements, KPIs, Excel and Power BI dashboards.',
   'responsible-ai': 'Bias, harms, privacy and shipping AI responsibly.',
   'dev-tools': 'Git, packaging, code review and AI coding tools.',
   dsa: 'Coding-round patterns in real Python.',
@@ -453,6 +471,13 @@ const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = 
     7: { key: 'llmops', note: 'Serving, batching and caching go deeper in Papa LLMOps.' },
   },
   'ai-agents': { 0: { key: 'generative-ai', note: 'New to LLMs? The first parts of Papa Generative AI come first.' } },
+  'business-analyst': {
+    3: { key: 'sql', note: 'Turn the data model into queries: Papa SQL animates joins and GROUP BY.' },
+    4: { key: 'statistics', note: 'Test whether a metric really moved: A/B tests in Papa Statistics.' },
+    5: { key: 'pandas', note: 'Outgrowing Excel? The same lookups, pivots and cleaning in Papa pandas.' },
+    6: { key: 'data-viz', note: 'Chart choice and colour go deeper in Papa Data Visualization.' },
+    8: { key: 'problem-framing', note: 'Data storytelling and presenting to leaders: Papa Problem Framing.' },
+  },
   llmops: { 0: { key: 'generative-ai', note: 'Papa Generative AI part 6 is the short intro to evals and guardrails.' } },
 };
 const TONES: Partial<Record<Group, string>> = {
