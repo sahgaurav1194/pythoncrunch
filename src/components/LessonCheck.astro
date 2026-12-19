@@ -1,0 +1,36 @@
+---
+// "Quick check: 3 questions" under a lesson with no hands-on exercise (questions from src/lib/check.ts).
+// Uses the A-D markup of Mcq.astro; the best score is kept in localStorage 'pc-check' ({ 'course/slug': right }).
+import Mcq from './Mcq.astro';
+import { lessonCheck } from '../lib/check';
+interface Props { course: string; slug: string }
+const { course, slug } = Astro.props;
+const qs = lessonCheck(course, slug);
+---
+{qs.length > 0 && (
+  <section class="lesson-check" id="check" data-check={`${course}/${slug}`}>
+    <h2>Quick check</h2>
+    <p>Three questions to see what stuck. Pick the takeaway that belongs to each step.</p>
+    {qs.map((q, i) => <Mcq id={`chk-${i}`} q={q.q} options={q.options} correct={q.correct} />)}
+    <p class="check-score" aria-live="polite" hidden></p>
+  </section>
+)}
+<script>
+  import { wire, store, cheer } from '../lib/mcq';
+  const box = document.querySelector<HTMLElement>('.lesson-check');
+  if (box) {
+    const id = box.dataset.check!, out = box.querySelector<HTMLElement>('.check-score')!;
+    const forms = [...box.querySelectorAll<HTMLFormElement>('.iq-quiz')];
+    let answered = 0, right = 0;
+    forms.forEach((f) => wire(f, (_, ok) => {
+      answered++; if (ok) right++;
+      if (answered < forms.length) return;
+      const best = store.get<Record<string, number>>('pc-check', {});
+      best[id] = Math.max(best[id] || 0, right);
+      store.set('pc-check', best);
+      out.hidden = false;
+      out.textContent = right === forms.length ? `🎉 ${right} of ${forms.length}. Nice work!` : `${right} of ${forms.length}. Peek back at the steps above, then try the next lesson.`;
+      if (right === forms.length) cheer();
+    }));
+  }
+</script>
