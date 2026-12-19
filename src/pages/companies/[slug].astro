@@ -2,7 +2,7 @@
 // One "prepare for <Company>" page. We never claim a question was asked there: the page lists topics to prepare for roles people
 // commonly apply for, drawn from our own interview bank and lessons (see src/lib/companies.ts).
 import Base from '../../layouts/Base.astro';
-import { COMPANIES, KINDS, companyHref, shortName, type Company } from '../../lib/companies';
+import { COMPANIES, KINDS, companyHref, initials, lessonKey, shortName, type Company } from '../../lib/companies';
 import { ROLES, qHref, roleColor, type IQ } from '../../lib/interview';
 import { hash } from '../../lib/hash';
 import { SITE_NAME, abs } from '../../site';
@@ -34,35 +34,64 @@ const jsonLd = [
   ] },
 ];
 const others = COMPANIES.filter((o) => o.slug !== c.slug);
+/** Topics to prepare: the business angles first, then the lessons behind the picked questions (unique). */
+const topics: { href: string; title: string }[] = [];
+for (const [, href, title] of c.angles) if (!topics.some((t) => t.href === href)) topics.push({ href, title });
+for (const { qs } of roles) for (const q of qs) if (q.lesson && !topics.some((t) => t.href === q.lesson!.href)) topics.push(q.lesson);
+topics.splice(24);
+const keys = topics.map((t) => lessonKey(t.href)).join(' ');
+const nQs = roles.reduce((a, x) => a + x.qs.length, 0);
+const tipIcons = ['💡', '🎯', '🗣️', '🧰'];
+const lvl = (l: string) => l.toLowerCase();
 ---
 <Base title={title} description={description} jsonLd={jsonLd} home>
-  <article class="tool">
+  <article class="tool co-page" style={`--acc:${c.color}`}>
     <nav class="iq-crumbs"><a href="/companies/">← All companies</a></nav>
-    <span class="tag">{k.label}</span>
-    <h1>Preparing for {name} interviews</h1>
-    <p class="lead">{c.about} Here are the topics worth preparing for the roles people often apply for there, with practice questions and animated lessons.</p>
-    <p class="note card"><b>Please note:</b> these are <b>topics to prepare</b>, picked from PapaCode's own question bank. We do not claim {name} asked these exact questions. Rounds change by team, role and year, so check the job posting and the company's careers site.</p>
+    <header class="co-banner">
+      <div class="co-mono" aria-hidden="true">{initials(c)}</div>
+      <div class="co-bt">
+        <span class="co-kind">{k.icon} {k.label}</span>
+        <h1>Preparing for {name} interviews</h1>
+        <p>{c.about} Here are the topics worth preparing for the roles people often apply for there.</p>
+      </div>
+      <ul class="co-stats">
+        <li><b>{k.rounds.length}</b><span>typical rounds</span></li>
+        <li><b>{roles.length}</b><span>roles</span></li>
+        <li><b>{nQs}</b><span>practice questions</span></li>
+        <li><b>{topics.length}</b><span>topics</span></li>
+      </ul>
+      <div class="co-prog" data-keys={keys}><div class="pbar big"><i></i></div><span class="co-pct">{topics.length} topics to prepare</span></div>
+    </header>
+    <p class="co-note">ℹ️ These are <b>topics to prepare</b>, picked from PapaCode's own question bank. We do not claim {name} asked these exact questions. Rounds change by team, role and year, so check the job posting and the company's careers site.</p>
 
-    <h2>How interviews at firms like this usually run</h2>
-    <ol>{k.rounds.map((t) => <li>{t}</li>)}</ol>
-    <h2>Tips</h2>
-    <ul>{k.tips.map((t) => <li>{t}</li>)}</ul>
+    <h2 class="co-h">🧭 Topics to prepare</h2>
+    <ul class="co-chips">{topics.map((t) => <li><a href={t.href} data-key={lessonKey(t.href)}>{t.title}</a></li>)}</ul>
 
-    <h2>Practise topics that fit the business</h2>
-    <ul class="grid">{c.angles.map(([why, h, t]) => <li><a href={h}><b>▶ {t}</b><span>{why}</span></a></li>)}</ul>
+    <h2 class="co-h">🪜 How interviews at firms like this usually run</h2>
+    <ol class="co-rounds">{k.rounds.map((t, i) => <li><span class="co-n">{i + 1}</span><p>{t}</p></li>)}</ol>
+
+    <h2 class="co-h">✨ Tips</h2>
+    <ul class="co-tips">{k.tips.map((t, i) => <li><span aria-hidden="true">{tipIcons[i % 4]}</span><p>{t}</p></li>)}</ul>
+
+    <h2 class="co-h">🎬 Practise topics that fit the business</h2>
+    <ul class="co-angles">{c.angles.map(([why, h, t]) => <li><a href={h} data-key={lessonKey(h)}><b>▶ {t}</b><span>{why}</span><em>Watch the lesson →</em></a></li>)}</ul>
 
     {roles.map(({ r, qs }) => (
-      <section class="card" style={`border-left:10px solid ${roleColor(r)}`}>
-        <h2 style="margin-top:0">{r.name}: questions to practise</h2>
-        <ol>{qs.map((q) => <li><a href={qHref(r, q)} set:html={q.q} /> <span class="note">({q.level})</span></li>)}</ol>
+      <section class="co-role" style={`--rc:${roleColor(r)}`}>
+        <h2>{r.name} <small>questions to practise</small></h2>
+        <ol>{qs.map((q) => <li><a href={qHref(r, q)} set:html={q.q} /> <span class={`pill lvl ${lvl(q.level)}`}>{q.level}</span></li>)}</ol>
         <p class="links"><a href={`/interview-questions/${r.slug}/`}>All {r.questions.length} {r.name} questions →</a></p>
       </section>
     ))}
 
-    <div class="card">
-      <h2 style="margin-top:0">Keep going</h2>
-      <p>Have the job posting? Paste it into <a href="/plan/">Job → study plan</a>. Drill under time pressure with the <a href="/interview-questions/mock/">mock interview</a>, or follow a <a href="/paths/">30-day path</a>. Building a portfolio? Pick a <a href="/projects/">guided project</a>. Stuck on an error while practising? Try <a href="/errors/">Explain my error</a>.</p>
-    </div>
-    <nav class="iq-more"><b>Other companies:</b>{others.map((o) => <a href={companyHref(o)}>{shortName(o)}</a>)}</nav>
+    <h2 class="co-h">🚀 Keep going</h2>
+    <ul class="co-next">
+      <li><a href="/resume-check/"><b>🔍 Resume vs job checker</b><span>See which skills from the posting your resume is missing.</span></a></li>
+      <li><a href="/plan/"><b>📋 Job → study plan</b><span>Paste the posting, get a week-by-week plan.</span></a></li>
+      <li><a href="/interview-questions/mock/"><b>⏱ Mock interview</b><span>Drill questions against the clock.</span></a></li>
+      <li><a href="/projects/"><b>🛠 Portfolio projects</b><span>Guided builds with a resume line.</span></a></li>
+    </ul>
+    <nav class="co-others"><b>Other companies:</b>{others.map((o) => <a href={companyHref(o)} style={`--acc:${o.color}`}>{shortName(o)}</a>)}</nav>
   </article>
+  <script>import '../../lib/companyPaint';</script>
 </Base>
