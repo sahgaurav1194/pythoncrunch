@@ -1,0 +1,54 @@
+---
+// One page per common error message (SEO): meaning, why, causes, before/after fix, lesson links.
+import Base from '../../layouts/Base.astro';
+import { ERRORS, errorHref, type ErrorDoc } from '../../lib/errors';
+import { md } from '../../lib/sheets';
+import { SITE_NAME, abs } from '../../site';
+import '../../styles/tools.css';
+
+export function getStaticPaths() {
+  return ERRORS.map((e) => ({ params: { slug: e.slug }, props: { e } }));
+}
+const { e } = Astro.props as { e: ErrorDoc };
+const plain = (t: string) => t.replace(/`/g, '');
+const lang = e.lang === 'sql' ? 'SQL' : 'Python';
+const url = abs(errorHref(e));
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'FAQPage', url, mainEntity: [
+    { '@type': 'Question', name: `What does "${e.name}" mean?`, acceptedAnswer: { '@type': 'Answer', text: `${plain(e.short)} ${plain(e.why)}` } },
+    { '@type': 'Question', name: `How do I fix "${e.name}"?`, acceptedAnswer: { '@type': 'Answer', text: e.causes.map(plain).join(' ') } },
+  ] },
+  { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+    { '@type': 'ListItem', position: 1, name: SITE_NAME, item: abs('/') },
+    { '@type': 'ListItem', position: 2, name: 'Explain my error', item: abs('/errors/') },
+    { '@type': 'ListItem', position: 3, name: e.name, item: url },
+  ] },
+];
+const others = ERRORS.filter((o) => o.lang === e.lang && o.slug !== e.slug);
+---
+<Base title={`${e.name}: what it means and how to fix it | ${SITE_NAME}`} description={plain(e.short)} jsonLd={jsonLd} home>
+  <article class="tool">
+    <nav class="iq-crumbs"><a href="/errors/">← Explain my error</a></nav>
+    <span class="tag">{lang} error</span>
+    <h1><code>{e.name}</code></h1>
+    <p class="lead" set:html={md(e.short)} />
+    <div class="card">
+      <h2>Why it happens</h2>
+      <p set:html={md(e.why)} />
+      <h2>Usual causes</h2>
+      <ul>{e.causes.map((c) => <li set:html={md(c)} />)}</ul>
+    </div>
+    <h2>Fix it</h2>
+    <div class="fix">
+      <div class="bad"><h3>✗ CAUSES THE ERROR</h3><pre><code>{e.bad}</code></pre></div>
+      <div class="good"><h3>✓ FIXED</h3><pre><code>{e.good}</code></pre></div>
+    </div>
+    <div class="card">
+      <h2>Still stuck?</h2>
+      <p>Paste your full error into <a href={`/errors/?e=${encodeURIComponent(e.name)}`}>Explain my error</a>, or tap the Papa button to ask the AI tutor.</p>
+    </div>
+    <h2>Watch it step by step</h2>
+    <p class="links">{e.lessons.map(([h, t]) => <a href={h}>▶ {t}</a>)}</p>
+    <nav class="iq-more"><b>More {lang} errors:</b>{others.map((o) => <a href={errorHref(o)}>{o.name}</a>)}</nav>
+  </article>
+</Base>

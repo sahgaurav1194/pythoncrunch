@@ -1,0 +1,94 @@
+---
+// "Explain my error": paste a Python or SQL error, get a plain-words explanation.
+// Matching runs in the browser against src/lib/errors.ts (no server, no cost); "Ask Papa" sends the error to the AI tutor (its own daily limits).
+import Base from '../../layouts/Base.astro';
+import { ERRORS, errorHref } from '../../lib/errors';
+import { md } from '../../lib/sheets';
+import { SITE_NAME, abs } from '../../site';
+import '../../styles/tools.css';
+
+const data = ERRORS.map((e) => ({ s: e.slug, l: e.lang, n: e.name, r: e.re, t: e.short, c: e.causes.slice(0, 3), g: e.good }));
+const json = JSON.stringify(data).replace(/</g, '\\u003c');
+const py = ERRORS.filter((e) => e.lang === 'python'), sql = ERRORS.filter((e) => e.lang === 'sql');
+const title = `Explain my error: Python and SQL errors in plain words | ${SITE_NAME}`;
+const description = 'Paste a Python traceback or SQL error and get a plain-English explanation, the usual causes and a fix. Free, runs in your browser.';
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Explain my error', url: abs('/errors/'), applicationCategory: 'DeveloperApplication', isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'INR' }, description },
+  { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Common Python and SQL errors', itemListElement: ERRORS.map((e, i) => ({ '@type': 'ListItem', position: i + 1, url: abs(errorHref(e)), name: e.name })) },
+];
+---
+<Base title={title} description={description} jsonLd={jsonLd} home>
+  <section class="tool">
+    <nav class="iq-crumbs"><a href="/">← PapaCode</a></nav>
+    <h1>Explain my error</h1>
+    <p class="lead">Paste a Python traceback or a SQL error. Papa tells you what it means in plain words, why it usually happens and how to fix it.</p>
+    <div class="card">
+      <label for="err-in"><b>Your error</b> <span class="note">(the whole traceback is fine; nothing is sent anywhere unless you press Ask Papa)</span></label>
+      <textarea id="err-in" spellcheck="false" placeholder={'Traceback (most recent call last):\n  File "app.py", line 3, in <module>\n    print("Total: " + total)\nTypeError: can only concatenate str (not "int") to str'}></textarea>
+      <div class="row">
+        <button type="button" class="pill" id="err-go">Explain it</button>
+        <button type="button" class="pill" id="err-try">Try an example</button>
+      </div>
+    </div>
+    <div id="err-out" data-ask-context aria-live="polite"></div>
+    <script type="application/json" id="err-data" set:html={json} />
+
+    <h2>Common Python errors</h2>
+    <ul class="grid">{py.map((e) => <li><a href={errorHref(e)}><b>{e.name}</b><span set:html={md(e.short)} /></a></li>)}</ul>
+    <h2>Common SQL errors</h2>
+    <ul class="grid">{sql.map((e) => <li style="--card:var(--sage)"><a href={errorHref(e)}><b>{e.name}</b><span set:html={md(e.short)} /></a></li>)}</ul>
+    <p class="note">Learning to read errors is a skill. Start with <a href="/python/reading-errors/">Reading errors</a> in Papa Python.</p>
+  </section>
+</Base>
+
+<script>
+  type E = { s: string; l: string; n: string; r: string; t: string; c: string[]; g: string };
+  const data: E[] = JSON.parse(document.getElementById('err-data')!.textContent || '[]');
+  const res = data.map((e) => ({ e, re: new RegExp(e.r, 'i') }));
+  const input = document.getElementById('err-in') as HTMLTextAreaElement;
+  const out = document.getElementById('err-out')!;
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const md = (t: string) => esc(t).split('`').map((x, i) => (i % 2 ? `<code>${x}</code>` : x)).join('');
+
+  function find(text: string): E | undefined {
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    // The last line of a traceback names the error; try it first, then the whole text.
+    const last = [...lines].reverse().find((l) => /error|exception|failed|violates|ambiguous|no such|does not exist/i.test(l)) ?? lines[lines.length - 1] ?? '';
+    return (res.find((x) => x.re.test(last)) ?? res.find((x) => x.re.test(text)))?.e;
+  }
+
+  function explain() {
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const e = find(text);
+    const line = text.match(/line (\d+)/g)?.pop();
+    const ask = `<button type="button" class="pill" id="err-ask">💬 Ask Papa about my error</button>`;
+    out.innerHTML = e
+      ? `<div class="card"><span class="tag">${e.l === 'sql' ? 'SQL' : 'Python'}</span>
+          <h2 style="margin:8px 0 4px">${esc(e.n)}</h2>
+          <p><b>In plain words:</b> ${md(e.t)}${line ? ` Python points at <b>${esc(line)}</b>, so start reading there (and the line just before it).` : ''}</p>
+          <p><b>Usual causes:</b></p><ul>${e.c.map((c) => `<li>${md(c)}</li>`).join('')}</ul>
+          <p><b>A typical fix:</b></p><pre><code>${esc(e.g)}</code></pre>
+          <div class="row"><a class="pill" href="/errors/${e.s}/">Full explanation →</a>${ask}</div></div>`
+      : `<div class="card"><p>Papa does not have a ready answer for this one yet. Ask Papa, the AI tutor, to read it for you.</p><div class="row">${ask}</div></div>`;
+    const btn = document.getElementById('err-ask') as HTMLButtonElement;
+    btn.addEventListener('click', async () => {
+      const fab = document.getElementById('ask-fab');
+      if (!fab) return;
+      btn.disabled = true;
+      const tail = text.length > 480 ? '…' + text.slice(-480) : text;
+      try { (await import('../../lib/ask')).openAsk(fab, `Explain this error simply and how to fix it:\n${tail}`); }
+      finally { btn.disabled = false; }
+    });
+    out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  document.getElementById('err-go')!.addEventListener('click', explain);
+  document.getElementById('err-try')!.addEventListener('click', () => {
+    input.value = 'Traceback (most recent call last):\n  File "shop.py", line 4, in <module>\n    print(counts["apple"])\nKeyError: \'apple\'';
+    explain();
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) explain(); });
+  const q = new URLSearchParams(location.search).get('e');
+  if (q) { input.value = q.slice(0, 4000); explain(); }
+</script>

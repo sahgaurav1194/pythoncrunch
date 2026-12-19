@@ -1,0 +1,118 @@
+---
+// One guided portfolio project: steps with lesson links (ticks saved in localStorage pc-projects), file layout,
+// and a README + resume line filled in from the learner's details (all in the browser).
+import Base from '../../layouts/Base.astro';
+import { PROJECTS, projectHref, type Project } from '../../lib/projects';
+import { course } from '../../courses';
+import { md } from '../../lib/sheets';
+import { SITE_NAME, abs } from '../../site';
+import '../../styles/tools.css';
+
+export function getStaticPaths() {
+  return PROJECTS.map((p) => ({ params: { slug: p.slug }, props: { p } }));
+}
+const { p } = Astro.props as { p: Project };
+const c = course(p.course);
+const url = abs(projectHref(p));
+const description = `${p.pitch.split('. ')[0]}. A free guided ${p.level.toLowerCase()} portfolio project with steps, a ready README and a resume line.`;
+const jsonLd = [
+  { '@context': 'https://schema.org', '@type': 'HowTo', name: `Build a ${p.title} portfolio project`, description, url, 
+    step: p.steps.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.title, text: s.do.map((t) => t.replace(/`/g, '')).join(' ') })) },
+  { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+    { '@type': 'ListItem', position: 1, name: SITE_NAME, item: abs('/') },
+    { '@type': 'ListItem', position: 2, name: 'Portfolio projects', item: abs('/projects/') },
+    { '@type': 'ListItem', position: 3, name: p.title, item: url },
+  ] },
+];
+const tpl = JSON.stringify({ readme: p.readme, resume: p.resume, slug: p.slug }).replace(/</g, '\\u003c');
+const others = PROJECTS.filter((o) => o.slug !== p.slug);
+---
+<Base title={`${p.title}: a guided portfolio project with README and resume line | ${SITE_NAME}`} description={description} jsonLd={jsonLd} home>
+  <article class="tool proj" style={`--card:${c?.color ?? 'var(--panel)'}`}>
+    <nav class="iq-crumbs"><a href="/projects/">← All projects</a></nav>
+    <span class="tag">{p.level} · {p.time}</span>
+    <h1>{p.title}</h1>
+    <p class="lead">{p.pitch}</p>
+    <p><b>Impresses:</b> {p.roles.join(', ')} · <b>Stack:</b> {p.stack.join(', ')}</p>
+
+    <h2>Build it, step by step <span class="note" id="pj-count"></span></h2>
+    <ol class="pj-steps">
+      {p.steps.map((s, i) => (
+        <li class="card">
+          <label><input type="checkbox" data-step={i} /> <b>{s.title}</b></label>
+          <ul>{s.do.map((t) => <li set:html={md(t)} />)}</ul>
+          <p class="links">{s.lessons.map(([h, t]) => <a href={h}>▶ {t}</a>)}</p>
+        </li>
+      ))}
+    </ol>
+
+    <h2>Repo layout</h2>
+    <pre><code>{p.tree}</code></pre>
+
+    <h2>Make your README and resume line</h2>
+    <div class="card form">
+      <label>Your name <input type="text" data-f="name" placeholder="Asha Rao" /></label>
+      <label>GitHub username <input type="text" data-f="github" placeholder="asha-rao" /></label>
+      <label>Repo name <input type="text" data-f="repo" value={p.slug} /></label>
+      <label>Your result (a number makes it stronger) <input type="text" data-f="result" placeholder={p.resultHint} /></label>
+      <label>One thing you added yourself (optional) <input type="text" data-f="extra" placeholder="Dark mode / Docker / a CI badge" /></label>
+    </div>
+    <h3>README.md</h3>
+    <pre id="pj-readme" class="out"></pre>
+    <div class="row"><button type="button" class="pill" data-copy="pj-readme">Copy README</button><button type="button" class="pill" id="pj-dl">Download README.md</button></div>
+    <h3>Resume lines</h3>
+    <ul id="pj-resume"></ul>
+    <p class="note">Only claim what you built and measured. Interviewers will ask you to walk through it.</p>
+    <script type="application/json" id="pj-data" set:html={tpl} />
+
+    <nav class="iq-more"><b>More projects:</b>{others.map((o) => <a href={projectHref(o)}>{o.title}</a>)}</nav>
+  </article>
+</Base>
+<style>
+  .pj-steps { padding-left: 0; list-style: none; }
+  .pj-steps > li label { cursor: pointer; font-size: 16px; }
+  .pj-steps input { width: 18px; height: 18px; vertical-align: -3px; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .form label { font-size: 13px; font-weight: 700; }
+  .out { white-space: pre-wrap; max-height: 420px; overflow: auto; }
+  #pj-resume li { margin: 8px 0; }
+  #pj-resume button { margin-left: 8px; font-size: 12px; padding: 0 10px; }
+  @media (max-width: 640px) { .form { grid-template-columns: 1fr; } }
+</style>
+<script>
+  const T = JSON.parse(document.getElementById('pj-data')!.textContent || '{}') as { readme: string; resume: string[]; slug: string };
+  const fields = [...document.querySelectorAll<HTMLInputElement>('[data-f]')];
+  const KEY = 'pc-project-form';
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Name and GitHub username are remembered on this device for the next project.
+  try { const saved = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const f of fields) if (f.dataset.f === 'name' || f.dataset.f === 'github') f.value = saved[f.dataset.f] || ''; } catch {}
+  const val = () => Object.fromEntries(fields.map((f) => [f.dataset.f!, f.value.trim() || (f.dataset.f === 'extra' ? '' : f.placeholder)])) as Record<string, string>;
+  const fill = (t: string, v: Record<string, string>) => t.replace(/\{\{(\w+)\}\}/g, (_, k) => (k === 'extra' ? (v.extra ? `- ${v.extra}` : '') : v[k] || k)).replace(/\n{3,}/g, '\n\n');
+  let readme = '';
+  function draw() {
+    const v = val();
+    readme = fill(T.readme, v);
+    document.getElementById('pj-readme')!.textContent = readme;
+    document.getElementById('pj-resume')!.innerHTML = T.resume.map((r) => `<li><span>${esc(fill(r, v))}</span><button type="button" class="pill">Copy</button></li>`).join('');
+    const mine = (k: string) => fields.find((f) => f.dataset.f === k)!.value.trim();
+    try { localStorage.setItem(KEY, JSON.stringify({ name: mine('name'), github: mine('github') })); } catch {}
+  }
+  fields.forEach((f) => f.addEventListener('input', draw));
+  draw();
+  const copy = async (text: string, b: HTMLElement) => { try { await navigator.clipboard.writeText(text); const o = b.textContent; b.textContent = 'Copied ✓'; setTimeout(() => (b.textContent = o), 1500); } catch {} };
+  document.querySelector('[data-copy]')!.addEventListener('click', (e) => copy(readme, e.currentTarget as HTMLElement));
+  document.getElementById('pj-resume')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) copy(b.previousElementSibling!.textContent || '', b); });
+  document.getElementById('pj-dl')!.addEventListener('click', () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([readme], { type: 'text/markdown' })); a.download = 'README.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  // Step ticks, synced with the account like other progress (pc-projects: { slug: [step indexes] }).
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('[data-step]')];
+  const load = () => { try { return JSON.parse(localStorage.getItem('pc-projects') || '{}') as Record<string, number[]>; } catch { return {}; } };
+  const count = () => { const n = boxes.filter((b) => b.checked).length; document.getElementById('pj-count')!.textContent = `(${n}/${boxes.length} done)`; };
+  const done = load()[T.slug] || [];
+  boxes.forEach((b) => { b.checked = done.includes(Number(b.dataset.step)); b.addEventListener('change', () => {
+    const all = load(); all[T.slug] = boxes.filter((x) => x.checked).map((x) => Number(x.dataset.step)); try { localStorage.setItem('pc-projects', JSON.stringify(all)); } catch {}
+    count(); if (boxes.every((x) => x.checked)) import('../../lib/confetti').then((m) => m.confetti()).catch(() => {});
+  }); });
+  count();
+</script>

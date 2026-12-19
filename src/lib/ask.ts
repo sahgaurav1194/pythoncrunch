@@ -157,10 +157,12 @@ function build() {
   drawAll();
 }
 
-export function openAsk(button: HTMLElement) {
+/** Opens the chat; with `question`, sends it straight away (used by "Explain my error"). */
+export function openAsk(button: HTMLElement, question?: string) {
   fab = button;
   if (!panel) build();
   panel!.hidden = false;
   fab.setAttribute('aria-expanded', 'true');
   input.focus();
+  if (question) ask(question);
 }

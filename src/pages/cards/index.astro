@@ -1,0 +1,59 @@
+---
+// Gallery of build-time cheat-sheet cards (src/pages/cards/[course]/[part].png.ts) to share on Instagram and LinkedIn.
+import Base from '../../layouts/Base.astro';
+import { shareCards, cardSrc } from '../../lib/sheets';
+import { SITE_NAME, abs } from '../../site';
+import '../../styles/tools.css';
+
+const cards = shareCards();
+const byCourse = [...new Set(cards.map((x) => x.course))].map((c) => ({ c, xs: cards.filter((x) => x.course === c) }));
+const caption = (x: (typeof cards)[number]) => `${x.course.subject} cheat sheet, Part ${x.part}: ${x.title}. ${x.lessons} short animated lessons, free on PapaCode: ${abs(`/${x.course.key}/cheat-sheet/`)}`;
+const description = `${cards.length} free cheat-sheet cards for ${byCourse.length} topics (Python, SQL, ML, Gen AI, system design and more), sized for Instagram and LinkedIn. Download, share, learn.`;
+---
+<Base title={`Cheat-sheet cards to share: Python, SQL, ML and AI | ${SITE_NAME}`} description={description} home>
+  <section class="tool">
+    <nav class="iq-crumbs"><a href="/">← PapaCode</a></nav>
+    <h1>Cheat-sheet cards</h1>
+    <p class="lead">One card per course part with its key takeaways, sized 1080×1350 for Instagram and LinkedIn. Download one, post it, and tag a friend who is learning.</p>
+    <nav class="links">{byCourse.map(({ c }) => <a href={`#${c.key}`}>{c.subject}</a>)}</nav>
+    {byCourse.map(({ c, xs }) => (
+      <section id={c.key}>
+        <h2>{c.name} <a class="note" href={`/${c.key}/cheat-sheet/`}>full cheat sheet →</a></h2>
+        <ul class="card-grid">
+          {xs.map((x) => (
+            <li id={`${c.key}-${x.part}`}>
+              <img src={cardSrc(x, true)} width="360" height="450" loading="lazy" decoding="async" alt={`${c.subject} cheat sheet card, Part ${x.part}: ${x.title}`} />
+              <div class="row">
+                <button type="button" class="pill" data-share={cardSrc(x)} data-caption={caption(x)}>Share</button>
+                <a class="pill" href={cardSrc(x)} download={`papacode-${c.key}-part-${x.part}.png`}>Download</a>
+                <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(abs(`/${c.key}/cheat-sheet/`))}`} target="_blank" rel="noopener">LinkedIn</a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </section>
+</Base>
+<style>
+  .card-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
+  .card-grid img { width: 100%; height: auto; border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); background: #f6f1e7; }
+  .card-grid .row { font-size: 13px; }
+  .card-grid .pill { padding: 2px 12px; }
+</style>
+<script>
+  // Share: the phone share sheet with the image (Instagram, WhatsApp, LinkedIn apps) when supported; otherwise copy the caption and download.
+  document.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-share]');
+    if (!b) return;
+    const src = b.dataset.share!, text = b.dataset.caption || '';
+    try {
+      const blob = await (await fetch(src)).blob();
+      const file = new File([blob], src.split('/').slice(-2).join('-'), { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    } catch (err) { if ((err as Error).name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); } catch {}
+    const a = document.createElement('a'); a.href = src; a.download = src.split('/').slice(-2).join('-'); a.click();
+    b.textContent = 'Caption copied ✓';
+  });
+</script>
