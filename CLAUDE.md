@@ -41,6 +41,10 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Certificates (`Certificate.astro` on course homes, canvas in `src/lib/certificate.ts`, unlocks when all lessons are done) and "📷 Share" step images (`src/lib/shareStep.ts`, from `PlayerShell`): both lazy-loaded on click.
 - Marketing drafts (emails, short-video scripts) in `docs/marketing/`; Gaurav sends/posts them himself.
 
+## Story mode + retro theme
+- Story mode: `src/components/Story.astro` (static, collapsed `<details>` in `home-main` of every live course home): parts become chapters where Papa mentors Kiran, a junior dev; scene lines are templates filled with the part title / first lesson. Chapter badges (`data-badge` = lesson keys) are lit by `window.pcPaint` in `Base.astro`; no extra JS.
+- Header ◐ Theme cycles `pc-theme` light → dark → terminal. Terminal = `data-theme="dark"` + `data-retro` (green phosphor vars, scanlines) at the end of `global.css`, so dark-theme overrides still apply.
+
 ## App (PWA + Play Store)
 - Manifest `public/manifest.webmanifest`, icons `public/icons/` + Android `res/` PNGs (drawn from the logo `src/assets/logo.svg` by `node scripts/icons.mjs`; the logo is also the header mark, `public/favicon.svg`, OG images and `src/lib/drawLogo.ts` for canvas). Service worker source `src/pwa/sw.js`; `src/pwa/integration.mjs` writes `dist/sw.js` + `dist/offline-assets.json` after the build. Registered from `Base.astro` (prod only, after load). Pages network-first, `/_astro/*` and Pyodide (jsDelivr) cache-first; offline fallback `/offline/`.
 - "Save for offline" box `src/components/Offline.astro` on live course homes (lazy `src/lib/offline.ts`; Python also saves Pyodide core, keep `PY_BASE` in step with the workers). Saved list in localStorage `pc-offline`; hub shows "Offline ready ✓" and an install banner.
