@@ -15,7 +15,8 @@ import { finishLesson, visitLesson } from '../lib/progress';
 import { FREE_STEPS, gateAllows, gateOff, signedIn } from '../lib/gate';
 import type { StepText } from './course-types';
 
-type Mode = 'beginner' | 'interview';
+type Mode = 'beginner' | 'interview' | 'hinglish';
+const LABEL: Record<Mode, string> = { beginner: 'Beginner', interview: 'Interview prep', hinglish: 'Hinglish' };
 const SPEEDS = [0.5, 1, 1.5, 2];
 
 function useStored<T extends string>(key: string, ok: (v: string) => boolean, fallback: T): [T, (v: T) => void] {
@@ -37,7 +38,10 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
 }) {
   const [stepIdx, setStepIdx] = useState(0);
   const [frameIdx, setFrameIdx] = useState(0);
-  const [mode, setMode] = useStored<Mode>('pc-mode', (v) => v === 'beginner' || v === 'interview', 'beginner');
+  const [picked, setMode] = useStored<Mode>('pc-mode', (v) => v in LABEL, 'beginner');
+  // Hinglish (src/lib/hinglish.ts) only on lessons that have it; elsewhere that choice reads as Beginner
+  const hasHi = !!steps[0]?.explain.hinglish;
+  const mode: Mode = picked === 'hinglish' && !hasHi ? 'beginner' : picked;
   const [speedS, setSpeedS] = useStored<string>('pc-speed', (v) => SPEEDS.includes(+v), '1');
   const [predictS, setPredictS] = useStored<string>('pc-predict', (v) => v === 'on' || v === 'off', 'on');
   const [playing, setPlaying] = useState(false);
@@ -69,7 +73,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const key = `${stepIdx}:${f}`;
   const hidden = predict && !!reveal?.(step, f) && !shown.has(key);
 
-  const clipUrl = () => `${voiceBase}${stepIdx}-${mode === 'beginner' ? 'b' : 'i'}.mp3`;
+  const clipUrl = () => `${voiceBase}${stepIdx}-${mode[0]}.mp3`; // b, i or h
   const playClip = (v = vol) => {
     let a = audio.current;
     if (!a) {
@@ -212,7 +216,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
       const course = document.querySelector('.brand b')?.textContent?.trim() || 'PapaCode';
       await m.share(canvasRef.current, {
         course, lesson: document.querySelector('h1')?.textContent?.trim() || document.title, step: step.title, n: String(stepIdx + 1),
-        takeaway: step.takeaway, url: `https://papacode.dev/${parts.slice(0, 2).join('/')}/`,
+        takeaway: (mode === 'hinglish' && step.takeawayHi) || step.takeaway, url: `https://papacode.dev/${parts.slice(0, 2).join('/')}/`,
       });
     } finally { setSharing(false); }
   };
@@ -246,9 +250,9 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           </div>
           <div className="stage-tools">
             {!bare && <div className="mode" role="group" aria-label="Explanation level">
-              {(['beginner', 'interview'] as Mode[]).map((m) => (
-                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
-                  {m === 'beginner' ? 'Beginner' : 'Interview prep'}
+              {(hasHi ? ['beginner', 'interview', 'hinglish'] : ['beginner', 'interview'] as Mode[]).map((m) => (
+                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m as Mode)} lang={m === 'hinglish' ? 'hi-Latn' : undefined}>
+                  {LABEL[m as Mode]}
                 </button>
               ))}
             </div>}
@@ -269,7 +273,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <p className="gate-note">Steps you've already watched stay open: use ◀ Back or the step list.</p>
           </div>
         ) : <div className="step-anim" key={stepIdx}>
-          {step.explain[mode] && <p className="explain"><Inline text={step.explain[mode]} /></p>}
+          {step.explain[mode] && <p className="explain" lang={mode === 'hinglish' ? 'hi-Latn' : undefined}><Inline text={step.explain[mode]!} /></p>}
           <div className="canvas-wrap" ref={canvasRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {render(step, f, guess)}
           </div>
@@ -314,7 +318,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           </div>
         </div>
         {!bare && !gated && <div className="cards">
-          <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={step.takeaway} /></p></div>
+          <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={(mode === 'hinglish' && step.takeawayHi) || step.takeaway} /></p></div>
           <div className="card interview">
             <h3>INTERVIEW ANGLE</h3>
             <p className="q"><Inline text={step.interview.q} /></p>

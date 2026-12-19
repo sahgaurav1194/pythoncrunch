@@ -14,8 +14,9 @@ export interface Frame {
 export interface Step {
   title: string;
   code: string;
-  explain: { beginner: string; interview: string };
+  explain: { beginner: string; interview: string; hinglish?: string };
   takeaway: string;
+  takeawayHi?: string; // Hinglish takeaway (src/lib/hinglish.ts)
   interview: { q: string; a: string };
   focus?: number[];
   frames: Frame[];

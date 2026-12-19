@@ -1,5 +1,6 @@
 ---
-// Timed mock interview: pick a role, length and pace; questions are drawn at random from that role's bank
+// Mock interviews. "Interview with Papa (AI)": open questions, voice or typed answers, follow-ups, scores (src/lib/aiMock.ts, lazy).
+// Timed round: pick a role, length and pace; questions are drawn at random from that role's bank
 // (/mock/<role>.json). One question at a time, a countdown for the whole round, a score and a review at the end.
 // Best score per role is kept in localStorage 'pc-mock'.
 import Base from '../../layouts/Base.astro';
@@ -7,12 +8,12 @@ import HubTabs from '../../components/HubTabs.astro';
 import { ROLES } from '../../lib/interview';
 import { SITE_NAME } from '../../site';
 ---
-<Base title={`Timed mock interview: practise under the clock | ${SITE_NAME}`} description={`A free timed mock interview: random multiple-choice questions for ${ROLES.length} roles, a countdown, a score and model answers to review.`} home>
+<Base title={`Free AI mock interview + timed quiz | ${SITE_NAME}`} description={`A free AI mock interview: Papa asks open questions for ${ROLES.length} roles, takes voice or typed answers, asks follow-ups and scores you. Plus a timed multiple-choice round.`} home>
   <section class="iq mock">
     <HubTabs active="interview" />
     <header class="iq-head" style="--card:var(--peach)">
-      <h1>Timed mock interview</h1>
-      <p>Random questions for your role, one at a time, against the clock. No going back. At the end you get your score and a review with links to every model answer.</p>
+      <h1>Mock interview</h1>
+      <p>Two ways to practise. <a href="#aim-setup">Interview with Papa (AI)</a> asks open questions out loud and scores your answers. The timed round below gives you random multiple-choice questions, one at a time, against the clock. No going back. At the end you get your score and a review with links to every model answer.</p>
       <form class="mock-setup" id="mock-setup">
         <label>Role <select name="role">{ROLES.map((r) => <option value={r.slug}>{r.name} ({r.questions.length})</option>)}</select></label>
         <label>Questions <select name="n"><option>5</option><option selected>10</option><option>20</option></select></label>
@@ -21,6 +22,18 @@ import { SITE_NAME } from '../../site';
       </form>
       <p class="mock-best" id="mock-best"></p>
     </header>
+    <section class="iq-head aim-setup" id="aim-setup" style="--card:var(--lav)" aria-labelledby="aim-h">
+      <h2 id="aim-h">🎙 Interview with Papa (AI)</h2>
+      <p>A spoken-style interview: Papa asks open questions for your role, you answer out loud or by typing, Papa asks a follow-up and scores every answer out of 10. Free, a few rounds a day.</p>
+      <form class="mock-setup" id="aim-form">
+        <label>Role <select name="role">{ROLES.map((r) => <option value={r.slug}>{r.name}</option>)}</select></label>
+        <label>Questions <select name="n"><option selected>3</option><option>5</option></select></label>
+        <label class="aim-check"><input type="checkbox" name="speak" checked /> Papa reads questions aloud</label>
+        <button type="submit" class="iq-btn">Start the interview 🎙</button>
+      </form>
+      <p class="mock-best" id="aim-best"></p>
+    </section>
+    <div class="aim-run iq-item" id="aim-run" hidden></div>
     <div class="mock-run" id="mock-run" hidden>
       <div class="iq-bar">
         <span class="pill" id="mock-pos"></span>
@@ -49,6 +62,22 @@ import { SITE_NAME } from '../../site';
   </section>
   <script>
     import { store, cheer } from '../../lib/mcq';
+    // AI interview: the code loads only when a round starts
+    const aim = document.getElementById('aim-form') as HTMLFormElement;
+    const aimBest = () => {
+      const b = store.get<Record<string, string>>('pc-mock', {}), k = 'ai-' + (aim.elements.namedItem('role') as HTMLSelectElement).value;
+      document.getElementById('aim-best')!.textContent = b[k] ? `Your best AI interview for this role: ${b[k]}` : '';
+    };
+    aim.addEventListener('change', aimBest); aimBest();
+    if (new URLSearchParams(location.search).get('role')) (aim.elements.namedItem('role') as HTMLSelectElement).value = new URLSearchParams(location.search).get('role')!;
+    aim.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sel = aim.elements.namedItem('role') as HTMLSelectElement, fd = new FormData(aim);
+      const box = document.getElementById('aim-run')!;
+      const m = await import('../../lib/aiMock');
+      await m.start(box, sel.value, sel.selectedOptions[0].textContent!.trim(), Number(fd.get('n')), fd.get('speak') === 'on');
+      box.scrollIntoView({ behavior: 'smooth' });
+    });
     type Q = { t: string; q: string; o: string[]; c: number; h: string; l: string };
     const $ = (id: string) => document.getElementById(id)!;
     const setup = $('mock-setup') as HTMLFormElement, run = $('mock-run'), end = $('mock-end');
