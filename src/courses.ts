@@ -282,7 +282,7 @@ export const COURSES: Course[] = [
     tagline: 'Hugging Face Transformers, one token at a time.',
     blurb: 'Real Transformers, Tokenizers, Datasets and PEFT code: tokenize, run models, fine-tune with Trainer and LoRA, and generate text.',
     outline: [
-      { title: 'The ecosystem', topics: ['Configs, models and heads', 'save_pretrained and from_pretrained', 'The pipeline() helper'] },
+      { title: 'The ecosystem', topics: ['The pipeline() helper', 'Configs, models and heads', 'save_pretrained and from_pretrained'] },
       { title: 'Tokenizers', topics: ['What a tokenizer returns', 'Training a BPE tokenizer', 'Padding, truncation and batches', 'Special tokens'] },
       { title: 'Models', topics: ['Hidden states and outputs', 'Task heads', 'Generating text', 'Vision transformers with ViT', 'Speech models: Whisper'] },
       { title: 'Training', topics: ['Datasets and map()', 'Data collators', 'Fine-tuning with Trainer', 'Evaluating a fine-tuned model', 'Streaming and iterable datasets', 'Training loops with Accelerate'] },
@@ -322,11 +322,11 @@ export const COURSES: Course[] = [
     tagline: 'PySpark, one partition at a time.',
     blurb: 'Real PySpark code on a local cluster: DataFrames, lazy plans, joins, windows, partitions and shuffles, skew, caching, Spark ML pipelines and Structured Streaming.',
     outline: [
-      { title: 'Spark basics', topics: ['SparkSession and DataFrames', 'Lazy evaluation and actions', 'Columns and expressions', 'Spark SQL', 'Driver, executors, jobs, stages and tasks', 'RDDs: the low-level API'] },
+      { title: 'Spark basics', topics: ['SparkSession and DataFrames', 'Lazy evaluation and actions', 'Columns and expressions', 'Spark SQL', 'Driver, executors, jobs, stages and tasks'] },
       { title: 'Transformations', topics: ['Filtering and selecting', 'groupBy and aggregations', 'Joins and broadcast joins', 'Window functions'] },
       { title: 'Under the hood', topics: ['Partitions', 'Shuffles and the DAG', 'Caching and persistence', 'Data skew', 'Reading the query plan', 'Adaptive query execution and tuning', 'Writing data: partitionBy and file sizes'] },
       { title: 'Spark for ML', topics: ['UDFs and pandas UDFs', 'Feature pipelines with Spark ML', 'Structured Streaming', 'Spark ML: models, evaluation and tuning', 'Testing PySpark code'] },
-      { title: 'Performance and production', topics: ['Join strategies and hints', 'Bucketing: joins without a shuffle', 'Broadcast variables and accumulators', 'mapPartitions: setup once per partition', 'Sorting within partitions', 'Arrow, mapInPandas and applyInPandas', 'Python UDTFs: one row in, many rows out', 'Checkpointing long lineage', 'Memory, executors and config', 'Overwrites, upserts and table formats', 'foreachBatch: streaming into any sink', 'Spark Connect: a thin client', 'Validating data in a pipeline'] },
+      { title: 'Performance and production', topics: ['Join strategies and hints', 'Bucketing: joins without a shuffle', 'RDDs: the low-level API', 'Broadcast variables and accumulators', 'mapPartitions: setup once per partition', 'Sorting within partitions', 'Arrow, mapInPandas and applyInPandas', 'Python UDTFs: one row in, many rows out', 'Checkpointing long lineage', 'Memory, executors and config', 'Overwrites, upserts and table formats', 'foreachBatch: streaming into any sink', 'Spark Connect: a thin client', 'Validating data in a pipeline'] },
     ],
   },
   {
@@ -335,7 +335,7 @@ export const COURSES: Course[] = [
     tagline: 'spaCy, NLTK, embeddings and audio, one token at a time.',
     blurb: 'Real NLTK, spaCy, scikit-learn, Transformers and librosa code: lemmas, entities, TF-IDF classifiers, sentence embeddings, BERT fine-tuning, spectrograms, MFCCs and CTC speech decoding.',
     outline: [
-      { title: 'Classic NLP', topics: ['Tokens, stems and lemmas', 'spaCy pipelines', 'POS tags and dependencies', 'Named entities', 'TF-IDF', 'Text classification with TF-IDF', 'Cleaning and normalising text', 'N-gram language models', 'Topic modeling with LDA'] },
+      { title: 'Classic NLP', topics: ['Tokens, stems and lemmas', 'Cleaning and normalising text', 'spaCy pipelines', 'POS tags and dependencies', 'Named entities', 'TF-IDF', 'Text classification with TF-IDF', 'N-gram language models', 'Topic modeling with LDA'] },
       { title: 'Embeddings and BERT', topics: ['Sentence embeddings by mean pooling', 'Semantic search', 'Fine-tuning BERT for classification', 'Word vectors from co-occurrence counts', 'Greedy, beam search and sampling'] },
       { title: 'Audio', topics: ['Waveforms and sampling', 'Spectrograms', 'Mel spectrograms and MFCCs', 'Classifying sounds', 'Speech to text: CTC decoding'] },
     ],
