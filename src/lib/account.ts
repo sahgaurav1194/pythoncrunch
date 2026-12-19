@@ -13,7 +13,7 @@ import { FREE_STEPS, signedIn } from './gate';
 type Me = { user: { name: string; email: string; picture: string } | null; google: boolean; email: boolean };
 type Data = Record<string, string>;
 
-const SYNC_KEYS = ['pc-progress', 'pc-quiz', 'pc-games', 'pc-daily', 'pc-mock', 'pc-paths', 'pc-name', 'pc-gate'];
+const SYNC_KEYS = ['pc-progress', 'pc-quiz', 'pc-games', 'pc-daily', 'pc-mock', 'pc-paths', 'pc-name', 'pc-gate', 'pc-plan'];
 const SYNC_PREFIXES = ['pc-practice:', 'pc-iq:', 'pc-iq-mc:'];
 const LAST = 'pc-sync'; // what we last saved to the account (to skip needless uploads)
 
@@ -59,6 +59,7 @@ export function mergeValue(a: J, b: J): J {
   if (isObj(a) && isObj(b)) {
     if (typeof a.best === 'number' && typeof b.best === 'number') return a.best >= b.best ? a : b; // quiz and game bests
     if (typeof a.day === 'number' && typeof b.day === 'number') return a.day >= b.day ? a : b;     // daily question
+    if (typeof a.made === 'number' && typeof b.made === 'number') return a.made >= b.made ? a : b; // job plan: newest wins
     const out: Record<string, J> = {};
     for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) out[k] = mergeValue(a[k], b[k]);
     if (typeof a.code === 'string') out.code = a.code; // practice code: keep what's in front of the learner

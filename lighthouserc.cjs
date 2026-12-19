@@ -23,6 +23,8 @@ module.exports = {
         '/games/',
         '/games/scope-escape/',
         '/games/bias-variance/',
+        '/plan/',
+        '/interview-prep/data-engineer/',
       ],
       settings: { chromeFlags: '--no-sandbox --headless=new' },
     },

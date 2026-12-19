@@ -77,3 +77,9 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Sync: localStorage keys `pc-progress`, `pc-quiz`, `pc-games`, `pc-daily`, `pc-mock`, `pc-paths`, `pc-name`, `pc-gate` and prefixes `pc-practice:`, `pc-iq:`, `pc-iq-mc:` are merged with the account copy (max numbers/bests, union lists) on each signed-in page load and pushed when the tab hides; `window.pcPaint` redraws ticks. New progress keys must be added to `SYNC_KEYS`/`SYNC_PREFIXES`.
 - Sign-up card `src/components/JoinCard.astro` (static; removed before paint when signed in): hub hero beside the demo (`.hub-hero`) and live course homes' sidebar.
 - Gate: `src/lib/gate.ts`, used by `PlayerShell`: signed-out learners get 5 lesson steps per course (`pc-gate`), then a sign-in card. Client-side only (lesson HTML stays crawlable); lifts itself when no sign-in method is set up or offline (`sessionStorage pc-gate-off`).
+
+## Job-posting study plan (/plan/)
+- Paste a job description → week-by-week plan. Skill list `src/lib/skills.ts` (`SKILLS`: whole-word `terms`, course parts, `needs`, games; `ROLE_GUIDES`: role detection + SEO guides). Build-time resolver `src/lib/plan.ts` → `/plan/data.json` (fetched only when a plan is made).
+- Browser: `src/lib/planner.ts` (match, schedule within weeks × hours, 75% lessons, finished lessons free; share hash `#p=`, never the posting), `planView.ts` (render, ticks, chips, mailto email-to-self, Kit nudge box), `planCard.ts` (share PNG). Saved plan in localStorage `pc-plan` (synced; merge keeps newest `made`).
+- "Ask Papa to double-check" posts `mode: 'skills'` to `/api/ask` (`skillsPrompt()` in `worker/index.ts`, same daily quota).
+- SEO guides `/interview-prep/<role>/` (`src/pages/interview-prep/`), linked from role question pages, the hub and `/plan/`.
