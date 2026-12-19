@@ -7,6 +7,8 @@ import type { CodeStep, CourseLesson } from './course-types';
 
 function Panes({ step, f, guess }: { step: CodeStep; f: number; guess: ReactNode | null }) {
   const frame = step.frames[f];
+  // while the learner predicts, the variables and caption stay as they were before this chunk ran
+  const shownVars = guess ? (f > 0 ? step.frames[f - 1].vars.map((v) => ({ ...v, ch: false })) : []) : frame.vars;
   const lines = step.code.replace(/\n$/, '').split('\n');
   const done = Math.max(...frame.lines);
   const a = frame.lines[0], b = frame.lines[frame.lines.length - 1];
@@ -45,9 +47,9 @@ function Panes({ step, f, guess }: { step: CodeStep; f: number; guess: ReactNode
           <img className={`fig${figAt[1] === f ? ' new' : ''}`} src={figAt[0]} alt={`Chart drawn by line ${a}`} loading="lazy" />
         </>}
         <div className="pane-title">VARIABLES: NAME → TYPE, SHAPE, VALUE</div>
-        {frame.vars.length === 0 && <p className="empty">(nothing yet)</p>}
+        {shownVars.length === 0 && <p className="empty">(nothing yet)</p>}
         <ul className="vars">
-          {frame.vars.map((v) => (
+          {shownVars.map((v) => (
             <li key={v.n} className={v.ch ? 'ch' : ''}>
               <div className="var-head"><b>{v.n}</b><span className="var-t">{v.t}</span></div>
               {v.v && <pre className="var-v">{v.v}</pre>}
@@ -55,12 +57,13 @@ function Panes({ step, f, guess }: { step: CodeStep; f: number; guess: ReactNode
           ))}
         </ul>
       </div>
-      <p className="say code-say"><Inline text={frame.say} /></p>
+      <p className="say code-say">{guess ? <em>Make your guess, then Reveal to see what happened.</em> : <Inline text={frame.say} />}</p>
     </div>
   );
 }
 
 export default function CodePlayer({ lesson }: { lesson: CourseLesson<CodeStep> }) {
-  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={(s, f) => !!s.frames[f].out || !!s.frames[f].fig}
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={(s, f) => !!s.frames[f].out || !!s.frames[f].fig} part={lesson.part}
+    answer={(s, f) => (s.frames[f].fig || s.frames[f].error ? null : s.frames[f].out)}
     render={(s, f, guess) => <Panes step={s} f={f} guess={guess} />} delay={2200} />;
 }

@@ -8,7 +8,7 @@
 // comes back to the tab; changes are pushed when the tab is hidden. The first sign-in merges whatever the
 // browser already had into the new account, so nothing is lost.
 import css from './account.css?inline';
-import { FREE_STEPS, signedIn } from './gate';
+import { signedIn } from './gate';
 
 type Me = { user: { name: string; email: string; picture: string } | null; google: boolean; email: boolean };
 type Data = Record<string, string>;
@@ -167,8 +167,8 @@ export async function openSignIn(opts: { gate?: boolean; focus?: 'email' } = {})
   sheet.className = 'acct-sheet';
   sheet.innerHTML = `<div class="acct-card" role="dialog" aria-modal="true" aria-labelledby="acct-t">
     <button type="button" class="acct-x" aria-label="Close">×</button>
-    <h2 id="acct-t">Sign up or sign in</h2>
-    <p class="acct-lead">${opts.gate ? `You've watched your ${FREE_STEPS} free steps. ` : ''}It's free. Your lesson progress, streak and scores are saved to your account and synced on every device.</p>
+    <h2 id="acct-t">${opts.gate ? 'Save your progress' : 'Sign up or sign in'}</h2>
+    <p class="acct-lead">${opts.gate ? `You've finished the free lessons in this course. ` : ''}It's free. Your lesson progress, streak and scores are saved to your account and synced on every device.</p>
     <div class="acct-ways"><p class="acct-msg">Loading…</p></div>
     <p class="acct-small">New here? This creates your account. No password needed. <a href="/privacy/#accounts">Privacy</a></p>
   </div>`;

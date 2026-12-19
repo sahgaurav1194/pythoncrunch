@@ -137,7 +137,7 @@ export const COURSES: Course[] = [
     tagline: 'Generative AI, one token at a time.',
     blurb: 'Watch text become tokens, tokens become vectors, and attention pick what matters, then build real apps with RAG and agents.',
     outline: [
-      { title: 'How LLMs work', topics: ['Tokens and tokenizers', 'Embeddings', 'Attention, animated', 'Transformers end to end', 'Sampling and temperature', 'Positional encodings and RoPE', 'Multi-query and grouped-query attention', 'Scaling laws and pretraining', 'State-space models and Mamba'] },
+      { title: 'How LLMs work', topics: ['Tokens and tokenizers', 'Embeddings', 'Attention, animated', 'Transformers end to end', 'Sampling and temperature'] },
       { title: 'Prompting', topics: ['Clear instructions and examples', 'Structured output', 'Chain of thought', 'Prompt injection', 'Context management for long chats', 'Reasoning models and test-time compute', 'Long context: use it well', 'Automatic prompt optimization'] },
       { title: 'Embeddings and search', topics: ['Similarity and cosine distance', 'Vector databases', 'Chunking', 'Hybrid search and reranking', 'BERT and encoder-only models', 'Sentence embeddings'] },
       { title: 'RAG', topics: ['Retrieval-augmented generation', 'Building a RAG pipeline', 'Citations and grounding', 'When RAG fails', 'Agentic RAG', 'GraphRAG and knowledge graphs', 'Text-to-SQL'] },
@@ -146,6 +146,7 @@ export const COURSES: Course[] = [
       { title: 'Quality and safety', topics: ['Hallucinations', 'Writing evals', 'Guardrails', 'Bias and privacy', 'The OWASP Top 10 for LLM apps'] },
       { title: 'Shipping AI apps', topics: ['Calling model APIs', 'Streaming', 'Cost and latency', 'Caching and batching', 'Quantization and mixed precision', 'Small language models'] },
       { title: 'Beyond text', topics: ['Diffusion models for images', 'Speech and audio models', 'Multimodal models', 'Vision-language models and CLIP'] },
+      { title: 'Under the hood', topics: ['Positional encodings and RoPE', 'Multi-query and grouped-query attention', 'Scaling laws and pretraining', 'State-space models and Mamba'] },
       { title: 'Interview questions', topics: ['Interview: explain attention simply', 'Interview: design a RAG system', 'Interview: reduce hallucinations', 'Interview: LLM app system design'] },
     ],
   },
@@ -200,10 +201,11 @@ export const COURSES: Course[] = [
     tagline: 'FastAPI, Streamlit and cloud SDKs, one request at a time.',
     blurb: 'Real FastAPI, Streamlit, boto3 and httpx code, run offline: APIs that serve models, chat UIs, Amazon Bedrock and SageMaker calls, and safe calls into company systems.',
     outline: [
-      { title: 'FastAPI', topics: ['Your first endpoint', 'Request bodies with Pydantic', 'Errors and status codes', 'Dependencies for auth and settings', 'Serving a model', 'Streaming responses', 'Testing an API', 'JWT auth for APIs', 'Background tasks and job queues', 'WebSockets for live updates'] },
+      { title: 'FastAPI', topics: ['Your first endpoint', 'Request bodies with Pydantic', 'Errors and status codes', 'Dependencies for auth and settings', 'Serving a model', 'Streaming responses', 'Testing an API'] },
       { title: 'Streamlit', topics: ['A Streamlit app', 'Widgets and session state', 'A chat UI'] },
       { title: 'Cloud SDKs', topics: ['boto3 basics, offline with Stubber', 'Calling Amazon Bedrock', 'Invoking a SageMaker endpoint'] },
       { title: 'Enterprise integration', topics: ['Calling a REST API with httpx', 'Service accounts and client credentials', 'Pagination, retries and rate limits', 'A ticketing tool with approval'] },
+      { title: 'More FastAPI', topics: ['JWT auth for APIs', 'Background tasks and job queues', 'WebSockets for live updates'] },
     ],
   },
   {
