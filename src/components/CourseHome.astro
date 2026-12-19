@@ -1,0 +1,126 @@
+---
+// Home page of a live course (Papa Python and every other course). The parts are cards in the main column, each
+// with its lessons, minutes, a progress bar and a badge (painted by window.pcPaint in Base.astro from data-part).
+// The side column keeps what helps you start: the Start button, sign-up, the weekly goal and the certificate.
+// Offline, email and books sit at the bottom. How it works and Story mode are folded away under the parts.
+import JoinCard from './JoinCard.astro';
+import Signup from './Signup.astro';
+import Certificate from './Certificate.astro';
+import Offline from './Offline.astro';
+import Books from './Books.astro';
+import Story from './Story.astro';
+import WeekGoal from './WeekGoal.astro';
+import { badge } from '../lib/badges';
+import { freeSlugs } from '../lib/gate';
+import { course as getCourse, type Course } from '../courses';
+
+interface Lesson { slug: string; part: number; title: string; minutes: number }
+interface Props {
+  c: Course; index: Lesson[]; titles: Record<number, string>; h1: string; lead: string;
+  tips: [string, string][]; quizzes: number[]; python?: boolean; extra?: string[];
+}
+const { c, index, titles, h1, lead, tips, quizzes, python = false, extra = [] } = Astro.props;
+const parts = [...new Set(index.map((l) => l.part))].map((p) => ({ p, lessons: index.filter((l) => l.part === p) }));
+const total = index.reduce((a, l) => a + l.minutes, 0);
+const maxMin = Math.max(0, ...index.map((l) => l.minutes));
+const free = freeSlugs(index);
+const hours = (m: number) => (m >= 90 ? `${Math.round(m / 60)} h` : `${m} min`);
+const key = (slug: string) => `${c.key}/${slug}`;
+---
+<div class="home course-home">
+  <section class="home-main">
+    <div class="course-tags">
+      <span class="pill level" data-level={c.level}>{c.level}</span>
+      {c.start && <span class="pill start-here">★ Start here</span>}
+      <span class="pill">{index.length} lessons · {hours(total)}</span>
+    </div>
+    <h1>{h1}</h1>
+    <p class="lead">{lead}</p>
+    {c.needs && <p class="needs-line">Know first: {c.needs}</p>}
+    <p class="progress-note" data-progress={c.key} data-total={index.length} hidden></p>
+    <div class="parts-head">
+      <h2 class="label">COURSE PARTS</h2>
+      <a class="pill sheet-link" href={`/${c.key}/cheat-sheet/`}>Cheat sheet →</a>
+    </div>
+    <ol class="part-cards">
+      {parts.map(({ p, lessons }, i) => {
+        const mins = lessons.reduce((a, l) => a + l.minutes, 0);
+        const also = c.seeAlso?.[p];
+        return (
+          <li class="part-card" data-part={lessons.map((l) => key(l.slug)).join(' ')}>
+            <details open={i === 0}>
+              <summary>
+                <span class="part-badge" title={`Finish every lesson in this part to earn its badge`}>{badge(i)}</span>
+                <span class="part-title">
+                  <small>Part {p}{lessons.every((l) => free.has(l.slug)) && <em class="free-tag">free preview</em>}</small>
+                  <b>{titles[p] ?? `Part ${p}`}</b>
+                  <span class="part-meta">{lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} · {mins} min <span class="part-count"></span></span>
+                </span>
+                <span class="part-bar" aria-hidden="true"><i></i></span>
+              </summary>
+              <ol class="lesson-list">
+                {lessons.map((l) => (
+                  <li>
+                    <a href={`/${c.key}/${l.slug}/`}>
+                      <span class="n">{String(index.indexOf(l) + 1).padStart(2, '0')}</span>
+                      <span><strong>{l.title}</strong><em>{l.minutes} min</em></span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <div class="part-foot">
+                {quizzes.includes(p) && <a class="part-quiz" data-quiz={`${c.key}/${p}`} href={`/${c.key}/quiz/${p}/`}>Quiz →</a>}
+                {also && <a class="part-also" href={`/${also.key}/`}>{also.note} <b>{getCourse(also.key).name} →</b></a>}
+              </div>
+            </details>
+          </li>
+        );
+      })}
+    </ol>
+    <details class="how">
+      <summary><h2 class="label">HOW IT WORKS</h2></summary>
+      <ol class="tips">
+        {tips.map(([t, d], i) => (
+          <li><span class="badge">{i + 1}</span><div><strong>{t}</strong><p>{d}</p></div></li>
+        ))}
+      </ol>
+    </details>
+    <Story course={c.key} subject={c.subject} parts={parts.map(({ p, lessons }) => ({ p, title: titles[p] ?? '', lessons }))} />
+  </section>
+  <aside class="home-side">
+    <a class="cta" href={`/${c.key}/${index[0].slug}/`} data-start={c.key}>Start learning →</a>
+    <p class="cta-note">Free. The first part needs no account.</p>
+    <slot name="side" />
+    <JoinCard />
+    <WeekGoal />
+    <div class="box">
+      <h2 class="label">AT A GLANCE</h2>
+      <div class="stats">
+        <div><b>{index.length}</b><span>lessons</span></div>
+        <div><b>{maxMin} min</b><span>or less each</span></div>
+        <div><b>{parts.length}</b><span>parts, each with a badge</span></div>
+        <div><b>2</b><span>levels: beginner and interview</span></div>
+      </div>
+    </div>
+    <Certificate c={c} total={index.length} />
+  </aside>
+</div>
+<div class="home-more">
+  <Offline c={c} python={python} extra={extra} />
+  <Signup />
+  <Books course={c.key} />
+</div>
+<script is:inline>
+  // "Start learning" becomes "Continue" with the next unfinished lesson once the learner has begun this course;
+  // the part with that lesson opens.
+  (() => {
+    let p; try { p = JSON.parse(localStorage.getItem('pc-progress') || '{}'); } catch { return; }
+    const done = p.done || {}, cta = document.querySelector('[data-start]');
+    if (!cta || !Object.keys(done).some((k) => k.startsWith(cta.dataset.start + '/'))) return;
+    const next = [...document.querySelectorAll('.part-cards .lesson-list a')].find((a) => !done[a.getAttribute('href').split('/').filter(Boolean).join('/')]);
+    if (!next) return;
+    cta.href = next.getAttribute('href');
+    cta.textContent = 'Continue: ' + next.querySelector('strong').textContent + ' →';
+    document.querySelectorAll('.part-card details').forEach((d) => { d.open = d.contains(next); });
+  })();
+</script>

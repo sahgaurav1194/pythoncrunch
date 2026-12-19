@@ -143,6 +143,23 @@ const img = abs(image);
         let p; try { p = JSON.parse(localStorage.getItem('pc-progress') || '{}'); } catch { return; }
         const done = p.done || {}, key = (h) => h.split('/').filter(Boolean).slice(0, 2).join('/');
         document.querySelectorAll('.lesson-list a').forEach((a) => { if (done[key(a.getAttribute('href'))]) a.classList.add('done'); });
+        // Part cards on course homes (CourseHome.astro): progress bar, "n/m done" and the part badge.
+        document.querySelectorAll('[data-part]').forEach((el) => {
+          const ks = el.dataset.part.split(' '), n = ks.filter((k) => done[k]).length;
+          el.style.setProperty('--done', (100 * n / ks.length) + '%');
+          el.classList.toggle('started', n > 0); el.classList.toggle('got', n === ks.length);
+          const t = el.querySelector('.part-count'); if (t) t.textContent = n ? (n === ks.length ? '· done 🏅' : '· ' + n + ' done') : '';
+        });
+        // Weekly goal (WeekGoal.astro): lessons first finished since Monday.
+        const goal = +(localStorage.getItem('pc-goal') || 5) || 5, mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+        const ymd = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        const week = new Set((p.fin || []).filter((f) => f.slice(0, 10) >= ymd(mon)).map((f) => f.slice(11))).size;
+        document.querySelectorAll('[data-week]').forEach((el) => {
+          el.querySelector('.week-n').textContent = week; el.querySelector('.week-goal').textContent = goal;
+          el.querySelector('.week-ok').hidden = week < goal;
+          el.style.setProperty('--done', Math.min(100, 100 * week / goal) + '%');
+          const s = el.querySelector('select'); if (s) { if (![...s.options].some((o) => +o.value === goal)) s.add(new Option(goal + ' lessons', goal)); s.value = String(goal); }
+        });
         document.querySelectorAll('[data-progress]').forEach((el) => {
           const n = Object.keys(done).filter((k) => k.startsWith(el.dataset.progress + '/')).length;
           if (n) { el.hidden = false; el.textContent = '✓ ' + n + ' of ' + el.dataset.total + ' lessons done'; }
@@ -163,7 +180,7 @@ const img = abs(image);
         while (set.has(iso(d))) { streak++; d.setDate(d.getDate() - 1); }
         const a = box.querySelector('a'); a.href = p.last.path; a.querySelector('b').textContent = p.last.title;
         box.querySelector('.streak').textContent = streak > 0 ? '🔥 ' + streak + '-day streak' : 'Learn today to start a streak';
-        const t = Object.keys(done).length; box.querySelector('.total').textContent = t + (t === 1 ? ' lesson' : ' lessons') + ' finished';
+        const t = Object.keys(done).length; box.querySelector('.total').textContent = week + ' of ' + goal + ' lessons this week' + (t ? ' · ' + t + ' in all' : '');
         box.hidden = false;
       })();
     </script>

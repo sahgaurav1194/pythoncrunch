@@ -12,10 +12,18 @@ export interface Course {
   icon: string;           // 1-3 characters shown in the card badge
   needs?: string;         // what to know first, shown on the hub card
   outline: { title: string; topics: string[] }[];
+  // filled in from the maps at the end of this file:
+  level?: Level;          // Beginner / Intermediate / Advanced tag on cards and course homes
+  start?: number;         // "Start here" core course, in this order (1 = first)
+  pic?: string;           // emoji shown in the hub card badge (instead of the letters in `icon`)
+  short?: string;         // one-line description for hub cards
+  seeAlso?: Record<number, { key: string; note: string }>; // part -> another course that goes deeper on it
 }
 
+export type Level = 'Beginner' | 'Intermediate' | 'Advanced';
+
 export type Group = 'foundations' | 'data' | 'ai' | 'production' | 'frameworks' | 'craft' | 'interview';
-export const GROUPS: { key: Group; title: string; blurb: string }[] = [
+export const GROUPS: { key: Group; title: string; blurb: string; tone?: string }[] = [
   { key: 'foundations', title: 'Coding foundations', blurb: 'Start here: the language, the database and how big systems fit together.' },
   { key: 'data', title: 'Data science and data engineering', blurb: 'Statistics and experiments, charts that explain, and the pipelines, warehouses and streams that feed every model.' },
   { key: 'ai', title: 'AI and machine learning', blurb: 'How models learn and how LLMs work, drawn step by step.' },
@@ -396,5 +404,69 @@ export const COURSES: Course[] = [
     ],
   },
 ];
+
+// ---- Levels, "Start here" courses, card pictures, one-line descriptions and overlaps (review fixes 11 and 12) ----
+const LEVELS: Record<Level, string[]> = {
+  Beginner: ['python', 'sql', 'statistics', 'data-viz', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools'],
+  Intermediate: ['system-design', 'data-engineering', 'ai-agents', 'ai-apps', 'mlops', 'pytorch', 'keras', 'hugging-face', 'langgraph', 'pyspark', 'nlp', 'llm-frameworks', 'responsible-ai', 'dsa'],
+  Advanced: ['llmops', 'ml-coding'],
+};
+export const START_HERE = ['python', 'sql', 'generative-ai', 'machine-learning', 'pandas'];
+const PICS: Record<string, string> = {
+  python: '🐍', sql: '🗃️', 'system-design': '🏗️', statistics: '📊', 'data-viz': '📈', 'data-engineering': '🚰',
+  'machine-learning': '🤖', 'generative-ai': '✨', 'ai-agents': '🕵️', llmops: '📟', mlops: '🚢', 'ai-apps': '🧩',
+  'scikit-learn': '🔬', pytorch: '🔥', keras: '🧱', 'hugging-face': '🤗', langgraph: '🕸️', pandas: '🐼', pyspark: '⚡',
+  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'responsible-ai': '⚖️', 'dev-tools': '🔧', dsa: '🧮', 'ml-coding': '⌨️',
+};
+const SHORT: Record<string, string> = {
+  python: 'See what your code does in memory, line by line.',
+  sql: 'Watch which rows survive each clause of a query.',
+  'system-design': 'Follow a request through caches, queues and databases.',
+  statistics: 'Averages, tests and experiments, run in real Python.',
+  'data-viz': 'Charts that explain, drawn with matplotlib and seaborn.',
+  'data-engineering': 'Pipelines, warehouses and streams, box by box.',
+  'machine-learning': 'How models learn, drawn step by step.',
+  'generative-ai': 'Tokens, attention, prompting, RAG and agents.',
+  'ai-agents': 'Tools, ReAct, multi-agent teams and MCP.',
+  llmops: 'Evals, guardrails and fast LLM serving.',
+  mlops: 'From notebook to production on Docker, Kubernetes and the cloud.',
+  'ai-apps': 'FastAPI, Streamlit and cloud SDK code that serves models.',
+  'scikit-learn': 'Real scikit-learn code with every value on screen.',
+  pytorch: 'Tensors, autograd and training loops in real PyTorch.',
+  keras: 'Build and train networks in real Keras code.',
+  'hugging-face': 'Tokenizers, models and pipelines from Hugging Face.',
+  langgraph: 'Pydantic and LangGraph agents, run offline.',
+  pandas: 'NumPy and pandas, one DataFrame at a time.',
+  pyspark: 'Spark DataFrames, SQL and jobs, explained.',
+  nlp: 'Text and audio models, from tokens to transcripts.',
+  'llm-frameworks': 'DSPy, LlamaIndex and other LLM toolkits in code.',
+  'problem-framing': 'Turn a business ask into the right ML problem.',
+  'responsible-ai': 'Bias, harms, privacy and shipping AI responsibly.',
+  'dev-tools': 'Git, packaging, code review and AI coding tools.',
+  dsa: 'Coding-round patterns in real Python.',
+  'ml-coding': 'Write the classic models from scratch in NumPy.',
+};
+const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = {
+  'generative-ai': {
+    4: { key: 'ai-agents', note: 'Agents get a whole course: patterns, MCP and secure tool calling.' },
+    6: { key: 'llmops', note: 'Evals and guardrails go deeper in Papa LLMOps.' },
+    7: { key: 'llmops', note: 'Serving, batching and caching go deeper in Papa LLMOps.' },
+  },
+  'ai-agents': { 0: { key: 'generative-ai', note: 'New to LLMs? The first parts of Papa Generative AI come first.' } },
+  llmops: { 0: { key: 'generative-ai', note: 'Papa Generative AI part 6 is the short intro to evals and guardrails.' } },
+};
+const TONES: Partial<Record<Group, string>> = {
+  foundations: 'var(--blue-soft)', data: 'var(--sky)', ai: 'var(--yellow-soft)', production: 'var(--lav)',
+  frameworks: 'var(--sage)', craft: 'var(--peach)', interview: 'var(--rose)',
+};
+for (const g of GROUPS) g.tone = TONES[g.key];
+for (const c of COURSES) {
+  c.level = (Object.keys(LEVELS) as Level[]).find((l) => LEVELS[l].includes(c.key)) ?? 'Intermediate';
+  const at = START_HERE.indexOf(c.key);
+  if (at >= 0) c.start = at + 1;
+  c.pic = PICS[c.key];
+  c.short = SHORT[c.key];
+  c.seeAlso = SEE_ALSO[c.key];
+}
 
 export const course = (key: string) => COURSES.find((c) => c.key === key)!;
