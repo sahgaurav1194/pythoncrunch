@@ -71,7 +71,9 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const speed = +speedS, predict = predictS === 'on';
   const simple = part === 0 && (mode === 'beginner' || mode === 'hinglish'); // first part, Beginner mode: no Interview angle yet
   // narration: one <audio> reused for every clip, so a phone unlocks it once on the first tap
-  const [voiceBase, setVoiceBase] = useState<string | null>(null);
+  const [voiceBase, setVoiceBase] = useState<string | null | undefined>(undefined); // undefined: not looked up yet
+  // keep room for the voice buttons until we know, so the control bar doesn't jump after load
+  const hold = !bare && voiceBase === undefined ? { visibility: 'hidden' as const } : undefined;
   const [volS, setVolS] = useStored<string>('pc-voice-vol', (v) => /^\d+$/.test(v) && +v <= 100, '0');
   const gain = useRef<GainNode | null>(null);
   const [heard, setHeard] = useState(true);   // current step's clip finished (or none is playing)
@@ -323,7 +325,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
                 </button>
               ))}
             </div>}
-            {voiceBase && <button type="button" className={`listen-btn${voice ? ' on' : ''}`} aria-pressed={voice} onClick={listen}
+            {(voiceBase || hold) && <button type="button" style={hold} className={`listen-btn${voice ? ' on' : ''}`} aria-pressed={voice} onClick={listen}
               title={voice ? 'Stop reading the steps aloud' : 'Papa reads each step aloud'}>
               {voice ? '🔊 Listening' : '🔈 Listen'}
             </button>}
@@ -364,8 +366,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
                 {SPEEDS.map((s) => <option key={s} value={String(s)}>{s}x</option>)}
               </select>
             </label>
-            {voiceBase && (
-              <span className="voice-vol" title="A voice reads each step's explanation aloud. Slide to the left end to mute.">
+            {(voiceBase || hold) && (
+              <span className="voice-vol" style={hold} title="A voice reads each step's explanation aloud. Slide to the left end to mute.">
                 <button type="button" onClick={() => changeVol(voice ? 0 : 80)} aria-label={voice ? 'Mute voice' : 'Turn voice on'}>
                   {!voice ? '🔇' : vol < 0.5 ? '🔉' : '🔊'}
                 </button>
