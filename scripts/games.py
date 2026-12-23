@@ -2,6 +2,7 @@
 
   python3 -I scripts/games.py           # write src/generated/games/*.json
   python3 -I scripts/games.py --check   # fail if they are stale or a lesson link is broken
+  python3 -I scripts/games.py --record  # also re-run the pandas levels (needs pandas) into content/_runs/games/
 
 - content/games/pointer-chase.json and scope-escape.json: each level's code runs under the visualizer tracer
   (public/visualize/tracer.py). The right answer is whatever the last print really shows,
@@ -10,6 +11,9 @@
   (left id, right id) pairs the join really returns, plus the rows its SELECT shows.
 - content/games/print-order.json: each level runs for real; the answer is the printed lines in order
   (they must be unique, so the learner can put them in order).
+- content/games/pandas-shapes.json: each level runs with real pandas, but only under --record, which
+  stores the printed line per level (keyed by a hash of setup + code) in content/_runs/games/pandas-shapes.json.
+  Normal builds need no pandas: they fail if a recording is missing or stale.
 - content/games/rank-rumble.json: each window expression and its "wrong" look-alikes run in SQLite;
   the choices are their columns, which must all differ.
 
@@ -111,6 +115,42 @@ def rank_rumble():
     return {"table": {**t, "rows": rows}, "rounds": rounds}
 
 
+def pandas_shapes():
+    import contextlib
+    import hashlib
+    import io
+    data = json.loads((SRC / "pandas-shapes.json").read_text())
+    runs_path = ROOT / "content" / "_runs" / "games" / "pandas-shapes.json"
+    runs = json.loads(runs_path.read_text()) if runs_path.exists() else {}
+    key = lambda code: hashlib.sha256((data["setup"] + "\n#--\n" + code).encode()).hexdigest()[:16]
+    if "--record" in sys.argv:
+        env = {}
+        exec(data["setup"], env)
+        for name, t in data["tables"].items():  # the tables drawn in the game must match the setup
+            df = env[name]
+            rows = [[None if v != v else (int(v) if isinstance(v, float) and v.is_integer() else v) for v in r] for r in df.itertuples(index=False)]
+            if list(df.columns) != t["cols"] or rows != t["rows"]:
+                sys.exit(f"pandas-shapes: table {name} doesn't match setup: {rows}")
+        runs = {}
+        for lv in data["levels"]:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                exec(data["setup"] + "\n" + lv["code"], {})
+            runs[key(lv["code"])] = buf.getvalue().rstrip("\n").split("\n")[-1]
+        runs_path.parent.mkdir(parents=True, exist_ok=True)
+        runs_path.write_text(json.dumps(runs, indent=1, ensure_ascii=False) + "\n")
+    levels = []
+    for i, lv in enumerate(data["levels"], 1):
+        out = runs.get(key(lv["code"]))
+        if out is None:
+            sys.exit(f"pandas-shapes level {i}: no recording; run python3 -I scripts/games.py --record (needs pandas)")
+        hits = [j for j, c in enumerate(lv["choices"]) if c == out]
+        if len(hits) != 1:
+            sys.exit(f"pandas-shapes level {i}: real output {out!r} must match exactly one choice")
+        levels.append({**lv, "answer": hits[0]})
+    return {"setup": data["setup"], "tables": data["tables"], "levels": levels}
+
+
 def lessons_in(obj):
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -125,7 +165,7 @@ def lessons_in(obj):
 
 def main():
     built = {"pointer-chase": predict("pointer-chase"), "scope-escape": predict("scope-escape"), "join-puzzle": join_puzzle(),
-             "print-order": print_order(), "rank-rumble": rank_rumble()}
+             "print-order": print_order(), "rank-rumble": rank_rumble(), "pandas-shapes": pandas_shapes()}
     bad = [h for b in built.values() for h in lessons_in(b) if not lesson_ok(h)]
     if bad:
         sys.exit(f"games: broken lesson links {bad}")

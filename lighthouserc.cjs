@@ -23,6 +23,7 @@ module.exports = {
         '/games/',
         '/games/scope-escape/',
         '/games/bias-variance/',
+        '/games/git-garden/',
         '/plan/',
         '/interview-prep/data-engineer/',
       ],
