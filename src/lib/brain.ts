@@ -276,13 +276,20 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return api;
   // Animate only while the hero is on screen and the tab is visible.
   let running = false, visible = true, last = 0, frozen = false;
+  const done = new MessageChannel();
   function loop(now: number) {
     if (!running) return;
     const gap = now - last; last = now;
+    const began = performance.now();
     step(Math.min(0.05, gap / 1000)); draw();
-    // a frame gap over ~34 ms means the device can't keep up (painting included)
-    if (gap > 34) { quick = 0; if (++slow >= 4) { slow = 0; if (stride >= 4) { running = false; frozen = true; return; } stride *= 2; } }
-    else if (gap < 20) { slow = Math.max(0, slow - 1); if (stride > 1 && ++quick > 180) { quick = 0; stride /= 2; } }
+    // The canvas paints after this callback returns, so a message (delivered right after the frame) times the whole frame.
+    // Slow = a gap over ~34 ms, or over 10 ms of main thread (12 before freezing): steady 60 fps can still leave the page too busy to tap.
+    done.port1.onmessage = () => {
+      const busy = performance.now() - began;
+      if (gap > 34 || busy > (stride >= 4 ? 12 : 10)) { quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
+      else if (gap < 20) { slow = Math.max(0, slow - 1); if (stride > 1 && busy < 5 && ++quick > 180) { quick = 0; stride /= 2; } }
+    };
+    done.port2.postMessage(0);
     requestAnimationFrame(loop);
   }
   function update() {

@@ -10,6 +10,9 @@ export function mark(f: HTMLFormElement, pick: number | null) {
   const b = f.querySelector<HTMLElement>('.iq-submit'); if (b) b.hidden = pick != null;
   const res = f.querySelector('.iq-result')!;
   res.className = 'iq-result' + (pick == null ? '' : pick === c ? ' ok' : ' no');
+  f.querySelectorAll<HTMLElement>('.mcq-why').forEach((w) => { const k = Number(w.dataset.k); w.hidden = pick == null || pick === c || (k !== pick && k !== c); });
+  const own = pick != null && pick !== c && f.querySelector(`.mcq-why[data-k="${pick}"]`);
+  if (own) res.after(own); // the learner's pick first, then the right answer
   res.textContent = pick == null ? '' : pick === c ? `✓ Correct! It is ${L[c]}.` : `✗ Not quite. The answer is ${L[c]}.`;
 }
 export function wire(f: HTMLFormElement, onAnswer: (pick: number, right: boolean) => void) {

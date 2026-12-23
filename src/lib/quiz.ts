@@ -6,7 +6,9 @@ import type { Course } from '../courses';
 import { fullLessons, partName, md } from './sheets';
 import { ROLES } from './interview';
 
-export interface QuizQ { q: string; options: string[]; correct: number; from: { href: string; title: string } }
+/** "See your own mistake" for quizzes: which question an option really answers, and the lesson step that shows it. */
+export interface Origin { q: string; href: string; title: string }
+export interface QuizQ { q: string; options: string[]; correct: number; from: { href: string; title: string }; why: (Origin | null)[] }
 export interface PartQuiz { part: number; title: string; qs: QuizQ[] }
 
 export { hash } from './hash';
@@ -19,7 +21,8 @@ const spread = <T,>(xs: T[], n: number) => (xs.length <= n ? xs : Array.from({ l
 export function partQuizzes(c: Course): PartQuiz[] {
   const lessons = fullLessons(c);
   const parts = [...new Set(lessons.map((l) => l.part))];
-  const pool = lessons.flatMap((l) => l.steps.map((s) => ({ slug: l.slug, part: l.part, a: s.interview.a })));
+  const pool = lessons.flatMap((l) => l.steps.map((s, i) => ({ slug: l.slug, part: l.part, a: s.interview.a, why: { q: md(s.interview.q), href: `/${c.key}/${l.slug}/#step-${i + 1}`, title: l.title } })));
+  const origin = new Map([...pool].reverse().map((x) => [x.a, x.why])); // reversed: the first step with an answer wins
   return parts.map((p) => {
     const inPart = lessons.filter((l) => l.part === p);
     const qs: QuizQ[] = spread(inPart, MAX_LESSON_QS).map((l) => {
@@ -30,8 +33,10 @@ export function partQuizzes(c: Course): PartQuiz[] {
         .sort((x, y) => (+(x.part !== p) - +(y.part !== p)) || hash(seed + x.a) - hash(seed + y.a));
       const wrong = [...new Set(others.map((x) => x.a))].slice(0, 3);
       const at = seed % (wrong.length + 1);
-      const options = [...wrong.slice(0, at), s.interview.a, ...wrong.slice(at)].map(md);
-      return { q: md(s.interview.q), options, correct: at, from: { href: `/${c.key}/${l.slug}/`, title: l.title } };
+      const picks = [...wrong.slice(0, at), s.interview.a, ...wrong.slice(at)];
+      const own = { q: md(s.interview.q), href: `/${c.key}/${l.slug}/#step-${l.steps.length}`, title: l.title };
+      const why = picks.map((a, i) => (i === at ? own : origin.get(a) ?? null));
+      return { q: own.q, options: picks.map(md), correct: at, why, from: { href: `/${c.key}/${l.slug}/`, title: l.title } };
     });
     const hrefs = new Map(inPart.map((l) => [`/${c.key}/${l.slug}/`, l.title]));
     const bank = ROLES.flatMap((r) => r.questions).filter((q) => q.lesson && hrefs.has(q.lesson.href));
@@ -39,7 +44,7 @@ export function partQuizzes(c: Course): PartQuiz[] {
     for (const q of bank.sort((x, y) => hash(x.id) - hash(y.id))) {
       if (qs.length >= MAX_LESSON_QS + MAX_BANK_QS || seen.has(q.quiz.q)) continue;
       seen.add(q.quiz.q);
-      qs.push({ q: q.quiz.q, options: q.quiz.options, correct: q.quiz.correct, from: q.lesson! });
+      qs.push({ q: q.quiz.q, options: q.quiz.options, correct: q.quiz.correct, from: q.lesson!, why: q.quiz.options.map((_, i) => (i === q.quiz.correct ? { q: q.quiz.q, ...q.lesson! } : null)) });
     }
     return { part: p, title: partName(c, p), qs };
   });
