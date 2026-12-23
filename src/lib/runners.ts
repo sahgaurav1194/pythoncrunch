@@ -2,6 +2,7 @@
 // SQL: sql.js (SQLite compiled to WebAssembly), bundled with the site.
 // Python: Pyodide in a Web Worker (public/practice/py-worker.mjs), loaded from the jsDelivr CDN.
 import type { SqlJsStatic } from 'sql.js';
+import type { SqlMistake, SqlTask } from './sqlMistake';
 
 export type Cell = string | number | null | Uint8Array;
 export interface SqlResult { cols: string[]; rows: Cell[][]; error?: string }
@@ -38,7 +39,17 @@ function sqljs() {
 
 /** Fresh database per run: setup, then the learner's SQL (last result set wins), then an optional check query. */
 export async function runSql(setup: string, sql: string, check?: string | null): Promise<SqlResult> {
-  const S = await sqljs();
+  const [S, { capped }] = await Promise.all([sqljs(), import('./sqlMistake')]);
+  return runWith(S, setup, capped(sql, 20_000), check);
+}
+
+/** Which clause makes a wrong query wrong? */
+export async function findSqlMistake(setup: string, sql: string, task: SqlTask): Promise<SqlMistake> {
+  const [S, { explainSql }] = await Promise.all([sqljs(), import('./sqlMistake')]);
+  return explainSql((q, first) => runWith(S, first ? setup + ';\n' + first : setup, q), sameRows, sql, task);
+}
+
+function runWith(S: SqlJsStatic, setup: string, sql: string, check?: string | null): SqlResult {
   const db = new S.Database();
   try {
     db.run(setup);

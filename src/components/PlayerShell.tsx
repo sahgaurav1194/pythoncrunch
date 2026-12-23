@@ -182,6 +182,19 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   };
 
   useEffect(() => { if (!bare) visitLesson(); }, []);
+  // links from quizzes open a lesson at a step (#step-3)
+  useEffect(() => {
+    if (bare) return;
+    const open = () => {
+      const n = Number(location.hash.match(/^#step-(\d+)$/)?.[1]);
+      if (!n || n > steps.length) return;
+      seek(starts[n - 1]);
+      document.querySelector('.player')?.scrollIntoView({ block: 'start' });
+    };
+    open();
+    addEventListener('hashchange', open);
+    return () => removeEventListener('hashchange', open);
+  }, []);
   useEffect(() => {
     if (!bare) setVoiceBase(document.querySelector<HTMLElement>('[data-voice]')?.dataset.voice || null);
     return () => audio.current?.pause();

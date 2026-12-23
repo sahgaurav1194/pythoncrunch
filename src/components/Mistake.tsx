@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MistakeStep, Mistake as Data } from '../lib/runners';
 
 const LEAD = 8; // steps shown before the split when it comes late
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Old and new lines without the indentation they share (it stays visible when the fix changes it). */
 function trim(...texts: string[]) {
@@ -15,7 +15,7 @@ function trim(...texts: string[]) {
 }
 
 /** `code` in backticks -> <code>. */
-const Say = ({ text }: { text: string }) => <>{text.split('`').map((t, i) => (i % 2 ? <code key={i}>{t}</code> : t))}</>;
+export const Say = ({ text }: { text: string }) => <>{text.split('`').map((t, i) => (i % 2 ? <code key={i}>{t}</code> : t))}</>;
 
 function Code({ code, you, right, bad, added, label }: {
   code: string; you?: number; right?: number; bad?: number[]; added?: number[]; label: string;
@@ -72,7 +72,6 @@ export default function Mistake({ data: d }: { data: Data }) {
   const from = fix ? Math.max(0, stop - LEAD) : 0;
   const [i, setI] = useState(from);
   const [playing, setPlaying] = useState(false);
-  const [shown, setShown] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -133,21 +132,31 @@ export default function Mistake({ data: d }: { data: Data }) {
         <div className="mk-say" role="status">
           {fix && <strong>{d.same ? `Your code was right for ${d.same} step${d.same > 1 ? 's' : ''}. Then it split.` : 'It splits at the very first step.'}</strong>}
           <p><Say text={d.say} /></p>
-          {fix && (shown
-            ? <>
-                {d.fixes!.map((f) => ({ ...f, ...(([a, b]) => ({ old: a, new: b }))(trim(f.old, f.new)) })).map((f, k) => (
-                  <div className="mk-fix" key={k}>
-                    <span className="mk-where">{!f.add ? `Line ${f.line}` : f.line ? `Add after line ${f.line}` : 'Add at the top'}</span>
-                    {!f.add && <pre className="old">{f.old}</pre>}
-                    <pre className="new">{f.new}</pre>
-                  </div>
-                ))}
-                <p className="mk-note">With {d.fixes!.length > 1 ? 'these changes' : 'just this change'}, your code passes every check. Other fixes may work too.</p>
-              </>
-            : <button type="button" className="iq-btn" onClick={() => setShown(true)}>Show the fix</button>)}
+          {fix && <Fixes fixes={d.fixes!} note={`With ${d.fixes!.length > 1 ? 'these changes' : 'just this change'}, your code passes every check. Other fixes may work too.`} />}
         </div>
       )}
     </div>
+  );
+}
+
+/** The fix, hidden until the learner asks for it. Shared with SqlMistake.tsx. */
+export function Fixes({ fixes, note }: { fixes: { line: number; add?: boolean; old: string; new: string }[]; note: string }) {
+  const [shown, setShown] = useState(false);
+  if (!shown) return <button type="button" className="iq-btn" onClick={() => setShown(true)}>Show the fix</button>;
+  return (
+    <>
+      {fixes.map((f, k) => {
+        const [was, now] = trim(f.old, f.new);
+        return (
+          <div className="mk-fix" key={k}>
+            <span className="mk-where">{!f.add ? `Line ${f.line}` : f.line ? `Add after line ${f.line}` : 'Add at the top'}</span>
+            {!f.add && <pre className="old">{was}</pre>}
+            {now.trim() ? <pre className="new">{now}</pre> : <p className="mk-note">Remove this line.</p>}
+          </div>
+        );
+      })}
+      <p className="mk-note">{note}</p>
+    </>
   );
 }
 
