@@ -5,7 +5,7 @@ const PAGES = 'pc-pages', ASSETS = 'pc-assets', DATA = 'pc-data', PY = 'pc-pytho
 // Keep in step with BASE in public/practice/py-worker.mjs and public/visualize/viz-worker.mjs.
 const PY_BASE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const PY_CORE = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
-const PY_FILES = ['/practice/py-worker.mjs', '/practice/harness.py', '/visualize/viz-worker.mjs', '/visualize/tracer.py'];
+const PY_FILES = ['/practice/py-worker.mjs', '/practice/harness.py', '/practice/mistake.py', '/visualize/viz-worker.mjs', '/visualize/tracer.py'];
 
 export type Saved = Record<string, { at: string; name?: string; pages: number; python?: boolean }>;
 
