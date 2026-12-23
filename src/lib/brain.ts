@@ -144,12 +144,16 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
   });
 
   function resize() {
-    const r = cv.getBoundingClientRect(); DPR = lite ? 1 : Math.min(2, devicePixelRatio || 1);
-    W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR;
+    const r = cv.getBoundingClientRect(), dpr = lite ? 1 : Math.min(2, devicePixelRatio || 1);
+    // Phones fire resize whenever the browser bars slide in or out; setting a canvas's size wipes it, so only do it when needed.
+    if (r.width === W && r.height === H && dpr === DPR) return false;
+    DPR = dpr; W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR;
     const brainArea = W > 860 ? { x: W * 0.69, y: H * 0.5, s: Math.min(W * 0.25, H * 0.5) } : { x: W * 0.5, y: 76 + Math.min(W * 0.42, 170) * 0.75, s: Math.min(W * 0.42, 170) };
     CX = brainArea.x; CY = brainArea.y; S = brainArea.s;
+    return true;
   }
-  addEventListener('resize', resize); resize();
+  resize();
+  addEventListener('resize', () => { if (resize()) draw(); }); // redraw at once: a frozen brain has no next frame
   let mx = 0, my = 0; addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
 
   let aura = null, auraKey = '';
@@ -283,11 +287,11 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
     const began = performance.now();
     step(Math.min(0.05, gap / 1000)); draw();
     // The canvas paints after this callback returns, so a message (delivered right after the frame) times the whole frame.
-    // Slow = a gap over ~34 ms, or over 10 ms of main thread (12 before freezing): steady 60 fps can still leave the page too busy to tap.
+    // Slow = a gap over ~45 ms (phones in low-power mode run a steady 33 ms, which is fine), or over 10 ms of main thread (12 before freezing): steady 60 fps can still leave the page too busy to tap.
     done.port1.onmessage = () => {
       const busy = performance.now() - began;
-      if (gap > 34 || busy > (stride >= 4 ? 12 : 10)) { quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
-      else if (gap < 20) { slow = Math.max(0, slow - 1); if (stride > 1 && busy < 5 && ++quick > 180) { quick = 0; stride /= 2; } }
+      if (gap > 45 || busy > (stride >= 4 ? 12 : 10)) { quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
+      else if (gap < 38) { slow = Math.max(0, slow - 1); if (stride > 1 && busy < 5 && ++quick > 180) { quick = 0; stride /= 2; } }
     };
     done.port2.postMessage(0);
     requestAnimationFrame(loop);
