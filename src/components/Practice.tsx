@@ -1,7 +1,9 @@
 // Practice editor: write SQL or Python, Run it in the browser, Submit to check it, hints, and the model
 // solution after a wrong submit. Code and solved state are saved in localStorage (pc-practice:<id>).
-import { useEffect, useRef, useState } from 'react';
-import type { Cell, PyResult, PyTest, SqlResult } from '../lib/runners';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { Cell, Mistake as MistakeData, PyResult, PyTest, SqlResult } from '../lib/runners';
+
+const Mistake = lazy(() => import('./Mistake'));
 
 export interface Exercise {
   id: string; lang: 'sql' | 'python'; title: string; level: string; prompt: string;
@@ -80,7 +82,10 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
   const [failed, setFailed] = useState(false);
   const [showSol, setShowSol] = useState(false);
   const [tablesOpen, setTablesOpen] = useState(true);
-  const busy = out?.kind === 'busy';
+  const [sent, setSent] = useState(''); // the code last submitted
+  const [mistake, setMistake] = useState<{ msg: string } | { data: MistakeData } | null>(null);
+  const finding = !!mistake && 'msg' in mistake;
+  const busy = finding || out?.kind === 'busy';
   const first = useRef(true);
 
   useEffect(() => {
@@ -96,6 +101,8 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
 
   const go = async (submit: boolean) => {
     if (busy) return;
+    setMistake(null);
+    setSent(submit ? code : '');
     const { runSql, runPy, sameRows } = await import('../lib/runners');
     if (ex.lang === 'sql') {
       setOut({ kind: 'busy', msg: 'Running…' });
@@ -115,7 +122,12 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
   const done = (ok: boolean) => {
     if (ok) { setSolved(true); save(ex.id, { solved: true }); import('../lib/confetti').then((m) => m.confetti(0.5, 0.6)); } else setFailed(true);
   };
-  const reset = () => { setCode(ex.starter); setOut(null); save(ex.id, { code: ex.starter }); };
+  const explain = async () => {
+    setMistake({ msg: 'Comparing your code with a correct run…' });
+    const { findMistake } = await import('../lib/runners');
+    setMistake({ data: await findMistake(sent, ex.solution, ex.tests!, (msg) => setMistake({ msg })) });
+  };
+  const reset = () => { setCode(ex.starter); setOut(null); setMistake(null); save(ex.id, { code: ex.starter }); };
   const rows = Math.min(18, Math.max(6, code.split('\n').length + 1));
 
   return (
@@ -175,7 +187,12 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
               {out.verdict === false && <Grid caption="Expected result" cols={ex.expected!.cols} rows={ex.expected!.rows} />}
             </div>)}
         {out?.kind === 'py' && <PyOut res={out.res} />}
+        {finding && <p className="practice-busy">{mistake.msg}</p>}
       </div>
+      {out?.kind === 'py' && out.verdict === false && !mistake && !/^(Syntax|Indentation|Tab)Error/m.test(out.res.error ?? '') && (
+        <button type="button" className="iq-btn mk-open" onClick={explain}>▶ See where it went wrong</button>
+      )}
+      {mistake && 'data' in mistake && <Suspense fallback={null}><Mistake data={mistake.data} /></Suspense>}
       {showSol && (
         <div className="practice-sol">
           <div className="sqltable-name">Model solution</div>
