@@ -9,6 +9,7 @@ refund is made without Gaurav's approval.
 | --- | --- | --- | --- |
 | Weekly report: traffic, top lessons, referrers, countries, email subscribers, uptime, repo activity | Mon 9:00 | GitHub Action `weekly-report.yml` | Issue labelled `report` (GitHub emails it) |
 | Monthly health: clean install, lesson check + build, broken links (internal, live, outside), `npm audit`, `npm outdated` | 1st of month 9:00 | GitHub Action `monthly-health.yml` | Issue labelled `maintenance` |
+| Promotion: posts to our Telegram channel and Bluesky, tells search engines about new pages, hands over drafts | daily 18:47 | GitHub Action `promote.yml` ([promotion.md](promotion.md)) | Posts, plus the `Promotion log` issue |
 | Dependency updates | monthly | Dependabot (`.github/dependabot.yml`) | Grouped PRs, never auto-merged |
 | Weekly operator check: reads the report and health issues, reviews Dependabot PRs, fixes reported lesson problems as PRs, drafts replies to learner mail | Mon 10:40 | Claude scheduled task | Comment on the report issue, plus PRs/drafts for approval |
 
