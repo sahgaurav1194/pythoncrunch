@@ -10,6 +10,8 @@
 //   POST /api/auth/signout
 //   GET  /api/sync / PUT /api/sync    the learner's saved progress (a map of localStorage values)
 //   POST /api/account/delete          deletes the account, its sessions and its saved progress
+//   GET  /api/challenge?day=N         Daily 5 leaderboard (top 20 + your rank); POST { day, picks, ms } adds your
+//                                     first try of the day, graded here from /daily/set/<k>.json (signed in only)
 // Secrets/vars (Cloudflare dashboard -> Worker -> Settings -> Variables and Secrets):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  Google sign-in (off until both are set)
 //   RESEND_API_KEY, AUTH_EMAIL_FROM         email links via resend.com (off until the key is set)
@@ -43,6 +45,8 @@ export class Accounts extends DurableObject<AuthEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, email TEXT NOT NULL, next TEXT NOT NULL, expires INTEGER NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS data (user_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated INTEGER NOT NULL)');
+    sql.exec(`CREATE TABLE IF NOT EXISTS challenge (day INTEGER NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, score INTEGER NOT NULL,
+      ms INTEGER NOT NULL, PRIMARY KEY (day, user_id))`);
   }
 
   private user(where: string, ...args: unknown[]): User | null {
@@ -113,8 +117,28 @@ export class Accounts extends DurableObject<AuthEnv> {
     return now;
   }
 
+  /** Daily 5: keeps only the first try of the day; old days are dropped after 30 days. */
+  addScore(day: number, userId: string, name: string, score: number, ms: number) {
+    const sql = this.ctx.storage.sql;
+    sql.exec('DELETE FROM challenge WHERE day < ?', day - 30);
+    sql.exec('INSERT OR IGNORE INTO challenge (day, user_id, name, score, ms) VALUES (?, ?, ?, ?, ?)', day, userId, name, score, ms);
+  }
+
+  board(day: number, userId: string) {
+    const sql = this.ctx.storage.sql;
+    const top = sql.exec<{ name: string; score: number; ms: number; user_id: string }>(
+      'SELECT name, score, ms, user_id FROM challenge WHERE day = ? ORDER BY score DESC, ms ASC LIMIT 20', day).toArray()
+      .map((r) => ({ name: r.name, score: r.score, ms: r.ms, me: r.user_id === userId }));
+    const players = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM challenge WHERE day = ?', day).one().n;
+    const mine = userId ? sql.exec<{ score: number; ms: number }>('SELECT score, ms FROM challenge WHERE day = ? AND user_id = ?', day, userId).toArray()[0] : undefined;
+    const rank = mine ? sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM challenge WHERE day = ? AND (score > ? OR (score = ? AND ms < ?))',
+      day, mine.score, mine.score, mine.ms).one().n + 1 : 0;
+    return { top, players, me: mine ? { ...mine, rank } : null };
+  }
+
   deleteUser(userId: string) {
     const sql = this.ctx.storage.sql;
+    sql.exec('DELETE FROM challenge WHERE user_id = ?', userId);
     const email = this.user('id = ?', userId)?.email;
     sql.exec('DELETE FROM sessions WHERE user_id = ?', userId);
     sql.exec('DELETE FROM data WHERE user_id = ?', userId);
@@ -317,6 +341,40 @@ async function emailVerify(request: Request, env: AuthEnv) {
 
 // ---------- router ----------
 
+// ---------- Daily 5 leaderboard ----------
+
+/** Shown on the board: first name and last initial, never the email. */
+export const boardName = (u: User) => {
+  const name = u.name.trim() === u.email.split('@')[0] ? '' : u.name.trim(); // email sign-ups start with the email's name part: keep it private
+  const [first = '', ...rest] = name.split(/\s+/);
+  const last = rest.length ? ` ${rest[rest.length - 1][0]}.` : '';
+  return (first ? first.slice(0, 16) + last : 'Learner ' + u.id.slice(0, 3).toUpperCase());
+};
+
+async function challenge(request: Request, env: AuthEnv & { ASSETS?: Fetcher }, url: URL): Promise<Response> {
+  const today = Math.floor(Date.now() / DAY); // UTC; learners play by their local date, so allow a day either side
+  const { user } = await currentUser(request, env);
+  if (request.method === 'GET') {
+    const day = Number(url.searchParams.get('day'));
+    if (!Number.isInteger(day) || Math.abs(day - today) > 2) return json({ error: 'Bad day.' }, 400);
+    return json(await accounts(env).board(day, user?.id || ''));
+  }
+  if (request.method !== 'POST') return json({ error: 'Use GET or POST.' }, 405);
+  if (!user) return json({ error: 'Sign in to join the leaderboard.' }, 401);
+  let body: { day?: unknown; picks?: unknown; ms?: unknown };
+  try { body = await request.json(); } catch { return json({ error: 'Bad request.' }, 400); }
+  const day = Number(body.day), ms = Math.round(Number(body.ms));
+  const picks = Array.isArray(body.picks) ? body.picks.slice(0, 5) : [];
+  if (!Number.isInteger(day) || Math.abs(day - today) > 1 || !(ms >= 3000 && ms <= 300_000) || picks.length !== 5) return json({ error: 'Bad request.' }, 400);
+  if (!env.ASSETS) return json({ error: 'Not available.' }, 503);
+  const get = (path: string) => env.ASSETS!.fetch(new Request(new URL(path, url))).then((r) => r.json()) as Promise<unknown>;
+  const meta = await get('/daily/meta.json') as { sets: number };
+  const set = await get(`/daily/set/${day % meta.sets}.json`) as { correct: number }[];
+  const score = set.reduce((n, q, k) => n + (picks[k] === q.correct ? 1 : 0), 0);
+  await accounts(env).addScore(day, user.id, boardName(user), score, ms);
+  return json({ ok: true, graded: score, ...(await accounts(env).board(day, user.id)) });
+}
+
 export async function handleAuth(request: Request, env: AuthEnv, url: URL): Promise<Response | null> {
   const p = url.pathname, m = request.method;
   if (m !== 'GET' && !sameSite(request)) return json({ error: 'Not allowed.' }, 403);
@@ -335,6 +393,8 @@ export async function handleAuth(request: Request, env: AuthEnv, url: URL): Prom
     if (hash) await accounts(env).deleteSession(hash);
     return json({ ok: true }, 200, clearCookies(request));
   }
+
+  if (p === '/api/challenge') return challenge(request, env, url);
 
   if (p === '/api/sync' || p === '/api/account/delete') {
     const { user } = await currentUser(request, env);

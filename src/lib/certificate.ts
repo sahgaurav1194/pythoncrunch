@@ -12,7 +12,7 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
   while (size > 20) { g.font = `${weight} ${size}px ${FONT}`; if (g.measureText(text).width <= max) break; size -= 2; }
 }
 
-export function draw(name: string, course: string, date: Date, id: string, verified = false): HTMLCanvasElement {
+export function draw(name: string, course: string, date: Date, id: string, verified = false, test = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;
@@ -39,13 +39,14 @@ export function draw(name: string, course: string, date: Date, id: string, verif
   g.font = `500 22px ${FONT}`; g.fillStyle = MUTED;
   g.textAlign = 'left'; g.fillText('Date', 140, 1000);
   g.textAlign = 'right'; g.fillText(`Certificate ID ${id}`, W - 140, 1000);
+  if (test) { g.textAlign = 'center'; g.fillStyle = '#c0392b'; g.font = `800 30px ${FONT}`; g.fillText('TEST PAYMENT · NOT A REAL CERTIFICATE', W / 2, 870); }
   return c;
 }
 
-export function makeCertificate(out: HTMLElement, o: { name: string; course: string; key: string; id?: string; issued?: number; celebrate?: boolean }) {
+export function makeCertificate(out: HTMLElement, o: { name: string; course: string; key: string; id?: string; issued?: number; celebrate?: boolean; test?: boolean }) {
   const now = o.issued ? new Date(o.issued) : new Date();
   const id = o.id || 'PC-' + hash(`${o.key}|${o.name}|${now.toISOString().slice(0, 10)}`).toString(36).toUpperCase();
-  const canvas = draw(o.name, o.course, now, id, !!o.id);
+  const canvas = draw(o.name, o.course, now, id, !!o.id, !!o.test);
   const png = canvas.toDataURL('image/png');
   const url = o.id ? `https://papacode.dev/verify/?id=${o.id}` : `https://papacode.dev/${o.key}/`;
   const add = new URL('https://www.linkedin.com/profile/add');

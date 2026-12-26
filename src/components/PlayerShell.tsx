@@ -5,17 +5,22 @@
 // - "predict the output": frames where `reveal` is true hide their new output until the learner taps Reveal
 // - a short slide-in when the step changes, swipe left/right on phones, a focus (full screen) view
 // - confetti when the last frame of the last step is reached
-// - the free-preview gate: after 5 steps of a course, sign up / sign in to go on (src/lib/gate.ts)
+// - predict choices: when the player gives `answer`, the learner picks from 2-3 outputs (the others come from other
+//   frames of the same lesson) and right picks count toward a score (localStorage pc-predict-score: {right, tried})
+// - the free-preview gate: past the first part of a course, "Save your progress" (sign up / sign in) to go on (src/lib/gate.ts)
+// - Beginner mode hides the Interview angle card in a course's first part (`part` 0), so first lessons stay simple
 // - voice narration (lessons with clips from scripts/voice.py): a volume slider (lowest = mute, the default;
 //   pc-voice-vol) reads each step's explanation aloud; autoplay waits for the clip before the next step.
-//   Volume goes through a Web Audio gain node, because iPhones ignore <audio>.volume.
+//   Volume goes through a Web Audio gain node, because iPhones ignore <audio>.volume. A "Listen" button in the
+//   header turns it on from the first step; the choice is remembered (pc-voice-vol, last level in pc-voice-on).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import Inline from './Inline';
 import { finishLesson, visitLesson } from '../lib/progress';
-import { FREE_STEPS, gateAllows, gateOff, signedIn } from '../lib/gate';
+import { gateAllows, gateOff, signedIn } from '../lib/gate';
 import type { StepText } from './course-types';
 
-type Mode = 'beginner' | 'interview';
+type Mode = 'beginner' | 'interview' | 'hinglish';
+const LABEL: Record<Mode, string> = { beginner: 'Beginner', interview: 'Interview prep', hinglish: 'Hinglish' };
 const SPEEDS = [0.5, 1, 1.5, 2];
 
 function useStored<T extends string>(key: string, ok: (v: string) => boolean, fallback: T): [T, (v: T) => void] {
@@ -24,20 +29,33 @@ function useStored<T extends string>(key: string, ok: (v: string) => boolean, fa
   return [v, (x: T) => { setV(x); try { localStorage.setItem(key, x); } catch {} }];
 }
 
-export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, delay = 1400, bare = false }: {
+// a small stable hash, so the same frame always shows its choices in the same order
+const hash = (t: string) => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
+const tooBig = (t: string) => t.length > 220 || t.split('\n').length > 6;
+
+export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, answer, ask = 'What will this show?', part, delay = 1400, bare = false }: {
   steps: S[];
   frames: (s: S) => number;
   /** Draws the canvas. `guess` is non-null while the frame's new output is hidden: show it in place of that output. */
   render: (s: S, frame: number, guess: ReactNode | null) => ReactNode;
   /** True when frame `f` of step `s` prints or returns something worth predicting. */
   reveal?: (s: S, f: number) => boolean;
+  /** The new output of a revealed frame as plain text, for multiple-choice predictions (null: no choices for this frame). */
+  answer?: (s: S, f: number) => string | null;
+  /** The question shown above the choices. */
+  ask?: string;
+  /** The lesson's part number in its course (0 = the first part, where Beginner mode hides the Interview angle). */
+  part?: number;
   delay?: number;
   /** One step with no lesson around it (the visualizer): no step list, level toggle, share, cards or progress tracking. */
   bare?: boolean;
 }) {
   const [stepIdx, setStepIdx] = useState(0);
   const [frameIdx, setFrameIdx] = useState(0);
-  const [mode, setMode] = useStored<Mode>('pc-mode', (v) => v === 'beginner' || v === 'interview', 'beginner');
+  const [chosen, setMode] = useStored<Mode>('pc-mode', (v) => v in LABEL, 'beginner');
+  // Hinglish (src/lib/hinglish.ts) only on lessons that have it; elsewhere that choice reads as Beginner
+  const hasHi = !!steps[0]?.explain.hinglish;
+  const mode: Mode = chosen === 'hinglish' && !hasHi ? 'beginner' : chosen;
   const [speedS, setSpeedS] = useStored<string>('pc-speed', (v) => SPEEDS.includes(+v), '1');
   const [predictS, setPredictS] = useStored<string>('pc-predict', (v) => v === 'on' || v === 'off', 'on');
   const [playing, setPlaying] = useState(false);
@@ -48,9 +66,14 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const canvasRef = useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = useState(false);
   const [gated, setGated] = useState(false);
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [score, setScore] = useState<{ right: number; tried: number } | null>(null);
   const speed = +speedS, predict = predictS === 'on';
+  const simple = part === 0 && (mode === 'beginner' || mode === 'hinglish'); // first part, Beginner mode: no Interview angle yet
   // narration: one <audio> reused for every clip, so a phone unlocks it once on the first tap
-  const [voiceBase, setVoiceBase] = useState<string | null>(null);
+  const [voiceBase, setVoiceBase] = useState<string | null | undefined>(undefined); // undefined: not looked up yet
+  // keep room for the voice buttons until we know, so the control bar doesn't jump after load
+  const hold = !bare && voiceBase === undefined ? { visibility: 'hidden' as const } : undefined;
   const [volS, setVolS] = useStored<string>('pc-voice-vol', (v) => /^\d+$/.test(v) && +v <= 100, '0');
   const gain = useRef<GainNode | null>(null);
   const [heard, setHeard] = useState(true);   // current step's clip finished (or none is playing)
@@ -68,8 +91,24 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const atEnd = stepIdx === steps.length - 1 && f === last;
   const key = `${stepIdx}:${f}`;
   const hidden = predict && !!reveal?.(step, f) && !shown.has(key);
+  // every answer in the lesson: the pool other frames' choices are drawn from
+  const pool = useMemo(() => {
+    if (!answer || !reveal) return [] as string[];
+    const all = new Set<string>();
+    steps.forEach((s, i) => { for (let k = 0; k < counts[i]; k++) if (reveal(s, k)) { const a = answer(s, k)?.trim(); if (a && !tooBig(a)) all.add(a); } });
+    return [...all];
+  }, [steps]);
+  const choices = useMemo(() => {
+    const right = hidden ? answer?.(step, f)?.trim() : null;
+    if (!right || tooBig(right)) return null;
+    const others = pool.filter((a) => a !== right)
+      .sort((x, y) => Math.abs(x.length - right.length) - Math.abs(y.length - right.length) || hash(x + key) - hash(y + key))
+      .slice(0, 2);
+    if (!others.length) return null;
+    return { right, list: [right, ...others].sort((x, y) => hash(x + key) - hash(y + key)) };
+  }, [hidden, step, f, pool]);
 
-  const clipUrl = () => `${voiceBase}${stepIdx}-${mode === 'beginner' ? 'b' : 'i'}.mp3`;
+  const clipUrl = () => `${voiceBase}${stepIdx}-${mode[0]}.mp3`; // b, i or h
   const playClip = (v = vol) => {
     let a = audio.current;
     if (!a) {
@@ -99,10 +138,27 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const changeVol = (n: number) => {
     const was = voice;
     setVolS(String(n)); setGain(n / 100);
+    if (n > 0) try { localStorage.setItem('pc-voice-on', String(n)); } catch {}
     if (n === 0) stopClip();
     else if (!was && voiceBase && !gated) playClip(n / 100);
   };
+  const listen = () => {
+    if (voice) return changeVol(0);
+    let n = 80;
+    try { const v = +(localStorage.getItem('pc-voice-on') || ''); if (v > 0 && v <= 100) n = v; } catch {}
+    changeVol(n);
+  };
   const show = () => setShown((s) => new Set(s).add(key));
+  const pick = (c: string) => {
+    if (!choices || picked[key]) return;
+    setPicked((p) => ({ ...p, [key]: c }));
+    let sc = { right: 0, tried: 0 };
+    try { sc = { ...sc, ...JSON.parse(localStorage.getItem('pc-predict-score') || '{}') }; } catch {}
+    sc = { right: sc.right + (c === choices.right ? 1 : 0), tried: sc.tried + 1 };
+    setScore(sc);
+    try { localStorage.setItem('pc-predict-score', JSON.stringify(sc)); } catch {}
+    setTimeout(show, c === choices.right ? 700 : 1300);
+  };
   const goStep = (i: number, keepPlaying = false) => { setStepIdx(i); setFrameIdx(0); if (!keepPlaying) setPlaying(false); };
   const next = () => {
     if (gated) return;
@@ -126,6 +182,19 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   };
 
   useEffect(() => { if (!bare) visitLesson(); }, []);
+  // links from quizzes open a lesson at a step (#step-3)
+  useEffect(() => {
+    if (bare) return;
+    const open = () => {
+      const n = Number(location.hash.match(/^#step-(\d+)$/)?.[1]);
+      if (!n || n > steps.length) return;
+      seek(starts[n - 1]);
+      document.querySelector('.player')?.scrollIntoView({ block: 'start' });
+    };
+    open();
+    addEventListener('hashchange', open);
+    return () => removeEventListener('hashchange', open);
+  }, []);
   useEffect(() => {
     if (!bare) setVoiceBase(document.querySelector<HTMLElement>('[data-voice]')?.dataset.voice || null);
     return () => audio.current?.pause();
@@ -141,7 +210,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   useEffect(() => {
     if (bare) return;
     const [course, slug] = location.pathname.split('/').filter(Boolean);
-    const ok = gateAllows(course, `${slug}:${stepIdx}`);
+    const ok = gateAllows(course, `${slug}:${stepIdx}`, !!document.querySelector('[data-free]'));
     setGated(!ok);
     if (!ok) { setPlaying(false); import('../lib/account').then((m) => m.gateCheck()); }
   }, [stepIdx]);
@@ -212,17 +281,34 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
       const course = document.querySelector('.brand b')?.textContent?.trim() || 'PapaCode';
       await m.share(canvasRef.current, {
         course, lesson: document.querySelector('h1')?.textContent?.trim() || document.title, step: step.title, n: String(stepIdx + 1),
-        takeaway: step.takeaway, url: `https://papacode.dev/${parts.slice(0, 2).join('/')}/`,
+        takeaway: (mode === 'hinglish' && step.takeawayHi) || step.takeaway, url: `https://papacode.dev/${parts.slice(0, 2).join('/')}/`,
       });
     } finally { setSharing(false); }
   };
 
-  const guess = hidden ? (
+  const mine = picked[key];
+  const guess = hidden ? (choices ? (
+    <div className="guess guess-mc" role="group" aria-label="Predict the output">
+      <span><b>Predict:</b> {ask} Pick one.</span>
+      <div className="guess-choices">
+        {choices.list.map((c) => (
+          <button key={c} type="button" onClick={() => pick(c)} disabled={!!mine}
+            className={mine ? (c === choices.right ? 'right' : c === mine ? 'wrong' : '') : ''}>
+            <pre>{c}</pre>
+          </button>
+        ))}
+      </div>
+      <div className="guess-foot" aria-live="polite">
+        {mine ? <b>{mine === choices.right ? '✓ Right!' : '✗ Not this time'}</b> : <button type="button" className="guess-skip" onClick={show}>Just reveal</button>}
+        {score && <span className="guess-score">Predict score: {score.right}/{score.tried}</span>}
+      </div>
+    </div>
+  ) : (
     <div className="guess" role="status">
-      <span><b>Predict:</b> what will this show? Think first.</span>
+      <span><b>Predict:</b> {ask} Think first.</span>
       <button type="button" onClick={show}>Reveal</button>
     </div>
-  ) : null;
+  )) : null;
 
   return (
     <div className={`player${focus ? ' focus' : ''}${bare ? ' bare' : ''}`}>
@@ -246,12 +332,16 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           </div>
           <div className="stage-tools">
             {!bare && <div className="mode" role="group" aria-label="Explanation level">
-              {(['beginner', 'interview'] as Mode[]).map((m) => (
-                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
-                  {m === 'beginner' ? 'Beginner' : 'Interview prep'}
+              {(hasHi ? ['beginner', 'interview', 'hinglish'] : ['beginner', 'interview'] as Mode[]).map((m) => (
+                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m as Mode)} lang={m === 'hinglish' ? 'hi-Latn' : undefined}>
+                  {LABEL[m as Mode]}
                 </button>
               ))}
             </div>}
+            {(voiceBase || hold) && <button type="button" style={hold} className={`listen-btn${voice ? ' on' : ''}`} aria-pressed={voice} onClick={listen}
+              title={voice ? 'Stop reading the steps aloud' : 'Papa reads each step aloud'}>
+              {voice ? '🔊 Listening' : '🔈 Listen'}
+            </button>}
             {!bare && <button type="button" className="share-btn" onClick={shareStep} disabled={sharing} title="Save or share an image of this step">
               {sharing ? '…' : '📷 Share'}
             </button>}
@@ -263,13 +353,13 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
         {gated ? (
           <div className="gate-card" role="region" aria-label="Sign in to continue">
             <div className="gate-icon" aria-hidden="true">🎓</div>
-            <h3>You've watched your {FREE_STEPS} free steps</h3>
-            <p>Sign up free, or sign in if you already have an account, to keep learning. Your progress, streak and scores are saved to your account on every device.</p>
-            <button type="button" className="gate-btn" onClick={() => import('../lib/account').then((m) => m.openSignIn())}>Sign up / Sign in</button>
-            <p className="gate-note">Steps you've already watched stay open: use ◀ Back or the step list.</p>
+            <h3>Save your progress to keep going</h3>
+            <p>You've finished the free lessons in this course. A free account (no password) opens every lesson and keeps your progress, streak and scores on all your devices.</p>
+            <button type="button" className="gate-btn" onClick={() => import('../lib/account').then((m) => m.openSignIn({ gate: true }))}>Save my progress</button>
+            <p className="gate-note">Already have an account? The same button signs you in.</p>
           </div>
         ) : <div className="step-anim" key={stepIdx}>
-          {step.explain[mode] && <p className="explain"><Inline text={step.explain[mode]} /></p>}
+          {step.explain[mode] && <p className="explain" lang={mode === 'hinglish' ? 'hi-Latn' : undefined}><Inline text={step.explain[mode]!} /></p>}
           <div className="canvas-wrap" ref={canvasRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {render(step, f, guess)}
           </div>
@@ -289,8 +379,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
                 {SPEEDS.map((s) => <option key={s} value={String(s)}>{s}x</option>)}
               </select>
             </label>
-            {voiceBase && (
-              <span className="voice-vol" title="Papa reads each step's explanation aloud. Slide to the left end to mute.">
+            {(voiceBase || hold) && (
+              <span className="voice-vol" style={hold} title="A voice reads each step's explanation aloud. Slide to the left end to mute.">
                 <button type="button" onClick={() => changeVol(voice ? 0 : 80)} aria-label={voice ? 'Mute voice' : 'Turn voice on'}>
                   {!voice ? '🔇' : vol < 0.5 ? '🔉' : '🔊'}
                 </button>
@@ -313,13 +403,14 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <span className="count">{pos + 1}/{total}</span>
           </div>
         </div>
-        {!bare && !gated && <div className="cards">
-          <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={step.takeaway} /></p></div>
-          <div className="card interview">
+        {!bare && !gated && <div className={`cards${simple ? ' one' : ''}`}>
+          <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={(mode === 'hinglish' && step.takeawayHi) || step.takeaway} /></p></div>
+          {simple ? <p className="iq-later">Getting ready for interviews? Switch to <button type="button" className="u" onClick={() => setMode('interview')}>Interview prep</button> to see the interview angle.</p>
+          : <div className="card interview">
             <h3>INTERVIEW ANGLE</h3>
             <p className="q"><Inline text={step.interview.q} /></p>
             <p><Inline text={step.interview.a} /></p>
-          </div>
+          </div>}
         </div>}
       </section>
     </div>

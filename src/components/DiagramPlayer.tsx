@@ -239,5 +239,5 @@ function Stage({ step, f }: { step: DiagramStep; f: number }) {
 }
 
 export default function DiagramPlayer({ lesson }: { lesson: CourseLesson<DiagramStep> }) {
-  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Stage step={s} f={f} />} delay={1800} />;
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Stage step={s} f={f} />} delay={1800} part={lesson.part} />;
 }

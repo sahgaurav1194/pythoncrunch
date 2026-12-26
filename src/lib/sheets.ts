@@ -43,3 +43,13 @@ export function sheet(c: Course): SheetPart[] {
 /** `code` spans to <code>, everything else escaped. */
 export const md = (t: string) =>
   t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('`').map((x, i) => (i % 2 ? `<code>${x}</code>` : x)).join('');
+
+/** Share cards: one per part of each live course, up to 5 takeaways (first takeaway of each lesson). */
+export interface ShareCard { course: Course; part: number; title: string; points: string[]; lessons: number }
+export function shareCards(): ShareCard[] {
+  return sheetCourses().flatMap((c) => sheet(c).map((p, i) => {
+    const m = p.title.match(/^Part (\d+)/);
+    return { course: c, part: m ? Number(m[1]) : i, title: p.title.replace(/^Part \d+ · /, ''), points: p.lessons.slice(0, 5).map((l) => l.takeaways[0]).filter(Boolean), lessons: p.lessons.length };
+  })).filter((x) => x.points.length >= 2);
+}
+export const cardSrc = (x: ShareCard, thumb = false) => `/cards/${x.course.key}/${x.part}${thumb ? '-thumb' : ''}.png`;

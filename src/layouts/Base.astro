@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { SITE_NAME, SITE_DESCRIPTION, CF_ANALYTICS_TOKEN, abs } from '../site';
 import { course as getCourse } from '../courses';
 import logoSvg from '../assets/logo.svg?raw';
+import SiteFooter from '../components/SiteFooter.astro';
 // Round Ask Papa button: the logo's face on a blue circle (same source as the header mark).
 const roundLogo = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29.5" fill="#2f5f8f" stroke="#1d1a16" stroke-width="3"/><g transform="translate(2 3)">${logoSvg.slice(logoSvg.indexOf('<g class="face">'), logoSvg.lastIndexOf('</g>') + 4)}</g></svg>`;
 // `course` (a key from src/courses.ts) switches the logo to "Papa <Subject>" and adds a Home link back to the hub.
@@ -13,7 +14,7 @@ const canonical = abs(Astro.url.pathname);
 const img = abs(image);
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-neural="">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -38,13 +39,19 @@ const img = abs(image);
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={img} />
-    <meta name="theme-color" content="#f7f1e6" />
+    <meta name="theme-color" content="#050816" />
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
+    {/* Cloudflare Web Analytics drops query strings, so ?utm_source=telegram is reported as the referrer from-telegram.papacode.dev. Must run before the beacon. */}
+    <script is:inline>
+      try { const s = new URLSearchParams(location.search).get('utm_source'); if (/^[a-z]{2,20}$/.test(s || '')) Object.defineProperty(document, 'referrer', { value: 'https://from-' + s + '.papacode.dev/', configurable: true }); } catch {}
+    </script>
     {CF_ANALYTICS_TOKEN && (
       <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN })} />
     )}
     <script is:inline>
-      try { const t = localStorage.getItem('pc-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+      // pc-theme: neural (default: dark + data-neural skin) | light | terminal (dark + green phosphor, data-retro).
+      // An old saved 'dark' maps to neural.
+      try { const t = localStorage.getItem('pc-theme'), e = document.documentElement; if (t === 'light') { e.dataset.theme = 'light'; delete e.dataset.neural; } else if (t === 'terminal') { delete e.dataset.neural; e.dataset.retro = ''; } } catch {}
     </script>
   </head>
   <body>
@@ -55,7 +62,7 @@ const img = abs(image);
       </a>
       <nav class="head-nav">
         {(c || home) && <a class="home-link" href="/">⌂ Home</a>}
-        <button class="theme" id="theme-toggle" type="button" aria-label="Theme: toggle dark mode">◐ Theme</button>
+        <button class="theme" id="theme-toggle" type="button" aria-label="Theme: switch between neural, light and retro terminal" title="Neural → Light → Retro terminal">◐ Theme</button>
         <button class="acct-btn" id="acct-btn" type="button" aria-haspopup="dialog">Sign in</button>
       </nav>
     </header>
@@ -86,12 +93,16 @@ const img = abs(image);
         try { if (!sessionStorage.getItem('pc-hello') && !sessionStorage.getItem('pc-ask') && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const f = document.getElementById('ask-fab'); f.classList.add('pp-wait'); setTimeout(() => f.classList.remove('pp-wait'), 5000); } } catch {}
       </script>
     )}
-    <footer class="site-foot"><a href="/">{SITE_NAME}</a>{c && <> · {c.name}</>} · free while in early access · <a href="/privacy/">Privacy</a></footer>
+    <SiteFooter />
     <script is:inline>
       document.getElementById('theme-toggle').addEventListener('click', () => {
         const el = document.documentElement;
-        const next = el.dataset.theme === 'dark' ? 'light' : 'dark';
-        el.dataset.theme = next;
+        const now = 'retro' in el.dataset ? 'terminal' : el.dataset.theme === 'light' ? 'light' : 'neural';
+        const next = now === 'neural' ? 'light' : now === 'light' ? 'terminal' : 'neural';
+        el.dataset.theme = next === 'light' ? 'light' : 'dark';
+        if (next === 'neural') el.dataset.neural = ''; else delete el.dataset.neural;
+        if (next === 'terminal') el.dataset.retro = ''; else delete el.dataset.retro;
+        document.querySelector('meta[name=theme-color]')?.setAttribute('content', next === 'light' ? '#f7f1e6' : next === 'terminal' ? '#050a05' : '#050816');
         try { localStorage.setItem('pc-theme', next); } catch {}
       });
     </script>
@@ -120,6 +131,18 @@ const img = abs(image);
       </script>
     )}
     <script>
+      // New Year sale banner for paid certificates (src/lib/saleBanner.ts): only while the sale lasts, only once
+      // paid certificates are on for this visitor, and never again after it is closed. Loaded after load + idle.
+      import { SALE_ENDS } from '../lib/certPrice';
+      const sale = () => {
+        try { if (localStorage.getItem('pc-sale-x') === String(SALE_ENDS)) return; } catch { return; }
+        if (Date.now() > SALE_ENDS || /^\/(certificates|offline)\//.test(location.pathname)) return;
+        import('../lib/saleBanner').then((m) => m.show()).catch(() => {});
+      };
+      const saleLater = () => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(sale, { timeout: 2000 }) : sale()), 2500);
+      if (document.readyState === 'complete') saleLater(); else addEventListener('load', saleLater);
+    </script>
+    <script>
       // Accounts (src/lib/account.ts, loaded only when needed): the header button opens the sign-in sheet or
       // the account menu; signed-in pages sync progress once the page has loaded.
       const signed = () => /(?:^|;\s*)pc_in=1/.test(document.cookie);
@@ -140,10 +163,32 @@ const img = abs(image);
         let p; try { p = JSON.parse(localStorage.getItem('pc-progress') || '{}'); } catch { return; }
         const done = p.done || {}, key = (h) => h.split('/').filter(Boolean).slice(0, 2).join('/');
         document.querySelectorAll('.lesson-list a').forEach((a) => { if (done[key(a.getAttribute('href'))]) a.classList.add('done'); });
+        // Part cards on course homes (CourseHome.astro): progress bar, "n/m done" and the part badge.
+        document.querySelectorAll('[data-part]').forEach((el) => {
+          const ks = el.dataset.part.split(' '), n = ks.filter((k) => done[k]).length;
+          el.style.setProperty('--done', (100 * n / ks.length) + '%');
+          el.classList.toggle('started', n > 0); el.classList.toggle('got', n === ks.length);
+          const t = el.querySelector('.part-count'); if (t) t.textContent = n ? (n === ks.length ? '· done 🏅' : '· ' + n + ' done') : '';
+        });
+        // Weekly goal (WeekGoal.astro): lessons first finished since Monday.
+        let goal = 5; try { goal = +(localStorage.getItem('pc-goal') || 5) || 5; } catch {}
+        const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+        const ymd = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        const week = new Set((p.fin || []).filter((f) => f.slice(0, 10) >= ymd(mon)).map((f) => f.slice(11))).size;
+        document.querySelectorAll('[data-week]').forEach((el) => {
+          el.querySelector('.week-n').textContent = week; el.querySelector('.week-goal').textContent = goal;
+          el.querySelector('.week-ok').hidden = week < goal;
+          el.style.setProperty('--done', Math.min(100, 100 * week / goal) + '%');
+          const s = el.querySelector('select'); if (s) { if (![...s.options].some((o) => +o.value === goal)) s.add(new Option(goal + ' lessons', goal)); s.value = String(goal); }
+        });
         document.querySelectorAll('[data-progress]').forEach((el) => {
           const n = Object.keys(done).filter((k) => k.startsWith(el.dataset.progress + '/')).length;
           if (n) { el.hidden = false; el.textContent = '✓ ' + n + ' of ' + el.dataset.total + ' lessons done'; }
         });
+        // Story mode badges (src/components/Story.astro): earned when every listed lesson is done.
+        let got = 0; const bs = document.querySelectorAll('[data-badge]');
+        bs.forEach((b) => { const ok = b.dataset.badge.split(' ').every((k) => done[k]); b.classList.toggle('got', ok); if (ok) got++; });
+        document.querySelectorAll('[data-badge-count]').forEach((el) => { if (got) el.textContent = '🏅 ' + got + ' of ' + bs.length + ' badges'; });
         try {
           const qz = JSON.parse(localStorage.getItem('pc-quiz') || '{}');
           document.querySelectorAll('[data-quiz]').forEach((a) => { const r = qz[a.dataset.quiz]; if (r) { a.textContent = 'Quiz ' + r.best + '/' + r.n + (r.best / r.n >= 0.8 ? ' ✓' : ''); a.classList.toggle('done', r.best / r.n >= 0.8); } });
@@ -156,7 +201,7 @@ const img = abs(image);
         while (set.has(iso(d))) { streak++; d.setDate(d.getDate() - 1); }
         const a = box.querySelector('a'); a.href = p.last.path; a.querySelector('b').textContent = p.last.title;
         box.querySelector('.streak').textContent = streak > 0 ? '🔥 ' + streak + '-day streak' : 'Learn today to start a streak';
-        const t = Object.keys(done).length; box.querySelector('.total').textContent = t + (t === 1 ? ' lesson' : ' lessons') + ' finished';
+        const t = Object.keys(done).length; box.querySelector('.total').textContent = week + ' of ' + goal + ' lessons this week' + (t ? ' · ' + t + ' in all' : '');
         box.hidden = false;
       })();
     </script>

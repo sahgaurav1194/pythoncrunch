@@ -1,8 +1,9 @@
 // Shapes of src/generated/<course>/<slug>.json for the non-Python courses (written by scripts/courses.py).
 export interface StepText {
   title: string;
-  explain: { beginner: string; interview: string };
+  explain: { beginner: string; interview: string; hinglish?: string };
   takeaway: string;
+  takeawayHi?: string; // Hinglish takeaway (src/lib/hinglish.ts)
   interview: { q: string; a: string };
 }
 

@@ -1,0 +1,42 @@
+# Promotion agent, every day at 6:47 PM IST (13:17 UTC). See docs/promotion.md.
+# Tells search engines about new pages; posts to our own Telegram channel and Bluesky account if they are ever set up.
+# Runs on GitHub's free minutes, no Claude usage.
+name: Promote
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      post:
+        description: "Really post (unticked = dry run, only shows what would be posted)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: write
+concurrency: promote
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Remember which pages search engines already know
+        uses: actions/cache@v6
+        with:
+          path: .cache/indexnow-urls.txt
+          key: indexnow-${{ github.run_id }}
+          restore-keys: indexnow-
+      - name: Run
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ (github.event_name == 'schedule' || inputs.post) && '--post' || '' }}
+        run: |
+          set -o pipefail
+          gh label create promo-log --color 2f5f8f --description "What the promotion agent posted" 2>/dev/null || true
+          python3 -I scripts/ops/promote.py --check
+          python3 -I scripts/ops/promote.py $MODE | tee -a "$GITHUB_STEP_SUMMARY"

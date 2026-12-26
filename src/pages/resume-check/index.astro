@@ -1,0 +1,63 @@
+---
+// Resume vs job checker: upload or paste a resume, paste a job posting, see matched and missing skills with the exact
+// lessons to close each gap, and hand the gaps to /plan/. Everything runs in the browser: the resume is never uploaded
+// or saved (file reading: src/lib/resumeText.ts, matching + view: src/lib/resumeView.ts, both lazy).
+import Base from '../../layouts/Base.astro';
+import HubTabs from '../../components/HubTabs.astro';
+import { SITE_NAME, abs } from '../../site';
+import '../../styles/tools.css';
+const title = `Resume vs job checker: find missing skills, free | ${SITE_NAME}`;
+const description = 'Upload your resume and paste a job posting. See which skills you already show, which are missing, and the short animated lessons that close each gap. Private: your resume never leaves your browser.';
+const jsonLd = { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'PapaCode resume vs job checker', url: abs('/resume-check/'), applicationCategory: 'EducationalApplication', offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } };
+---
+<Base title={title} description={description} jsonLd={jsonLd} home>
+  <section class="iq jp rc">
+    <HubTabs active="plan" />
+    <header class="iq-head rc-head" data-ask-context>
+      <span class="rc-kicker">🔒 Private: runs in your browser</span>
+      <h1>Resume vs job checker</h1>
+      <p>Add your resume and paste the job you want. Papa shows the skills you already show, the ones you are missing, and the exact lessons that close each gap. Your resume is never uploaded or saved.</p>
+    </header>
+    <form id="rc-form" class="rc-form">
+      <div class="rc-box">
+        <h2><span>1</span> Your resume</h2>
+        <label class="rc-drop" id="rc-drop">
+          <input id="rc-file" type="file" accept=".pdf,.docx,.txt,.md,application/pdf" />
+          <b>📄 Choose a PDF or Word file</b><span id="rc-fname">or drop it here (.pdf, .docx, .txt)</span>
+        </label>
+        <label class="sr-only" for="rc-resume">Resume text</label>
+        <textarea id="rc-resume" rows="7" maxlength="40000" placeholder="…or paste your resume text here"></textarea>
+      </div>
+      <div class="rc-box">
+        <h2><span>2</span> The job posting</h2>
+        <label class="sr-only" for="rc-post">Job description</label>
+        <textarea id="rc-post" rows="11" maxlength="20000" required placeholder="Paste the full job description, including the requirements, for example: We are hiring a Data Analyst with strong SQL, Excel, Power BI and Python…"></textarea>
+      </div>
+      <div class="rc-go"><button type="submit" class="iq-btn">Check my resume</button><span class="jp-fine" id="rc-err" role="status"></span></div>
+    </form>
+    <div id="rc-out" aria-live="polite"></div>
+    <p class="jp-fine">Want a full week-by-week plan from the posting alone? Try <a href="/plan/">Job → study plan</a>. Preparing for a company? See <a href="/companies/">company-wise prep</a>.</p>
+  </section>
+  <script>
+    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const resume = $<HTMLTextAreaElement>('rc-resume'), err = $('rc-err'), drop = $('rc-drop');
+    const read = async (f: File) => {
+      $('rc-fname').textContent = `Reading ${f.name}…`;
+      try {
+        if (f.size > 15e6) throw new Error('That file is over 15 MB. Try a smaller PDF or paste the text.');
+        resume.value = await (await import('../../lib/resumeText')).readResume(f);
+        $('rc-fname').textContent = resume.value.trim() ? `✓ ${f.name} read in your browser. Check the text below.` : `${f.name} has no text layer (scanned?). Paste the text instead.`;
+      } catch (e) { $('rc-fname').textContent = e instanceof Error && e.message.length < 140 ? e.message : 'Could not read that file. Paste the text instead.'; }
+    };
+    $<HTMLInputElement>('rc-file').addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) read(f); });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('on'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('on'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('on'); const f = e.dataTransfer?.files[0]; if (f) read(f); });
+    $('rc-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      if (resume.value.trim().length < 30) { err.textContent = 'Add your resume first: choose a file or paste the text.'; resume.focus(); return; }
+      (await import('../../lib/resumeView')).run(resume.value, $<HTMLTextAreaElement>('rc-post').value);
+    });
+  </script>
+</Base>

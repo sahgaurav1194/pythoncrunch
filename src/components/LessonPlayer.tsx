@@ -46,13 +46,14 @@ export function Panes({ step, f, guess, edit = false }: { step: Step; f: number;
       </div>
       <div className="pane">
         <div className="pane-title">MEMORY: NAMES → OBJECTS</div>
-        <MemoryView frame={frame} slots={slots} />
+        <MemoryView frame={guess && f > 0 ? step.frames[f - 1] : frame} slots={slots} />
       </div>
     </div>
   );
 }
 
 export default function LessonPlayer({ lesson }: { lesson: Lesson }) {
-  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={printsAt} delay={1100}
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} reveal={printsAt} delay={1100} part={lesson.part}
+    answer={(s, f) => { const a = s.frames[f - 1].stdout, b = s.frames[f].stdout; return b.startsWith(a) ? b.slice(a.length) : null; }}
     render={(s, f, guess) => <Panes key={s.title} step={s} f={f} guess={guess} edit />} />;
 }

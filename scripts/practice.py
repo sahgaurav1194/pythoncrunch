@@ -9,6 +9,8 @@ Input: content/practice/*.txt, blocks of
   === iq <role-slug>-<n>      (an interview question, e.g. iq data-analyst-30)
   === python <lesson-slug>    (a Papa Python lesson)
   === sql <lesson-slug>       (a Papa SQL lesson)
+  === <course> <lesson-slug>  (a lesson of a code course, e.g. `=== pandas boolean-masks`, `=== dsa two-pointers`;
+                               written to src/generated/practice/lessons.json as { course: { slug: exercise } })
   title: Short name
   level: Easy | Medium | Hard
   prompt: The task, Markdown-ish (`code` only). May run over several lines.
@@ -228,7 +230,9 @@ def main():
     iq_ids = {q["id"] for r in json.loads((ROOT / "src" / "generated" / "interview" / "all.json").read_text()) for q in r["questions"]}
     runs = json.loads(RUNS.read_text()) if RUNS.exists() else {}
     errors, seen = [], set()
-    out = {"iq": {}, "python": {}, "sql": {}}
+    out = {"iq": {}, "python": {}, "sql": {}, "lessons": {}}
+    course_lessons = {d.name: {p.stem for p in d.glob("*.json")} for d in (ROOT / "content").iterdir()
+                      if d.is_dir() and not d.name.startswith("_") and d.name not in ("practice", "games", "sql")}
     for path in sorted(SRC.glob("*.txt")):
         for ex in parse(path):
             scope, target = ex["scope"], ex["target"]
@@ -236,8 +240,10 @@ def main():
             if ex["id"] in seen:
                 errors.append(f"{ex['id']}: duplicate"); continue
             seen.add(ex["id"])
-            if scope not in out:
-                errors.append(f"{ex['id']}: scope must be iq, python or sql"); continue
+            if scope not in out and scope not in course_lessons:
+                errors.append(f"{ex['id']}: scope must be iq, python, sql or a course"); continue
+            if scope in course_lessons and target not in course_lessons[scope]:
+                errors.append(f"{ex['id']}: no {scope} lesson {target}"); continue
             if scope == "iq" and target not in iq_ids:
                 errors.append(f"{ex['id']}: no interview question {target}"); continue
             if scope == "python" and target not in py_lessons:
@@ -266,7 +272,10 @@ def main():
                 extra = {"tests": [{"expr": t, "expect": e} for t, e in zip(tests, rec["expect"])]}
             if extra:
                 item.update(extra)
-                out[scope][target] = item
+                if scope in out:
+                    out[scope][target] = item
+                else:
+                    out["lessons"].setdefault(scope, {})[target] = item
     if record:
         runs = {k: v for k, v in runs.items() if k in seen}
         RUNS.parent.mkdir(parents=True, exist_ok=True)
@@ -274,7 +283,8 @@ def main():
     if errors:
         print("\n".join(errors), file=sys.stderr); sys.exit(1)
     texts = {k: json.dumps(v, indent=1, ensure_ascii=False, sort_keys=True) + "\n" for k, v in out.items()}
-    n = sum(len(v) for v in out.values())
+    count = lambda k, v: sum(len(x) for x in v.values()) if k == "lessons" else len(v)
+    n = sum(count(k, v) for k, v in out.items())
     if check:
         stale = [k for k, t in texts.items() if not (OUT / f"{k}.json").exists() or (OUT / f"{k}.json").read_text() != t]
         if stale:
@@ -283,7 +293,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for k, t in texts.items():
         (OUT / f"{k}.json").write_text(t)
-    print(f"Wrote {n} practice exercises ({', '.join(f'{k} {len(v)}' for k, v in out.items())})")
+    print(f"Wrote {n} practice exercises ({', '.join(f'{k} {count(k, v)}' for k, v in out.items())})")
 
 
 if __name__ == "__main__":

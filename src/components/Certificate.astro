@@ -1,9 +1,9 @@
 ---
 // Course certificate box on a course home. Unlocks when every lesson is marked done in localStorage
-// 'pc-progress'. When paid certificates are set up (GET /api/cert/config, worker/certs.ts), the learner
-// pays once through Dodo Payments and gets a certificate with a public verify link; until then the
-// free certificate is drawn as before. Certificates bought are remembered in localStorage 'pc-certs'
-// ({ course: id }, synced with the account). The image is drawn by src/lib/certificate.ts, loaded on demand.
+// 'pc-progress'. When paid certificates are on (src/lib/certShop.ts, worker/certs.ts) the learner buys it
+// here (one course) or on /certificates/ (several, with a bundle discount) and it is issued once every
+// lesson is done; until then the free certificate is drawn as before. While Dodo is in test mode only
+// testers (?certtest=1) see the paid flow. The image is drawn by src/lib/certificate.ts, loaded on demand.
 import type { Course } from '../courses';
 interface Props { c: Course; total: number }
 const { c, total } = Astro.props;
@@ -19,88 +19,50 @@ const { c, total } = Astro.props;
     <button type="submit" class="iq-btn">Make my certificate</button>
     <p class="cert-tip cert-note" hidden></p>
   </form>
+  <p class="cert-tip cert-more" hidden></p>
   <div class="cert-out" hidden></div>
 </div>
 <script>
-  type Status = { id: string; status: string; course: string; courseName?: string; name?: string; issued?: number; error?: string };
-  const getCerts = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('pc-certs') || '{}') || {}; } catch { return {}; } };
-  const saveCert = (key: string, id: string) => { try { localStorage.setItem('pc-certs', JSON.stringify({ ...getCerts(), [key]: id })); } catch {} };
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-  async function status(id: string, paymentId: string): Promise<Status | null> {
-    const q = new URLSearchParams({ id });
-    if (paymentId) q.set('payment_id', paymentId);
-    try { const r = await fetch(`/api/cert/status?${q}`); return r.ok ? await r.json() : null; } catch { return null; }
-  }
-
-  async function show(box: HTMLElement, s: Status, celebrate: boolean) {
-    box.querySelector<HTMLElement>('.cert-lock')!.hidden = true;
-    box.querySelector<HTMLElement>('.cert-form')!.hidden = true;
-    const msg = box.querySelector<HTMLElement>('.cert-msg')!;
-    msg.textContent = celebrate ? '🎉 Payment received. Here is your certificate:' : '🎓 Your certificate:';
-    msg.hidden = false;
-    const { makeCertificate } = await import('../lib/certificate');
-    makeCertificate(box.querySelector<HTMLElement>('.cert-out')!, { name: s.name!, course: s.courseName || box.dataset.name!, key: s.course, id: s.id, issued: s.issued, celebrate });
-  }
-
-  /** Shows a bought certificate if there is one. Returns true when the box is taken care of. */
-  async function bought(box: HTMLElement, key: string): Promise<boolean> {
-    const url = new URL(location.href);
-    const fromUrl = url.searchParams.get('cert') || '';
-    const paymentId = url.searchParams.get('payment_id') || '';
-    const id = /^PC-[A-Z2-9]{10}$/.test(fromUrl) ? fromUrl : getCerts()[key];
-    if (!id) return false;
-    const msg = box.querySelector<HTMLElement>('.cert-msg')!;
-    const back = !!fromUrl;
-    if (back) {
-      box.querySelector<HTMLElement>('.cert-lock')!.hidden = true;
-      msg.textContent = 'Checking your payment…'; msg.hidden = false;
-      box.scrollIntoView({ block: 'center' });
-    }
-    // Coming back from the payment page the webhook can take a few seconds, so ask a few times.
-    for (let i = 0; i < (back ? 10 : 1); i++) {
-      const s = await status(id, paymentId);
-      if (s?.status === 'paid' && s.course === key) {
-        saveCert(key, id);
-        if (back) history.replaceState(null, '', location.pathname + '#certificate');
-        await show(box, s, back);
-        return true;
-      }
-      if (!s && !back) return false;
-      if (back) await sleep(2000);
-    }
-    if (back) {
-      const failed = url.searchParams.get('status') && url.searchParams.get('status') !== 'succeeded';
-      msg.textContent = failed
-        ? 'The payment did not go through, so nothing was charged. You can try again below.'
-        : `We have not received the payment confirmation yet. If you paid, refresh this page in a minute. Your certificate id is ${id}.`;
-      if (failed) { history.replaceState(null, '', location.pathname + '#certificate'); return false; }
-      return true;
-    }
-    return false;
-  }
+  import { paidOn, bought, status, open, checkout, tester } from '../lib/certShop';
+  import { quote, rupees, SALE_NAME, SALE_ENDS_LABEL, CERT_REGULAR, TIERS } from '../lib/certPrice';
 
   for (const box of document.querySelectorAll<HTMLElement>('.cert')) {
     const key = box.dataset.course!, total = Number(box.dataset.total);
+    const $ = <T extends HTMLElement>(s: string) => box.querySelector<T>(s)!;
+    const lock = $('.cert-lock'), msg = $('.cert-msg'), form = $<HTMLFormElement>('.cert-form'), more = $('.cert-more');
+    const input = form.querySelector('input')!, btn = form.querySelector('button')!, note = $('.cert-note');
     (async () => {
-      if (await bought(box, key)) return;
       let done = 0;
       try { done = Object.keys(JSON.parse(localStorage.getItem('pc-progress') || '{}').done || {}).filter((k) => k.startsWith(key + '/')).length; } catch {}
-      if (done < total) { box.querySelector('.cert-left')!.textContent = `${total - done} to go.`; return; }
-      const form = box.querySelector<HTMLFormElement>('.cert-form')!;
-      const input = form.querySelector('input')!;
-      const btn = form.querySelector<HTMLButtonElement>('button')!;
-      const note = form.querySelector<HTMLElement>('.cert-note')!;
-      let paid: { enabled: boolean; price: number; mode: string } | null = null;
-      try { const r = await fetch('/api/cert/config'); if (r.ok) paid = await r.json(); } catch {}
-      if (paid && !paid.enabled) paid = null;
-      box.querySelector<HTMLElement>('.cert-lock')!.hidden = true;
+      const finished = done >= total;
+
+      // Already bought: show it (finished) or say it unlocks when the course is done.
+      const id = bought()[key];
+      const mine = id ? await status(id) : null;
+      if (mine?.status === 'paid') {
+        lock.hidden = true; msg.hidden = false;
+        if (finished && await open($('.cert-out'), mine.id)) { msg.textContent = '🎓 Your certificate:'; return; }
+        msg.textContent = finished ? 'Your certificate is paid. Refresh the page to open it.' : `✅ Your certificate is paid. Finish the last ${total - done} lesson${total - done === 1 ? '' : 's'} and it appears here.`;
+        return;
+      }
+
+      const paid = await paidOn();
+      const q = quote(1);
+      const priceLine = q.sale ? `${rupees(q.each)} in the ${SALE_NAME} until ${SALE_ENDS_LABEL}, then ${rupees(CERT_REGULAR)}` : rupees(q.each);
+      const bundle = `Getting certificates for more courses? Buy them together and save up to ${TIERS[0][1]}%: <a href="/certificates/?add=${key}">bundle and save</a>.`;
+      if (!finished && !(paid && tester())) {
+        lock.querySelector('.cert-left')!.textContent = `${total - done} to go.`;
+        if (paid) { more.innerHTML = `Want it now? Buy it for ${priceLine} and it unlocks when you finish. ${bundle}`; more.hidden = false; }
+        return;
+      }
+      lock.hidden = true;
       if (paid) {
-        form.querySelector('.cert-intro')!.textContent = `🎓 You finished every lesson. Get your verified certificate for ₹${paid.price}, with a link anyone can check:`;
-        btn.textContent = `Pay ₹${paid.price} and get my certificate`;
+        form.querySelector('.cert-intro')!.textContent = `🎓 You finished every lesson. Get your ${box.dataset.name} certificate, with a link anyone can check: ${priceLine}.`;
+        btn.textContent = `Pay ${rupees(q.total)} and get my certificate`;
         note.textContent = 'Type your name exactly as it should appear; it can\'t be changed after payment. Secure payment by Dodo Payments (UPI and cards).'
           + (paid.mode === 'test' ? ' Test mode: no real money is charged.' : '');
         note.hidden = false;
+        more.innerHTML = bundle; more.hidden = false;
       }
       form.hidden = false;
       try { input.value = localStorage.getItem('pc-name') || ''; } catch {}
@@ -110,17 +72,12 @@ const { c, total } = Astro.props;
         try { localStorage.setItem('pc-name', name); } catch {}
         if (!paid) {
           const { makeCertificate } = await import('../lib/certificate');
-          makeCertificate(box.querySelector<HTMLElement>('.cert-out')!, { name, course: box.dataset.name!, key });
+          makeCertificate($('.cert-out'), { name, course: box.dataset.name!, key });
           return;
         }
         btn.disabled = true; const label = btn.textContent; btn.textContent = 'Opening the payment page…';
-        try {
-          const r = await fetch('/api/cert/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ course: key, name }) });
-          const out = await r.json();
-          if (r.ok && out.url) { location.href = out.url; return; }
-          note.textContent = out.error || 'Something went wrong. Please try again.';
-        } catch { note.textContent = 'You seem to be offline. Please try again.'; }
-        btn.disabled = false; btn.textContent = label;
+        const err = await checkout([key], name).catch(() => 'You seem to be offline. Please try again.');
+        if (err) { note.textContent = err; btn.disabled = false; btn.textContent = label; }
       });
     })();
   }

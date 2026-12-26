@@ -12,10 +12,18 @@ export interface Course {
   icon: string;           // 1-3 characters shown in the card badge
   needs?: string;         // what to know first, shown on the hub card
   outline: { title: string; topics: string[] }[];
+  // filled in from the maps at the end of this file:
+  level?: Level;          // Beginner / Intermediate / Advanced tag on cards and course homes
+  start?: number;         // "Start here" core course, in this order (1 = first)
+  pic?: string;           // emoji shown in the hub card badge (instead of the letters in `icon`)
+  short?: string;         // one-line description for hub cards
+  seeAlso?: Record<number, { key: string; note: string }>; // part -> another course that goes deeper on it
 }
 
+export type Level = 'Beginner' | 'Intermediate' | 'Advanced';
+
 export type Group = 'foundations' | 'data' | 'ai' | 'production' | 'frameworks' | 'craft' | 'interview';
-export const GROUPS: { key: Group; title: string; blurb: string }[] = [
+export const GROUPS: { key: Group; title: string; blurb: string; tone?: string }[] = [
   { key: 'foundations', title: 'Coding foundations', blurb: 'Start here: the language, the database and how big systems fit together.' },
   { key: 'data', title: 'Data science and data engineering', blurb: 'Statistics and experiments, charts that explain, and the pipelines, warehouses and streams that feed every model.' },
   { key: 'ai', title: 'AI and machine learning', blurb: 'How models learn and how LLMs work, drawn step by step.' },
@@ -95,6 +103,23 @@ export const COURSES: Course[] = [
       { title: 'seaborn', topics: ['seaborn and tidy data', 'Distributions', 'Relationships and hue', 'Comparing categories', 'Heatmaps and correlation', 'Facets and pair plots'] },
       { title: 'Charts that work', topics: ['Picking the right chart', 'Decluttering a chart', 'Plots every ML engineer draws', 'Telling a story with data', 'Showing uncertainty', 'Colour and accessibility', 'Interactive charts with Plotly'] },
     ],
+  },  {
+    key: 'business-analyst', group: 'data', icon: 'BA', name: 'Papa Business Analyst', subject: 'Business Analyst', color: 'var(--sky)', status: 'live',
+    needs: 'Nothing; Papa SQL helps for the data parts',
+    tagline: 'Requirements, KPIs, Excel and Power BI, one diagram at a time.',
+    blurb: 'The core business analyst job, drawn step by step: stakeholders and elicitation, BRDs and user stories, process maps, KPIs and metric trees, Excel, Power BI and DAX, decision analysis and BA case interviews.',
+    outline: [
+      { title: 'The BA role', topics: ['What a business analyst does', 'The six areas of BA work', 'Strategy analysis: PESTLE and SWOT', 'The business case and options'] },
+      { title: 'Stakeholders and elicitation', topics: ['Stakeholder mapping: power and interest', 'RACI: who does what', 'Elicitation interviews', 'Workshops, observation and surveys', 'Root cause: five whys and fishbone'] },
+      { title: 'Requirements', topics: ['Business, user, functional and non-functional', 'Writing good requirements', 'User stories and INVEST', 'Acceptance criteria: Given, When, Then', 'Use cases', 'The BRD: business requirements document', 'Prioritizing with MoSCoW and Kano', 'Traceability and change control', 'Reviews, validation and UAT'] },
+      { title: 'Process and data modeling', topics: ['As-is and to-be process maps', 'BPMN basics', 'SIPOC and value streams', 'Gap analysis', 'Data models for BAs (ERDs)'] },
+      { title: 'Business metrics and KPIs', topics: ['Metrics, KPIs and CSFs', 'Vanity vs actionable metrics', 'North star and the one metric that matters', 'The AARRR funnel', 'Cohorts and retention', 'Unit economics: CAC and LTV', 'Metrics by business model', 'Metric trees: why did it drop?'] },
+      { title: 'Excel for analysts', topics: ['Cell references and formulas', 'Lookups: XLOOKUP and VLOOKUP', 'IF, SUMIFS and COUNTIFS', 'Pivot tables', 'Cleaning data in Excel', 'What-if: Goal Seek and data tables'] },
+      { title: 'Power BI dashboards', topics: ['The Power BI workflow (and Tableau)', 'Power Query: shaping data', 'Star schema and relationships', 'DAX: measures vs calculated columns', 'CALCULATE and filter context', 'Time intelligence: YTD and last year', 'Designing a KPI dashboard', 'Sharing and row-level security'] },
+      { title: 'Decision analysis', topics: ['NPV, payback and ROI', 'Decision trees and expected value', 'Sensitivity and scenarios', 'Simple forecasting: moving averages and smoothing', 'Optimization with Solver', 'Monte Carlo simulation for risk'] },
+      { title: 'Communicating and delivering', topics: ['A stakeholder communication plan', 'Presenting findings and recommendations', 'The BA in agile teams', 'Change management and benefits realization'] },
+      { title: 'BA interview cases', topics: ['Case: revenue dropped 15%', 'Case: gather requirements for a feature', 'Case: design a sales dashboard'] },
+    ],
   },
   {
     key: 'data-engineering', group: 'data', icon: 'DE', name: 'Papa Data Engineering', subject: 'Data Engineering', color: 'var(--sage)', status: 'live',
@@ -137,7 +162,7 @@ export const COURSES: Course[] = [
     tagline: 'Generative AI, one token at a time.',
     blurb: 'Watch text become tokens, tokens become vectors, and attention pick what matters, then build real apps with RAG and agents.',
     outline: [
-      { title: 'How LLMs work', topics: ['Tokens and tokenizers', 'Embeddings', 'Attention, animated', 'Transformers end to end', 'Sampling and temperature', 'Positional encodings and RoPE', 'Multi-query and grouped-query attention', 'Scaling laws and pretraining', 'State-space models and Mamba'] },
+      { title: 'How LLMs work', topics: ['Tokens and tokenizers', 'Embeddings', 'Attention, animated', 'Transformers end to end', 'Sampling and temperature'] },
       { title: 'Prompting', topics: ['Clear instructions and examples', 'Structured output', 'Chain of thought', 'Prompt injection', 'Context management for long chats', 'Reasoning models and test-time compute', 'Long context: use it well', 'Automatic prompt optimization'] },
       { title: 'Embeddings and search', topics: ['Similarity and cosine distance', 'Vector databases', 'Chunking', 'Hybrid search and reranking', 'BERT and encoder-only models', 'Sentence embeddings'] },
       { title: 'RAG', topics: ['Retrieval-augmented generation', 'Building a RAG pipeline', 'Citations and grounding', 'When RAG fails', 'Agentic RAG', 'GraphRAG and knowledge graphs', 'Text-to-SQL'] },
@@ -146,6 +171,7 @@ export const COURSES: Course[] = [
       { title: 'Quality and safety', topics: ['Hallucinations', 'Writing evals', 'Guardrails', 'Bias and privacy', 'The OWASP Top 10 for LLM apps'] },
       { title: 'Shipping AI apps', topics: ['Calling model APIs', 'Streaming', 'Cost and latency', 'Caching and batching', 'Quantization and mixed precision', 'Small language models'] },
       { title: 'Beyond text', topics: ['Diffusion models for images', 'Speech and audio models', 'Multimodal models', 'Vision-language models and CLIP'] },
+      { title: 'Under the hood', topics: ['Positional encodings and RoPE', 'Multi-query and grouped-query attention', 'Scaling laws and pretraining', 'State-space models and Mamba'] },
       { title: 'Interview questions', topics: ['Interview: explain attention simply', 'Interview: design a RAG system', 'Interview: reduce hallucinations', 'Interview: LLM app system design'] },
     ],
   },
@@ -200,10 +226,11 @@ export const COURSES: Course[] = [
     tagline: 'FastAPI, Streamlit and cloud SDKs, one request at a time.',
     blurb: 'Real FastAPI, Streamlit, boto3 and httpx code, run offline: APIs that serve models, chat UIs, Amazon Bedrock and SageMaker calls, and safe calls into company systems.',
     outline: [
-      { title: 'FastAPI', topics: ['Your first endpoint', 'Request bodies with Pydantic', 'Errors and status codes', 'Dependencies for auth and settings', 'Serving a model', 'Streaming responses', 'Testing an API', 'JWT auth for APIs', 'Background tasks and job queues', 'WebSockets for live updates'] },
+      { title: 'FastAPI', topics: ['Your first endpoint', 'Request bodies with Pydantic', 'Errors and status codes', 'Dependencies for auth and settings', 'Serving a model', 'Streaming responses', 'Testing an API'] },
       { title: 'Streamlit', topics: ['A Streamlit app', 'Widgets and session state', 'A chat UI'] },
       { title: 'Cloud SDKs', topics: ['boto3 basics, offline with Stubber', 'Calling Amazon Bedrock', 'Invoking a SageMaker endpoint'] },
       { title: 'Enterprise integration', topics: ['Calling a REST API with httpx', 'Service accounts and client credentials', 'Pagination, retries and rate limits', 'A ticketing tool with approval'] },
+      { title: 'More FastAPI', topics: ['JWT auth for APIs', 'Background tasks and job queues', 'WebSockets for live updates'] },
     ],
   },
   {
@@ -394,5 +421,77 @@ export const COURSES: Course[] = [
     ],
   },
 ];
+
+// ---- Levels, "Start here" courses, card pictures, one-line descriptions and overlaps (review fixes 11 and 12) ----
+const LEVELS: Record<Level, string[]> = {
+  Beginner: ['python', 'sql', 'statistics', 'data-viz', 'business-analyst', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools'],
+  Intermediate: ['system-design', 'data-engineering', 'ai-agents', 'ai-apps', 'mlops', 'pytorch', 'keras', 'hugging-face', 'langgraph', 'pyspark', 'nlp', 'llm-frameworks', 'responsible-ai', 'dsa'],
+  Advanced: ['llmops', 'ml-coding'],
+};
+export const START_HERE = ['python', 'sql', 'generative-ai', 'machine-learning', 'pandas'];
+const PICS: Record<string, string> = {
+  python: '🐍', sql: '🗃️', 'system-design': '🏗️', statistics: '📊', 'data-viz': '📈', 'data-engineering': '🚰',
+  'machine-learning': '🤖', 'generative-ai': '✨', 'ai-agents': '🕵️', llmops: '📟', mlops: '🚢', 'ai-apps': '🧩',
+  'scikit-learn': '🔬', pytorch: '🔥', keras: '🧱', 'hugging-face': '🤗', langgraph: '🕸️', pandas: '🐼', pyspark: '⚡',
+  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'business-analyst': '📋', 'responsible-ai': '⚖️', 'dev-tools': '🔧', dsa: '🧮', 'ml-coding': '⌨️',
+};
+const SHORT: Record<string, string> = {
+  python: 'See what your code does in memory, line by line.',
+  sql: 'Watch which rows survive each clause of a query.',
+  'system-design': 'Follow a request through caches, queues and databases.',
+  statistics: 'Averages, tests and experiments, run in real Python.',
+  'data-viz': 'Charts that explain, drawn with matplotlib and seaborn.',
+  'data-engineering': 'Pipelines, warehouses and streams, box by box.',
+  'machine-learning': 'How models learn, drawn step by step.',
+  'generative-ai': 'Tokens, attention, prompting, RAG and agents.',
+  'ai-agents': 'Tools, ReAct, multi-agent teams and MCP.',
+  llmops: 'Evals, guardrails and fast LLM serving.',
+  mlops: 'From notebook to production on Docker, Kubernetes and the cloud.',
+  'ai-apps': 'FastAPI, Streamlit and cloud SDK code that serves models.',
+  'scikit-learn': 'Real scikit-learn code with every value on screen.',
+  pytorch: 'Tensors, autograd and training loops in real PyTorch.',
+  keras: 'Build and train networks in real Keras code.',
+  'hugging-face': 'Tokenizers, models and pipelines from Hugging Face.',
+  langgraph: 'Pydantic and LangGraph agents, run offline.',
+  pandas: 'NumPy and pandas, one DataFrame at a time.',
+  pyspark: 'Spark DataFrames, SQL and jobs, explained.',
+  nlp: 'Text and audio models, from tokens to transcripts.',
+  'llm-frameworks': 'DSPy, LlamaIndex and other LLM toolkits in code.',
+  'problem-framing': 'Turn a business ask into the right ML problem.',
+  'business-analyst': 'Requirements, KPIs, Excel and Power BI dashboards.',
+  'responsible-ai': 'Bias, harms, privacy and shipping AI responsibly.',
+  'dev-tools': 'Git, packaging, code review and AI coding tools.',
+  dsa: 'Coding-round patterns in real Python.',
+  'ml-coding': 'Write the classic models from scratch in NumPy.',
+};
+const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = {
+  'generative-ai': {
+    4: { key: 'ai-agents', note: 'Agents get a whole course: patterns, MCP and secure tool calling.' },
+    6: { key: 'llmops', note: 'Evals and guardrails go deeper in Papa LLMOps.' },
+    7: { key: 'llmops', note: 'Serving, batching and caching go deeper in Papa LLMOps.' },
+  },
+  'ai-agents': { 0: { key: 'generative-ai', note: 'New to LLMs? The first parts of Papa Generative AI come first.' } },
+  'business-analyst': {
+    3: { key: 'sql', note: 'Turn the data model into queries: Papa SQL animates joins and GROUP BY.' },
+    4: { key: 'statistics', note: 'Test whether a metric really moved: A/B tests in Papa Statistics.' },
+    5: { key: 'pandas', note: 'Outgrowing Excel? The same lookups, pivots and cleaning in Papa pandas.' },
+    6: { key: 'data-viz', note: 'Chart choice and colour go deeper in Papa Data Visualization.' },
+    8: { key: 'problem-framing', note: 'Data storytelling and presenting to leaders: Papa Problem Framing.' },
+  },
+  llmops: { 0: { key: 'generative-ai', note: 'Papa Generative AI part 6 is the short intro to evals and guardrails.' } },
+};
+const TONES: Partial<Record<Group, string>> = {
+  foundations: 'var(--blue-soft)', data: 'var(--sky)', ai: 'var(--yellow-soft)', production: 'var(--lav)',
+  frameworks: 'var(--sage)', craft: 'var(--peach)', interview: 'var(--rose)',
+};
+for (const g of GROUPS) g.tone = TONES[g.key];
+for (const c of COURSES) {
+  c.level = (Object.keys(LEVELS) as Level[]).find((l) => LEVELS[l].includes(c.key)) ?? 'Intermediate';
+  const at = START_HERE.indexOf(c.key);
+  if (at >= 0) c.start = at + 1;
+  c.pic = PICS[c.key];
+  c.short = SHORT[c.key];
+  c.seeAlso = SEE_ALSO[c.key];
+}
 
 export const course = (key: string) => COURSES.find((c) => c.key === key)!;
