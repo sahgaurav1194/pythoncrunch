@@ -9,8 +9,6 @@ What it does (days are IST):
              interview question of the day as a quiz.
   Bluesky    Mon/Wed/Fri the next queue post; a question once the queue is used up.
   IndexNow   tells Bing, Yandex and others about new pages.
-  Drafts     Saturdays: opens a GitHub issue with one ready-to-paste draft for a site that
-             does not allow automated posts.
 
 A channel without its secrets is skipped. Nothing is ever posted twice: the "Promotion log" issue
 records an item before it is sent, and an item whose result is unknown is not retried.
@@ -30,7 +28,6 @@ PROMO = ROOT / "content" / "promo"
 SITE = "https://papacode.dev"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 QUEUE_DAYS = (0, 2, 4)            # Mon, Wed, Fri
-DRAFT_DAY = 5                     # Sat
 BSKY = "https://bsky.social/xrpc/"
 BSKY_MAX = 300
 LOG_TITLE = "Promotion log"
@@ -343,23 +340,10 @@ def main():
         log.send("bluesky", item["id"], day, lambda: bluesky(item, meta))
         return f"posted {item['id']}"
 
-    def run_draft():
-        if day.weekday() != DRAFT_DAY:
-            return "next one on Saturday"
-        d = next((d for d in drafts() if d.stem not in log.used("draft")), None)
-        if not d:
-            return "all drafts have been handed over"
-        title, _, body = d.read_text(encoding="utf-8").partition("\n")
-        if live:
-            log.send("draft", d.stem, day, lambda: log.gh("POST", "issues", {
-                "title": f"Post this week: {title[2:]}", "body": body, "labels": ["promo-draft"]})["html_url"])
-        return f"{'opened' if live else 'would open'} an issue with {d.name}"
-
     print(f"## Promotion agent, {day:%a %d %b %Y}{'' if live else ' (dry run, nothing sent)'}\n")
     step("Telegram", run_telegram)
     step("Bluesky", run_bluesky)
     step("IndexNow", lambda: indexnow(live))
-    step("Draft for you", run_draft)
     if failed:
         sys.exit(1)
 
