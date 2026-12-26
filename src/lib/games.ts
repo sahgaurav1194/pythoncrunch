@@ -1,6 +1,6 @@
 // Papa Games: short browser games for the topics people find hardest. Pages /games/ and /games/<slug>/.
-// Pointer Chase and Join Puzzle read src/generated/games/*.json (scripts/games.py runs their code and SQL for real);
-// the other three are plain TypeScript. Best scores live in localStorage 'pc-games'.
+// Games whose answers come from real code (Python, SQL, pandas) read src/generated/games/*.json, built by
+// scripts/games.py; the rest are plain TypeScript in src/lib/. Best scores live in localStorage 'pc-games'.
 export interface Game {
   slug: string;
   title: string;
@@ -52,6 +52,17 @@ export const GAMES: Game[] = [
     ],
   },
   {
+    slug: 'collision-course', title: 'Collision Course', course: 'python', icon: '#', max: 8, unit: 'right',
+    topic: 'Hash tables: collisions, linear probing and why dicts resize',
+    blurb: 'Two keys, one slot. Place keys in a hash table and count how far a lookup has to walk.',
+    how: ['Each key has a (made-up) hash. Its home slot is hash % 8.', 'If the home slot is taken, the key moves to the next free one, wrapping round. Tap where it lands.', 'For lookups, count how many slots get checked before the key (or an empty slot) is found.'],
+    lessons: [
+      { href: '/python/dicts-are-hash-tables/', title: 'Dicts are hash tables' },
+      { href: '/python/dict-and-set-internals/', title: 'Dict and set internals' },
+      { href: '/dsa/hash-maps-and-sets/', title: 'Hash maps and sets' },
+    ],
+  },
+  {
     slug: 'join-puzzle', title: 'Join Puzzle', course: 'sql', icon: '⋈', max: 8, unit: 'solved',
     topic: 'SQL INNER, LEFT, RIGHT, FULL, CROSS and self joins',
     blurb: 'Build the result of a JOIN by pairing rows yourself, before the clock runs out.',
@@ -76,6 +87,18 @@ export const GAMES: Game[] = [
     ],
   },
   {
+    slug: 'pandas-shapes', title: 'Pandas Shape Shifter', course: 'pandas', icon: '▦', max: 12, unit: 'right',
+    topic: 'pandas: groupby size vs count, merge shapes, transform, pivot, melt, concat',
+    blurb: 'size or count? How many rows after a merge? Predict what pandas prints, recorded from real pandas.',
+    how: ['Two small DataFrames sit on top: sales and shops.', 'Read the line of pandas and pick what it prints.', 'Every answer was recorded by running real pandas. You have 3 hearts.'],
+    lessons: [
+      { href: '/pandas/groupby-and-agg/', title: 'groupby and agg' },
+      { href: '/pandas/merge-and-join/', title: 'merge and join' },
+      { href: '/pandas/pivot-table-and-melt/', title: 'pivot_table and melt' },
+      { href: '/pandas/concat/', title: 'concat' },
+    ],
+  },
+  {
     slug: 'big-o-race', title: 'Big-O Race', course: 'dsa', icon: 'O(n)', max: 8, unit: 'right bets',
     topic: 'Time complexity: O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ)',
     blurb: 'Two snippets, one input size. Bet on the winner, then watch them race as n grows.',
@@ -95,6 +118,18 @@ export const GAMES: Game[] = [
     lessons: [
       { href: '/dsa/heaps-and-top-k/', title: 'Heaps and top-k' },
       { href: '/dsa/big-o-in-practice/', title: 'Big-O in practice' },
+    ],
+  },
+  {
+    slug: 'coin-court', title: 'Coin Court', course: 'statistics', icon: '🪙', max: 7, unit: 'right verdicts',
+    topic: 'Hypothesis tests and p-values: sample size, α, multiple testing, effect size',
+    blurb: 'Is the coin rigged? Rule on the evidence, then see the exact p-value and why 7/10 is not 70/100.',
+    how: ['Each case is a coin and its flips.', 'Decide: reject "the coin is fair" at the given α, or not enough evidence.', 'The exact binomial p-value and the fair-coin distribution then show how surprising the result is.'],
+    lessons: [
+      { href: '/statistics/hypothesis-tests-and-p-values/', title: 'Hypothesis tests and p-values' },
+      { href: '/statistics/power-and-sample-size/', title: 'Power and sample size' },
+      { href: '/statistics/multiple-testing/', title: 'Multiple testing' },
+      { href: '/statistics/explain-a-p-value-to-a-manager/', title: 'Explain a p-value to a manager' },
     ],
   },
   {
@@ -140,6 +175,17 @@ export const GAMES: Game[] = [
     ],
   },
   {
+    slug: 'attention-spotlight', title: 'Attention Spotlight', course: 'generative-ai', icon: 'q·k', max: 6, unit: 'right',
+    topic: 'Transformer attention: dot products, softmax, causal masks, √d scaling',
+    blurb: 'Which word does "it" look at? Read the query and key arrows and pick where attention goes.',
+    how: ['The query and each key are drawn as arrows (toy 2-D vectors).', 'Score = dot product ÷ √d, then softmax turns scores into weights. Tap the token that gets the most (or least) attention.', 'The weight table then shows every score, including masked tokens.'],
+    lessons: [
+      { href: '/generative-ai/attention-animated/', title: 'Attention, animated' },
+      { href: '/generative-ai/explain-attention-simply/', title: 'Explain attention simply' },
+      { href: '/generative-ai/transformers-end-to-end/', title: 'Transformers end to end' },
+    ],
+  },
+  {
     slug: 'scale-the-system', title: 'Scale the System', course: 'system-design', icon: '⇶', max: 6, unit: 'levels passed on the first launch',
     topic: 'Load balancers, caches, CDNs, replicas and queues',
     blurb: 'Traffic grows every level. Add the right parts before your server melts, and stay on budget.',
@@ -160,6 +206,28 @@ export const GAMES: Game[] = [
     lessons: [
       { href: '/system-design/cache-eviction-lru-lfu/', title: 'Cache eviction: LRU and LFU' },
       { href: '/system-design/cache-write-strategies/', title: 'Cache write strategies' },
+    ],
+  },
+  {
+    slug: 'quorum-quest', title: 'Quorum Quest', course: 'system-design', icon: 'R+W', max: 6, unit: 'best quorums',
+    topic: 'Replication quorums: R + W > N, failures, consistency vs latency',
+    blurb: 'Pick W and R for your replicas. Fresh reads, survive failures, and stay fast, all at once.',
+    how: ['W is how many replicas must confirm a write, R is how many a read asks.', 'The picture plays the worst case: the write reaches only W nodes, the read asks stale ones first.', 'Lock in the cheapest W and R that meet the round\u2019s rules.'],
+    lessons: [
+      { href: '/system-design/quorums-and-gossip/', title: 'Quorums and gossip' },
+      { href: '/system-design/strong-vs-eventual-consistency/', title: 'Strong vs eventual consistency' },
+      { href: '/system-design/cap-and-pacelc/', title: 'CAP and PACELC' },
+    ],
+  },
+  {
+    slug: 'git-garden', title: 'Git Garden', course: 'dev-tools', icon: '⑂', max: 8, unit: 'right',
+    topic: 'Git: merge vs rebase, fast-forward, reset vs revert, cherry-pick, detached HEAD',
+    blurb: 'merge or rebase? reset or revert? Pick the commit graph a git command really leaves behind.',
+    how: ['You see the commit graph before, and one git command.', 'Pick which of three pictures shows the repo after it.', 'The wrong pictures are what the commands people mix it up with would do.'],
+    lessons: [
+      { href: '/dev-tools/branches-are-pointers/', title: 'Branches are pointers' },
+      { href: '/dev-tools/merge-vs-rebase/', title: 'Merge vs rebase' },
+      { href: '/dev-tools/undo-restore-reset-revert/', title: 'Undo: restore, reset, revert' },
     ],
   },
 ];
