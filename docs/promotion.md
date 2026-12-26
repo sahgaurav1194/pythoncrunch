@@ -7,9 +7,10 @@ A free GitHub Action (`promote.yml`, daily at 6:47 PM IST) that promotes papacod
 | Our Telegram channel | Next post from `content/promo/queue.json`; on other days the site's interview question of the day as a quiz | daily |
 | Our Bluesky account | Next queue post; an interview question once the queue is used up. Labels the account as a bot, as Bluesky asks | Mon, Wed, Fri |
 | Bing, Yandex and other IndexNow search engines (not Google) | Sends the addresses of new pages | daily |
-| LinkedIn, Reddit, Hacker News, dev.to, directories, groups | Opens an issue with one draft to post by hand (`content/promo/drafts/`) | Saturdays |
 
-A channel stays off until its secrets exist. The `Promotion log` issue lists everything posted; the agent reads it so that nothing is posted twice.
+Ready drafts for LinkedIn, Reddit, Hacker News, dev.to, directories and groups are in `content/promo/drafts/`; the agent does not send reminders about them.
+
+A channel stays off until its secrets exist. As of 26 Dec 2026 Gaurav has chosen not to set up Telegram or Bluesky, so only the search engine job is active. The `Promotion log` issue lists everything posted; the agent reads it so that nothing is posted twice.
 
 ## Setup (Gaurav)
 Add keys at GitHub → **Settings → Secrets and variables → Actions → New repository secret**. Never paste them in a chat or an issue.
