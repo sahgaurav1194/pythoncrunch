@@ -8,6 +8,8 @@
 //   3. POST /api/dodo/webhook (payment.succeeded, signed) marks the order and its certificates paid, if the
 //      amount paid covers the order. As a fallback for a slow webhook, GET /api/cert/order asks Dodo about
 //      the payment_id from the return URL.
+//      refund.succeeded cancels certificates: all of them when everything paid is refunded, or the ones not
+//      issued yet when a partial refund covers their equal share (the rule on /refunds/).
 //   4. A paid certificate is issued (gets its date) when the learner, having finished every lesson of the
 //      course, opens it: POST /api/cert/claim. Bought before finishing = price locked in, unlocks later.
 //   5. GET /api/cert/status?id= shows a paid certificate; /verify/?id= uses it (the LinkedIn credential URL)
@@ -54,6 +56,9 @@ export class Certs extends DurableObject<CertEnv> {
       status TEXT NOT NULL, created INTEGER NOT NULL, paid INTEGER, payment_id TEXT, paid_amount INTEGER, currency TEXT, email TEXT, mode TEXT NOT NULL)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS certs (id TEXT PRIMARY KEY, order_id TEXT NOT NULL, course TEXT NOT NULL, name TEXT NOT NULL,
       status TEXT NOT NULL, created INTEGER NOT NULL, paid INTEGER, issued INTEGER, mode TEXT NOT NULL)`);
+    // Refunds by payment, and a second payment for an order that was already paid (a double charge).
+    sql.exec('CREATE TABLE IF NOT EXISTS refunds (id TEXT PRIMARY KEY, payment_id TEXT NOT NULL, amount INTEGER)');
+    sql.exec('CREATE TABLE IF NOT EXISTS extra_payments (payment_id TEXT PRIMARY KEY, order_id TEXT NOT NULL, amount INTEGER)');
     sql.exec('CREATE INDEX IF NOT EXISTS certs_order ON certs (order_id)');
   }
 
@@ -83,7 +88,12 @@ export class Certs extends DurableObject<CertEnv> {
   markPaid(orderId: string, p: PaidInfo): 'paid' | 'unknown' | 'short' {
     const found = this.order(orderId);
     if (!found) return 'unknown';
-    if (found.order.status === 'paid') return 'paid';
+    if (found.order.status === 'paid' || found.order.status === 'refunded') {
+      // A repeated webhook, or the learner paid twice: remember the second payment, so refunding one keeps the certificates.
+      this.ctx.storage.sql.exec('INSERT OR IGNORE INTO extra_payments (payment_id, order_id, amount) SELECT ?, id, ? FROM orders WHERE id = ? AND payment_id <> ?',
+        p.paymentId, p.amount ?? null, orderId, p.paymentId);
+      return 'paid';
+    }
     if (p.amount !== undefined && (p.amount < found.order.amount * 100 || (p.currency && p.currency !== 'INR'))) {
       this.ctx.storage.sql.exec("UPDATE orders SET status = 'review', payment_id = ?, paid_amount = ?, currency = ? WHERE id = ?", p.paymentId, p.amount, p.currency ?? null, orderId);
       return 'short';
@@ -93,6 +103,34 @@ export class Certs extends DurableObject<CertEnv> {
       now, p.paymentId, p.amount ?? null, p.currency ?? null, p.email ? p.email.slice(0, 200) : null, orderId);
     sql.exec("UPDATE certs SET status = 'paid', paid = ? WHERE order_id = ?", now, orderId);
     return 'paid';
+  }
+
+  /** A finished refund. amount is in paise; null means the whole payment. Safe to call twice for one refund. */
+  refund(refundId: string, paymentId: string, amount: number | null): 'unknown' | 'kept' | 'some' | 'all' {
+    const sql = this.ctx.storage.sql;
+    type O = { id: string; amount: number; paid_amount: number | null; payment_id: string };
+    const o = sql.exec<O>(`SELECT id, amount, paid_amount, payment_id FROM orders WHERE payment_id = ?1
+      OR id = (SELECT order_id FROM extra_payments WHERE payment_id = ?1)`, paymentId).toArray()[0];
+    if (!o) return 'unknown';
+    sql.exec('INSERT OR IGNORE INTO refunds (id, payment_id, amount) VALUES (?, ?, ?)', refundId, paymentId, amount);
+    const price = o.paid_amount ?? o.amount * 100;
+    const kept = [{ id: o.payment_id, amount: price }, ...sql.exec<{ id: string; amount: number | null }>(
+      'SELECT payment_id AS id, amount FROM extra_payments WHERE order_id = ?', o.id).toArray()].reduce((sum, p) => {
+      const paid = p.amount ?? price;
+      const back = sql.exec<{ amount: number | null }>('SELECT amount FROM refunds WHERE payment_id = ?', p.id).toArray().reduce((n, r) => n + (r.amount ?? paid), 0);
+      return sum + Math.max(0, paid - back);
+    }, 0);
+    if (kept >= price) return 'kept'; // one of two payments refunded
+    if (kept === 0) {
+      sql.exec("UPDATE orders SET status = 'refunded' WHERE id = ?", o.id);
+      sql.exec("UPDATE certs SET status = 'refunded' WHERE order_id = ?", o.id);
+      return 'all';
+    }
+    const certs = this.order(o.id)!.certs, issued = certs.filter((c) => c.issued).length;
+    // Rs 1 of slack for rounding the equal share.
+    if (!issued || issued === certs.length || kept > (price * issued) / certs.length + 100) return 'kept';
+    sql.exec("UPDATE certs SET status = 'refunded' WHERE order_id = ? AND issued IS NULL", o.id);
+    return 'some';
   }
 
   /** Issues a paid certificate (sets its date) the first time the learner opens it after finishing. */
@@ -203,6 +241,7 @@ async function checkout(request: Request, env: CertEnv) {
 }
 
 type Payment = { payment_id?: string; status?: string; metadata?: Record<string, unknown>; total_amount?: number; currency?: string; customer?: { email?: string } };
+type Refund = { refund_id?: string; is_partial?: boolean; amount?: number | null };
 const paidInfo = (pid: string, p: Payment): PaidInfo => ({ paymentId: pid, amount: p.total_amount, currency: p.currency, email: p.customer?.email });
 
 async function order(env: CertEnv, url: URL) {
@@ -226,10 +265,10 @@ async function order(env: CertEnv, url: URL) {
     }
     found = (await s.order(id))!;
   }
-  const st = found.order.status === 'paid' ? 'paid' : found.order.status === 'review' ? 'review' : 'pending';
+  const st = found.order.status === 'paid' ? 'paid' : found.order.status === 'review' || found.order.status === 'refunded' ? found.order.status : 'pending';
   return json({
     id, status: st, total: found.order.amount,
-    certs: st === 'paid' ? found.certs.map(certView) : found.certs.map((c) => ({ course: c.course, courseName: LIVE.get(c.course) || c.course })),
+    certs: st === 'paid' ? found.certs.filter((c) => c.status === 'paid').map(certView) : found.certs.map((c) => ({ course: c.course, courseName: LIVE.get(c.course) || c.course })),
   });
 }
 
@@ -237,6 +276,7 @@ async function order(env: CertEnv, url: URL) {
 async function status(env: CertEnv, url: URL) {
   const id = url.searchParams.get('id') || '';
   const c = ID_RE.test(id) ? await store(env).cert(id) : null;
+  if (c?.status === 'refunded') return json({ id: c.id, course: c.course, courseName: LIVE.get(c.course) || c.course, status: 'refunded' });
   if (!c || c.status !== 'paid') return json({ error: 'Not found.' }, 404);
   return json(certView(c));
 }
@@ -256,7 +296,7 @@ async function webhook(request: Request, env: CertEnv) {
   const h = request.headers;
   const ok = await verifyWebhook(env.DODO_WEBHOOK_SECRET, h.get('webhook-id') || '', h.get('webhook-timestamp') || '', h.get('webhook-signature') || '', body);
   if (!ok) return json({ error: 'Bad signature.' }, 401);
-  let event: { type?: string; data?: Payment };
+  let event: { type?: string; data?: Payment & Refund };
   try { event = JSON.parse(body); } catch { return json({ error: 'Bad request.' }, 400); }
   if (event.type === 'payment.succeeded' && event.data) {
     const d = event.data;
@@ -265,6 +305,11 @@ async function webhook(request: Request, env: CertEnv) {
       const r = await store(env).markPaid(id, paidInfo(d.payment_id, d));
       if (r !== 'paid') console.log('dodo webhook: order not marked paid', r, id, d.payment_id, d.total_amount, d.currency);
     }
+  }
+  if (event.type === 'refund.succeeded' && event.data?.refund_id && event.data.payment_id) {
+    const d = event.data;
+    const r = await store(env).refund(d.refund_id!, d.payment_id!, d.is_partial && typeof d.amount === 'number' ? d.amount : null);
+    console.log('dodo webhook: refund', r, d.refund_id, d.payment_id);
   }
   return json({ ok: true }); // other events are acknowledged and ignored
 }

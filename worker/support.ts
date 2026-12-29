@@ -1,16 +1,19 @@
 // Help and feedback: POST /api/support { kind, message, email, ref, page, step, level, site } emails the message to
-// the owner's inbox. Nothing is stored here: the inbox is the only copy. Sent by the /help/ form and the
+// the owner's inbox and saves a copy for the weekly summary (worker/inbox.ts). Sent by the /help/ form and the
 // "Report a problem" sheet on lessons (both src/lib/support.ts).
 // Settings: the SUPPORT_EMAIL binding (wrangler.jsonc, Cloudflare Email Sending; free to verified destination
 // addresses) and SUPPORT_TO (dashboard variable: the verified inbox; kept out of this public repo). Until both
 // work the form tells learners to write to support@papacode.dev. Setup: docs/support.md.
 import type { AskQuota } from './index';
 import type { CertEnv } from './certs';
+import { saveCopy, type Support } from './inbox';
 
 export interface SupportEnv extends CertEnv {
   SUPPORT_EMAIL?: SendEmail;
   SUPPORT_TO?: string;
   SUPPORT_FAKE?: string; // local tests only: log the email instead of sending it
+  SUPPORT: DurableObjectNamespace<Support>;
+  SUPPORT_READ_KEY?: string; // secret: opens the saved copies (worker/inbox.ts)
   ASK_QUOTA: DurableObjectNamespace<AskQuota>;
   ASK_SALT?: string;
 }
@@ -32,7 +35,7 @@ async function orderNote(env: SupportEnv, ref: string): Promise<string> {
   if (!found) return `${ref} (not found in our orders)`;
   const day = (t: number | null) => (t ? new Date(t).toISOString().slice(0, 10) : 'no');
   return [`${ref}: order ${found.order.id}, Rs ${found.order.amount}, ${found.order.status}, paid ${day(found.order.paid)}`,
-    ...found.certs.map((c) => `  ${c.id} ${c.course}, issued: ${day(c.issued)}`)].join('\n');
+    ...found.certs.map((c) => `  ${c.id} ${c.course}, issued: ${day(c.issued)}${c.status === 'refunded' ? ', refunded' : ''}`)].join('\n');
 }
 
 export async function handleSupport(request: Request, env: SupportEnv): Promise<Response> {
@@ -62,17 +65,19 @@ export async function handleSupport(request: Request, env: SupportEnv): Promise<
   if (!(await quota.take(day, who, USER_DAILY, SITE_DAILY)).ok) return json({ error: `We've had a lot of messages today. Please email ${SUPPORT_ADDRESS} instead.` }, 429);
 
   const page = line(b.page, 200), step = line(b.step, 80), level = line(b.level, 20);
+  const order = ref ? await orderNote(env, ref).catch(() => ref) : '';
   const text = [
     message, '\n---',
     `About: ${KINDS[kind]}`,
     `Reply to: ${email || '(no email left, so no reply possible)'}`,
     page && `Page: ${new URL(request.url).origin}${page.startsWith('/') ? page : '/'}`,
     step && `Step: ${step}${level ? ` (${level})` : ''}`,
-    ref && `Order: ${await orderNote(env, ref).catch(() => ref)}`,
+    order && `Order: ${order}`,
     `Browser: ${line(request.headers.get('user-agent'), 200)}`,
   ].filter(Boolean).join('\n');
   const subject = `[PapaCode] ${KINDS[kind]}: ${line(kind === 'lesson' && page ? page : message, 70)}`;
-  if (env.SUPPORT_FAKE) { console.log('support (test)', subject, '\n' + text); return json({ ok: true }); }
+  const copy = () => saveCopy(env, { via: 'form', kind, subject, text: message, email, page, step, order });
+  if (env.SUPPORT_FAKE) { await copy(); console.log('support (test)', subject, '\n' + text); return json({ ok: true }); }
   try {
     await env.SUPPORT_EMAIL!.send({ to: env.SUPPORT_TO!, from: { email: SUPPORT_ADDRESS, name: 'PapaCode help form' }, subject, text, ...(email ? { replyTo: email } : {}) });
   } catch (err) {
@@ -80,5 +85,6 @@ export async function handleSupport(request: Request, env: SupportEnv): Promise<
     await quota.refund(day, who);
     return json({ error: off }, 502);
   }
+  await copy();
   return json({ ok: true });
 }

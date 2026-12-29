@@ -44,6 +44,12 @@ export function remember(certs: { course: string; id: string }[]) {
   try { localStorage.setItem('pc-certs', JSON.stringify(all)); } catch {}
 }
 
+/** Drops a refunded certificate, so the course can be bought again. */
+export function forget(course: string) {
+  const all = bought(); delete all[course];
+  try { localStorage.setItem('pc-certs', JSON.stringify(all)); } catch {}
+}
+
 /** Lessons finished per course key, from 'pc-progress'. */
 export function doneCounts(): Record<string, number> {
   const out: Record<string, number> = {};
