@@ -21,6 +21,9 @@ export const CF_ANALYTICS_TOKEN = env.CF_ANALYTICS_TOKEN || '';
 /** Kit (kit.com) form id for the email signup (empty = signup box hidden). */
 export const KIT_FORM_ID = env.KIT_FORM_ID || '';
 
+/** Forwards to the owner's inbox (Cloudflare Email Routing). */
+export const SUPPORT_EMAIL = 'support@papacode.dev';
+
 export const abs = (path: string) => SITE_URL + (path.startsWith('/') ? path : '/' + path);
 
 /** Amazon Associates (amazon.in) tag, e.g. "papacode-21", added to the book links (empty = plain links). */

@@ -6,6 +6,7 @@ import { quote, rupees, SALE_ENDS_LABEL, CERT_REGULAR } from './certPrice';
 
 type C = { key: string; name: string; total: number };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const helpLink = (id: string) => `<a href="/help/?about=payment&id=${id}">contact us about this order</a>`; // id is checked first
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function start(root: HTMLElement) {
@@ -83,12 +84,12 @@ async function showOrder(box: HTMLElement) {
       import('./confetti').then((m) => m.confetti());
       return;
     }
-    if (r?.status === 'review') { box.textContent = `We received a payment that doesn't match this order (${id}). We'll sort it out: email us with this order id.`; return; }
+    if (r?.status === 'review') { box.innerHTML = `We received a payment that doesn't match this order (${id}). We'll sort it out: ${helpLink(id)}.`; return; }
     if (!failed) await sleep(2000);
   }
-  box.textContent = failed
+  box.innerHTML = failed
     ? 'The payment did not go through, so nothing was charged. You can try again below.'
-    : `We have not received the payment confirmation yet. If you paid, refresh this page in a minute. Your order id is ${id}.`;
+    : `We have not received the payment confirmation yet. If you paid, refresh this page in a minute. Your order id is ${id}. Still nothing? ${helpLink(id)}.`;
   if (failed) history.replaceState(null, '', location.pathname);
 }
 
