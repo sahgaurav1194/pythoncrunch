@@ -387,6 +387,46 @@
   ],
   "title": "A small parking lot"
  },
+ "backend-engineer-73": {
+  "hints": [
+   "Give each store its own small class with <code>has_all</code>, <code>reserve</code> and <code>release</code>. Check the whole cart before you take anything.",
+   "Remember each order&#x27;s store and cart in a dict. <code>cancel</code> pops the order, so a second cancel finds nothing.",
+   "<code>QuickShop</code> should never compare distances itself. It asks <code>picker</code>, so a new rule needs no change to the class."
+  ],
+  "id": "iq:backend-engineer-73",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>QuickShop(picker=nearest)</code>. <code>add_store(name, km, stock)</code> adds a dark store at position <code>km</code> on a road, with a dict of item to quantity. <code>place(user_km, cart)</code> finds the stores that hold the whole cart, lets <code>picker(stores, user_km)</code> choose one, takes the stock and returns <code>(order_id, store_name)</code>, with ids from 1. If no store can fill the cart, it returns <code>None</code> and changes nothing. <code>cancel(order_id)</code> puts the stock back and returns <code>True</code>, or <code>False</code> if the order is unknown or already cancelled. <code>stock(name, item)</code> returns the quantity left. Each store passed to the picker has <code>.name</code> and <code>.km</code>. <code>nearest</code> picks the closest store, and the lower <code>km</code> on a tie.",
+  "solution": "def nearest(stores, user_km):\n    return min(stores, key=lambda s: (abs(s.km - user_km), s.km))\n\nclass DarkStore:\n    def __init__(self, name, km, stock):\n        self.name, self.km, self.stock = name, km, dict(stock)\n\n    def has_all(self, cart):\n        return all(self.stock.get(item, 0) >= n for item, n in cart.items())\n\n    def reserve(self, cart):\n        for item, n in cart.items():\n            self.stock[item] -= n\n\n    def release(self, cart):\n        for item, n in cart.items():\n            self.stock[item] += n\n\nclass QuickShop:\n    def __init__(self, picker=nearest):\n        self.picker = picker\n        self.stores = {}\n        self.orders = {}\n        self.next_id = 1\n\n    def add_store(self, name, km, stock):\n        self.stores[name] = DarkStore(name, km, stock)\n\n    def place(self, user_km, cart):\n        able = [s for s in self.stores.values() if s.has_all(cart)]\n        if not able:\n            return None\n        store = self.picker(able, user_km)\n        store.reserve(cart)\n        order_id = self.next_id\n        self.next_id += 1\n        self.orders[order_id] = (store, dict(cart))\n        return order_id, store.name\n\n    def cancel(self, order_id):\n        if order_id not in self.orders:\n            return False\n        store, cart = self.orders.pop(order_id)\n        store.release(cart)\n        return True\n\n    def stock(self, name, item):\n        return self.stores[name].stock.get(item, 0)",
+  "starter": "def nearest(stores, user_km):\n    return stores[0]\n\nclass QuickShop:\n    def __init__(self, picker=nearest):\n        self.picker = picker\n        self.stores = {}\n\n    def add_store(self, name, km, stock):\n        pass\n\n    def place(self, user_km, cart):\n        return None\n\n    def cancel(self, order_id):\n        return False\n\n    def stock(self, name, item):\n        return 0",
+  "tests": [
+   {
+    "expect": "[[1, 'A'], [2, 'B'], 0, 2]",
+    "expr": "q = QuickShop(); q.add_store(\"A\", 0, {\"milk\": 1}); q.add_store(\"B\", 5, {\"milk\": 3}); [q.place(1, {\"milk\": 1}), q.place(1, {\"milk\": 1}), q.stock(\"A\", \"milk\"), q.stock(\"B\", \"milk\")]"
+   },
+   {
+    "expect": "[[1, 'B'], 2]",
+    "expr": "q = QuickShop(); q.add_store(\"A\", 0, {\"milk\": 2, \"eggs\": 0}); q.add_store(\"B\", 9, {\"milk\": 1, \"eggs\": 1}); [q.place(0, {\"milk\": 1, \"eggs\": 1}), q.stock(\"A\", \"milk\")]"
+   },
+   {
+    "expect": "[None, None, 2]",
+    "expr": "q = QuickShop(); q.add_store(\"A\", 0, {\"milk\": 2}); [q.place(0, {\"milk\": 1, \"eggs\": 1}), q.place(0, {\"milk\": 3}), q.stock(\"A\", \"milk\")]"
+   },
+   {
+    "expect": "[0, True, 2, False, False, 2]",
+    "expr": "q = QuickShop(); q.add_store(\"A\", 0, {\"milk\": 2}); o = q.place(0, {\"milk\": 2}); [q.stock(\"A\", \"milk\"), q.cancel(o[0]), q.stock(\"A\", \"milk\"), q.cancel(o[0]), q.cancel(99), q.stock(\"A\", \"milk\")]"
+   },
+   {
+    "expect": "[1, 'A']",
+    "expr": "q = QuickShop(); q.add_store(\"B\", 4, {\"milk\": 1}); q.add_store(\"A\", 2, {\"milk\": 1}); q.place(3, {\"milk\": 1})"
+   },
+   {
+    "expect": "[1, 'B']",
+    "expr": "q = QuickShop(picker=lambda stores, km: max(stores, key=lambda s: s.km)); q.add_store(\"A\", 0, {\"milk\": 1}); q.add_store(\"B\", 9, {\"milk\": 1}); q.place(0, {\"milk\": 1})"
+   }
+  ],
+  "title": "A small quick-commerce backend"
+ },
  "coding-interview-10": {
   "hints": [
    "Pre-order visits the node before its children, in-order between them, post-order after them.",
@@ -986,6 +1026,92 @@
    }
   ],
   "title": "Pair with a target sum in a sorted array"
+ },
+ "coding-interview-37": {
+  "hints": [
+   "Go from right to left and keep a stack of people who can still be seen, shortest on top.",
+   "Everyone you pop is shorter and visible. If someone is left on the stack afterwards, they are taller: count one more."
+  ],
+  "id": "iq:coding-interview-37",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>visible_people(heights)</code>. All heights are different. Person <code>i</code> can see person <code>j</code> on their right when everyone between them is shorter than both. Return how many people each person can see. Aim for O(n).",
+  "solution": "def visible_people(heights):\n    out = [0] * len(heights)\n    stack = []\n    for i in range(len(heights) - 1, -1, -1):\n        while stack and stack[-1] < heights[i]:\n            stack.pop()\n            out[i] += 1\n        if stack:\n            out[i] += 1\n        stack.append(heights[i])\n    return out",
+  "starter": "def visible_people(heights):\n    return [0] * len(heights)",
+  "tests": [
+   {
+    "expect": "[3, 1, 2, 1, 1, 0]",
+    "expr": "visible_people([10, 6, 8, 5, 11, 9])"
+   },
+   {
+    "expect": "[4, 1, 1, 1, 0]",
+    "expr": "visible_people([5, 1, 2, 3, 10])"
+   },
+   {
+    "expect": "[1, 1, 1, 0]",
+    "expr": "visible_people([1, 2, 3, 4])"
+   },
+   {
+    "expect": "[1, 1, 1, 0]",
+    "expr": "visible_people([4, 3, 2, 1])"
+   },
+   {
+    "expect": "[0]",
+    "expr": "visible_people([7])"
+   },
+   {
+    "expect": "[]",
+    "expr": "visible_people([])"
+   },
+   {
+    "expect": "19999",
+    "expr": "sum(visible_people(list(range(20000, 0, -1))))"
+   }
+  ],
+  "title": "Visible people in a queue"
+ },
+ "coding-interview-38": {
+  "hints": [
+   "Only one value survives, so handle each value alone: collect the indexes where it appears.",
+   "For a window of those indexes, deletions needed = (last index - first index + 1) - (how many you keep)."
+  ],
+  "id": "iq:coding-interview-38",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>longest_equal(nums, k)</code>: the length of the longest run of equal values you can get after deleting at most <code>k</code> elements. Aim for O(n).",
+  "solution": "from collections import defaultdict\n\ndef longest_equal(nums, k):\n    places = defaultdict(list)\n    for i, x in enumerate(nums):\n        places[x].append(i)\n    best = 0\n    for pos in places.values():\n        l = 0\n        for r in range(len(pos)):\n            while (pos[r] - pos[l] + 1) - (r - l + 1) > k:\n                l += 1\n            best = max(best, r - l + 1)\n    return best",
+  "starter": "def longest_equal(nums, k):\n    return 0",
+  "tests": [
+   {
+    "expect": "3",
+    "expr": "longest_equal([1, 3, 2, 3, 1, 3], 3)"
+   },
+   {
+    "expect": "4",
+    "expr": "longest_equal([1, 1, 2, 2, 1, 1], 2)"
+   },
+   {
+    "expect": "2",
+    "expr": "longest_equal([1, 1, 2, 2, 1, 1], 1)"
+   },
+   {
+    "expect": "3",
+    "expr": "longest_equal([4, 4, 4], 0)"
+   },
+   {
+    "expect": "1",
+    "expr": "longest_equal([1, 2, 3], 2)"
+   },
+   {
+    "expect": "0",
+    "expr": "longest_equal([], 1)"
+   },
+   {
+    "expect": "11",
+    "expr": "longest_equal([1, 2] * 5000, 10)"
+   }
+  ],
+  "title": "Longest equal run after deletions"
  },
  "coding-interview-4": {
   "hints": [

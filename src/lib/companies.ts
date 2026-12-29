@@ -15,6 +15,8 @@ export interface Company {
   roles: string[];
   /** Business-flavoured topics worth practising: [why it fits, lesson href, lesson title]. */
   angles: [string, string, string][];
+  /** Optional round-by-round practice plan for one role, built from our own question ids (still "topics to prepare", not a claim). */
+  prep?: { title: string; intro: string; rounds: { name: string; focus: string; qs: string[] }[] };
 }
 
 export const KINDS: Record<Kind, { label: string; short: string; icon: string; rounds: string[]; tips: string[] }> = {
@@ -107,6 +109,20 @@ export const COMPANIES: Company[] = [
   { slug: 'razorpay', name: 'Razorpay', kind: 'product', color: '#4263eb', about: 'An Indian payments company that lets businesses accept and send payments online.',
     roles: ['backend-engineer', 'coding-interview', 'data-engineer', 'data-analyst', 'python-developer'],
     angles: [['Payment APIs depend on safe retries.', '/system-design/idempotency-and-retries/', 'Idempotency and retries'], ['Multi-step payments use sagas.', '/system-design/distributed-transactions-and-sagas/', 'Distributed transactions and sagas'], ['Developer-facing APIs need clear errors and status codes.', '/ai-apps/errors-and-status-codes/', 'Errors and status codes']] },
+  { slug: 'meesho', name: 'Meesho', kind: 'product', color: '#ae3ec9', about: 'An Indian e-commerce marketplace where small businesses sell everyday products online.',
+    roles: ['backend-engineer', 'coding-interview', 'behavioral-and-product', 'data-analyst', 'machine-learning-engineer'],
+    angles: [['Sale days bring sudden spikes on a few popular products.', '/system-design/hot-keys/', 'Hot keys'], ['A feed of posts or products raises the same push or pull choice.', '/system-design/design-a-news-feed/', 'Design a news feed'], ['Orders and payments must be safe to retry.', '/system-design/idempotency-and-retries/', 'Idempotency and retries']],
+    prep: {
+      title: 'A 5-round practice plan for SDE-2 backend roles',
+      intro: 'Mid-level backend interviews at product companies often mix these five kinds of round. Work through them in order.',
+      rounds: [
+        { name: 'Online assessment', focus: 'Timed problem solving. Practise finishing, not only knowing the pattern.', qs: ['coding-interview-2', 'coding-interview-4', 'coding-interview-6', 'coding-interview-16'] },
+        { name: 'Data structures and algorithms', focus: 'Two medium to hard problems. Monotonic stack and sliding window are worth extra time.', qs: ['coding-interview-37', 'coding-interview-38', 'coding-interview-7', 'coding-interview-5'] },
+        { name: 'Machine coding (low-level design)', focus: 'Clean classes, SOLID and code that runs before time is up.', qs: ['backend-engineer-72', 'backend-engineer-73', 'backend-engineer-40', 'backend-engineer-39'] },
+        { name: 'High-level design', focus: 'APIs, schema, push or pull, caching, queues, sharding and failure handling.', qs: ['backend-engineer-21', 'backend-engineer-74', 'backend-engineer-75', 'backend-engineer-76'] },
+        { name: 'Managerial and bar raiser', focus: 'Your project end to end, a hard problem, an incident and a disagreement.', qs: ['behavioral-and-product-31', 'behavioral-and-product-32', 'behavioral-and-product-33', 'behavioral-and-product-34'] },
+      ],
+    } },
   // Global tech companies (India offices)
   { slug: 'amazon', name: 'Amazon', kind: 'global', color: '#f08c00', about: 'A global company running online retail, cloud computing (AWS) and digital services.',
     roles: ['coding-interview', 'backend-engineer', 'data-engineer', 'machine-learning-engineer', 'behavioral-and-product'],

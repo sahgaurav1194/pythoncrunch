@@ -22,6 +22,11 @@ const pick = (qs: IQ[]) => {
   return got.length >= 4 ? got : rot(qs, 6);
 };
 const roles = c.roles.map((s) => ROLES.find((r) => r.slug === s)).filter((r) => !!r).map((r) => ({ r: r!, qs: pick(r!.questions) }));
+/** Round-by-round practice plan: question ids -> questions (a wrong id fails the build). */
+const prep = c.prep && { ...c.prep, rounds: c.prep.rounds.map((x) => ({ ...x, qs: x.qs.map((id) => {
+  for (const r of ROLES) { const q = r.questions.find((q) => q.id === id); if (q) return { r, q }; }
+  throw new Error(`companies.ts: ${c.slug} has unknown question id ${id}`);
+}) })) };
 const url = abs(companyHref(c));
 const title = `${name} interview preparation: topics to prepare by role | ${SITE_NAME}`;
 const description = `Free prep for ${name} roles (${roles.slice(0, 3).map((x) => x.r.name).join(', ')}): typical rounds at ${k.label.toLowerCase()} firms, practice questions with answers and animated lessons.`;
@@ -37,10 +42,11 @@ const others = COMPANIES.filter((o) => o.slug !== c.slug);
 /** Topics to prepare: the business angles first, then the lessons behind the picked questions (unique). */
 const topics: { href: string; title: string }[] = [];
 for (const [, href, title] of c.angles) if (!topics.some((t) => t.href === href)) topics.push({ href, title });
+for (const { qs } of prep?.rounds ?? []) for (const { q } of qs) if (q.lesson && !topics.some((t) => t.href === q.lesson!.href)) topics.push(q.lesson);
 for (const { qs } of roles) for (const q of qs) if (q.lesson && !topics.some((t) => t.href === q.lesson!.href)) topics.push(q.lesson);
 topics.splice(24);
 const keys = topics.map((t) => lessonKey(t.href)).join(' ');
-const nQs = roles.reduce((a, x) => a + x.qs.length, 0);
+const nQs = new Set([...roles.flatMap((x) => x.qs), ...(prep?.rounds.flatMap((x) => x.qs.map((y) => y.q)) ?? [])].map((q) => q.id)).size;
 const tipIcons = ['💡', '🎯', '🗣️', '🧰'];
 const lvl = (l: string) => l.toLowerCase();
 ---
@@ -69,6 +75,17 @@ const lvl = (l: string) => l.toLowerCase();
 
     <h2 class="co-h">🪜 How interviews at firms like this usually run</h2>
     <ol class="co-rounds">{k.rounds.map((t, i) => <li><span class="co-n">{i + 1}</span><p>{t}</p></li>)}</ol>
+
+    {prep && (
+      <section class="co-prep">
+        <h2 class="co-h">🗓️ {prep.title}</h2>
+        <p>{prep.intro}</p>
+        <ol class="co-rounds">{prep.rounds.map((x, i) => (
+          <li><span class="co-n">{i + 1}</span><h3>{x.name}</h3><p>{x.focus}</p>
+            <ul>{x.qs.map(({ r, q }) => <li><a href={qHref(r, q)} set:html={q.q} /></li>)}</ul></li>
+        ))}</ol>
+      </section>
+    )}
 
     <h2 class="co-h">✨ Tips</h2>
     <ul class="co-tips">{k.tips.map((t, i) => <li><span aria-hidden="true">{tipIcons[i % 4]}</span><p>{t}</p></li>)}</ul>
