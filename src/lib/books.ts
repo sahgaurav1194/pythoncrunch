@@ -94,6 +94,23 @@ export const BOOKS: Record<string, Book[]> = {
     B('The Pragmatic Programmer (20th anniversary edition)', 'David Thomas and Andrew Hunt', 'Habits of effective developers.'),
     B('Pro Git (2nd edition)', 'Scott Chacon and Ben Straub', 'Git, from basics to internals.'),
   ],
+  github: [
+    B('Learning GitHub Actions', 'Brent Laster', 'Workflows, runners, security and reusable actions in depth.'),
+    B('Pro Git (2nd edition)', 'Scott Chacon and Ben Straub', 'Git itself, from basics to internals.'),
+    B('Professional Git', 'Brent Laster', 'Git for daily team work, with labs.'),
+  ],
+  api: [
+    B('The Design of Web APIs (2nd edition)', 'Arnaud Lauret', 'Designing APIs that people enjoy using.'),
+    B('API Design Patterns', 'JJ Geewax', 'Proven answers for pagination, long-running work, idempotency and more.'),
+  ],
+  aws: [
+    B('AWS Certified Solutions Architect Study Guide (4th edition)', 'Ben Piper and David Clinton', 'Covers the SAA-C03 exam topic by topic, with practice questions.'),
+    B('Amazon Web Services in Action (3rd edition)', 'Andreas Wittig and Michael Wittig', 'Hands-on projects with the core services.'),
+  ],
+  gcp: [
+    B('Google Cloud Certified Associate Cloud Engineer Study Guide (2nd edition)', 'Dan Sullivan', 'The exam topics with practice questions; check product names online.'),
+    B('Data Science on the Google Cloud Platform (2nd edition)', 'Valliappa Lakshmanan', 'Real pipelines with BigQuery, Pub/Sub and Dataflow.'),
+  ],
   dsa: [ctci, B('Grokking Algorithms (2nd edition)', 'Aditya Bhargava', 'Algorithms with pictures, very beginner-friendly.')],
   'ml-coding': [
     B('Data Science from Scratch (2nd edition)', 'Joel Grus', 'Classic ML algorithms coded in plain Python.'),

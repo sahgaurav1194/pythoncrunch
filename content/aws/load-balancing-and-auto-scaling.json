@@ -1,0 +1,292 @@
+{
+ "slug": "load-balancing-and-auto-scaling",
+ "part": 2,
+ "order": 2,
+ "title": "Load balancing and auto scaling",
+ "summary": "A load balancer spreads requests over healthy servers. An Auto Scaling group adds and removes servers, and replaces broken ones.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Spread and check",
+   "scene": {
+    "els": [
+     {
+      "id": "lb",
+      "type": "box",
+      "label": "Application Load Balancer",
+      "x": 360,
+      "y": 80.0,
+      "tone": "lav",
+      "w": 280
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Server 1",
+      "sub": "healthy",
+      "x": 116,
+      "y": 220.0,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Server 2",
+      "sub": "failing",
+      "x": 360,
+      "y": 220.0,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Server 3",
+      "sub": "healthy",
+      "x": 604,
+      "y": 220.0,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "a",
+      "id": "lb>a"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "b",
+      "id": "lb>b"
+     },
+     {
+      "type": "edge",
+      "from": "lb",
+      "to": "c",
+      "id": "lb>c"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "GET /health every few seconds"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The balancer sends each request to one of the servers.",
+     "hot": [
+      "lb",
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "It asks each for its health all the time.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "Server 2 fails, so it gets no more traffic.",
+     "set": {
+      "b": {
+       "down": true
+      }
+     },
+     "hot": [
+      "a",
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Like a shop manager who sends customers to the open tills and closes a broken one.",
+    "interview": "The health path should be quick and check only this server. If it also checks the database, a database hiccup marks every server unhealthy at once."
+   },
+   "takeaway": "A load balancer sends traffic only to servers that pass their health check.",
+   "interview": {
+    "q": "What should a health check endpoint test?",
+    "a": "That this process can serve requests. Keep deep dependency checks separate, or one shared failure removes all servers from the load balancer together."
+   }
+  },
+  {
+   "title": "ALB or NLB",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "ALB, layer 7",
+      "sub": "understands HTTP",
+      "x": 203,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "n",
+      "type": "box",
+      "label": "NLB, layer 4",
+      "sub": "TCP and UDP, very fast",
+      "x": 517,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "/api to one group, /img to another",
+      "x": 186,
+      "y": 280.0,
+      "tone": "sage",
+      "w": 285
+     },
+     {
+      "id": "n2",
+      "type": "box",
+      "label": "fixed IPs, games, databases",
+      "x": 534,
+      "y": 280.0,
+      "tone": "sage",
+      "w": 285
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "n",
+      "to": "n2",
+      "id": "n>n2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The Application Load Balancer reads the URL and headers.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "The Network Load Balancer only forwards connections.",
+     "hot": [
+      "n",
+      "n2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One reads the letter and picks the right desk; the other just passes on the envelope, very quickly.",
+    "interview": "ALB for web and gRPC, NLB for raw TCP or UDP, static addresses or extreme throughput. A third kind, the Gateway Load Balancer, feeds firewall appliances."
+   },
+   "takeaway": "ALB routes HTTP by path and host; NLB forwards TCP and UDP with very low latency.",
+   "interview": {
+    "q": "When do you choose an NLB over an ALB?",
+    "a": "For non-HTTP protocols, static IP addresses, very high connection rates or when TLS must pass through untouched. For HTTP routing by path or host, use an ALB."
+   }
+  },
+  {
+   "title": "Follow the load",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 190,
+      "y": 70,
+      "w": 330,
+      "label": "Servers, target: 50% CPU",
+      "items": [
+       [
+        "6 am",
+        2
+       ],
+       [
+        "10 am",
+        4
+       ],
+       [
+        "1 pm",
+        8
+       ],
+       [
+        "11 pm",
+        2
+       ]
+      ]
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "min 2",
+      "x": 110,
+      "y": 290.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "target 50% CPU",
+      "x": 360,
+      "y": 290.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "max 10",
+      "x": 610,
+      "y": 290.0,
+      "tone": "yellow",
+      "w": 205
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "You set a target, for example 50% average CPU.",
+     "hot": [
+      "t",
+      "b"
+     ]
+    },
+    {
+     "say": "The group adds servers when it is above and removes them when below.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "The minimum keeps you safe, the maximum protects your budget.",
+     "hot": [
+      "a",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You set a thermostat, not a heater. The group finds the right number by itself.",
+    "interview": "New servers need minutes to start, so scale early and on a metric that follows demand, such as requests per target or queue length per worker, not always CPU."
+   },
+   "takeaway": "Target tracking keeps a metric near a set value, between a minimum and a maximum.",
+   "interview": {
+    "q": "CPU is low but users wait. Why is CPU a bad scaling metric here?",
+    "a": "The work is waiting on I/O or a full connection pool, not computing. Scale on requests per target, latency or queue depth instead."
+   }
+  }
+ ]
+}

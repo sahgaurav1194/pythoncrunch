@@ -1,0 +1,387 @@
+{
+ "slug": "case-design-a-payments-api",
+ "part": 8,
+ "order": 0,
+ "title": "Case: design a payments API",
+ "summary": "Design an API that lets shops charge customers. Correctness beats speed: never charge twice, never lose a payment, always be able to explain.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Clarify, then name the resources",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Cards, UPI or both?",
+      "x": 110,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Refunds, partial?",
+      "x": 360,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Who settles, and when?",
+      "x": 610,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "/payments",
+      "x": 86,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 155
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "/refunds",
+      "x": 268,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 155
+     },
+     {
+      "id": "cu",
+      "type": "box",
+      "label": "/customers",
+      "x": 452,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 155
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "/events",
+      "x": 634,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 155
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ask which methods, currencies and refunds are in scope.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "Then name the things: payments, refunds, customers, events.",
+     "hot": [
+      "p",
+      "r",
+      "cu",
+      "e"
+     ]
+    },
+    {
+     "say": "A refund is its own resource, not a negative payment.",
+     "hot": [
+      "r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "First agree what the shop needs, then list the things the API talks about.",
+    "interview": "Say what you leave out. A clear scope in the first five minutes shows more seniority than a large diagram."
+   },
+   "takeaway": "Fix the scope, then model payments, refunds, customers and events as resources.",
+   "interview": {
+    "q": "What are your first questions for a payments API?",
+    "a": "Payment methods and currencies, one-off or recurring, refunds and disputes, expected volume, who holds card data, settlement, and how merchants learn the result."
+   }
+  },
+  {
+   "title": "A payment is a state machine",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "label": "created",
+      "x": 80,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "processing",
+      "x": 267,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "succeeded",
+      "x": 453,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "refunded",
+      "x": 640,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "p",
+      "id": "c>p"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "s",
+      "id": "p>s"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "r",
+      "id": "s>r"
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "x": 300,
+      "y": 290,
+      "label": "failed",
+      "tone": "red",
+      "w": 140
+     },
+     {
+      "id": "u",
+      "type": "box",
+      "x": 520,
+      "y": 290,
+      "label": "unknown: ask the bank",
+      "tone": "yellow",
+      "w": 190
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "f",
+      "id": "p>f"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "u",
+      "id": "p>u"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A payment starts as created and moves to processing.",
+     "hot": [
+      "c",
+      "p",
+      "c>p"
+     ]
+    },
+    {
+     "say": "It ends as succeeded or failed.",
+     "hot": [
+      "s",
+      "f",
+      "p>s"
+     ]
+    },
+    {
+     "say": "Sometimes the bank does not answer. Then the state is unknown, not failed.",
+     "hot": [
+      "u"
+     ]
+    },
+    {
+     "say": "Only a succeeded payment can be refunded.",
+     "hot": [
+      "r",
+      "s>r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A payment is always in exactly one state, and only certain moves are allowed.",
+    "interview": "The unknown state is the point of the question. Never retry blindly: look up the status with the bank, and reconcile daily with its report."
+   },
+   "takeaway": "Model allowed state changes explicitly, including \"unknown\" when the bank does not answer.",
+   "interview": {
+    "q": "The bank call timed out. What does your API return?",
+    "a": "The payment stays in processing, not failed. Return 202 with the payment's id, find the outcome by status check and reconciliation, and tell the merchant with a webhook."
+   }
+  },
+  {
+   "title": "Four promises",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Never charge twice",
+      "x": 190.0,
+      "y": 70,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Never lose a payment",
+      "x": 190.0,
+      "y": 160,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Always explain",
+      "x": 190.0,
+      "y": 250,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Never hold card numbers",
+      "x": 190.0,
+      "y": 340,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "idempotency keys",
+      "x": 530.0,
+      "y": 70,
+      "tone": "sage",
+      "w": 270
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "database + outbox events",
+      "x": 530.0,
+      "y": 160,
+      "tone": "sage",
+      "w": 270
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "append-only ledger",
+      "x": 530.0,
+      "y": 250,
+      "tone": "sage",
+      "w": 270
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "tokens from a vault",
+      "x": 530.0,
+      "y": 340,
+      "tone": "sage",
+      "w": 270
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "d2",
+      "id": "d>d2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Require an idempotency key on each charge.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "Save the payment and its event in one transaction.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "Record money movements in a ledger that is only added to.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    },
+    {
+     "say": "Keep card numbers in a certified vault and store only a token.",
+     "hot": [
+      "d",
+      "d2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Do it once, write it down, never erase, and do not keep the dangerous data yourself.",
+    "interview": "Avoiding card numbers keeps most of your system outside the strictest PCI DSS requirements, which is a design decision worth stating."
+   },
+   "takeaway": "Idempotency keys, transactional outbox, append-only ledger, tokenised cards.",
+   "interview": {
+    "q": "Why keep a ledger instead of updating a balance?",
+    "a": "Entries that are never changed give a full history, make errors visible and reversible with a counter-entry, and let you prove the balance by adding them up."
+   }
+  }
+ ]
+}

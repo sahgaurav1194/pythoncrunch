@@ -1,0 +1,300 @@
+{
+ "slug": "case-debug-a-slow-api",
+ "part": 8,
+ "order": 1,
+ "title": "Case: debug a slow API",
+ "summary": "\"The API is slow since Tuesday.\" Narrow it down with data: who, which endpoint, which layer, then fix and prove it.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Turn a feeling into numbers",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Everyone, or some?",
+      "x": 110,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "All endpoints, or one?",
+      "x": 360,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Since when exactly?",
+      "x": 610,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 190,
+      "y": 220,
+      "w": 330,
+      "label": "p95 in ms",
+      "items": [
+       [
+        "/products",
+        90
+       ],
+       [
+        "/cart",
+        110
+       ],
+       [
+        "/orders",
+        2400
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ask who is affected and since when.",
+     "hot": [
+      "a",
+      "c"
+     ]
+    },
+    {
+     "say": "Compare endpoints. Only /orders is slow.",
+     "hot": [
+      "b",
+      "s"
+     ]
+    },
+    {
+     "say": "Compare the start time with the deploy list.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "\"Slow\" is a feeling. First find out what is slow, for whom and since when.",
+    "interview": "Interviewers want a method, not a lucky guess. Say aloud what each answer would rule out."
+   },
+   "takeaway": "Scope it first: which users, which endpoint, which percentile, since when.",
+   "interview": {
+    "q": "Users say the API is slow. What do you do first?",
+    "a": "Quantify it: latency percentiles by endpoint, region and client, when it began, and what changed then: deploys, traffic, data size or a dependency."
+   }
+  },
+  {
+   "title": "Find the layer",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "box",
+      "label": "Network",
+      "sub": "20 ms",
+      "x": 83,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "App code",
+      "sub": "30 ms",
+      "x": 268,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Database",
+      "sub": "2,300 ms",
+      "x": 452,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "Partner",
+      "sub": "50 ms",
+      "x": 637,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "a",
+      "id": "g>a"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "d",
+      "id": "a>d"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "p",
+      "id": "d>p"
+     },
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 240,
+      "text": "SELECT * FROM items WHERE order_id = 1;",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 272,
+      "text": "SELECT * FROM items WHERE order_id = 2;   ... 200 times",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A trace splits the time by layer.",
+     "hot": [
+      "g",
+      "a",
+      "d",
+      "p",
+      "g>a",
+      "a>d",
+      "d>p"
+     ]
+    },
+    {
+     "say": "The database takes nearly all of it.",
+     "set": {
+      "d": {
+       "tone": "red"
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "And the log shows 200 almost equal queries: an N+1.",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Look where the time goes. Here the code asks the database 200 small questions instead of one.",
+    "interview": "Tuesday's deploy added items to the order list. It was invisible in tests, because the test database had three orders."
+   },
+   "takeaway": "Use a trace to find the slow layer before you change anything.",
+   "interview": {
+    "q": "What usually makes an endpoint slow?",
+    "a": "N+1 queries, a missing index, too much data returned, a slow dependency without a timeout, waiting for a connection from the pool, or lock contention."
+   }
+  },
+  {
+   "title": "Fix, prove, prevent",
+   "scene": {
+    "els": [
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Fix",
+      "sub": "one query with IN",
+      "x": 110,
+      "y": 130.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Prove",
+      "sub": "p95: 2,400 to 120",
+      "x": 360,
+      "y": 130.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "Prevent",
+      "sub": "query-count test",
+      "x": 610,
+      "y": 130.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Meanwhile: roll back if customers suffer",
+      "x": 360,
+      "y": 280.0,
+      "tone": "blue",
+      "w": 350
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "If customers suffer, roll back first and investigate after.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Load all items in one query.",
+     "hot": [
+      "f"
+     ]
+    },
+    {
+     "say": "Compare the same metric before and after.",
+     "hot": [
+      "l"
+     ]
+    },
+    {
+     "say": "Add a test that fails when the number of queries grows.",
+     "hot": [
+      "p"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Repair it, show that it is better, and add a guard so it does not come back.",
+    "interview": "Close the loop: an alert on p95 per endpoint, realistic data in staging and a short write-up. That turns a fix into engineering."
+   },
+   "takeaway": "Roll back if needed, fix the cause, prove it with the same metric, add a guard.",
+   "interview": {
+    "q": "How do you show that your fix worked?",
+    "a": "Compare the same percentile for the same endpoint and traffic before and after, watch it through a peak, and check that nothing else got worse."
+   }
+  }
+ ]
+}

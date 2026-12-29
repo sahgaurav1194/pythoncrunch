@@ -1,0 +1,310 @@
+{
+ "slug": "cloud-build-and-artifact-registry",
+ "part": 7,
+ "order": 1,
+ "title": "Cloud Build and Artifact Registry",
+ "summary": "Push code, build one image, store it, deploy it. Cloud Build runs the steps, and Artifact Registry keeps the results and scans them.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "From push to production",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "box",
+      "label": "git push",
+      "x": 84,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 152
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Cloud Build",
+      "sub": "test, build",
+      "x": 268,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 152
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Artifact Registry",
+      "sub": "image + scan",
+      "x": 452,
+      "y": 160.0,
+      "tone": "blue",
+      "w": 152
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Cloud Run",
+      "sub": "deploy",
+      "x": 636,
+      "y": 160.0,
+      "tone": "sage",
+      "w": 152
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "b",
+      "id": "g>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "a",
+      "id": "b>a"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "r",
+      "id": "a>r"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 280,
+      "text": "one image, tagged with the commit"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A push starts a build.",
+     "hot": [
+      "g",
+      "b",
+      "g>b"
+     ]
+    },
+    {
+     "say": "It tests the code and builds an image.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "The registry stores it and looks for known holes.",
+     "hot": [
+      "a",
+      "b>a"
+     ]
+    },
+    {
+     "say": "The same image is deployed.",
+     "hot": [
+      "r",
+      "a>r",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A conveyor belt: check, pack, label, deliver.",
+    "interview": "Tag images with the commit SHA, so each running version leads back to its code. A moving tag such as latest cannot tell you what is running."
+   },
+   "takeaway": "Build once, store the image with the commit as its tag, deploy exactly that image.",
+   "interview": {
+    "q": "Describe a simple CI/CD pipeline on Google Cloud.",
+    "a": "A trigger on push, Cloud Build runs tests and builds an image, Artifact Registry stores and scans it, and a deploy step or Cloud Deploy releases it to Cloud Run or GKE."
+   }
+  },
+  {
+   "title": "The build file",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 70,
+      "text": "steps:",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 98,
+      "text": "- name: python:3.13",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 126,
+      "text": "  entrypoint: bash",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 154,
+      "text": "  args: [\"-c\", \"pip install -r requirements.txt && pytest\"]",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 182,
+      "text": "- name: gcr.io/cloud-builders/docker",
+      "anchor": "start"
+     },
+     {
+      "id": "k6",
+      "type": "text",
+      "x": 40,
+      "y": 210,
+      "text": "  args: [\"build\", \"-t\", \"$_IMAGE:$COMMIT_SHA\", \".\"]",
+      "anchor": "start"
+     },
+     {
+      "id": "k7",
+      "type": "text",
+      "x": 40,
+      "y": 238,
+      "text": "images: [\"$_IMAGE:$COMMIT_SHA\"]",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every step runs in its own container.",
+     "hot": [
+      "k2",
+      "k5"
+     ]
+    },
+    {
+     "say": "The first one runs the tests.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    },
+    {
+     "say": "The second builds the image. If the tests fail, it never starts.",
+     "hot": [
+      "k6"
+     ]
+    },
+    {
+     "say": "The result is pushed to the registry.",
+     "hot": [
+      "k7"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A list of small jobs, each done in a clean box.",
+    "interview": "All steps share the folder /workspace, so files stay between them. Many teams run GitHub Actions instead and use only the registry and deployment here."
+   },
+   "takeaway": "A Cloud Build file is a list of containers that run in order and share one folder.",
+   "interview": {
+    "q": "How do files move from one Cloud Build step to the next?",
+    "a": "Through /workspace, a volume mounted into every step. Anything written elsewhere disappears with that step's container."
+   }
+  },
+  {
+   "title": "No Dockerfile? Possible",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Your source",
+      "sub": "requirements.txt",
+      "x": 110,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "Buildpacks",
+      "sub": "find Python, build",
+      "x": 360,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "i",
+      "type": "box",
+      "label": "Image",
+      "x": 610,
+      "y": 150.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "p",
+      "id": "s>p"
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "i",
+      "id": "p>i"
+     },
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 270,
+      "text": "gcloud run deploy orders-api --source .",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Point the deploy command at your source folder.",
+     "hot": [
+      "s",
+      "k1"
+     ]
+    },
+    {
+     "say": "Buildpacks recognise the language and build a good image.",
+     "hot": [
+      "p",
+      "s>p"
+     ]
+    },
+    {
+     "say": "It is stored in Artifact Registry and deployed.",
+     "hot": [
+      "i",
+      "p>i"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Hand over the ingredients, and they do the cooking and packing.",
+    "interview": "Good for a quick start, and base images get security patches. Write a Dockerfile once you need system packages or exact control."
+   },
+   "takeaway": "gcloud run deploy --source builds and deploys without a Dockerfile.",
+   "interview": {
+    "q": "Buildpacks or a Dockerfile?",
+    "a": "Buildpacks for standard apps: less to maintain and sensible defaults. A Dockerfile for system libraries, special build steps, tiny images or full control."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

@@ -1,0 +1,284 @@
+{
+ "slug": "long-running-work-202",
+ "part": 4,
+ "order": 4,
+ "title": "Long-running work: 202 and polling",
+ "summary": "Some jobs take minutes: a report, a video, a bulk import. Accept the job, return at once and let the client follow it.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Do not hold the line",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "POST /reports",
+      "x": 108,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "works 4 minutes",
+      "x": 360,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "timeout at 30 s",
+      "x": 612,
+      "y": 120.0,
+      "tone": "red",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "POST /reports",
+      "x": 108,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "202 Accepted",
+      "x": 360,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "work in the queue",
+      "x": 612,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "e",
+      "id": "d>e"
+     },
+     {
+      "type": "edge",
+      "from": "e",
+      "to": "f",
+      "id": "e>f"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Keeping the request open fails: something in between gives up.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "a>b",
+      "b>c"
+     ]
+    },
+    {
+     "say": "Instead put the job in a queue and answer immediately.",
+     "hot": [
+      "d",
+      "e",
+      "f",
+      "d>e",
+      "e>f"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Do not stay on the phone while the cake bakes. Take a ticket and come back.",
+    "interview": "Load balancers, gateways and browsers all have their own time limits; AWS HTTP APIs, for example, stop at 30 seconds. So design long work as a job from the start."
+   },
+   "takeaway": "Answer 202 at once and do slow work in the background.",
+   "interview": {
+    "q": "Why not simply raise the timeout to ten minutes?",
+    "a": "Every hop has limits, connections and workers stay blocked, and a dropped connection loses the result. A background job survives restarts and can be retried."
+   }
+  },
+  {
+   "title": "A job is a resource",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 70,
+      "text": "POST /reports            -> 202, Location: /jobs/9",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 102,
+      "text": "GET  /jobs/9             -> {\"status\": \"running\", \"progress\": 40}",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 134,
+      "text": "GET  /jobs/9             -> {\"status\": \"done\",",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 166,
+      "text": "                             \"result\": \"/reports/77\"}",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 198,
+      "text": "DELETE /jobs/9           -> cancel it",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The answer points to a job.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "The client asks for its status now and then.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "When it is done, the job links to the result.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    },
+    {
+     "say": "A job can also be cancelled.",
+     "hot": [
+      "k5"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You get a ticket number, and you can look at the board to see whether it is ready.",
+    "interview": "Include a failed state with an error, keep results for a stated time, send Retry-After to slow down polling, and accept an idempotency key on the POST."
+   },
+   "takeaway": "Return a job URL with a status, a result link and an error when it fails.",
+   "interview": {
+    "q": "Which states should a job resource have?",
+    "a": "Queued, running, succeeded, failed and cancelled, with timestamps, progress if you know it, a link to the result and an error object on failure."
+   }
+  },
+  {
+   "title": "Tell me when it is ready",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Polling",
+      "sub": "simple, a bit late",
+      "x": 110,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Webhook",
+      "sub": "server to server",
+      "x": 360,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Server-sent events",
+      "sub": "live in a browser",
+      "x": 610,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 280,
+      "text": "Offer polling always. Add the others when needed."
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Polling works for everybody.",
+     "hot": [
+      "a",
+      "t"
+     ]
+    },
+    {
+     "say": "A webhook calls another server when the job ends.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Server-sent events push progress to an open page.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Look at the board yourself, ask for a call, or watch the live screen.",
+    "interview": "Even with webhooks, keep the status address: deliveries get lost and clients need a way to catch up."
+   },
+   "takeaway": "Polling is the baseline, webhooks are for servers, and event streams are for live pages.",
+   "interview": {
+    "q": "How would you design a video-processing API?",
+    "a": "Direct upload to object storage, POST a job with an idempotency key, 202 with a job URL, workers on a queue, a status endpoint plus a webhook, and results as expiring links."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

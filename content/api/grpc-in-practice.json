@@ -1,0 +1,340 @@
+{
+ "slug": "grpc-in-practice",
+ "part": 5,
+ "order": 7,
+ "title": "gRPC in practice: streams, deadlines, evolution",
+ "summary": "Inside a company, gRPC is fast and strict. In real use, streams, deadlines and careful changes to the contract matter most.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Four kinds of call",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "One to one",
+      "x": 200.0,
+      "y": 58,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Server stream",
+      "x": 200.0,
+      "y": 152,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Client stream",
+      "x": 200.0,
+      "y": 248,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Both ways",
+      "x": 200.0,
+      "y": 342,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "get order 57",
+      "x": 530.0,
+      "y": 58,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "follow a parcel live",
+      "x": 530.0,
+      "y": 152,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "upload sensor data",
+      "x": 530.0,
+      "y": 248,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "d2",
+      "type": "box",
+      "label": "voice chat with a model",
+      "x": 530.0,
+      "y": 342,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "d2",
+      "id": "d>d2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A question and an answer, like REST.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "One question, many answers over time.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "Many messages, one answer.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    },
+    {
+     "say": "Or both sides talk freely.",
+     "hot": [
+      "d",
+      "d2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A letter, a radio, a dictation and a phone call.",
+    "interview": "A stream sticks to one server for its entire life. For balanced load and safe deployments, end long streams now and then and let clients reconnect."
+   },
+   "takeaway": "gRPC has unary calls and streams from the server, from the client or both.",
+   "interview": {
+    "q": "What is hard about load balancing gRPC?",
+    "a": "It uses long-lived HTTP/2 connections, so a simple connection balancer sends everything to one server. You need balancing per request, in a proxy or in the client."
+   }
+  },
+  {
+   "title": "Deadlines travel along",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "App",
+      "sub": "2.0 s left",
+      "x": 110,
+      "y": 150.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Orders",
+      "sub": "1.6 s left",
+      "x": 360,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Payments",
+      "sub": "0.9 s left",
+      "x": 610,
+      "y": 150.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "0 s left: DEADLINE_EXCEEDED, everybody stops",
+      "x": 360,
+      "y": 280.0,
+      "tone": "red",
+      "w": 420
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The caller says how long it will wait.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "The rest of the time is passed on.",
+     "hot": [
+      "b",
+      "c",
+      "a>b",
+      "b>c"
+     ]
+    },
+    {
+     "say": "When it is over, all of them stop. Nobody works for nothing.",
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "\"I must leave at five.\" Everyone in the chain knows it.",
+    "interview": "gRPC has no default deadline, so a call can wait forever. Make setting one a rule, checked in code review or by an interceptor."
+   },
+   "takeaway": "Set a deadline on each call; gRPC passes the remaining time down the chain.",
+   "interview": {
+    "q": "How is a deadline different from a timeout?",
+    "a": "A timeout is a duration for one hop. A deadline is a point in time for the entire chain, so services further down know how much is really left."
+   }
+  },
+  {
+   "title": "Change the contract safely",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 70,
+      "text": "message Order {",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 104,
+      "text": "  string id = 1;",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 138,
+      "text": "  reserved 2;              // was: discount_code",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 172,
+      "text": "  int64 total_paise = 3;",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 206,
+      "text": "  string note = 4;         // new, old clients ignore it",
+      "anchor": "start"
+     },
+     {
+      "id": "k6",
+      "type": "text",
+      "x": 40,
+      "y": 240,
+      "text": "}",
+      "anchor": "start"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 310,
+      "text": "the number is the contract, not the name"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each field has a number.",
+     "hot": [
+      "k2",
+      "k4"
+     ]
+    },
+    {
+     "say": "New fields get a new number. Old programs skip them.",
+     "hot": [
+      "k5"
+     ]
+    },
+    {
+     "say": "Never use an old number again. Reserve it.",
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "The name may change, the number may not.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Coat hooks with numbers. Never give an occupied number to someone else.",
+    "interview": "Reusing number 2 with another type makes old programs read rubbish without an error. A tool such as buf breaking finds these mistakes in CI."
+   },
+   "takeaway": "Add fields with new numbers, never reuse old ones, and check it in CI.",
+   "interview": {
+    "q": "Which protobuf changes are safe?",
+    "a": "Adding fields with new numbers and renaming fields (for the binary format). Changing a number or type, or reusing a removed number, breaks old readers."
+   }
+  }
+ ]
+}

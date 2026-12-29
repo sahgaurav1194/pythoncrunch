@@ -1,0 +1,309 @@
+{
+ "slug": "idempotency-keys",
+ "part": 4,
+ "order": 2,
+ "title": "Idempotency keys",
+ "summary": "A client may send the same payment twice without meaning to. A key chosen by the client lets the server do it once and repeat the answer.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The double charge",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "label": "App: POST /payments 500",
+      "x": 213,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Server: charged",
+      "x": 507,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s",
+      "id": "c>s"
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "App: timeout, send again",
+      "x": 213,
+      "y": 270.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "label": "Server: charged again",
+      "x": 507,
+      "y": 270.0,
+      "tone": "red",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "c2",
+      "to": "s2",
+      "id": "c2>s2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The payment works, but the answer is lost.",
+     "set": {
+      "s": {
+       "tone": "sage"
+      }
+     },
+     "hot": [
+      "c",
+      "s",
+      "c>s"
+     ]
+    },
+    {
+     "say": "The app tries again, as it should.",
+     "hot": [
+      "c2"
+     ]
+    },
+    {
+     "say": "Without a key, the server sees a new payment.",
+     "set": {
+      "s2": {
+       "tone": "red"
+      }
+     },
+     "hot": [
+      "s2",
+      "c2>s2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The customer pressed once and paid twice, because the first \"done\" never arrived.",
+    "interview": "It is not only networks: double clicks, app restarts and queue redelivery all create duplicates."
+   },
+   "takeaway": "A lost answer plus a retry creates a duplicate, unless the server can recognise it.",
+   "interview": {
+    "q": "How can one click cause two charges?",
+    "a": "The first request succeeded but its response was lost, so the client or a proxy retried. The server had no way to know that it was the same operation."
+   }
+  },
+  {
+   "title": "The key",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 80,
+      "text": "POST /payments",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 112,
+      "text": "Idempotency-Key: 7c1e-41a9-order-42",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 144,
+      "text": "{\"amount\": 50000, \"currency\": \"INR\"}",
+      "anchor": "start"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "New key",
+      "sub": "do it, save the answer",
+      "x": 110,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Known key",
+      "sub": "return saved answer",
+      "x": 360,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Same key, new body",
+      "sub": "refuse with 422",
+      "x": 610,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 205
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The client makes a unique key for this one payment.",
+     "hot": [
+      "k1",
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "First time: do the work and store the answer under the key.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Again: return the stored answer without doing the work.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "The same key with other data is a mistake, so refuse it.",
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Write a ticket number on the request. If the same number comes again, the shop says \"already done, here is your receipt\".",
+    "interview": "Create the key when the user starts the action, not on each attempt. The header is widely used, though its IETF specification was still a draft in late 2026."
+   },
+   "takeaway": "One key per intended operation: first time do it, afterwards replay the saved answer.",
+   "interview": {
+    "q": "Who creates the idempotency key and when?",
+    "a": "The client, once per intended operation, before the first attempt, and it reuses the same key on every retry of that operation."
+   }
+  },
+  {
+   "title": "Two at the same moment",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 80,
+      "text": "INSERT INTO idempotency (key, status)",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 112,
+      "text": "VALUES (:key, 'started')",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 144,
+      "text": "ON CONFLICT (key) DO NOTHING",
+      "anchor": "start"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Inserted: you are first",
+      "sub": "do the work",
+      "x": 203,
+      "y": 230.0,
+      "w": 250
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Conflict: someone is on it",
+      "sub": "409 or wait",
+      "x": 517,
+      "y": 230.0,
+      "w": 250
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 340,
+      "text": "save the result in the same transaction as the payment row"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two copies arrive together. Both look: no key yet.",
+     "hot": [
+      "k1"
+     ]
+    },
+    {
+     "say": "A unique constraint lets exactly one insert win.",
+     "set": {
+      "a": {
+       "tone": "sage"
+      }
+     },
+     "hot": [
+      "k2",
+      "k3",
+      "a"
+     ]
+    },
+    {
+     "say": "The other waits, or gets 409.",
+     "set": {
+      "b": {
+       "tone": "yellow"
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Save the key and the payment together, or a crash in between breaks the promise.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Let the database decide who was first. It cannot accept the same key twice.",
+    "interview": "\"Check, then insert\" has a race condition. Also pass your key on to the payment provider, so the outside call is protected as well."
+   },
+   "takeaway": "Use a unique constraint so that only one of two simultaneous copies can do the work.",
+   "interview": {
+    "q": "How do you implement idempotency safely under concurrency?",
+    "a": "Insert the key under a unique constraint before the work, let one request win, store the result in the same transaction, replay it for repeats and expire keys after a day or so."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

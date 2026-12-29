@@ -1,0 +1,332 @@
+=== 1
+A region is a geographic area, such as Mumbai. An availability zone is one or more separate data centres inside it, with its own power and network, close enough for fast links to the others.
+
+- Use several zones to survive a data centre failure.
+- Use several regions for distant users, legal rules or disaster recovery.
+
+On Google Cloud a zone is the same idea, but a subnet covers all zones of its region.
+@ aws/regions-and-availability-zones
+
+=== 2
+The provider secures the buildings, hardware and the managed service itself. You secure your data, identities, configuration and code.
+
+The line moves with the service. On a virtual machine you patch the operating system. On Lambda or Cloud Run the provider does, but permissions and input checks stay yours. A public storage bucket is always the customer's mistake.
+@ aws/shared-responsibility
+
+=== 3
+Use a role nearly always. A role gives temporary credentials to whoever is allowed to assume it: an EC2 instance, a Lambda function, a CI job or a person signed in through single sign-on.
+
+An IAM user has long-lived credentials, which leak and are forgotten. Keep users for rare cases, such as an outside tool that supports nothing else.
+@ aws/users-groups-and-roles
+
+=== 4
+The request is denied. The order is:
+
+1. Everything is denied by default.
+2. An explicit allow opens it.
+3. An explicit deny in any policy always wins.
+
+Service control policies, permission boundaries and session policies are limits: they never grant anything, they only cap what an allow can do.
+@ aws/how-a-request-is-allowed
+
+=== 5
+- Name exact actions and resources instead of `*`.
+- One role per service, never a shared one.
+- Add conditions, such as the source VPC or organization.
+- Prefer temporary credentials.
+- Start narrow, read the access denied errors, and add what is missing.
+- Review with Access Analyzer (AWS) or role recommendations (Google Cloud) and remove what nobody used.
+@ aws/reading-an-iam-policy
+
+=== 6
+The CI job asks its platform for a signed OIDC token that says which repository and branch it runs for. The cloud trusts that issuer, checks conditions and returns credentials that expire soon.
+
+- AWS: an IAM role whose trust policy checks the token's subject.
+- Google Cloud: Workload Identity Federation with an attribute condition.
+
+The key point is the condition. Trusting the issuer without checking the repository would let any project on the platform in.
+@ gcp/workload-identity-federation
+
+=== 7
+- Lambda: short, event-driven or spiky work. Nothing to patch, scales to zero.
+- Containers on Fargate: steady web services, longer work, any runtime.
+- EKS: many services and a team that knows Kubernetes.
+- EC2: special hardware, licences or an operating system you must control.
+
+Then check limits (run time, memory), traffic pattern and cost at the expected volume.
+@ aws/picking-compute-on-aws
+
+=== 8
+When no warm copy exists, the platform must create one, load your code and run the start-up part. That first request is slower.
+
+- Make the package small and import less.
+- Create clients once, outside the handler, so warm calls reuse them.
+- Give more memory, which also gives more CPU.
+- For strict latency, pay for provisioned concurrency or minimum instances.
+@ aws/lambda-functions
+
+=== 9
+Cloud Run runs any container that listens on a port, and one instance can serve many requests at the same time (80 by default). Classic Lambda handles one request per environment at a time.
+
+For I/O-heavy web services this means fewer instances, fewer cold starts and lower cost on Cloud Run. The code must be safe for concurrent requests. Both scale to zero.
+@ gcp/cloud-run-services
+
+=== 10
+| | Security group | Network ACL |
+|---|---|---|
+| Works on | network interface | subnet |
+| State | stateful, replies allowed | stateless, replies need a rule |
+| Rules | allow only | allow and deny |
+| Order | all rules count | lowest number first |
+
+Use security groups for daily work and ACLs as an extra barrier, for example to block an address range.
+@ aws/security-groups-vs-network-acls
+
+=== 11
+A route to an internet gateway. An instance in it also needs a public IP to be reachable, plus rules that allow the traffic.
+
+A private subnet has no such route. Its machines can still call out through a NAT gateway, but nobody can start a connection from outside.
+@ aws/vpc-and-subnets
+
+=== 12
+1. Route table of the private subnet: is there a default route to a NAT gateway?
+2. Is the NAT gateway in a public subnet, with a route to the internet gateway?
+3. Security group: is outbound 443 allowed?
+4. Network ACL: are the return ports allowed?
+5. DNS resolution in the VPC.
+
+If it only needs S3 or DynamoDB, a gateway endpoint is free and avoids the NAT cost.
+@ aws/internet-nat-and-endpoints
+
+=== 13
+- Google Cloud: the VPC is global, a subnet belongs to a region and covers all its zones. VMs on different continents can talk privately in the same network.
+- AWS: the VPC belongs to one region, a subnet to one availability zone. Several regions need peering or a transit gateway.
+
+In both, peering is not transitive and address ranges must not overlap.
+@ gcp/global-vpc-and-subnets
+
+=== 14
+Keep new logs in Standard while people search them. A lifecycle rule moves them to Standard-IA or Glacier Instant Retrieval after about 30 to 90 days, to Deep Archive for legal retention, and deletes them at the end.
+
+Mention the traps: minimum storage duration, retrieval fees and waiting time for the deep classes. Many tiny files should be combined first. If access is unknown, Intelligent-Tiering decides by itself.
+@ aws/s3-storage-classes-and-lifecycle
+
+=== 15
+- Keep Block Public Access on, for the whole account.
+- Disable ACLs and use only policies.
+- Share single files with presigned URLs that expire.
+- Serve public files through CloudFront with origin access control, so the bucket stays private.
+- Watch with Access Analyzer and alerts on policy changes.
+@ aws/s3-security
+
+=== 16
+- Multi-AZ keeps a standby with synchronous copying in another zone. It takes over when the primary fails. It is for availability.
+- A read replica is copied asynchronously and serves read queries. It is for scaling reads and can lag behind.
+
+Neither replaces a backup: a wrong DELETE is copied to both. For that you need point-in-time recovery.
+@ aws/rds-and-aurora
+
+=== 17
+1. List the exact reads and writes the app needs.
+2. Choose a partition key with many different values, so load spreads.
+3. Use a sort key for ranges, such as orders of a customer by date.
+4. Add global secondary indexes for other questions.
+5. Avoid Scan in the request path.
+6. Store data that is read together in one item, within the 400 KB limit.
+
+If the questions keep changing or need many joins, choose a relational database.
+@ aws/dynamodb-basics
+
+=== 18
+- SQS is a queue: one consumer group works through messages at its own speed.
+- SNS broadcasts one message to many subscribers at once.
+- EventBridge routes events by their content with rules, connects to many AWS services and can run on a schedule.
+
+A common design is SNS or EventBridge in front, with one SQS queue per service, so a slow service keeps its own backlog. Add a dead-letter queue to each.
+@ aws/sqs-and-sns
+
+=== 19
+Usually not. Standard SQS queues and Pub/Sub deliver at least once. A repeat happens when a worker finishes too late, crashes before confirming or loses the confirmation.
+
+Make the handler idempotent: store the business key, such as the order ID, with the result in one transaction and skip repeats. Set the visibility timeout or ack deadline longer than the work takes. Exactly-once options exist, but they do not cover your side effects outside the queue.
+@ gcp/pubsub-messaging
+
+=== 20
+With on-demand pricing you pay for the bytes scanned in the columns you use. `SELECT *` with `LIMIT 10` on a normal table still scans everything.
+
+- Select only the columns you need.
+- Partition by date and filter on it; cluster by common filters.
+- Do a dry run and set maximum bytes billed.
+- Build summary tables for dashboards.
+- For heavy, steady use compare with capacity pricing.
+@ gcp/bigquery-cost
+
+=== 21
+You describe servers, networks and permissions in files, for example with Terraform, CloudFormation or CDK. A tool compares the files with reality, shows a plan and applies the difference.
+
+Benefits: changes are reviewed like code, test and production are built the same way, and you can rebuild after a disaster. Watch for drift (manual changes), protect the state file and read each plan for replacements before you apply it.
+@ aws/infrastructure-as-code-on-aws
+
+=== 22
+1. Open the cost report: which service, account and day did the jump start?
+2. Match the day with deployments and audit logs.
+3. Usual suspects: NAT and data transfer, forgotten test machines, log volume, unattached disks, a retry loop, a full-table query.
+4. Stop the cause, then prevent it: tags, budgets, anomaly alerts, quotas and automatic shutdown.
+5. Only after cleaning up, buy commitments for the steady part.
+@ aws/cost-control-on-aws
+
+=== 23
+- RPO (recovery point objective): how much data you may lose, measured in time. RPO of one hour means a copy at least every hour.
+- RTO (recovery time objective): how long recovery may take.
+
+They decide the strategy and the cost: backup and restore, pilot light, warm standby, or active in several places. A backup that was never restored in a test is only a hope.
+@ aws/backup-and-disaster-recovery
+
+=== 24
+Clarify first: users, traffic pattern, RPO and RTO, budget, team.
+
+- Edge: Route 53, CloudFront with WAF, static files in S3.
+- Web: Application Load Balancer over two or three zones, containers on Fargate or an Auto Scaling group in private subnets.
+- Data: Aurora or RDS Multi-AZ, a cache for hot reads, sessions outside the servers.
+- Async work: SQS and workers.
+- Security: roles per service, Secrets Manager, security groups that refer to each other.
+- Operations: infrastructure as code, alarms on errors and latency, tested restore.
+
+Close with a trade-off: what you left out and at which scale you would add it.
+@ aws/case-design-a-three-tier-web-app
+
+=== 25
+- Pub/Sub takes in events and absorbs peaks.
+- Dataflow validates, removes duplicates by event ID and counts in windows by event time, with a watermark for late data.
+- BigQuery stores rows, partitioned by event date. Raw events also go to Cloud Storage, so you can process them again.
+- Dashboards read summary tables or materialized views.
+- Bad messages go to a dead-letter topic. Alert on the oldest unprocessed message.
+
+Ask how fresh "live" must be. If only storage is needed, a BigQuery subscription replaces Dataflow.
+@ gcp/case-streaming-analytics
+
+=== 26
+Look in the audit log: CloudTrail on AWS, Admin Activity logs in Cloud Audit Logs on Google Cloud. Filter by the delete event and the resource name. The entry shows the identity, time, source IP and request.
+
+If the identity is a shared role, the session name helps, which is why people should not share accounts. Afterwards add prevention: deletion protection, narrower permissions and an alert on that event.
+@ aws/cloudwatch-and-cloudtrail
+
+=== 27
+In a secret manager: AWS Secrets Manager or Google Secret Manager. The app's role may read exactly that secret, reads are logged and the value can be rotated.
+
+Better still, use no password: IAM authentication for the database gives short-lived tokens. If a password was ever committed, rotate it. Deleting the line from the code is not enough.
+@ aws/kms-and-secrets-manager
+
+=== 28
+Read the error first: it often names the kind of policy that refused. Then check the layers.
+
+- An explicit deny in any policy ends it.
+- Organization policies (SCP and RCP) set the outer limit.
+- A permission boundary or session policy may be narrower than the role.
+- Across accounts, both the identity policy and the bucket policy must allow it.
+- For encrypted objects the caller also needs rights on the KMS key.
+- A VPC endpoint policy can refuse too.
+
+CloudTrail and the IAM policy simulator help to confirm it.
+@ aws/permission-boundaries-scp-and-rcp
+
+=== 29
+Use a Transit Gateway as a hub. Each VPC and each VPN or Direct Connect attaches once.
+
+- Separate route tables keep production away from test.
+- Address ranges must not overlap, so plan them centrally with IPAM.
+- Traffic to the internet can go through one inspected exit.
+
+Peering would need up to 780 connections for 40 VPCs, and it does not pass traffic on. If a consumer needs only one service, use PrivateLink. On Google Cloud, a Shared VPC or Network Connectivity Center has this role.
+@ aws/peering-and-transit-gateway
+
+=== 30
+Find out how far it came.
+
+- Not placed: too little CPU, memory or IP addresses, or no matching node. The events say so.
+- Image not pulled: wrong name or tag, missing registry rights, or no network path from a private subnet.
+- Started and ended: read its last logs and exit code. 137 usually means killed, often for memory.
+- Running but replaced again and again: the health check fails, because the start is slow or the port is wrong.
+
+Compare with the last version that worked: most often something small changed.
+@ aws/ecs-in-depth
+
+=== 31
+A landing zone is a prepared set of accounts or projects with rules, so that each team starts safely.
+
+- Accounts split by environment and team, with separate ones for logs and security
+- Central sign-in with groups and temporary rights
+- Guardrails: allowed regions, no public storage, logs that cannot be deleted
+- Network plan, budgets and tags
+- A quick automatic way to get a new account
+
+On AWS, Control Tower gives a start. On Google Cloud it is the resource hierarchy, organization policies and a Shared VPC, built with Terraform.
+@ aws/config-control-tower-and-landing-zone
+
+=== 32
+- **Cloud SQL**: a normal relational database. Right for most applications, with one primary for writes.
+- **Spanner**: relational and strongly consistent, but it scales writes over many machines and regions.
+- **Bigtable**: no joins. Very fast reads and writes by row key, for sensor values, events or profiles.
+
+Start with Cloud SQL or AlloyDB. Move to Spanner when write load or a multi-region need goes beyond one primary. For Bigtable the row key is the whole design.
+@ gcp/spanner-in-depth
+
+=== 33
+With a Shared VPC, one host project owns the network and other projects use its subnets. A central team controls addresses, routes and firewalls. That suits one organization.
+
+Peering connects two separate networks. Each keeps its own admin. It is not transitive, and ranges must not overlap. That suits different owners.
+
+For a single service, use Private Service Connect instead of opening a network.
+@ gcp/shared-vpc-and-connecting-networks
+
+=== 34
+Put a perimeter around the projects with sensitive data. On Google Cloud that is VPC Service Controls: requests from outside, and copies to projects outside, are refused even with valid credentials.
+
+On AWS, combine VPC endpoint policies, bucket policies and organization policies that allow only your own organization and networks.
+
+Add least privilege, access logs for reads, and an alarm on unusual volume. Try the perimeter in dry run first, since it easily breaks pipelines.
+@ gcp/cloud-armor-and-edge-security
+
+=== 35
+The error budget is the part that may fail under your SLO. With 99.9% in 28 days that is about 40 minutes of complete outage.
+
+As long as something is left, teams release and experiment. When it is used up, an agreed rule applies: risky releases stop and reliability work comes first.
+
+Alarm on the burn rate, so that a fast burn wakes someone and a slow one becomes a ticket.
+@ gcp/slos-and-error-budgets
+
+=== 36
+- Do not apply. Look for the line that forces the replacement.
+- If a resource was only renamed or moved in the code, add a `moved` block.
+- If someone changed it by hand, bring the code in line with reality.
+- If the change is really wanted, plan a migration with a copy, not a replacement.
+- Afterwards protect it: `prevent_destroy`, deletion protection in the database, and a pipeline check that stops on destroy for such resources.
+@ gcp/terraform-for-teams
+
+=== 37
+1. Take stock: servers, dependencies, use, licences and owners.
+2. Decide per application: switch off, keep, move as it is, change the platform a little, buy, or rebuild.
+3. Build the foundation first: accounts, network, sign-in, logs and backup.
+4. Move in waves. Begin with a simple application to learn.
+5. For each: test copy, short stop for writing, switch, check, and a way back.
+6. Then right-size and modernise.
+
+The most common mistakes are rebuilding everything during the move and forgetting the months in which you pay twice.
+@ aws/migration-strategies
+
+=== 38
+- The service calls the model with its own identity and without keys in the code.
+- Search returns only documents this user may read.
+- Tools have few rights and hard limits inside, and a person confirms costly actions.
+- Filters check input and output for attacks and personal data.
+- Limits on tokens, steps and money, with alarms.
+- A test set runs before each change of model or prompt, and traces show each step.
+@ gcp/agents-on-google-cloud
+
+=== 39
+- **Commitments** (Savings Plans, committed use) for the load that is always there.
+- **Spot** for work that may be interrupted: batch, CI, stateless workers.
+- **On demand** for peaks and new things.
+
+First delete idle resources, switch test systems off at night and choose the right size. If you commit before that, you promise to pay for waste. Cover the steady base and not the peak.
+@ aws/right-sizing-and-savings

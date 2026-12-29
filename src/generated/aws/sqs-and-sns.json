@@ -1,0 +1,383 @@
+{
+ "slug": "sqs-and-sns",
+ "part": 6,
+ "order": 1,
+ "title": "SQS and SNS",
+ "summary": "SQS is a queue: each message is done by one worker. SNS is a loudspeaker: each message goes to every subscriber. Together they separate systems safely.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A queue absorbs the rush",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Shop",
+      "sub": "1,000 orders at once",
+      "x": 110,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "label": "SQS queue",
+      "sub": "waits safely",
+      "x": 360,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "w",
+      "type": "box",
+      "label": "Worker",
+      "sub": "50 per minute",
+      "x": 610,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "q",
+      "id": "a>q"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "w",
+      "id": "q>w"
+     },
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 200,
+      "y": 220,
+      "w": 300,
+      "label": "Messages waiting",
+      "items": [
+       [
+        "8:00 pm",
+        1000
+       ],
+       [
+        "8:10 pm",
+        500
+       ],
+       [
+        "8:20 pm",
+        0
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A sale brings a thousand orders in one minute.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "The queue keeps them all. Nothing is lost.",
+     "hot": [
+      "q",
+      "a>q"
+     ]
+    },
+    {
+     "say": "The worker takes them at its own speed.",
+     "hot": [
+      "w",
+      "q>w",
+      "s"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A queue is a tray for orders: the kitchen cooks at its own pace, and no order falls on the floor.",
+    "interview": "The benefit is decoupling: the shop keeps selling even if the worker is down. Scale the workers on queue length or on the age of the oldest message."
+   },
+   "takeaway": "A queue stores work until a consumer is ready, smoothing peaks and hiding short outages.",
+   "interview": {
+    "q": "What do you gain by putting a queue between two services?",
+    "a": "The producer no longer depends on the consumer's speed or uptime, peaks are smoothed, failures can be retried, and both sides scale on their own."
+   }
+  },
+  {
+   "title": "Taken is not finished",
+   "scene": {
+    "els": [
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Worker takes a message",
+      "x": 213,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "h",
+      "type": "box",
+      "label": "Hidden for 30 seconds",
+      "x": 507,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "t",
+      "to": "h",
+      "id": "t>h"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Done: delete it",
+      "x": 213,
+      "y": 220.0,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Crash: it appears again",
+      "x": 507,
+      "y": 220.0,
+      "tone": "yellow",
+      "w": 230
+     },
+     {
+      "id": "dl",
+      "type": "box",
+      "label": "After 5 tries: dead-letter queue",
+      "x": 360,
+      "y": 330.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "h",
+      "to": "d",
+      "id": "h>d"
+     },
+     {
+      "type": "edge",
+      "from": "h",
+      "to": "f",
+      "id": "h>f"
+     },
+     {
+      "type": "edge",
+      "from": "f",
+      "to": "dl",
+      "id": "f>dl"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A worker takes a message, which hides it from others for a while.",
+     "hot": [
+      "t",
+      "h",
+      "t>h"
+     ]
+    },
+    {
+     "say": "When finished, the worker deletes it.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "If it crashes, the message comes back for someone else.",
+     "hot": [
+      "f"
+     ]
+    },
+    {
+     "say": "After several failures it moves to a separate queue to be examined.",
+     "hot": [
+      "dl"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You borrow the note, do the job, then throw the note away. If you never come back, someone else gets it.",
+    "interview": "A standard queue can deliver a message more than once, so make handlers idempotent. Set the visibility timeout longer than the job, or two workers do the same work."
+   },
+   "takeaway": "Delete after success, hide while working, and send repeated failures to a dead-letter queue.",
+   "interview": {
+    "q": "Messages are processed twice. What could be wrong?",
+    "a": "The visibility timeout is shorter than the processing time, the worker does not delete after success, or it is normal at-least-once delivery. Make the handler idempotent in any case."
+   }
+  },
+  {
+   "title": "One event, many readers",
+   "scene": {
+    "els": [
+     {
+      "id": "o",
+      "type": "box",
+      "label": "Order placed",
+      "x": 213,
+      "y": 80.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "n",
+      "type": "box",
+      "label": "SNS topic",
+      "x": 507,
+      "y": 80.0,
+      "tone": "lav",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "o",
+      "to": "n",
+      "id": "o>n"
+     },
+     {
+      "id": "q1",
+      "type": "box",
+      "label": "Queue: email",
+      "x": 126,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "q2",
+      "type": "box",
+      "label": "Queue: stock",
+      "x": 360,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "q3",
+      "type": "box",
+      "label": "Queue: reports",
+      "x": 594,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 170
+     },
+     {
+      "id": "w1",
+      "type": "box",
+      "label": "email worker",
+      "x": 126,
+      "y": 320.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "w2",
+      "type": "box",
+      "label": "stock worker",
+      "x": 360,
+      "y": 320.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "w3",
+      "type": "box",
+      "label": "report job",
+      "x": 594,
+      "y": 320.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "n",
+      "to": "q1",
+      "id": "n>q1"
+     },
+     {
+      "type": "edge",
+      "from": "n",
+      "to": "q2",
+      "id": "n>q2"
+     },
+     {
+      "type": "edge",
+      "from": "n",
+      "to": "q3",
+      "id": "n>q3"
+     },
+     {
+      "type": "edge",
+      "from": "q1",
+      "to": "w1",
+      "id": "q1>w1"
+     },
+     {
+      "type": "edge",
+      "from": "q2",
+      "to": "w2",
+      "id": "q2>w2"
+     },
+     {
+      "type": "edge",
+      "from": "q3",
+      "to": "w3",
+      "id": "q3>w3"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The shop announces an order once.",
+     "hot": [
+      "o",
+      "n",
+      "o>n"
+     ]
+    },
+    {
+     "say": "The topic copies it into three queues.",
+     "hot": [
+      "q1",
+      "q2",
+      "q3"
+     ]
+    },
+    {
+     "say": "Each worker reads its own queue. If one is slow, the others do not notice.",
+     "hot": [
+      "w1",
+      "w2",
+      "w3"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One announcement, and every department gets its own copy in its own tray.",
+    "interview": "This is the fan-out pattern. Use FIFO topics and queues if order matters; they keep order per message group."
+   },
+   "takeaway": "SNS fans out one message to many SQS queues, so each consumer works alone.",
+   "interview": {
+    "q": "What is the SNS to SQS fan-out pattern?",
+    "a": "A producer publishes once to a topic, and each consumer has its own subscribed queue. New consumers can be added without touching the producer, and each retries independently."
+   }
+  }
+ ],
+ "kind": "diagram"
+}
