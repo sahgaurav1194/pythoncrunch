@@ -188,7 +188,8 @@ const clearCookies = (request: Request) => [
 export function safeNext(next: unknown): string {
   const s = typeof next === 'string' ? next.trim() : '';
   if (!s.startsWith('/') || s.startsWith('//') || s.startsWith('/\\') || s.length > 300 || /[\u0000-\u001f]/.test(s)) return '/';
-  return s.startsWith('/api/') ? '/' : s;
+  // Server routes only: /api/<lesson>/ pages belong to the Papa API course.
+  return /^\/api\/(ask|me|sync|challenge|auth|account|cert)(\/|\?|#|$)/.test(s) ? '/' : s;
 }
 
 export function sameSite(request: Request): boolean {

@@ -223,6 +223,8 @@ export default {
       }
       const res = await handleAuth(request, env, url);
       if (res) return res;
+      // Not a server route: /api/ is also the Papa API course (/api/<lesson>/), so hand pages to the static site.
+      if (request.method === 'GET' || request.method === 'HEAD') return env.ASSETS.fetch(request);
       return new Response('Not found', { status: 404 });
     }
     return env.ASSETS.fetch(request);
