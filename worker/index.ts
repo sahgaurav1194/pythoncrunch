@@ -10,10 +10,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { handleAuth, sameSite, type AuthEnv } from './auth';
 import { handleCerts, type CertEnv } from './certs';
+import { handleSupport, type SupportEnv } from './support';
 export { Accounts } from './auth';
 export { Certs } from './certs';
 
-export interface Env extends AuthEnv, CertEnv {
+export interface Env extends AuthEnv, CertEnv, SupportEnv {
   ASSETS: Fetcher;
   AI: Ai;
   ASK_QUOTA: DurableObjectNamespace<AskQuota>;
@@ -213,6 +214,7 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/api/ask') return ask(request, env);
+    if (url.pathname === '/api/support') return sameSite(request) ? handleSupport(request, env) : new Response('Not allowed', { status: 403 });
     if (url.pathname.startsWith('/api/')) {
       // Paid certificates; the Dodo webhook comes from Dodo's servers, every other POST must be same-site.
       if (url.pathname.startsWith('/api/cert/') || url.pathname === '/api/dodo/webhook') {
