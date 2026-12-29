@@ -1,7 +1,7 @@
 // /certificates/ (src/pages/certificates.astro): order result after Dodo, "Your certificates", and the
 // picker that buys several course certificates in one payment. Prices come from certPrice.ts; the server
 // works the total out again and charges that.
-import { paidOn, tester, bought, remember, doneCounts, checkout, status, open, type CertView } from './certShop';
+import { paidOn, tester, bought, remember, forget, doneCounts, checkout, status, open, type CertView } from './certShop';
 import { quote, rupees, SALE_ENDS_LABEL, CERT_REGULAR } from './certPrice';
 
 type C = { key: string; name: string; total: number };
@@ -85,6 +85,7 @@ async function showOrder(box: HTMLElement) {
       return;
     }
     if (r?.status === 'review') { box.innerHTML = `We received a payment that doesn't match this order (${id}). We'll sort it out: ${helpLink(id)}.`; return; }
+    if (r?.status === 'refunded') { box.textContent = `Order ${id} was refunded, so its certificates are cancelled.`; return; }
     if (!failed) await sleep(2000);
   }
   box.innerHTML = failed
@@ -105,6 +106,7 @@ async function showMine(box: HTMLElement, byKey: Map<string, C>, finished: (k: s
     box.append(row);
     const s: CertView | null = await status(id);
     if (!s) { row.textContent = `${c?.name || course}: certificate ${id} not found.`; continue; }
+    if (s.status === 'refunded') { forget(course); row.textContent = `${s.courseName}: refunded, so certificate ${id} is cancelled.`; continue; }
     if (finished(course)) {
       row.innerHTML = `<p><b>${esc(s.courseName)}</b></p>`;
       const out = document.createElement('div'); row.append(out);

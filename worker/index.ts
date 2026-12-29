@@ -11,8 +11,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { handleAuth, sameSite, type AuthEnv } from './auth';
 import { handleCerts, type CertEnv } from './certs';
 import { handleSupport, type SupportEnv } from './support';
+import { handleInbox, handleSupportEmail } from './inbox';
 export { Accounts } from './auth';
 export { Certs } from './certs';
+export { Support } from './inbox';
 
 export interface Env extends AuthEnv, CertEnv, SupportEnv {
   ASSETS: Fetcher;
@@ -214,6 +216,7 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/api/ask') return ask(request, env);
+    if (url.pathname === '/api/support/inbox') return handleInbox(request, env, url);
     if (url.pathname === '/api/support') return sameSite(request) ? handleSupport(request, env) : new Response('Not allowed', { status: 403 });
     if (url.pathname.startsWith('/api/')) {
       // Paid certificates; the Dodo webhook comes from Dodo's servers, every other POST must be same-site.
@@ -231,4 +234,6 @@ export default {
     }
     return env.ASSETS.fetch(request);
   },
+  // Emails to support@papacode.dev (Cloudflare Email Routing -> this Worker).
+  async email(message, env) { await handleSupportEmail(message, env); },
 } satisfies ExportedHandler<Env>;
