@@ -1,0 +1,319 @@
+{
+ "slug": "deploy-with-environments-and-oidc",
+ "part": 3,
+ "order": 5,
+ "title": "Deploying with environments and OIDC",
+ "summary": "Deploy from a workflow with an environment that can ask for approval, and with short-lived cloud credentials instead of stored keys.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Environments are gates",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Build",
+      "x": 80,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "staging",
+      "sub": "automatic",
+      "x": 267,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Approval",
+      "sub": "one reviewer",
+      "x": 453,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "id": "p",
+      "type": "box",
+      "label": "production",
+      "x": 640,
+      "y": 200.0,
+      "tone": "blue",
+      "w": 145
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "s",
+      "id": "b>s"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "a",
+      "id": "s>a"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "p",
+      "id": "a>p"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The build goes to staging without asking.",
+     "hot": [
+      "b",
+      "s",
+      "b>s"
+     ]
+    },
+    {
+     "say": "Production waits for a named person to approve.",
+     "hot": [
+      "a",
+      "s>a"
+     ]
+    },
+    {
+     "say": "Then it deploys, using secrets only that environment can see.",
+     "hot": [
+      "p",
+      "a>p"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Staging is the rehearsal and production is the show. A person can hold the key to the last door.",
+    "interview": "Environments bundle protection rules, secrets and a deployment history. Required reviewers on private repositories depend on your plan, so check before you design around it."
+   },
+   "takeaway": "An environment adds approval rules, its own secrets and a deployment history.",
+   "interview": {
+    "q": "How do you add a manual approval before production?",
+    "a": "Put the deploy job in an environment with required reviewers. The job pauses until someone approves, and only then can it read that environment's secrets."
+   }
+  },
+  {
+   "title": "OIDC: no stored cloud keys",
+   "scene": {
+    "els": [
+     {
+      "id": "j",
+      "type": "box",
+      "label": "Workflow job",
+      "sub": "signed identity token",
+      "x": 108,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Cloud checks it",
+      "sub": "repo and branch",
+      "x": 360,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "label": "Short-lived keys",
+      "sub": "expire soon",
+      "x": 612,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "j",
+      "to": "c",
+      "id": "j>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "k",
+      "id": "c>k"
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "label": "AWS_SECRET_KEY stored for years",
+      "x": 360,
+      "y": 290.0,
+      "tone": "red",
+      "w": 330
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The old way: a permanent cloud key saved as a secret. If it leaks, it works for years.",
+     "hot": [
+      "o"
+     ]
+    },
+    {
+     "say": "With OIDC, GitHub gives the job a signed token saying which repository it is.",
+     "set": {
+      "o": {
+       "down": true
+      }
+     },
+     "hot": [
+      "j"
+     ]
+    },
+    {
+     "say": "The cloud checks it against a rule you wrote.",
+     "hot": [
+      "c",
+      "j>c"
+     ]
+    },
+    {
+     "say": "It returns credentials that expire by themselves.",
+     "hot": [
+      "k",
+      "c>k"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The job shows an ID card instead of carrying a permanent key. The cloud then lends it a key for a short time.",
+    "interview": "The job needs `permissions: id-token: write`. The cloud side trusts a specific repository and branch, checked through claims such as sub."
+   },
+   "takeaway": "With OIDC the job swaps a signed identity token for short-lived cloud credentials: nothing to leak.",
+   "interview": {
+    "q": "Why use OIDC instead of storing cloud access keys as secrets?",
+    "a": "There is no long-lived key to steal or rotate. The cloud issues short-lived credentials only to workflows whose verified identity matches the trust policy."
+   }
+  },
+  {
+   "title": "The trust rule and the job",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 60,
+      "text": "permissions:",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 90,
+      "text": "  id-token: write",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 120,
+      "text": "  contents: read",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 150,
+      "text": "steps:",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 180,
+      "text": "  - uses: aws-actions/configure-aws-credentials@v6",
+      "anchor": "start"
+     },
+     {
+      "id": "k6",
+      "type": "text",
+      "x": 40,
+      "y": 210,
+      "text": "    with:",
+      "anchor": "start"
+     },
+     {
+      "id": "k7",
+      "type": "text",
+      "x": 40,
+      "y": 240,
+      "text": "      role-to-assume: arn:aws:iam::111122223333:role/deploy",
+      "anchor": "start"
+     },
+     {
+      "id": "k8",
+      "type": "text",
+      "x": 40,
+      "y": 270,
+      "text": "      aws-region: ap-south-1",
+      "anchor": "start"
+     },
+     {
+      "id": "s1",
+      "type": "text",
+      "x": 40,
+      "y": 330,
+      "text": "sub: repo:shop@123/api@456:ref:refs/heads/main",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The job asks for permission to request an identity token.",
+     "hot": [
+      "k1",
+      "k2",
+      "k3"
+     ]
+    },
+    {
+     "say": "This action swaps it for AWS credentials of one role.",
+     "hot": [
+      "k5",
+      "k6",
+      "k7",
+      "k8"
+     ]
+    },
+    {
+     "say": "AWS accepts it only if the subject matches your rule. New repositories include numeric IDs in it.",
+     "hot": [
+      "s1"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The rule on the cloud side says: only this project, only its main branch.",
+    "interview": "Never allow a wildcard for the whole organization. Repositories created since mid-July 2026 put immutable owner and repo IDs in `sub`, so old copy-paste trust policies can fail."
+   },
+   "takeaway": "Request id-token: write, assume one role, and restrict trust to one repository and branch.",
+   "interview": {
+    "q": "Your new repository cannot assume the AWS role that works for older ones. Why?",
+    "a": "Check the token's sub claim against the trust policy. Newer repositories include immutable owner and repository IDs in sub, so a policy written for the older format does not match."
+   }
+  }
+ ]
+}

@@ -29,7 +29,8 @@ KINDS = {"sql": "sql", "system-design": "diagram", "machine-learning": "diagram"
          "ai-agents": "diagram", "llmops": "diagram", "mlops": "diagram",
          "langgraph": "code", "pandas": "code", "pyspark": "code", "dsa": "code",
          "statistics": "code", "data-viz": "code", "nlp": "code", "ai-apps": "code", "llm-frameworks": "code",
-         "data-engineering": "diagram", "business-analyst": "diagram", "problem-framing": "diagram", "responsible-ai": "diagram", "dev-tools": "diagram"}
+         "data-engineering": "diagram", "business-analyst": "diagram", "problem-framing": "diagram", "responsible-ai": "diagram", "dev-tools": "diagram",
+         "github": "diagram", "api": "diagram", "aws": "diagram", "gcp": "diagram"}
 RUNS = CONTENT / "_runs"
 MAX_CODE_LINES = 14
 MAX_LINES = 12

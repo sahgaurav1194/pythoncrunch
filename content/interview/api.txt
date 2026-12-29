@@ -1,0 +1,187 @@
+=== 1
+An API is a contract between programs. It says which requests you may send and which answers you get, and it hides how the work is done inside.
+
+A weather app asks a weather service for "today in Pune" and gets data back. The service can change its database or language, and as long as the contract stays, the app keeps working.
+@ api/what-an-api-is
+
+=== 2
+- URLs name things (resources), such as `/orders/42`, not actions.
+- HTTP methods say what to do: GET, POST, PUT, PATCH, DELETE.
+- Status codes report the result.
+- Each request carries everything needed; the server keeps no session between requests.
+- Responses say whether they may be cached.
+
+Most APIs called REST follow these rules but skip hypermedia links, and that is fine to say openly.
+@ api/resources-and-urls
+
+=== 3
+| Method | Safe | Idempotent |
+|---|---|---|
+| GET, HEAD | yes | yes |
+| PUT | no | yes |
+| DELETE | no | yes |
+| POST | no | no |
+| PATCH | no | not guaranteed |
+
+It matters for retries: after a timeout a client may repeat an idempotent request. For POST you need an idempotency key.
+@ api/safe-and-idempotent-methods
+
+=== 4
+- POST creates something under a collection, and the server chooses the ID.
+- PUT replaces the full resource at a known URL. Fields you leave out may be lost.
+- PATCH changes only the fields you send.
+
+For partial updates agree on what `null` means: with JSON Merge Patch it removes the field.
+@ api/put-vs-patch
+
+=== 5
+- 401: the request has no valid login. Signing in or refreshing the token can help.
+- 403: we know who you are, but you are not allowed. Signing in again changes nothing.
+
+For private objects of other users many APIs answer 404, so that they do not confirm that the object exists.
+@ api/status-codes-that-tell-the-truth
+
+=== 6
+Use one format everywhere, for example Problem Details (RFC 9457): `type`, `title`, `status`, `detail`, and your own fields.
+
+- A correct status code: 4xx for the client's mistake, 5xx for yours.
+- A stable, machine-readable code, because texts change.
+- All invalid fields at once.
+- A request ID for support.
+- Never a stack trace, SQL or an internal host name.
+@ api/error-responses-that-help
+
+=== 7
+Offset (`LIMIT 20 OFFSET 100000`) is easy and allows jumping to a page. It gets slow on deep pages, and rows shift when new ones arrive, so users see doubles or gaps.
+
+A cursor remembers the last item and asks for what comes after it, using an index. It is fast at any depth and stable, but you cannot jump to page 57. The sort must be unique, for example by date and ID.
+@ api/pagination-offset-vs-cursor
+
+=== 8
+First change in compatible ways: add optional fields and new endpoints, never rename, remove or change a type. Clients should ignore unknown fields.
+
+If a break is needed, publish a new version (`/v2` is the most visible choice), run both, measure who still uses the old one, announce a date with Deprecation and Sunset headers, help the last clients and then switch it off.
+@ api/versioning-and-breaking-changes
+
+=== 9
+- Session: the server stores the state and the browser has a cookie with a random ID. Easy to end at once. Good for one web app.
+- Token (such as JWT): the client carries signed data and any service can check it without a lookup. Good for several services and mobile apps, but hard to revoke before it expires.
+
+A common mix is a short access token of some minutes plus a refresh token that can be revoked.
+@ api/sessions-vs-tokens
+
+=== 10
+No. A normal JWT is only encoded and signed. Anyone who has it can read the payload, so do not put passwords or private data in it. The signature only proves that nobody changed it.
+
+When checking: verify the signature with a fixed algorithm, `exp`, `iss` and `aud`. Never trust the algorithm named in the token.
+@ api/jwt-inside-and-out
+
+=== 11
+1. The app creates a random verifier and sends its hash with the user to the login server.
+2. The user signs in and agrees there. The app never sees the password.
+3. The browser returns with a short-lived code.
+4. The app swaps the code plus the original verifier for tokens.
+
+Someone who steals the code cannot use it without the verifier. OAuth is about access. OpenID Connect adds an ID token that says who the user is.
+@ api/oauth-and-openid-connect
+
+=== 12
+CORS is enforced by the browser, not by the server. curl does not check it. The page's origin differs from the API's, and the API did not send a header that allows this origin.
+
+Fix it on the API: list the exact allowed origins, methods and headers, and answer the OPTIONS preflight. Do not combine `*` with cookies. CORS is not protection for the API itself; you still need authentication.
+@ api/cors-explained
+
+=== 13
+A signed-in user changes `/invoices/1001` to `/invoices/1002` and sees somebody else's invoice. The API checked who they are but not whether this object is theirs. It is number one in the OWASP API Security Top 10.
+
+Check ownership on every access on the server, best inside the query (`WHERE id = ? AND owner_id = ?`), and write tests with two users. Random IDs make guessing harder but are not a permission check.
+@ api/authorization-and-owasp-api-risks
+
+=== 14
+- Decide the key: user, API key or IP, with different limits for costly endpoints.
+- Algorithm: a token bucket allows short bursts and a steady average.
+- Keep counters in a shared store such as Redis, updated atomically, because there are several servers.
+- Answer 429 with `Retry-After`.
+- Decide what happens if the store is down: let requests through or block them.
+- Do it at the gateway, before expensive work.
+@ api/rate-limiting-an-api
+
+=== 15
+A timeout does not tell you whether the work was done.
+
+- Retry only idempotent requests, or send an idempotency key.
+- Retry on 429, 503 and network errors, not on 400 or 403.
+- Wait longer each time and add random jitter, so clients do not return together.
+- Limit the tries and the total time; respect `Retry-After`.
+- Retry in one layer only: three layers with three tries make 27 calls. A circuit breaker gives a sick service time to recover.
+@ api/timeouts-retries-and-backoff
+
+=== 16
+The client creates a unique key for each payment attempt and sends it with the POST, and again with each retry.
+
+The server stores the key with a unique constraint, in the same transaction as the payment, together with a hash of the request and the response. A repeat gets the stored response. The same key with other data is an error. A request that arrives while the first is still running gets a conflict.
+
+Pass a key on to the payment provider as well, because that call can also be repeated.
+@ api/idempotency-keys
+
+=== 17
+- REST: public APIs and simple resources. Everyone can use it, and HTTP caching works.
+- GraphQL: many screens that need different data from many sources. The price is caching, query cost limits and N+1 problems.
+- gRPC: fast internal calls between services, streaming and generated typed clients. Browsers need a proxy.
+
+A common mix is gRPC inside, REST for partners and perhaps GraphQL for the own app.
+@ api/choosing-an-api-style
+
+=== 18
+A query asks for 50 orders and the customer of each. The orders resolver makes one database query and the customer resolver runs 50 times: 51 queries.
+
+Use a data loader: it collects the IDs during one tick and loads all customers with a single `IN` query, with a cache for that request. Also limit query depth and cost, since a client can ask for a lot in a few lines.
+@ api/graphql-basics
+
+=== 19
+1. Check the signature over the raw body, and the timestamp against replays.
+2. Save the event to a queue or table and answer 2xx within seconds.
+3. Process in the background.
+4. Expect repeats: skip event IDs you have seen.
+5. Expect a wrong order: fetch the current state from the provider if it matters.
+6. Compare with the provider regularly, because deliveries can be lost.
+@ api/webhooks-done-right
+
+=== 20
+- Polling: simple, fine for updates every minute.
+- Server-sent events: the server pushes over normal HTTP and the browser reconnects by itself. Good for notifications and streamed LLM answers.
+- WebSockets: both sides send at any time. Good for chat and games, but you must handle reconnects, scaling and authentication yourself.
+@ api/websockets-vs-server-sent-events
+
+=== 21
+- Unit tests for rules, without a network.
+- API tests against the running app with a real test database: success, invalid input, not signed in, not allowed, not found.
+- Contract tests, so that provider and consumer agree with the OpenAPI file.
+- A few end-to-end tests of the most important path.
+- Load tests before big events, with a target for p95.
+
+Do not forget the case with a second user who must not see the data.
+@ api/testing-an-api-in-layers
+
+=== 22
+1. Scope: which endpoint, which customers, since when? Look at p50 and p95, not the average.
+2. What changed at that time: deployment, data volume, traffic, a dependency?
+3. Open a trace of a slow request: which part takes the time?
+4. Usual causes: N+1 queries, a missing index, waiting for a connection from the pool, a slow outside service without a timeout, a huge response.
+5. Stop the pain first (roll back, limit, cache), then fix the cause.
+6. Compare the numbers and add an alert and a test.
+@ api/case-debug-a-slow-api
+
+=== 23
+A pull request proposes to merge a branch. Colleagues review the difference and automatic checks run before it goes in.
+
+A good one is small, does one thing, explains why, shows how it was tested and links the issue. Review your own diff before you ask others. Small pull requests are reviewed faster and more carefully.
+@ github/pull-requests-end-to-end
+
+=== 24
+- On each pull request: lint, unit tests and API tests with a database service, with caching. These checks are required by a ruleset.
+- On merge to main: build one image, tag it with the commit, scan it and push it to the registry.
+- Deploy that image to staging, run a smoke test, then deploy the same image to production after an approval on the environment.
+- Sign in to the cloud with OIDC, not stored keys. Give the workflow token only the permissions it needs, and pin outside actions to a commit SHA.
+- Rolling back means deploying the previous image.
+@ github/case-design-ci-cd-for-a-small-team

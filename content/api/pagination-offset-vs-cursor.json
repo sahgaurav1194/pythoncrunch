@@ -1,0 +1,266 @@
+{
+ "slug": "pagination-offset-vs-cursor",
+ "part": 1,
+ "order": 4,
+ "title": "Pagination: offset vs cursor",
+ "summary": "Never return an unlimited list. Page numbers are simple but slip when data changes; cursors remember your place.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Offset: count and skip",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 164.0,
+      "y": 103.0,
+      "label": "page 2, limit 3, offset 3",
+      "cols": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8"
+      ],
+      "values": [
+       [
+        10,
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3
+       ]
+      ],
+      "cell": 54
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 230,
+      "text": "skip 3, take 3: orders 7, 6, 5"
+     },
+     {
+      "id": "u",
+      "type": "text",
+      "x": 360,
+      "y": 290,
+      "text": "A new order 11 arrives: everything shifts, and you see 8 again"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Orders are listed newest first.",
+     "hot": [
+      "g"
+     ]
+    },
+    {
+     "say": "Offset 3 skips three rows and takes the next three.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "If a new order arrives between two pages, rows shift. You see one twice.",
+     "hot": [
+      "u"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Page numbers count from the start. If someone adds a row at the top, your place moves.",
+    "interview": "Offset also gets slower with depth, because the database reads and throws away all skipped rows. It is fine for small lists and admin tables with page numbers."
+   },
+   "takeaway": "Offset paging is simple but shows duplicates or gaps when data changes, and deep pages are slow.",
+   "interview": {
+    "q": "Why is OFFSET 1000000 slow even with an index?",
+    "a": "The database must still walk through a million entries before it returns the first row. The cost grows with the offset."
+   }
+  },
+  {
+   "title": "Cursor: remember the last one",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 90,
+      "text": "GET /orders?limit=3",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 126,
+      "text": "-> items 10, 9, 8   next_cursor: \"b3JkZXI6OA\"",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 162,
+      "text": "GET /orders?limit=3&cursor=b3JkZXI6OA",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 198,
+      "text": "-> WHERE id < 8 ORDER BY id DESC LIMIT 3",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The answer includes a bookmark for the last item.",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    },
+    {
+     "say": "The client sends the bookmark back.",
+     "hot": [
+      "k3"
+     ]
+    },
+    {
+     "say": "The server continues after that row, whatever was added on top.",
+     "hot": [
+      "k4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A cursor is a bookmark: continue after the last thing I saw.",
+    "interview": "Sort by a unique, stable key, for example (created_at, id): with only created_at, rows with equal times are lost. Keep the cursor opaque so you can change its content."
+   },
+   "takeaway": "A cursor continues after the last row seen: stable and fast at any depth, but no jumping to page 50.",
+   "interview": {
+    "q": "Which columns do you use for keyset pagination by date?",
+    "a": "The date plus a unique tie-breaker such as id, in the same order as a composite index, comparing both values: (created_at, id) < (last_date, last_id)."
+   }
+  },
+  {
+   "title": "What to return",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 80,
+      "text": "{",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 114,
+      "text": "  \"items\": [ ... ],",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 148,
+      "text": "  \"next_cursor\": \"b3JkZXI6OA\",",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 182,
+      "text": "  \"has_more\": true",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 216,
+      "text": "}",
+      "anchor": "start"
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "A default limit",
+      "x": 110,
+      "y": 310.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "A maximum limit",
+      "x": 360,
+      "y": 310.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Wrap the list",
+      "x": 610,
+      "y": 310.0,
+      "tone": "sage",
+      "w": 205
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Wrap the list in an object, so you can add fields later.",
+     "hot": [
+      "k1",
+      "k2",
+      "c"
+     ]
+    },
+    {
+     "say": "Say whether there is more, and how to get it.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    },
+    {
+     "say": "Set a default page size and a hard maximum.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Give a page, say if there is more, and hand over the bookmark.",
+    "interview": "Avoid an exact total by default: counting millions of rows on every page is expensive. Offer it on request or give an estimate."
+   },
+   "takeaway": "Return an object with items and next_cursor, with a default and a maximum limit.",
+   "interview": {
+    "q": "Offset or cursor pagination: how do you choose?",
+    "a": "Cursor for feeds, exports and large or changing data. Offset for small, mostly static lists where people need page numbers and totals."
+   }
+  }
+ ]
+}

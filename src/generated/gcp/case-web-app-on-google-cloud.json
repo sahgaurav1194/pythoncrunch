@@ -1,0 +1,348 @@
+{
+ "slug": "case-web-app-on-google-cloud",
+ "part": 6,
+ "order": 0,
+ "title": "Case: a web app on Google Cloud",
+ "summary": "\"A shop with customers in India and Europe, a team of four.\" Build a design in layers and explain each choice with a requirement.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The first version",
+   "scene": {
+    "els": [
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Global load balancer",
+      "sub": "CDN, Cloud Armor",
+      "x": 360,
+      "y": 80.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Cloud Run, Mumbai",
+      "x": 360,
+      "y": 190.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Cloud SQL",
+      "sub": "high availability",
+      "x": 110,
+      "y": 310.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Cloud Storage",
+      "sub": "images",
+      "x": 360,
+      "y": 310.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "label": "Pub/Sub",
+      "sub": "emails, stock",
+      "x": 610,
+      "y": 310.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "r",
+      "id": "l>r"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "d",
+      "id": "r>d"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "s",
+      "id": "r>s"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "q",
+      "id": "r>q"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Cloud Run, because four people should not run a cluster.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Cloud SQL with a standby, because orders need transactions.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Images in Cloud Storage behind the CDN.",
+     "hot": [
+      "s",
+      "l"
+     ]
+    },
+    {
+     "say": "Slow work goes through Pub/Sub.",
+     "hot": [
+      "q"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Few parts, all managed, each with a clear job.",
+    "interview": "Say aloud what you do not need yet: no Kubernetes, no Spanner, no second region. Leaving things out is part of the answer."
+   },
+   "takeaway": "Load balancer and CDN, Cloud Run, Cloud SQL with a standby, Storage and Pub/Sub.",
+   "interview": {
+    "q": "Why Cloud Run and not GKE in this case?",
+    "a": "A small team, a few stateless services and changing traffic. Cloud Run removes cluster work and scales to zero, and the same containers can move to GKE later."
+   }
+  },
+  {
+   "title": "Now Europe",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Cloud Run Mumbai",
+      "x": 203,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Cloud Run Frankfurt",
+      "x": 517,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Cloud SQL primary, Mumbai",
+      "x": 203,
+      "y": 220.0,
+      "tone": "sage",
+      "w": 250
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Read replica, Frankfurt",
+      "x": 517,
+      "y": 220.0,
+      "tone": "sage",
+      "w": 250
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Reading is fast. Buying still goes to Mumbai: 120 ms",
+      "x": 360,
+      "y": 330.0,
+      "tone": "yellow",
+      "w": 460
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "d",
+      "id": "a>d"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "r",
+      "id": "b>r"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "r",
+      "id": "d>r",
+      "label": "async"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Put a second Cloud Run in Frankfurt behind the same address.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "Browsing products reads from a replica nearby.",
+     "hot": [
+      "r",
+      "b"
+     ]
+    },
+    {
+     "say": "Orders are still written in Mumbai.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "That costs about a tenth of a second for Europeans. Is that acceptable?",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Open a branch with a copy of the catalogue. Orders are still sent to the main office.",
+    "interview": "Raise data protection here: European customer data may have to stay in Europe. That can decide the design before latency does."
+   },
+   "takeaway": "A second region for reads is easy; writes need one home or a database such as Spanner.",
+   "interview": {
+    "q": "When would you switch this shop to Spanner?",
+    "a": "When it needs strongly consistent writes in several regions or more write throughput than one primary offers, and the business value justifies cost and migration."
+   }
+  },
+  {
+   "title": "Run it",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Terraform + CI",
+      "sub": "no manual clicks",
+      "x": 110,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Alerts",
+      "sub": "errors, latency",
+      "x": 360,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Budget, max instances",
+      "x": 610,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "same in test and prod",
+      "x": 110,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "wake the right person",
+      "x": 360,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "no surprise bill",
+      "x": 610,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Everything in code, with separate projects for test and production.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "Alerts on errors and latency.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "Limits that protect the budget.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A design is only finished when you know how to build it again, watch it and pay for it.",
+    "interview": "Close with recovery: point-in-time restore for SQL, versioned buckets, a rehearsed restore and the two numbers RPO and RTO."
+   },
+   "takeaway": "Finish a design with code, alerts, limits and a tested restore.",
+   "interview": {
+    "q": "What do you add to a design to make it ready for operation?",
+    "a": "Infrastructure as code, separate environments, dashboards and symptom alerts, budgets and quotas, least-privilege service accounts, backups with restore tests and a runbook."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

@@ -24,12 +24,12 @@ export type Level = 'Beginner' | 'Intermediate' | 'Advanced';
 
 export type Group = 'foundations' | 'data' | 'ai' | 'production' | 'frameworks' | 'craft' | 'interview';
 export const GROUPS: { key: Group; title: string; blurb: string; tone?: string }[] = [
-  { key: 'foundations', title: 'Coding foundations', blurb: 'Start here: the language, the database and how big systems fit together.' },
+  { key: 'foundations', title: 'Coding foundations', blurb: 'Start here: the language, the database, APIs and how big systems fit together.' },
   { key: 'data', title: 'Data science and data engineering', blurb: 'Statistics and experiments, charts that explain, and the pipelines, warehouses and streams that feed every model.' },
   { key: 'ai', title: 'AI and machine learning', blurb: 'How models learn and how LLMs work, drawn step by step.' },
-  { key: 'production', title: 'AI in production', blurb: 'Agents, MCP, evals, LLM serving, MLOps and the cloud: what AI/ML and Agentic AI engineer roles ask for.' },
+  { key: 'production', title: 'AI in production and cloud', blurb: 'Agents, MCP, evals, LLM serving, MLOps, AWS and Google Cloud: what AI/ML, Agentic AI and cloud engineer roles ask for.' },
   { key: 'frameworks', title: 'Frameworks, hands-on', blurb: 'Real scikit-learn, PyTorch, Keras, Hugging Face, LangGraph, pandas and PySpark code, run line by line with every value on screen.' },
-  { key: 'craft', title: 'Engineering craft and career', blurb: 'Frame problems, communicate results, ship responsibly, and use Git, packaging, code review and AI coding tools like a pro.' },
+  { key: 'craft', title: 'Engineering craft and career', blurb: 'Frame problems, communicate results, ship responsibly, and use Git, GitHub, packaging, code review and AI coding tools like a pro.' },
   { key: 'interview', title: 'Interview prep', blurb: 'Data structures and algorithms, the ML coding round, then drill questions by role.' },
 ];
 
@@ -76,6 +76,21 @@ export const COURSES: Course[] = [
       { title: 'More case studies', topics: ['Design search autocomplete', 'Design a web crawler', 'Design a notification system', 'Design a distributed key-value store', 'Design a payment system', 'Design file sync like Dropbox', 'Design collaborative editing', 'Design ticket booking', 'Design a real-time leaderboard', 'Design metrics and logging'] },
       { title: 'ML system design', topics: ['A framework for ML design questions', 'Design a recommendation system', 'Design search ranking', 'Design ads click prediction', 'Design a social feed ranking system', 'Design harmful content detection', 'Design visual search'] },
       { title: 'Interview framework', topics: ['A step-by-step framework', 'Clarifying requirements', 'Drawing the high-level design', 'Deep dives and trade-offs'] },
+    ],
+  },
+  {
+    key: 'api', group: 'foundations', icon: 'API', name: 'Papa API', subject: 'API', color: 'var(--lav)', status: 'live',
+    needs: 'Nothing for part 1; basic Python helps later',
+    tagline: 'How programs talk to each other, one request at a time.',
+    blurb: 'Watch requests, status codes and tokens travel between client and server. Then design REST APIs that last, handle retries and payments safely, and compare GraphQL, gRPC and webhooks.',
+    outline: [
+      { title: 'APIs from zero', topics: ['What an API is', 'Anatomy of an HTTP request', 'Status codes that tell the truth', 'JSON: the shape of the data', 'Calling an API from the terminal and Python'] },
+      { title: 'REST design', topics: ['Resources and URLs', 'Safe and idempotent methods', 'PUT vs PATCH', 'Filtering, sorting and choosing fields', 'Pagination: offset vs cursor', 'Error responses that help', 'Versioning and breaking changes'] },
+      { title: 'API security', topics: ['API keys and basic auth', 'Sessions vs tokens', 'Inside a JWT', 'OAuth 2.0 and OpenID Connect', 'CORS explained', 'Object-level access and the OWASP API risks'] },
+      { title: 'Reliability', topics: ['Rate limiting', 'Timeouts, retries and backoff', 'Idempotency keys', 'HTTP caching and ETags', 'Long-running work: 202 and polling'] },
+      { title: 'Beyond REST', topics: ['GraphQL basics', 'gRPC and Protocol Buffers', 'Webhooks done right', 'WebSockets and server-sent events', 'Choosing an API style'] },
+      { title: 'Shipping and running APIs', topics: ['OpenAPI: contract first', 'Testing an API', 'API gateways', 'Monitoring an API'] },
+      { title: 'Interview cases', topics: ['Case: design a payments API', 'Case: debug a slow API'] },
     ],
   },
   {
@@ -218,6 +233,37 @@ export const COURSES: Course[] = [
       { title: 'Monitoring and retraining', topics: ['Data drift and concept drift', 'Monitoring a live model', 'Retraining triggers', 'Batch, online and streaming inference'] },
       { title: 'Cloud ML', topics: ['AWS SageMaker', 'Amazon Bedrock', 'Azure OpenAI and Azure ML', 'Google Vertex AI', 'Databricks', 'Picking a cloud service', 'The AWS ML Engineer exam map', 'Cutting ML infrastructure cost'] },
       { title: 'Interview questions', topics: ['Design an ML platform', 'Debug a model that broke in production'] },
+    ],
+  },
+  {
+    key: 'aws', group: 'production', icon: 'AWS', name: 'Papa AWS', subject: 'AWS', color: 'var(--yellow-soft)', status: 'live',
+    needs: 'Nothing; Papa API helps with serverless',
+    tagline: 'The AWS services teams really use, drawn box by box.',
+    blurb: 'From regions and IAM to EC2, Lambda, S3, databases, networks and events. Each lesson shows how the pieces connect, what they cost and what interviews and the SAA-C03 exam ask.',
+    outline: [
+      { title: 'Cloud basics', topics: ['What the cloud is', 'Regions and Availability Zones', 'Your account, the Free plan and budgets', 'Console, CLI and SDK', 'The shared responsibility model'] },
+      { title: 'IAM', topics: ['Users, groups and roles', 'Reading an IAM policy', 'How AWS decides: allow or deny', 'Assuming roles and many accounts'] },
+      { title: 'Compute', topics: ['EC2: virtual machines', 'Paying less for compute', 'Load balancing and auto scaling', 'Lambda: functions without servers', 'Containers: ECS, EKS and Fargate', 'Picking compute: EC2, containers or Lambda'] },
+      { title: 'Storage and databases', topics: ['S3: buckets and objects', 'S3 storage classes and lifecycle', 'Keeping S3 private', 'EBS, EFS or S3', 'RDS and Aurora', 'DynamoDB basics'] },
+      { title: 'Networking', topics: ['VPC and subnets', 'Security groups vs network ACLs', 'Internet gateway, NAT and VPC endpoints', 'Route 53 and CloudFront'] },
+      { title: 'Serverless and events', topics: ['A serverless API: API Gateway + Lambda', 'SQS and SNS', 'EventBridge and Step Functions'] },
+      { title: 'Operating AWS', topics: ['CloudWatch and CloudTrail', 'CloudFormation, CDK and Terraform', 'KMS and Secrets Manager', 'Keeping the AWS bill under control', 'Backup and disaster recovery'] },
+      { title: 'Cases and exam map', topics: ['Case: a highly available web app', 'Case: a serverless picture service', 'The Solutions Architect Associate exam map'] },
+    ],
+  },
+  {
+    key: 'gcp', group: 'production', icon: 'GCP', name: 'Papa GCP', subject: 'GCP', color: 'var(--sky)', status: 'live',
+    needs: 'Nothing; Papa AWS helps you compare',
+    tagline: 'Google Cloud, from your first project to BigQuery and Cloud Run.',
+    blurb: 'See projects and IAM, Compute Engine, Cloud Run and GKE, storage and databases, BigQuery costs, Pub/Sub and global networks as moving pictures, with AWS comparisons and exam tips.',
+    outline: [
+      { title: 'Google Cloud basics', topics: ['What Google Cloud is good at', 'Organization, folders and projects', 'Billing, free tier and budgets', 'gcloud, the console and Cloud Shell'] },
+      { title: 'IAM and identities', topics: ['IAM: who, what, where', 'Service accounts', 'Workload Identity Federation'] },
+      { title: 'Compute', topics: ['Compute Engine: virtual machines', 'Managed instance groups', 'Cloud Run: containers without servers', 'Functions, Eventarc and Cloud Run jobs', 'GKE: Autopilot or Standard'] },
+      { title: 'Storage, databases and data', topics: ['Cloud Storage: buckets and classes', 'Cloud SQL, AlloyDB and Spanner', 'Firestore and Bigtable', 'BigQuery: how it works', 'BigQuery cost and good habits', 'Pub/Sub: messages between systems'] },
+      { title: 'Networking', topics: ['A global network', 'Firewall rules', 'Load balancing and Cloud CDN', 'Cloud NAT and private access'] },
+      { title: 'Operating Google Cloud', topics: ['Logging, monitoring and audit logs', 'Cloud Build and Artifact Registry', 'Terraform, Secret Manager and Cloud KMS', 'Agent Platform: AI on Google Cloud'] },
+      { title: 'Cases and exam map', topics: ['Case: a web app on Google Cloud', 'Case: a streaming analytics pipeline', 'The Associate Cloud Engineer exam map'] },
     ],
   },
   {
@@ -378,6 +424,21 @@ export const COURSES: Course[] = [
     ],
   },
   {
+    key: 'github', group: 'craft', icon: 'GH', name: 'Papa GitHub', subject: 'GitHub', color: 'var(--peach)', status: 'live',
+    needs: 'A little Git (Papa Dev Tools part 1)',
+    tagline: 'GitHub, from your first repository to safe automatic deployments.',
+    blurb: 'Follow a change from issue to pull request to release, protect the main branch, automate tests and deployments with GitHub Actions, and keep secrets and dependencies safe.',
+    outline: [
+      { title: 'GitHub from zero', topics: ['Git vs GitHub', 'Repositories and their key files', 'Markdown that people read', 'The GitHub flow', 'Signing in: SSH, tokens and gh'] },
+      { title: 'Working together', topics: ['Issues, labels and templates', 'Pull requests, end to end', 'Code review and CODEOWNERS', 'Planning work with Projects', 'Forks and contributing to open source'] },
+      { title: 'Protecting code', topics: ['Protecting main with rules', 'Merge, squash, rebase and the merge queue', 'Roles, teams and organizations', 'Releases, tags and versions'] },
+      { title: 'GitHub Actions', topics: ['How GitHub Actions works', 'Triggers: when a workflow runs', 'Secrets, variables and GITHUB_TOKEN', 'Matrix, cache and artifacts', 'Reusable workflows and composite actions', 'Deploying with environments and OIDC', 'Debugging a failing workflow'] },
+      { title: 'Security', topics: ['Leaked secrets: prevent and respond', 'Dependabot and safe dependencies', 'Code scanning and safer Actions'] },
+      { title: 'Beyond the repository', topics: ['Pages, Packages and Codespaces', 'Copilot and coding agents on GitHub', 'The GitHub API and webhooks'] },
+      { title: 'Interview cases', topics: ['Case: a secret was pushed to GitHub', 'Case: design CI/CD for a small team'] },
+    ],
+  },
+  {
     key: 'dev-tools', group: 'craft', icon: 'git', name: 'Papa Dev Tools', subject: 'Dev Tools', color: 'var(--lav)', status: 'live',
     needs: 'Python basics',
     tagline: 'Git, packaging, code review and OS basics, one command at a time.',
@@ -424,7 +485,7 @@ export const COURSES: Course[] = [
 
 // ---- Levels, "Start here" courses, card pictures, one-line descriptions and overlaps (review fixes 11 and 12) ----
 const LEVELS: Record<Level, string[]> = {
-  Beginner: ['python', 'sql', 'statistics', 'data-viz', 'business-analyst', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools'],
+  Beginner: ['python', 'sql', 'statistics', 'data-viz', 'business-analyst', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools', 'github', 'api', 'aws', 'gcp'],
   Intermediate: ['system-design', 'data-engineering', 'ai-agents', 'ai-apps', 'mlops', 'pytorch', 'keras', 'hugging-face', 'langgraph', 'pyspark', 'nlp', 'llm-frameworks', 'responsible-ai', 'dsa'],
   Advanced: ['llmops', 'ml-coding'],
 };
@@ -433,7 +494,7 @@ const PICS: Record<string, string> = {
   python: '🐍', sql: '🗃️', 'system-design': '🏗️', statistics: '📊', 'data-viz': '📈', 'data-engineering': '🚰',
   'machine-learning': '🤖', 'generative-ai': '✨', 'ai-agents': '🕵️', llmops: '📟', mlops: '🚢', 'ai-apps': '🧩',
   'scikit-learn': '🔬', pytorch: '🔥', keras: '🧱', 'hugging-face': '🤗', langgraph: '🕸️', pandas: '🐼', pyspark: '⚡',
-  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'business-analyst': '📋', 'responsible-ai': '⚖️', 'dev-tools': '🔧', dsa: '🧮', 'ml-coding': '⌨️',
+  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'business-analyst': '📋', 'responsible-ai': '⚖️', 'dev-tools': '🔧', github: '🐙', api: '🔌', aws: '☁️', gcp: '🌐', dsa: '🧮', 'ml-coding': '⌨️',
 };
 const SHORT: Record<string, string> = {
   python: 'See what your code does in memory, line by line.',
@@ -461,6 +522,10 @@ const SHORT: Record<string, string> = {
   'business-analyst': 'Requirements, KPIs, Excel and Power BI dashboards.',
   'responsible-ai': 'Bias, harms, privacy and shipping AI responsibly.',
   'dev-tools': 'Git, packaging, code review and AI coding tools.',
+  github: 'Pull requests, reviews, Actions and safe deployments.',
+  api: 'REST, tokens, retries, GraphQL and webhooks, drawn.',
+  aws: 'IAM, EC2, Lambda, S3 and VPC, box by box.',
+  gcp: 'Projects, Cloud Run, BigQuery and Pub/Sub, drawn.',
   dsa: 'Coding-round patterns in real Python.',
   'ml-coding': 'Write the classic models from scratch in NumPy.',
 };
@@ -477,6 +542,31 @@ const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = 
     5: { key: 'pandas', note: 'Outgrowing Excel? The same lookups, pivots and cleaning in Papa pandas.' },
     6: { key: 'data-viz', note: 'Chart choice and colour go deeper in Papa Data Visualization.' },
     8: { key: 'problem-framing', note: 'Data storytelling and presenting to leaders: Papa Problem Framing.' },
+  },
+  'dev-tools': {
+    0: { key: 'github', note: 'Pull requests, reviews and branch rules on GitHub: Papa GitHub.' },
+    2: { key: 'github', note: 'GitHub Actions gets a whole part in Papa GitHub.' },
+  },
+  github: {
+    0: { key: 'dev-tools', note: 'New to Git itself? Papa Dev Tools part 1 animates commits, branches and merges.' },
+    3: { key: 'mlops', note: 'Pipelines that also test data and models: Papa MLOps.' },
+  },
+  api: {
+    1: { key: 'ai-apps', note: 'Write a real API in FastAPI, line by line, in Papa AI Apps.' },
+    3: { key: 'system-design', note: 'Caches, queues and rate limiters at scale: Papa System Design.' },
+    5: { key: 'aws', note: 'API Gateway with Lambda, drawn in Papa AWS.' },
+  },
+  aws: {
+    2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: Papa MLOps.' },
+    3: { key: 'sql', note: 'The SQL to use on those databases: Papa SQL.' },
+    5: { key: 'api', note: 'What a good API looks like: Papa API.' },
+    7: { key: 'system-design', note: 'More design cases without a vendor: Papa System Design.' },
+  },
+  gcp: {
+    0: { key: 'aws', note: 'Compare with the same ideas in Papa AWS.' },
+    2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: Papa MLOps.' },
+    3: { key: 'data-engineering', note: 'Warehouses, streams and pipelines in depth: Papa Data Engineering.' },
+    5: { key: 'mlops', note: 'Training and serving models on Vertex AI (now Agent Platform): Papa MLOps.' },
   },
   llmops: { 0: { key: 'generative-ai', note: 'Papa Generative AI part 6 is the short intro to evals and guardrails.' } },
 };

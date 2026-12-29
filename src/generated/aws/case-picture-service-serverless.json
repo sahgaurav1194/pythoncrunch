@@ -1,0 +1,327 @@
+{
+ "slug": "case-picture-service-serverless",
+ "part": 7,
+ "order": 1,
+ "title": "Case: a serverless picture service",
+ "summary": "Users upload photos and the system creates thumbnails. A small task that shows events, idempotency, failure handling and cost.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The flow",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "label": "Browser",
+      "sub": "presigned upload",
+      "x": 106,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 195
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "S3: originals",
+      "x": 360,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 195
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "label": "SQS queue",
+      "x": 614,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 195
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "s",
+      "id": "u>s"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "q",
+      "id": "s>q"
+     },
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Lambda",
+      "sub": "make thumbnail",
+      "x": 106,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 195
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "S3: thumbnails",
+      "x": 360,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 195
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "DynamoDB",
+      "sub": "photo status",
+      "x": 614,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 195
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "t",
+      "id": "l>t"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "l",
+      "id": "q>l"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The browser uploads directly to S3.",
+     "hot": [
+      "u",
+      "s",
+      "u>s"
+     ]
+    },
+    {
+     "say": "S3 sends an event to a queue.",
+     "hot": [
+      "q",
+      "s>q"
+     ]
+    },
+    {
+     "say": "Lambda takes it and makes the small picture.",
+     "hot": [
+      "l",
+      "q>l"
+     ]
+    },
+    {
+     "say": "It saves the result and marks the photo as ready.",
+     "hot": [
+      "t",
+      "d",
+      "l>t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Drop off the photo, a note goes in the tray, a worker makes the copy and ticks the list.",
+    "interview": "S3 can call Lambda directly. The queue between them buys a buffer, controlled concurrency and a dead-letter queue, for very little money."
+   },
+   "takeaway": "Presigned upload, S3 event, queue, Lambda, result in S3 and status in DynamoDB.",
+   "interview": {
+    "q": "Why put SQS between S3 and Lambda?",
+    "a": "It buffers bursts, lets you cap concurrency and batch work, retries with visibility timeouts and keeps failed messages in a dead-letter queue instead of losing them."
+   }
+  },
+  {
+   "title": "Traps",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Thumbnail goes to the same bucket",
+      "x": 190.0,
+      "y": 105,
+      "tone": "red",
+      "w": 270
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Same event twice",
+      "x": 190.0,
+      "y": 200,
+      "tone": "red",
+      "w": 270
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "A broken picture",
+      "x": 190.0,
+      "y": 295,
+      "tone": "red",
+      "w": 270
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "Endless loop: use two buckets",
+      "x": 540.0,
+      "y": 105,
+      "tone": "sage",
+      "w": 250
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "Same key: just overwrite",
+      "x": 540.0,
+      "y": 200,
+      "tone": "sage",
+      "w": 250
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "3 tries, then dead-letter",
+      "x": 540.0,
+      "y": 295,
+      "tone": "sage",
+      "w": 250
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Writing into the same bucket triggers the function again, forever.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "A repeated event must not harm: the same input gives the same output key.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "A file that cannot be read must not block the rest.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Do not let the machine feed itself, and do not let one bad photo stop the line.",
+    "interview": "The endless loop is a famous way to get a large bill overnight. Lambda detects some recursive loops today, but separate buckets are the real fix."
+   },
+   "takeaway": "Use separate buckets, deterministic output keys and a dead-letter queue.",
+   "interview": {
+    "q": "How can a thumbnail function create an endless loop?",
+    "a": "If it writes its output to the bucket and prefix that triggers it, each output is a new event. Use another bucket or a prefix filter, and an alarm on concurrency."
+   }
+  },
+  {
+   "title": "Does serverless fit?",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 210,
+      "y": 70,
+      "w": 300,
+      "label": "Share of time the work is busy",
+      "items": [
+       [
+        "weekday",
+        12
+       ],
+       [
+        "weekend",
+        3
+       ],
+       [
+        "night",
+        0
+       ]
+      ]
+     },
+     {
+      "id": "y",
+      "type": "box",
+      "label": "Spiky, small, independent: yes",
+      "x": 178,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "n",
+      "type": "box",
+      "label": "Steady, all day: compare Fargate",
+      "x": 542,
+      "y": 260.0,
+      "tone": "yellow",
+      "w": 300
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Photos arrive in bursts, and most of the time nothing happens.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Paying per run is ideal for that.",
+     "hot": [
+      "y"
+     ]
+    },
+    {
+     "say": "With a constant stream, compare the price of containers.",
+     "hot": [
+      "n"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the worker is needed only now and then, pay per job. If all day long, hire someone.",
+    "interview": "Do the sum aloud: 100,000 pictures a month, one second at 1 GB, is 100,000 GB-seconds, well inside Lambda's always-free monthly amount."
+   },
+   "takeaway": "Serverless fits bursty, independent jobs; recalculate if the load becomes constant.",
+   "interview": {
+    "q": "How do you estimate Lambda cost in an interview?",
+    "a": "Invocations times duration times memory gives GB-seconds; multiply by the price and add the request charge. State your assumptions and compare with an always-on container."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

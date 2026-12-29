@@ -1,6 +1,6 @@
 # PapaCode
 
-**Free, animated coding and interview-prep courses at [papacode.dev](https://papacode.dev).** 26 "Papa ___" courses (Python, SQL, System Design, Machine Learning, Generative AI, AI Agents, PyTorch, pandas, DSA and more), 780+ short lessons and 595 interview questions. Every step shows the code, what happens in memory and the output, then a **Takeaway** and an **Interview angle**.
+**Free, animated coding and interview-prep courses at [papacode.dev](https://papacode.dev).** 31 "Papa ___" courses (Python, SQL, System Design, APIs, AWS, Google Cloud, GitHub, Machine Learning, Generative AI, AI Agents, PyTorch, pandas, DSA and more), 1,190 short lessons and 836 interview questions. Every step shows the code, what happens in memory and the output, then a **Takeaway** and an **Interview angle**.
 
 <p align="center"><img src="docs/img/lesson-player.gif" width="800" alt="A Papa Python lesson stepping through code: the memory view shows two names pointing at list objects"></p>
 
