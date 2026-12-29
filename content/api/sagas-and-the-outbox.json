@@ -1,0 +1,346 @@
+{
+ "slug": "sagas-and-the-outbox",
+ "part": 4,
+ "order": 7,
+ "title": "Sagas and the outbox: changes across services",
+ "summary": "An order touches stock, payment and delivery, each with its own database. There is no common transaction, so you need a plan for failure in the middle.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Steps and their opposites",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Reserve stock",
+      "x": 110,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Take payment",
+      "x": 360,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Book delivery",
+      "x": 610,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "Release stock",
+      "x": 110,
+      "y": 260.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "Refund",
+      "x": 360,
+      "y": 260.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "fails here",
+      "x": 610,
+      "y": 260.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     },
+     {
+      "type": "edge",
+      "from": "c2",
+      "to": "b2",
+      "id": "c2>b2"
+     },
+     {
+      "type": "edge",
+      "from": "b2",
+      "to": "a2",
+      "id": "b2>a2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Do one step after the other.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "a>b",
+      "b>c"
+     ]
+    },
+    {
+     "say": "The delivery fails.",
+     "hot": [
+      "c2",
+      "c>c2"
+     ]
+    },
+    {
+     "say": "Now run the opposites backwards: refund, then release.",
+     "hot": [
+      "b2",
+      "a2",
+      "c2>b2",
+      "b2>a2"
+     ]
+    },
+    {
+     "say": "At the end the order is cleanly cancelled.",
+     "hot": [
+      "a2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the third step fails, walk back the way you came.",
+    "interview": "The opposite is not an undo: a refund is visible on the statement. So put steps that cannot be reversed, such as sending an email, at the end."
+   },
+   "takeaway": "A saga is a chain of local steps, each with a compensating action.",
+   "interview": {
+    "q": "What is a saga?",
+    "a": "A business process across services made of local transactions. If one fails, earlier ones are compensated in reverse order, instead of using a distributed lock or two-phase commit."
+   }
+  },
+  {
+   "title": "The lost message",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Save order",
+      "x": 110,
+      "y": 110.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Crash",
+      "x": 360,
+      "y": 110.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Send event",
+      "x": 610,
+      "y": 110.0,
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Same transaction:",
+      "sub": "order + outbox row",
+      "x": 178,
+      "y": 270.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "A relay sends",
+      "sub": "rows from the outbox",
+      "x": 542,
+      "y": 270.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "e",
+      "id": "d>e"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The order is saved, then the server dies. The event is never sent.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "The warehouse never hears of it.",
+     "set": {
+      "c": {
+       "dim": true
+      }
+     },
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "Instead, write the event into a table in the same transaction.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "A small program reads the table and sends the events.",
+     "hot": [
+      "e",
+      "d>e"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Write the letter into your own diary first. Someone else brings it to the post later.",
+    "interview": "The relay can crash after sending and send again, so consumers must handle duplicates. Reading the database log (change data capture) is another way."
+   },
+   "takeaway": "Outbox: save data and event in one transaction, and send the event afterwards.",
+   "interview": {
+    "q": "Which problem does the outbox pattern solve?",
+    "a": "The dual write: saving to a database and publishing a message are two systems, and a crash between them loses one. The outbox makes both one local transaction."
+   }
+  },
+  {
+   "title": "Conductor or dancers",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Orchestration",
+      "sub": "one service gives orders",
+      "x": 178,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Choreography",
+      "sub": "each reacts to events",
+      "x": 542,
+      "y": 130.0,
+      "tone": "lav",
+      "w": 300
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "easy to see and to fix",
+      "x": 178,
+      "y": 280.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "loose, but hard to follow",
+      "x": 542,
+      "y": 280.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "An orchestrator knows all steps and calls them.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "In choreography nobody knows the whole. Each service reacts.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "For more than three or four steps, choose the first.",
+     "hot": [
+      "a"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An orchestra with a conductor, or a dance where each one follows the other.",
+    "interview": "Tools such as Temporal or AWS Step Functions store the state of the process, retry steps and show where it stands. That beats a home-made state table."
+   },
+   "takeaway": "Orchestration is easier to follow; choreography couples less but hides the flow.",
+   "interview": {
+    "q": "Orchestration or choreography?",
+    "a": "Orchestration for longer processes with clear business meaning, since state and errors are in one place. Choreography for simple reactions where services should not know each other."
+   }
+  }
+ ]
+}

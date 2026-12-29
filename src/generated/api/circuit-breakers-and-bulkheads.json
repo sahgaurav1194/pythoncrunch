@@ -1,0 +1,335 @@
+{
+ "slug": "circuit-breakers-and-bulkheads",
+ "part": 4,
+ "order": 5,
+ "title": "Circuit breakers and bulkheads",
+ "summary": "When a service you depend on is ill, stop calling it for a while. And make sure one ill service cannot use up all your workers.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Three states",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Closed",
+      "sub": "calls go through",
+      "x": 110,
+      "y": 160.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Open",
+      "sub": "fail at once",
+      "x": 360,
+      "y": 160.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Half open",
+      "sub": "one test call",
+      "x": 610,
+      "y": 160.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "a",
+      "id": "c>a",
+      "label": "works again"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 290,
+      "text": "10 failures in a row open it"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Normally the breaker is closed and calls pass.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "After many failures it opens. Calls fail at once, without waiting.",
+     "hot": [
+      "b",
+      "a>b",
+      "t"
+     ]
+    },
+    {
+     "say": "After a pause it lets one call through as a test.",
+     "hot": [
+      "c",
+      "b>c"
+     ]
+    },
+    {
+     "say": "If that works, everything runs again.",
+     "hot": [
+      "c>a",
+      "a"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Like the fuse at home. It goes off before the house burns.",
+    "interview": "Count timeouts and 5xx, not 4xx: those are the caller's fault. Failing in one millisecond instead of thirty seconds is what saves your own service."
+   },
+   "takeaway": "A circuit breaker stops calls to an ill service and tests later if it is back.",
+   "interview": {
+    "q": "What problem does a circuit breaker solve?",
+    "a": "Without it, callers wait for timeouts, their threads fill up and the failure spreads. The breaker fails fast and gives the ill service time to recover."
+   }
+  },
+  {
+   "title": "Separate the compartments",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Your API: 100 workers",
+      "x": 360,
+      "y": 100.0,
+      "tone": "lav",
+      "w": 420
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Payments",
+      "sub": "max 40",
+      "x": 110,
+      "y": 220.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Reviews",
+      "sub": "max 20",
+      "x": 360,
+      "y": 220.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Everything else",
+      "sub": "40",
+      "x": 610,
+      "y": 220.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "label": "Reviews hang: only 20 are stuck",
+      "x": 360,
+      "y": 330.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "a",
+      "id": "s>a"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "b",
+      "id": "s>b"
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "c",
+      "id": "s>c"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "x",
+      "id": "b>x"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Without limits, a slow review service takes all workers.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "Give each dependency its own maximum.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "Now a hanging service blocks only its own part.",
+     "hot": [
+      "x",
+      "b>x"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A ship has walls inside. One hole does not sink it.",
+    "interview": "It can be a semaphore per dependency, a separate pool or a separate deployment. For very important customers, whole cells separate groups of users."
+   },
+   "takeaway": "Bulkheads limit how much of your capacity one dependency can occupy.",
+   "interview": {
+    "q": "What is the bulkhead pattern?",
+    "a": "Resources such as threads or connections are divided per dependency or client group, so a problem in one cannot use up everything and take down the rest."
+   }
+  },
+  {
+   "title": "What do you show instead?",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Reviews are down",
+      "x": 200.0,
+      "y": 105,
+      "tone": "red",
+      "w": 280
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Recommendations are down",
+      "x": 200.0,
+      "y": 200,
+      "tone": "red",
+      "w": 280
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Payment is down",
+      "x": 200.0,
+      "y": 295,
+      "tone": "red",
+      "w": 280
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "page without stars",
+      "x": 540.0,
+      "y": 105,
+      "tone": "sage",
+      "w": 280
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "bestsellers from the cache",
+      "x": 540.0,
+      "y": 200,
+      "tone": "sage",
+      "w": 280
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "say so, and keep the cart",
+      "x": 540.0,
+      "y": 295,
+      "tone": "sage",
+      "w": 280
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The page works without reviews.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "Old data is often good enough.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "For payment there is no replacement. Be honest and lose nothing.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "No milk? Then coffee without milk, and not a closed café.",
+    "interview": "Decide with the product team what is essential. Test the fallback regularly, because code that runs only in a disaster is usually broken in a disaster."
+   },
+   "takeaway": "Plan a fallback for each dependency, and be honest where none is possible.",
+   "interview": {
+    "q": "What is graceful degradation?",
+    "a": "The system keeps its main function when parts fail, for example by showing cached or fewer data, instead of returning an error for the entire page."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

@@ -185,3 +185,95 @@ A good one is small, does one thing, explains why, shows how it was tested and l
 - Sign in to the cloud with OIDC, not stored keys. Give the workflow token only the permissions it needs, and pin outside actions to a commit SHA.
 - Rolling back means deploying the previous image.
 @ github/case-design-ci-cd-for-a-small-team
+
+=== 25
+- A short timeout, so that requests do not pile up
+- Few retries with growing, random pauses
+- A circuit breaker that stops calling for a while after many errors
+- A separate, limited pool for each partner, so that one cannot use up all threads
+- A fallback: an old value, a reduced page or "we will do it later" through a queue
+
+Without this, one slow partner makes the entire API slow, although nothing in your own code is broken.
+@ api/circuit-breakers-and-bulkheads
+
+=== 26
+Use the outbox pattern. In one database transaction, write the order and a row in an outbox table. A separate worker reads the outbox and publishes the events, and marks them as sent.
+
+If the worker crashes, it sends again. So an event can arrive twice, and consumers must recognise it by its ID.
+
+For steps over several services, a saga adds a compensating action for each step, such as refunding a payment.
+@ api/sagas-and-the-outbox
+
+=== 27
+Use a token bucket for each key: it refills steadily and allows short bursts. Keep the buckets in a shared store such as Redis or Valkey, and update them in one atomic script.
+
+- Answer with 429 and Retry-After.
+- Decide what happens if the store is down: let requests pass for normal reads, refuse for login or payments.
+- For very high load, let each server count a small share locally and compare now and then. That is a little less exact.
+@ api/case-design-a-rate-limiter
+
+=== 28
+- **Mutual TLS**: both sides show a certificate. Often a service mesh does it.
+- **OAuth client credentials**: the service gets a short-lived token with narrow scopes.
+- **Signed requests**: each request carries a signature with a timestamp, as in webhooks.
+- In the cloud, the platform's own workload identity replaces stored secrets.
+
+"It comes from our internal network" is not a proof. Check identity and permission in each service.
+@ api/mutual-tls-and-signed-requests
+
+=== 29
+- Offer tasks ("find free tables") and not twenty small endpoints that must be combined.
+- Describe each field, with units and examples. The description is what the model reads.
+- Return little: names and IDs, not 200 fields.
+- Error messages say what to do next.
+- Dangerous actions need idempotency keys, narrow scopes and confirmation.
+
+MCP is a common way to offer these tools. Security stays in the API: an agent may be tricked by a text that it reads.
+@ api/apis-for-ai-agents
+
+=== 30
+1. Load test with realistic requests, and find the first thing that breaks.
+2. Most often it is the database: missing indexes, N+1 queries, too many connections.
+3. Cache what is read often. Move slow work to a queue.
+4. Keep servers stateless and add more of them.
+5. Protect yourself: rate limits, shedding load by importance.
+6. Test again, above the expected peak, and check the limits of partners.
+@ api/tuning-api-performance
+
+=== 31
+- Find out who calls it, by key or client.
+- Give a date with enough time, and a guide that shows old and new side by side.
+- Send Deprecation and Sunset headers, and write to the owners.
+- Watch the traffic fall. Call the last ones personally.
+- Do short planned outages before the end, so that forgotten users wake up.
+- Then return 410 with a link.
+@ api/lifecycle-and-api-inventory
+
+=== 32
+- Never put a pull request title or branch name directly into a `run` line. Pass it as an environment variable.
+- Pin other people's actions to a full commit SHA.
+- Give `GITHUB_TOKEN` read rights only, and more per job.
+- Use OIDC instead of stored cloud keys.
+- Do not run code from forks in jobs that see secrets.
+- Do not use self-hosted runners for public repositories.
+- Require a review for deployments to production.
+@ github/script-injection-in-workflows
+
+=== 33
+- **Merge commit** keeps all commits and shows where the branch joined.
+- **Squash** makes one commit from a pull request: a tidy main that is easy to revert.
+- **Rebase** puts the commits in a row without a merge commit.
+
+Many teams choose squash. Never rebase a branch that others are using, since it rewrites its commits. A busy repository adds a merge queue, which tests changes together before they reach main.
+@ github/merge-methods-and-merge-queue
+
+=== 34
+Revoke or rotate the key at once. Bots find it within minutes, and copies remain even after the commit is gone.
+
+1. Revoke the key and issue a new one.
+2. Check the logs for use by strangers.
+3. Clean the history if it is worth it, and inform the team.
+4. Prevent the next one: push protection, short-lived credentials, a secret store.
+
+Tell people early. Nobody should be punished for reporting it.
+@ github/case-a-secret-was-pushed

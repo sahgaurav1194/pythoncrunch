@@ -1,0 +1,289 @@
+{
+ "slug": "lambda-in-depth",
+ "part": 2,
+ "order": 6,
+ "title": "Lambda in depth: cold starts, concurrency, networks",
+ "summary": "Lambda is easy to start with. At scale you need to know how copies start, what limits them and what happens near a database.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Cold and warm",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 230,
+      "y": 90,
+      "w": 270,
+      "label": "Time of one call in ms (an example)",
+      "items": [
+       [
+        "cold, big package",
+        1900
+       ],
+       [
+        "cold, small",
+        420
+       ],
+       [
+        "cold, SnapStart",
+        250
+       ],
+       [
+        "warm",
+        25
+       ]
+      ]
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Load models and connections outside the handler",
+      "x": 360,
+      "y": 310.0,
+      "tone": "yellow",
+      "w": 420
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The first call starts a new copy: a cold start.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "A small package starts faster.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "The next call reuses the warm copy.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "What you prepare outside the handler is kept for later calls.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A cold engine needs a moment, and a warm one starts at once.",
+    "interview": "Measure how many calls are cold: often under one percent. Pay for provisioned concurrency only where a person waits and the slow tail really hurts."
+   },
+   "takeaway": "A cold start prepares a new copy; small packages and SnapStart shorten it.",
+   "interview": {
+    "q": "How do you reduce Lambda cold starts?",
+    "a": "Smaller packages, fewer imports, more memory for more CPU, SnapStart for supported runtimes, and provisioned concurrency for steady, latency-critical paths."
+   }
+  },
+  {
+   "title": "One copy per open request",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "100 calls/s x 0.5 s each",
+      "x": 178,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "50 copies at the same time",
+      "x": 542,
+      "y": 100.0,
+      "tone": "lav",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Reserved: at most 20",
+      "sub": "protects the database",
+      "x": 178,
+      "y": 230.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Provisioned: 20 are warm",
+      "sub": "costs all the time",
+      "x": 542,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "Over the limit: 429, throttled",
+      "x": 360,
+      "y": 340.0,
+      "tone": "red",
+      "w": 420
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Rate times duration is the number of copies.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "The account has a limit for all functions together.",
+     "hot": [
+      "e"
+     ]
+    },
+    {
+     "say": "Reserved sets a part aside, and is also a maximum.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "Provisioned keeps some warm.",
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A bank opens a new counter for each customer, until all counters are used.",
+    "interview": "One busy function can take the entire account limit and stop the others. Reserve capacity for the critical ones, and cap those that hit a small database."
+   },
+   "takeaway": "Concurrency = requests per second x duration; reserved caps it, provisioned warms it.",
+   "interview": {
+    "q": "200 requests per second at 300 ms each: how many concurrent executions?",
+    "a": "200 x 0.3 = 60. Compare it with the account limit, and with what your database can take."
+   }
+  },
+  {
+   "title": "Near the database",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "500 copies",
+      "x": 110,
+      "y": 110.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "RDS Proxy",
+      "sub": "shares 40",
+      "x": 360,
+      "y": 110.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Database",
+      "x": 610,
+      "y": 110.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "In a VPC: no internet",
+      "sub": "without NAT or endpoint",
+      "x": 178,
+      "y": 250.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "DynamoDB: no VPC needed",
+      "x": 542,
+      "y": 250.0,
+      "tone": "sage",
+      "w": 300
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each copy would open its own connection, too many for a database.",
+     "hot": [
+      "a",
+      "c"
+     ]
+    },
+    {
+     "say": "A proxy shares a few among all.",
+     "hot": [
+      "b",
+      "a>b",
+      "b>c"
+     ]
+    },
+    {
+     "say": "Inside a VPC the function reaches the database, but no longer the internet.",
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "DynamoDB needs neither.",
+     "hot": [
+      "e"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Five hundred people, one door. A doorman helps.",
+    "interview": "\"My function times out since I put it into the VPC\" is a classic: it calls a public API with no route. Add an endpoint or a NAT gateway."
+   },
+   "takeaway": "Use RDS Proxy for many copies, and remember that a VPC function needs a route out.",
+   "interview": {
+    "q": "A Lambda function times out after you attached it to a VPC. Why?",
+    "a": "It lost its route to the internet or to AWS APIs. Add VPC endpoints for AWS services or a NAT gateway, and check security groups."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

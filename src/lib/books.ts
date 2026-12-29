@@ -97,6 +97,7 @@ export const BOOKS: Record<string, Book[]> = {
   github: [
     B('Learning GitHub Actions', 'Brent Laster', 'Workflows, runners, security and reusable actions in depth.'),
     B('Pro Git (2nd edition)', 'Scott Chacon and Ben Straub', 'Git itself, from basics to internals.'),
+    B('Professional Git', 'Brent Laster', 'Git for daily team work, with labs.'),
   ],
   api: [
     B('The Design of Web APIs (2nd edition)', 'Arnaud Lauret', 'Designing APIs that people enjoy using.'),

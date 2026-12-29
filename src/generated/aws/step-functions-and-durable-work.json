@@ -1,0 +1,325 @@
+{
+ "slug": "step-functions-and-durable-work",
+ "part": 6,
+ "order": 3,
+ "title": "Step Functions in depth",
+ "summary": "A process with ten steps, waits and failures should not hide in one long function. Draw it as a state machine, and AWS remembers where it is.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Draw the process",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Check order",
+      "x": 110,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Take payment",
+      "x": 360,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Paid?",
+      "x": 610,
+      "y": 90.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Wait for the parcel",
+      "x": 226,
+      "y": 220.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "Cancel",
+      "x": 494,
+      "y": 220.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Send thanks",
+      "x": 360,
+      "y": 330.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d",
+      "label": "yes"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "e",
+      "id": "c>e",
+      "label": "no"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "f",
+      "id": "d>f"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each box is a step.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "A choice decides how to go on.",
+     "hot": [
+      "c",
+      "b>c"
+     ]
+    },
+    {
+     "say": "A wait can last days and costs nothing.",
+     "hot": [
+      "d",
+      "c>d"
+     ]
+    },
+    {
+     "say": "Each step and its data are visible in the console.",
+     "hot": [
+      "e",
+      "f",
+      "c>e",
+      "d>f"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A board game: you always see on which square the piece stands.",
+    "interview": "Steps can call over 200 AWS services directly, without a Lambda in between. Fewer functions mean less code to patch."
+   },
+   "takeaway": "Step Functions stores the state of a process: choices, waits, retries and history.",
+   "interview": {
+    "q": "Why not write the entire process in one Lambda function?",
+    "a": "It is limited in time, loses its state when it fails, and you pay while it waits. A state machine keeps state, retries single steps and shows what happened."
+   }
+  },
+  {
+   "title": "Retry and catch",
+   "scene": {
+    "els": [
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 70,
+      "text": "\"Retry\": [{",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 102,
+      "text": "  \"ErrorEquals\": [\"Payment.Timeout\"],",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 134,
+      "text": "  \"IntervalSeconds\": 2, \"BackoffRate\": 2, \"MaxAttempts\": 4,",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 166,
+      "text": "  \"JitterStrategy\": \"FULL\" }],",
+      "anchor": "start"
+     },
+     {
+      "id": "k5",
+      "type": "text",
+      "x": 40,
+      "y": 198,
+      "text": "\"Catch\": [{ \"ErrorEquals\": [\"States.ALL\"], \"Next\": \"Refund\" }]",
+      "anchor": "start"
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "After 2, 4, 8 and 16 s, then go to Refund",
+      "x": 360,
+      "y": 290.0,
+      "tone": "yellow",
+      "w": 420
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A timeout is worth another try.",
+     "hot": [
+      "k1",
+      "k2"
+     ]
+    },
+    {
+     "say": "Wait longer each time, with some randomness.",
+     "hot": [
+      "k3",
+      "k4"
+     ]
+    },
+    {
+     "say": "If all fail, go to the step that repairs.",
+     "hot": [
+      "k5",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Try the door a few times, then use the other entrance.",
+    "interview": "Distinguish errors: a refused card must not be retried. Put the business error into Catch and only technical ones into Retry."
+   },
+   "takeaway": "Retry technical errors with backoff; catch the rest and run a compensating step.",
+   "interview": {
+    "q": "How do you implement a saga on AWS?",
+    "a": "Step Functions with a Catch on each step that jumps to compensating steps in reverse order, idempotent tasks and alarms on failed executions."
+   }
+  },
+  {
+   "title": "Many at once",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Map: one branch per file",
+      "x": 178,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Distributed Map: millions",
+      "x": 542,
+      "y": 120.0,
+      "tone": "lav",
+      "w": 300
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "label": "Standard",
+      "sub": "up to 1 year, each step once",
+      "x": 110,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "y",
+      "type": "box",
+      "label": "Express",
+      "sub": "5 minutes, cheap, often",
+      "x": 360,
+      "y": 260.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "id": "z",
+      "type": "box",
+      "label": "Durable functions",
+      "sub": "the same idea in code",
+      "x": 610,
+      "y": 260.0,
+      "tone": "blue",
+      "w": 205
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Map runs the same steps for each item of a list.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "The distributed form reads millions from S3.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Standard is for long, important processes, Express for short, frequent ones.",
+     "hot": [
+      "x",
+      "y"
+     ]
+    },
+    {
+     "say": "If you prefer code to diagrams, Lambda has durable functions.",
+     "hot": [
+      "z"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One recipe, a hundred cooks.",
+    "interview": "Standard charges per state change, Express per run and time. A loop with a million small steps on Standard is a well-known surprise on the bill."
+   },
+   "takeaway": "Map runs items in parallel; Standard for long processes, Express for short, frequent ones.",
+   "interview": {
+    "q": "Standard or Express workflow for 5,000 events per second?",
+    "a": "Express: priced per run and duration, built for high rates, with at-least-once semantics, so make the steps idempotent. Standard would be slower and far more expensive."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

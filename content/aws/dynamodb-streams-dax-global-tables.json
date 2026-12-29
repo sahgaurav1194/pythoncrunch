@@ -1,0 +1,314 @@
+{
+ "slug": "dynamodb-streams-dax-global-tables",
+ "part": 4,
+ "order": 5,
+ "title": "DynamoDB: streams, caching and global tables",
+ "summary": "Beyond reading and writing, DynamoDB can tell others about changes, delete old items by itself and live in several regions at once.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "React to changes",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Order is saved",
+      "x": 110,
+      "y": 140.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Stream",
+      "sub": "24 hours",
+      "x": 360,
+      "y": 140.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Lambda",
+      "x": 610,
+      "y": 140.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Send email",
+      "x": 110,
+      "y": 280.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "Update search",
+      "x": 360,
+      "y": 280.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Count sales",
+      "x": 610,
+      "y": 280.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "e",
+      "id": "c>e"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "f",
+      "id": "c>f"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each change appears in the stream, in order per item.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "A function reads it.",
+     "hot": [
+      "c",
+      "b>c"
+     ]
+    },
+    {
+     "say": "It sends an email, updates the search or counts.",
+     "hot": [
+      "d",
+      "e",
+      "f"
+     ]
+    },
+    {
+     "say": "The app that saved the order knows nothing of this.",
+     "hot": [
+      "a"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A diary that others can read along.",
+    "interview": "This is an outbox for free: data and event cannot diverge. Lambda may see a record twice, so make the reaction safe to repeat."
+   },
+   "takeaway": "Streams pass each change in order to functions, without touching the writing app.",
+   "interview": {
+    "q": "How do you keep a search index in step with DynamoDB?",
+    "a": "DynamoDB Streams with a Lambda function or OpenSearch Ingestion that applies each change. Handle repeats and failures, and rebuild from an export if needed."
+   }
+  },
+  {
+   "title": "Clean up and speed up",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "TTL",
+      "sub": "deletes old items for free",
+      "x": 178,
+      "y": 130.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "DAX",
+      "sub": "cache in microseconds",
+      "x": 542,
+      "y": 130.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "sessions, carts, codes",
+      "x": 178,
+      "y": 270.0,
+      "w": 300
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "same item read very often",
+      "x": 542,
+      "y": 270.0,
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Give items an end time, and they disappear by themselves.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "It can take a while, so filter old ones when you read.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "DAX is a cache that speaks the same API.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Milk with a date on it, and a glass of milk already on the table.",
+    "interview": "DAX serves eventually consistent reads. It lives in your VPC and costs per hour, so check first whether single-digit milliseconds are really too slow."
+   },
+   "takeaway": "TTL removes expired items for free; DAX caches hot reads in microseconds.",
+   "interview": {
+    "q": "When does DAX not help?",
+    "a": "With write-heavy load, strongly consistent reads, keys that are rarely repeated, or when normal latency is already good enough."
+   }
+  },
+  {
+   "title": "Several regions",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Mumbai",
+      "sub": "read and write",
+      "x": 213,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Frankfurt",
+      "sub": "read and write",
+      "x": 507,
+      "y": 150.0,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b",
+      "both": true
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 260,
+      "text": "both change the same item: the last writer wins"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Strong consistency across regions is an option",
+      "x": 360,
+      "y": 330.0,
+      "tone": "lav",
+      "w": 420
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A global table can be written in every region.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "Changes are copied, usually within a second.",
+     "hot": [
+      "a>b"
+     ]
+    },
+    {
+     "say": "If both change the same item, the later one wins.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "There is a mode with strong consistency, at the price of slower writes.",
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Two shops with one stock list that is compared all the time.",
+    "interview": "Avoid conflicts by giving each user a home region. \"Last writer wins\" is fine for profiles and wrong for account balances."
+   },
+   "takeaway": "Global tables are writable in all regions; by default the last writer wins.",
+   "interview": {
+    "q": "What happens when two regions update the same item in a global table?",
+    "a": "By default the later write wins and the other is lost. Avoid it with a home region per user, or use multi-region strong consistency where three regions allow it."
+   }
+  }
+ ]
+}

@@ -1,0 +1,340 @@
+{
+ "slug": "elasticache-and-caching",
+ "part": 4,
+ "order": 6,
+ "title": "ElastiCache: the fast memory in front",
+ "summary": "A cache keeps answers close, so the database can rest. The art is not storing them, but knowing when they are out of date.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Look in the cache first",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "App",
+      "x": 110,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Valkey cache",
+      "x": 360,
+      "y": 130.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Database",
+      "x": 610,
+      "y": 130.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b",
+      "label": "1 ask"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "c",
+      "id": "a>c",
+      "label": "2",
+      "hidden": true
+     },
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 230,
+      "y": 220,
+      "w": 270,
+      "label": "Time per read in ms (an example)",
+      "items": [
+       [
+        "cache",
+        0.5
+       ],
+       [
+        "database",
+        12
+       ]
+      ]
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The app asks the cache first.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "Found? Done in half a millisecond.",
+     "hot": [
+      "b",
+      "s"
+     ]
+    },
+    {
+     "say": "Not found? Ask the database and store the answer.",
+     "hot": [
+      "c",
+      "a>c"
+     ],
+     "set": {
+      "a>c": {
+       "hidden": false
+      }
+     }
+    },
+    {
+     "say": "The next one finds it.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Look on the desk before you go to the cellar.",
+    "interview": "This is cache-aside. Valkey is the open successor of Redis on AWS, and cheaper there. Memcached remains for very simple caches."
+   },
+   "takeaway": "Cache-aside: read the cache, on a miss read the database and store the result.",
+   "interview": {
+    "q": "What happens in cache-aside when the cache is empty after a restart?",
+    "a": "All reads hit the database at once, which can overload it. Warm the cache, limit parallel misses for a key, and add some randomness to expiry times."
+   }
+  },
+  {
+   "title": "When is it wrong?",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "TTL",
+      "sub": "gone after 60 s",
+      "x": 110,
+      "y": 120.0,
+      "tone": "yellow",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Delete on write",
+      "x": 360,
+      "y": 120.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Write both",
+      "sub": "write-through",
+      "x": 610,
+      "y": 120.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "simple, a bit old",
+      "x": 110,
+      "y": 260.0,
+      "w": 205
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "fresh, usual choice",
+      "x": 360,
+      "y": 260.0,
+      "w": 205
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "slower writes",
+      "x": 610,
+      "y": 260.0,
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Let entries expire after a time.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "Or delete the entry when the data changes.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "Or write both each time.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    },
+    {
+     "say": "Always add a TTL as a safety net.",
+     "hot": [
+      "a"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Bread with a date on it, or thrown away as soon as the new bread comes.",
+    "interview": "Ask the business how old a value may be. A price: seconds. A list of countries: a day. That one question sets the TTL better than any theory."
+   },
+   "takeaway": "Expire by TTL, delete on write, and keep a TTL as a safety net in both cases.",
+   "interview": {
+    "q": "Why delete the cached value on update instead of writing the new one?",
+    "a": "Two parallel updates can write in the wrong order and leave an old value. After a delete, the next read loads the current one from the database."
+   }
+  },
+  {
+   "title": "More than a cache",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Sessions",
+      "x": 110,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Rate limits",
+      "x": 360,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Leaderboards",
+      "x": 610,
+      "y": 130.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Locks, queues",
+      "x": 110,
+      "y": 250.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "Vector search",
+      "x": 360,
+      "y": 250.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "f",
+      "type": "box",
+      "label": "Pub/sub",
+      "x": 610,
+      "y": 250.0,
+      "tone": "lav",
+      "w": 205
+     },
+     {
+      "id": "g",
+      "type": "box",
+      "label": "Must it survive? MemoryDB keeps it on several zones",
+      "x": 360,
+      "y": 350.0,
+      "tone": "yellow",
+      "w": 560
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Sessions, counters and rankings fit very well.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "Also light queues or search by similarity.",
+     "hot": [
+      "d",
+      "e",
+      "f"
+     ]
+    },
+    {
+     "say": "If this data must never be lost, use MemoryDB.",
+     "hot": [
+      "g"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A quick notepad that can also count and sort.",
+    "interview": "Turn on Multi-AZ with replicas in production. Even \"only a cache\" can take the site down if the database behind it cannot carry the full load."
+   },
+   "takeaway": "Valkey also holds sessions, counters and rankings; MemoryDB if data must last.",
+   "interview": {
+    "q": "Your cache node fails. What happens to the site?",
+    "a": "With a replica in another zone, a short failover. Without one, all reads go to the database, which may fail too, so size and test for that case."
+   }
+  }
+ ]
+}

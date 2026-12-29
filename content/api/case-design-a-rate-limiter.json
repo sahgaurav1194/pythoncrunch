@@ -1,0 +1,311 @@
+{
+ "slug": "case-design-a-rate-limiter",
+ "part": 8,
+ "order": 3,
+ "title": "Case: design a rate limiter",
+ "summary": "\"Allow each customer 100 requests per minute, over 20 servers.\" A favourite question, because it is small and has many corners.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Choose the method",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Fixed window",
+      "x": 180.0,
+      "y": 105,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Sliding window",
+      "x": 180.0,
+      "y": 200,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Token bucket",
+      "x": 180.0,
+      "y": 295,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "simple, 200 at the edge of a minute",
+      "x": 520.0,
+      "y": 105,
+      "tone": "yellow",
+      "w": 340
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "exact, more memory",
+      "x": 520.0,
+      "y": 200,
+      "tone": "lav",
+      "w": 340
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "small bursts, steady average",
+      "x": 520.0,
+      "y": 295,
+      "tone": "sage",
+      "w": 340
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Counting per minute allows double at the change of the minute.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "A sliding window is exact, but stores more.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "A token bucket allows short bursts and is cheap. Choose this.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A bucket that fills slowly. Each request takes one coin out.",
+    "interview": "A bucket needs two numbers per customer: tokens and last time. Calculate the refill when a request arrives, so no background job is needed."
+   },
+   "takeaway": "A token bucket stores two numbers, allows small bursts and holds the average.",
+   "interview": {
+    "q": "Why is a token bucket often preferred?",
+    "a": "It allows short bursts, which real clients have, keeps the average rate, and needs only two values per client that are updated on each request."
+   }
+  },
+  {
+   "title": "Twenty servers, one count",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Server 1",
+      "x": 141,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 155
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Server 2",
+      "x": 360,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 155
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Server 20",
+      "x": 579,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 155
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Redis: tokens per customer",
+      "x": 360,
+      "y": 220.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "id": "l",
+      "type": "box",
+      "label": "One script: refill, check, take, all in one step",
+      "x": 360,
+      "y": 330.0,
+      "tone": "sage",
+      "w": 560
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "r",
+      "id": "a>r"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "r",
+      "id": "b>r"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "r",
+      "id": "c>r"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "If each server counts alone, the customer gets twenty times as much.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "So count in one shared place.",
+     "hot": [
+      "r",
+      "a>r",
+      "b>r",
+      "c>r"
+     ]
+    },
+    {
+     "say": "Read and write must be one step, or two servers take the same coin.",
+     "hot": [
+      "l"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One shared bucket, and only one hand in it at a time.",
+    "interview": "Shard by customer when one Redis is not enough. For very high rates, let each server take ten tokens at once: slightly less exact, far fewer calls."
+   },
+   "takeaway": "Keep the count in shared memory and change it in one atomic step.",
+   "interview": {
+    "q": "Why use a Lua script in Redis for rate limiting?",
+    "a": "It runs refill, check and decrement atomically. Separate GET and SET calls from several servers could both see the last token and let two requests through."
+   }
+  },
+  {
+   "title": "When it breaks",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Redis is down",
+      "x": 178,
+      "y": 120.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Client is over the limit",
+      "x": 542,
+      "y": 120.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "let it through, alert, local limit",
+      "x": 178,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "429, Retry-After: 12",
+      "x": 542,
+      "y": 260.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "If the counter fails, should everybody be locked out? Usually not.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Let requests pass, with a rough local limit.",
+     "hot": [
+      "a2",
+      "a>a2"
+     ]
+    },
+    {
+     "say": "Tell a client over the limit when to come back.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the counting machine breaks, do not close the swimming pool.",
+    "interview": "For login attempts decide the other way round: there, failing closed is safer. Saying that the answer depends on the endpoint is what interviewers want to hear."
+   },
+   "takeaway": "Usually fail open with a local limit; fail closed where security depends on it.",
+   "interview": {
+    "q": "Should a rate limiter fail open or closed?",
+    "a": "Open for normal traffic, so a cache failure does not become an outage, with a local fallback limit. Closed for sensitive actions such as login or sending SMS."
+   }
+  }
+ ]
+}
