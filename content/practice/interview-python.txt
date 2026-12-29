@@ -498,3 +498,87 @@ p = ParkingLot(1, 2); [p.park("a", "small"), p.park("b", "small"), p.park("c", "
 p = ParkingLot(1, 1); p.park("a", "large"); p.park("b", "large")
 p = ParkingLot(2, 1); p.park("a", "small"); p.park("b", "small"); p.leave("a"); [p.park("c", "small"), p.free()]
 hint: Keep the free spot numbers of each size in a min-heap, so the lowest free number pops first, and a dict from plate to spot for `leave`.
+
+=== iq backend-engineer-73
+title: A small quick-commerce backend
+level: Hard
+prompt: Write `QuickShop(picker=nearest)`. `add_store(name, km, stock)` adds a dark store at position `km` on a road, with a dict of item to quantity. `place(user_km, cart)` finds the stores that hold the whole cart, lets `picker(stores, user_km)` choose one, takes the stock and returns `(order_id, store_name)`, with ids from 1. If no store can fill the cart, it returns `None` and changes nothing. `cancel(order_id)` puts the stock back and returns `True`, or `False` if the order is unknown or already cancelled. `stock(name, item)` returns the quantity left. Each store passed to the picker has `.name` and `.km`. `nearest` picks the closest store, and the lower `km` on a tie.
+starter:
+def nearest(stores, user_km):
+    return stores[0]
+
+class QuickShop:
+    def __init__(self, picker=nearest):
+        self.picker = picker
+        self.stores = {}
+
+    def add_store(self, name, km, stock):
+        pass
+
+    def place(self, user_km, cart):
+        return None
+
+    def cancel(self, order_id):
+        return False
+
+    def stock(self, name, item):
+        return 0
+solution:
+def nearest(stores, user_km):
+    return min(stores, key=lambda s: (abs(s.km - user_km), s.km))
+
+class DarkStore:
+    def __init__(self, name, km, stock):
+        self.name, self.km, self.stock = name, km, dict(stock)
+
+    def has_all(self, cart):
+        return all(self.stock.get(item, 0) >= n for item, n in cart.items())
+
+    def reserve(self, cart):
+        for item, n in cart.items():
+            self.stock[item] -= n
+
+    def release(self, cart):
+        for item, n in cart.items():
+            self.stock[item] += n
+
+class QuickShop:
+    def __init__(self, picker=nearest):
+        self.picker = picker
+        self.stores = {}
+        self.orders = {}
+        self.next_id = 1
+
+    def add_store(self, name, km, stock):
+        self.stores[name] = DarkStore(name, km, stock)
+
+    def place(self, user_km, cart):
+        able = [s for s in self.stores.values() if s.has_all(cart)]
+        if not able:
+            return None
+        store = self.picker(able, user_km)
+        store.reserve(cart)
+        order_id = self.next_id
+        self.next_id += 1
+        self.orders[order_id] = (store, dict(cart))
+        return order_id, store.name
+
+    def cancel(self, order_id):
+        if order_id not in self.orders:
+            return False
+        store, cart = self.orders.pop(order_id)
+        store.release(cart)
+        return True
+
+    def stock(self, name, item):
+        return self.stores[name].stock.get(item, 0)
+tests:
+q = QuickShop(); q.add_store("A", 0, {"milk": 1}); q.add_store("B", 5, {"milk": 3}); [q.place(1, {"milk": 1}), q.place(1, {"milk": 1}), q.stock("A", "milk"), q.stock("B", "milk")]
+q = QuickShop(); q.add_store("A", 0, {"milk": 2, "eggs": 0}); q.add_store("B", 9, {"milk": 1, "eggs": 1}); [q.place(0, {"milk": 1, "eggs": 1}), q.stock("A", "milk")]
+q = QuickShop(); q.add_store("A", 0, {"milk": 2}); [q.place(0, {"milk": 1, "eggs": 1}), q.place(0, {"milk": 3}), q.stock("A", "milk")]
+q = QuickShop(); q.add_store("A", 0, {"milk": 2}); o = q.place(0, {"milk": 2}); [q.stock("A", "milk"), q.cancel(o[0]), q.stock("A", "milk"), q.cancel(o[0]), q.cancel(99), q.stock("A", "milk")]
+q = QuickShop(); q.add_store("B", 4, {"milk": 1}); q.add_store("A", 2, {"milk": 1}); q.place(3, {"milk": 1})
+q = QuickShop(picker=lambda stores, km: max(stores, key=lambda s: s.km)); q.add_store("A", 0, {"milk": 1}); q.add_store("B", 9, {"milk": 1}); q.place(0, {"milk": 1})
+hint: Give each store its own small class with `has_all`, `reserve` and `release`. Check the whole cart before you take anything.
+hint: Remember each order's store and cart in a dict. `cancel` pops the order, so a second cancel finds nothing.
+hint: `QuickShop` should never compare distances itself. It asks `picker`, so a new rule needs no change to the class.

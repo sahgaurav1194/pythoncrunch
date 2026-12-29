@@ -370,3 +370,129 @@ Retrieve candidates with lexical (BM25) and semantic (embedding) search, then ra
 === 71
 Gather candidates from followed accounts, groups and recommendations; rank with a multi-task model predicting likes, comments, shares, dwell time and negative feedback, combined into a value score with tunable weights. Apply integrity and diversity rules, then log everything for training. Watch long-term metrics (retention) alongside short-term engagement.
 @ system-design/design-a-feed-ranking-system
+
+=== 72
+You usually get 60 to 120 minutes to turn a short problem statement into code that runs. Working code with clear classes beats a grand design that never runs. A plan for 90 minutes:
+
+1. Requirements (10 min). List the features, agree on what is out of scope, and ask whether data can live in memory.
+2. Model (10 min). Nouns become classes, verbs become methods. Decide which class owns each piece of state.
+3. Core flow (40 min). Build the main path end to end with a small `main` that prints the result.
+4. Edge cases (15 min). Invalid input, out of stock, cancel twice.
+5. Extend and explain (15 min). Show where a new rule plugs in.
+
+What interviewers look for:
+
+- Single responsibility: services hold the rules, repositories hold the data, models stay small.
+- Open/closed: a new pricing or matching rule is a new class, not another `if`.
+- Dependency inversion: pass collaborators into the constructor, which also makes tests easy.
+- Patterns only where they earn their place. Strategy, Factory, Observer and State cover most problems.
+
+Commit to simple choices out loud: "I use a dict in memory, behind a repository, so a database can replace it later."
+@ python/solid-and-composition
+
+=== 73
+Clarify first. A good scope: add dark stores with stock, search items, place an order from one nearby store, cancel it, and assign a rider. Leave payments, maps and login out, behind interfaces.
+
+Main classes:
+
+| Class | Owns |
+|---|---|
+| `Product` | id, name, price |
+| `DarkStore` | location and an `Inventory` |
+| `Inventory` | quantity per product, with `reserve` and `release` |
+| `Cart` | product to quantity for one user |
+| `Order` | items, store, rider and a status |
+| `OrderService` | the flow: pick a store, reserve stock, create the order |
+
+The parts likely to change are strategies:
+
+```python
+class NearestStore:
+    def pick(self, stores, user, cart):
+        ok = [s for s in stores if s.inventory.has_all(cart)]
+        return min(ok, key=lambda s: s.distance_to(user), default=None)
+
+class OrderService:
+    def __init__(self, stores, store_picker, notifier):
+        self.stores, self.picker, self.notifier = stores, store_picker, notifier
+
+    def place(self, user, cart):
+        store = self.picker.pick(self.stores, user, cart)
+        if store is None or not store.inventory.reserve(cart):
+            raise OutOfStock()
+        order = Order(user, store, cart)
+        self.notifier.order_placed(order)
+        return order
+```
+
+Points that lift the answer:
+
+- Reserve is all or nothing. Check every item, then deduct, under one lock per store, so two buyers cannot both take the last packet of milk.
+- Order status is a small state machine: placed, packed, out for delivery, delivered. Cancel is allowed only before dispatch, and it releases the stock.
+- Observer for updates: SMS, push and the rider app all listen to order events.
+- SOLID in one line: a new "fastest store" or "surge pricing" rule is a new class, and `OrderService` does not change.
+@ python/solid-and-composition
+
+=== 74
+APIs:
+
+- `POST /v1/posts` with the text, media ids and an idempotency key, so a retry does not post twice.
+- `POST /v1/users/{id}/follow` and `DELETE` on the same path.
+- `GET /v1/feed?limit=20&cursor=...` returns posts and the next cursor.
+
+Use a cursor (the last post id seen), not an offset. New posts keep arriving at the top, so an offset would repeat items, and a large offset gets slower.
+
+| Store | Key | Why |
+|---|---|---|
+| `posts` | `post_id`, index on `(author_id, post_id)` | latest posts of one author |
+| `follows` | `(follower_id, followee_id)` | who do I follow? |
+| `followers` | `(followee_id, follower_id)` | who gets my new post? |
+| feed cache | `feed:{user_id}` to recent post ids | the ready-made feed |
+
+Make `post_id` time-sortable (Snowflake style), so sorting by id also sorts by time. Keep `follows` in both directions, because each question needs its own index once the data is sharded. The feed cache holds only ids, capped at a few hundred. Post bodies come from a separate cache, so an edit or a delete is made in one place.
+
+Upload images straight to object storage and serve them from a CDN. The database keeps only the URL.
+@ design-a-news-feed
+
+=== 75
+Estimate first. Say 10 million posts a day and 200 followers on average.
+
+- Push: 10M × 200 = 2 billion feed inserts a day, about 23,000 a second on average. Heavy, but workers can spread it out. A read is one cache lookup.
+- Pull: no extra writes, but each feed load merges the recent posts of everyone you follow, and people read far more often than they post.
+
+| | Push (on write) | Pull (on read) |
+|---|---|---|
+| Read | Fast | Slow, grows with followees |
+| Write | One insert per follower | One insert |
+| Worst case | A celebrity posts | A user follows thousands |
+| Waste | Feeds nobody opens | Repeats the same merge |
+
+The usual choice is a hybrid:
+
+1. Push for ordinary authors, through a queue, so posting returns at once.
+2. Pull for authors above a follower limit, merged in when the feed is read.
+3. Skip pushing to users who have been away for weeks. Rebuild their feed when they return.
+
+Then say what you would measure: queue delay, feed latency at p99, and how often celebrity posts are merged. The follower limit is a setting you tune from those numbers, not a fixed truth.
+@ design-a-news-feed
+
+=== 76
+Sharding:
+
+- Feed cache by `user_id`: one feed load touches one shard.
+- Posts by `author_id`: "latest posts by this author" stays on one shard. A celebrity makes that shard hot, so add read replicas and cache their recent posts on many nodes.
+- Use consistent hashing, so adding a node moves only a small share of the keys.
+
+Consistency: a feed can be a few seconds late, so eventual consistency is fine for followers. The author is different. They expect to see their own post at once, so add it to their own view from the primary (read your own writes).
+
+When something breaks:
+
+| Failure | What you do |
+|---|---|
+| Fan-out worker crashes | The queue redelivers. Inserting the same post id twice into a sorted set changes nothing |
+| Feed cache node is lost | Use a replica, or rebuild from `follows` and `posts` with a limit on rebuilds |
+| Post database primary fails | Promote a replica. Posting pauses briefly while cached feeds still load |
+| Traffic spike | The queue absorbs the writes, and ranking falls back to newest first |
+
+End with the principle: the posts table is the source of truth, and the feed is a copy you can always rebuild.
+@ sharding-and-consistent-hashing
