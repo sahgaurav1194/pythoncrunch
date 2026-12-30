@@ -93,7 +93,7 @@ export const ROLE_GUIDES: RoleGuide[] = [
     rounds: ['Statistics: distributions, confidence intervals, hypothesis tests and their traps.', 'Experiments: A/B test design, sample size, novelty effects and when you cannot randomize.', 'SQL and pandas: aggregate, join and reshape data under time pressure.', 'Modeling: choosing, validating and explaining a model, plus leakage and imbalance.', 'Product case: pick a metric, find why it moved and recommend an action.'],
   },
   {
-    slug: 'data-analyst', name: 'Data Analyst', terms: ['data analyst', 'bi analyst', 'reporting analyst', 'product analyst', 'mis analyst'], iq: 'data-analyst',
+    slug: 'data-analyst', name: 'Data Analyst', terms: ['data analyst', 'bi analyst', 'reporting analyst', 'product analyst', 'mis analyst'], iq: 'data-analyst', path: 'data-analyst',
     skills: ['sql', 'sql-adv', 'excel', 'power-bi', 'pandas', 'data-viz', 'statistics', 'ab-testing', 'ba-metrics'],
     intro: 'Data analyst interviews are mostly SQL, with charts, basic statistics and business questions around it. Interviewers want to see that you get the numbers right, notice when data looks wrong and explain what the result means for the business.',
     rounds: ['SQL: filters, GROUP BY vs HAVING, joins that duplicate rows, window functions and month-over-month growth.', 'Spreadsheets or pandas: cleaning, pivoting and summarizing a dataset.', 'Charts: picking the right chart and telling the story without misleading.', 'Statistics: averages vs medians, correlation vs causation and simple A/B test reads.', 'Business case: define a metric, size an opportunity, explain a drop.'],
