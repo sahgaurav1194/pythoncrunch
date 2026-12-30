@@ -6,7 +6,7 @@
 // Phones and low-core devices draw fewer points.
 /* eslint-disable */
 export interface BrainCourse { p: string; n: string; c: string; href: string }
-export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES: BrainCourse[], opts: { capture?: boolean } = {}) {
+export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES: BrainCourse[], opts: { capture?: boolean; ready?: () => void } = {}) {
   const ctx = cv.getContext('2d')!;
   const lite = innerWidth < 700 || (navigator.hardwareConcurrency || 8) <= 4;
   let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, S = 1;
@@ -222,12 +222,13 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
     });
     bands.forEach((b, k) => { ctx.strokeStyle = `rgba(120,190,255,${0.07 + k * 0.08})`; ctx.stroke(b); });
 
-    // cortex point cloud
+    // cortex point cloud (phones skip the points at the back that are too faint to notice: each one costs a draw)
+    const faint = lite ? 0.17 : 0.07;
     for (let i = 0; i < surf.length; i += stride) {
       const p = surf[i]; const [X, Y, Z, f] = project(p.x, p.y, p.z, cy, sy, cx, sx);
       const depth = (Z + 1) / 2; // 0 back .. 1 front
       const a = (0.1 + 0.9 * depth * depth) * p.b;
-      if (a < 0.07) continue;
+      if (a < faint) continue;
       const s = (1.2 + 2.6 * depth) * f * (S / 300);
       ctx.globalAlpha = a * 0.85;
       ctx.drawImage(p.k === 1 ? SP.violet : depth > 0.75 && p.b > 0.85 ? SP.white : SP.cyan, X - s * 2, Y - s * 2, s * 4, s * 4);
@@ -274,10 +275,13 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
   for (let i = 0; i < 120; i++) step(1 / 60);
   if (opts.capture) CELL_SPECS.forEach(makeCell);
   else CELL_SPECS.forEach((c, i) => setTimeout(() => makeCell(c), 400 + i * 350));
-  draw();
   const api = { advance(ms: number) { for (let t = 0; t < ms; t += 1000 / 60) step(1 / 60); draw(); }, stop() { running = false; } };
-  if (opts.capture) return api;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return api;
+  // First frame: in its own task, so building the brain and drawing it are two short jobs instead of one long one.
+  if (opts.capture) { draw(); opts.ready?.(); return api; }
+  let begun = false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => { draw(); opts.ready?.(); if (!still) { begun = true; update(); } }, 0);
+  if (still) return api;
   // Animate only while the hero is on screen and the tab is visible.
   let running = false, visible = true, last = 0, frozen = false;
   const done = new MessageChannel();
@@ -291,7 +295,9 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
     // Slow = a gap over ~45 ms (phones in low-power mode run a steady 33 ms, which is fine), or over 10 ms of main thread (12 before freezing): steady 60 fps can still leave the page too busy to tap.
     done.port1.onmessage = () => {
       const busy = performance.now() - began;
-      if (gap > 45 || busy > (stride >= 4 ? 12 : 10)) { quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
+      // A frame that alone uses up a whole 60 fps slot thins the cloud at once (it grows back on quick frames); freezing still takes three slow frames.
+      if (busy > 16 && stride < 4) { slow = 0; quick = 0; stride *= 2; }
+      else if (gap > 45 || busy > (stride >= 4 ? 12 : 10)) { quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
       else if (gap < 38) { slow = Math.max(0, slow - 1); if (stride > 1 && busy < 5 && ++quick > 180) { quick = 0; stride /= 2; } }
     };
     done.port2.postMessage(0);
@@ -299,12 +305,11 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
   }
   function update() {
     const want = visible && document.visibilityState === 'visible';
-    if (frozen) return;
+    if (frozen || !begun) return;
     if (want && !running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
     else if (!want) running = false;
   }
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; update(); }).observe(cv);
   document.addEventListener('visibilitychange', update);
-  update();
   return api;
 }
