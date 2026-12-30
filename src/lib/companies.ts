@@ -107,7 +107,19 @@ export const COMPANIES: Company[] = [
   // Indian product companies
   { slug: 'flipkart', name: 'Flipkart', kind: 'product', color: '#f59f00', about: 'An Indian e-commerce marketplace selling products across categories online.',
     roles: ['backend-engineer', 'coding-interview', 'data-analyst', 'data-scientist', 'machine-learning-engineer'],
-    angles: [['Big sale days mean sudden traffic spikes and hot keys.', '/system-design/hot-keys/', 'Hot keys'], ['Product search is a classic ranking problem.', '/system-design/design-search-ranking/', 'Design search ranking'], ['Recommendations drive what shoppers see.', '/system-design/design-a-recommendation-system/', 'Design a recommendation system']] },
+    angles: [['Big sale days mean sudden traffic spikes and hot keys.', '/system-design/hot-keys/', 'Hot keys'], ['Product search is a classic ranking problem.', '/system-design/design-search-ranking/', 'Design search ranking'], ['Recommendations drive what shoppers see.', '/system-design/design-a-recommendation-system/', 'Design a recommendation system']],
+    prep: {
+      title: 'A 6-part practice plan for SDE-2 and SDE-3 roles',
+      intro: 'Mid-level and senior engineering interviews at e-commerce companies often draw on these six areas. SDE-3 candidates should spend extra time on system design.',
+      rounds: [
+        { name: 'Data structures and algorithms', focus: 'Two pointers, windows, heaps, graphs and dynamic programming, each with a well-known problem.', qs: ['coding-interview-39', 'coding-interview-40', 'python-developer-55', 'coding-interview-30', 'coding-interview-41', 'coding-interview-42', 'coding-interview-14', 'coding-interview-43', 'coding-interview-44', 'coding-interview-19', 'coding-interview-45'] },
+        { name: 'Low-level design', focus: 'Small systems with clean classes. Write running code for at least two of them.', qs: ['backend-engineer-91', 'backend-engineer-92', 'backend-engineer-93', 'backend-engineer-94', 'backend-engineer-95', 'backend-engineer-96'] },
+        { name: 'System design', focus: 'Shopping at scale: search, sale days, tracking, recommendations and money.', qs: ['backend-engineer-97', 'backend-engineer-98', 'backend-engineer-99', 'backend-engineer-25', 'backend-engineer-100'] },
+        { name: 'Databases', focus: 'Schema, indexes, transactions and what happens when two orders want the last item.', qs: ['data-analyst-62', 'data-analyst-18', 'backend-engineer-101', 'data-analyst-6'] },
+        { name: 'Concurrency and the JVM', focus: 'For Java roles. If you interview in Python, prepare threads, locks and asyncio instead.', qs: ['backend-engineer-102', 'backend-engineer-103', 'backend-engineer-104'] },
+        { name: 'Values and behaviour', focus: 'True stories with a decision, its cost and a result.', qs: ['behavioral-and-product-35', 'behavioral-and-product-36', 'behavioral-and-product-33', 'business-analyst-10'] },
+      ],
+    } },
   { slug: 'swiggy', name: 'Swiggy', kind: 'product', color: '#f76707', about: 'An Indian online food and grocery delivery platform.',
     roles: ['backend-engineer', 'coding-interview', 'data-scientist', 'data-analyst', 'machine-learning-engineer'],
     angles: [['Delivery apps live on location data.', '/system-design/geospatial-indexes/', 'Geospatial indexes'], ['Matching orders to riders is a ride-sharing-style design.', '/system-design/design-ride-sharing/', 'Design ride sharing'], ['Demand forecasting plans supply.', '/problem-framing/case-forecast-demand/', 'Case: forecast demand']] },
