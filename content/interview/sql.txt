@@ -467,3 +467,39 @@ SELECT customer_id FROM orders WHERE month = 'Jan' EXCEPT SELECT customer_id FRO
 === 61
 Normalise with TRIM and LOWER, fix characters with REPLACE, extract parts with SUBSTR and INSTR (or SPLIT_PART), match patterns with LIKE or regex functions, and fill blanks with COALESCE or NULLIF(col, ''). Clean in a staging model so every downstream query uses the same rules.
 @ sql/string-functions
+
+=== 62
+Find the things first, then how many of each belong together. One order has many lines. One order can have several payments (a failed one, then a good one) and several parcels.
+
+| Table | Main columns |
+|---|---|
+| `customers` | id, name, email (unique) |
+| `products` | id, name, price |
+| `orders` | id, customer_id, status, address copy, total, created_at |
+| `order_items` | order_id, product_id, qty, unit_price, discount |
+| `payments` | id, order_id, amount, status, provider_ref (unique) |
+| `shipments` | id, order_id, carrier, status |
+| `order_status_history` | order_id, status, changed_at, changed_by |
+
+```sql
+CREATE TABLE order_items (
+  order_id   INTEGER NOT NULL REFERENCES orders(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  qty        INTEGER NOT NULL CHECK (qty > 0),
+  unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+  PRIMARY KEY (order_id, product_id)
+);
+```
+
+The decisions worth explaining:
+
+- Copy the price and the address into the order. They describe what was true on that day. If you only link to `products`, a price change rewrites old bills.
+- Store money as whole paise or as `DECIMAL`, never as a float.
+- Do not delete orders. Cancel them with a status.
+- Use a unique idempotency key on `orders`, so a double click makes one order.
+- Stock lives in its own table, because it changes much more often and needs its own locking.
+
+Indexes follow the questions: `(customer_id, created_at)` for "my orders", and `(status, created_at)` for the warehouse list.
+
+When it grows, split old orders by month into partitions, and send reports to a separate database.
+@ keys-and-constraints

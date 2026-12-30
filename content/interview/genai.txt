@@ -175,6 +175,8 @@ Try prompting first, then RAG, then fine-tuning, and combine them when needed.
 A vector database stores embeddings with metadata and finds the nearest vectors to a query vector quickly. Exact search over millions of vectors is slow, so it uses approximate nearest-neighbour indexes: HNSW (a navigable graph), IVF (clustering into buckets) and PQ (compressing vectors).
 
 A normal database looks up exact matches and ranges with B-tree indexes. Vector databases add similarity search, metadata filtering and often hybrid keyword search. Options include Pinecone, Weaviate, Qdrant, or pgvector inside PostgreSQL.
+
+RAG apps use one because users rarely repeat the words of the document. "Can I work from home?" should find a page titled "Remote work policy", and vectors match by meaning. The search must also be fast on every question and filter by access rights or date. It is not a must: a few thousand chunks fit in memory, and exact codes or names need keyword search beside it.
 @ vector-databases
 === 33
 Separate retrieval from generation. First check retrieval on a set of real questions: are the right chunks in the top k (recall@k)? If not, look at chunking (answers split across chunks), the embedding model, missing documents, query rewriting for vague questions, hybrid search for exact terms, and re-ranking.
@@ -418,3 +420,128 @@ Both only count matching words: a good paraphrase scores badly, and one missing 
 
 Keep a clean test set, and draw a curve of score against number of labels to see whether more labels are worth it.
 @ nlp/how-many-labels-do-you-need
+
+=== 83
+Do not list tool names. Give a summary, then go deep on one thing you built.
+
+1. Summary: "I have worked with LLMs for about a year, mostly RAG and structured extraction in Python."
+2. One project: the user's problem, the model you used and why, and the part you built yourself.
+3. One decision: for example, a smaller model with better retrieval instead of a larger model.
+4. Proof: how you tested it (how many real questions, which score) and what changed after your work.
+5. One limit: what still fails, and what you would try next.
+
+Expect follow-ups at each layer. Which model and context size? How did you split the documents? How did you test a prompt change? What did one request cost? What happened when the provider was down?
+
+If you have no work experience with LLMs, say so and use a personal project. A small RAG app with 50 test questions and a list of its failures says more than a long list of frameworks. Never claim work you cannot explain: the next question will find out.
+@ generative-ai/llm-app-system-design
+
+=== 84
+Write three small functions, so each one can be tested alone.
+
+```
+import numpy as np
+
+def chunk(words, size=200, overlap=40):
+    step = size - overlap
+    out = []
+    for i in range(0, len(words), step):
+        out.append(" ".join(words[i:i + size]))
+        if i + size >= len(words):
+            break
+    return out
+
+def embed(texts, model):
+    v = np.asarray(model.encode(texts), dtype=float)
+    norm = np.linalg.norm(v, axis=1, keepdims=True)
+    return v / np.maximum(norm, 1e-12)
+
+def retrieve(question, chunks, vectors, model, k=3):
+    q = embed([question], model)[0]
+    scores = vectors @ q
+    best = np.argsort(-scores)[:k]
+    return [(chunks[i], float(scores[i])) for i in best]
+```
+
+Here `model` is any embedding model with an `encode` method, such as one from Sentence Transformers. Use the same model for the chunks and the question, because vectors from two models cannot be compared.
+
+What to say while you write:
+
+- `overlap` must be smaller than `size`, or the loop never moves forward.
+- The `break` stops a last chunk that only repeats the end of the one before it.
+- With unit vectors, the dot product equals cosine similarity.
+- Embed the chunks once, in batches, and save the vectors. Only the question is embedded on each request.
+- This compares the question with every chunk. That is fine for thousands of chunks. For millions, use an approximate index such as HNSW in a vector database.
+
+In production, split on headings and paragraphs, count tokens instead of words, and store the source, page and access rights with each chunk.
+@ generative-ai/building-a-rag-pipeline
+
+=== 85
+"Retrieval is correct" often means that the right chunk was in the search results. It does not prove that the model saw it. So work from the prompt outwards.
+
+1. Read the final prompt that was really sent. Is the passage in it, or was it cut off by a token limit, dropped by a re-ranker, or lost its table layout or its heading?
+2. Look for conflict. Does another chunk hold an older version or a different rule? Filter by validity date, remove duplicates, and tell the model what to do when sources disagree.
+3. Run it again with only the right passage. If the answer is now correct, the other chunks were the problem: send fewer, or put the best one near the start or the end, because models can miss facts in the middle of a long context.
+4. If it is still wrong, look at the instructions. Do they say to answer only from the context, to quote the source and to say when the answer is missing? Is the question itself unclear?
+5. Then the model. Does the answer need several steps, arithmetic or a comparison of two rules? Ask for the quoted evidence first, use a calculator tool, or try a stronger model.
+6. Last, the settings. Use a low temperature for factual answers, and check that the output was not cut off by the maximum length.
+
+Change one thing at a time and run each failing case several times, since one good answer can be luck.
+
+Then stop it from coming back. Add the case to the test set, and measure faithfulness (do the sources support each claim?) separately from recall@k (did search find the passage?). Example: the policy says "10 days, or 5 for new staff" and the bot says 10 to everyone. Search is fine. The model skipped the exception, so the fix belongs in the prompt or the model, not in the index.
+@ generative-ai/when-rag-fails
+
+=== 86
+Start with one rule: anything in the prompt can come out in the answer. So control what goes in, and do it in code, not with a sentence in the prompt.
+
+Name the ways data leaks:
+
+- Search returns another customer's document.
+- An injected instruction makes the agent send data somewhere.
+- Prompts and answers sit in logs or with a provider.
+- A shared cache returns one user's answer to another.
+- A model fine-tuned on raw records repeats them.
+
+Then a defence for each:
+
+1. Access: filter by the signed-in user's rights inside the search query. Tools take the customer id from the session, never from the model's text.
+2. Less data: send only the fields the task needs. Mask account numbers and names, and put them back after the model answers if you must.
+3. Tools: read-only by default, allowed destinations only, and human approval before anything is sent out or changed.
+4. Output: scan for personal data, and block links and images to unknown sites, which can carry data out in the address.
+5. Storage: mask the logs, keep them for a short time, put the user or tenant in every cache key, and agree with the provider on retention and training.
+6. Testing: plant fake customer records (canaries) and attack the app before each release. If a canary appears in an answer, block the release.
+
+Prompt injection makes all of this urgent, and no filter catches every attack. Design it so that a fully tricked model still cannot reach data that its user could not open.
+@ llmops/pii-and-data-leaks
+
+=== 87
+Define it first. For a RAG app, a hallucination is a claim that the given sources do not support. That can be measured. "Is it true in the world?" needs a reference answer instead.
+
+1. Collect a few hundred real questions, including some that the documents cannot answer.
+2. Split each answer into single claims. For each claim, mark it supported, contradicted or not found in the sources.
+3. Report two numbers: the share of claims with no support, and the share of answers with at least one such claim. Users feel the second one.
+4. Report the unanswerable questions separately: how often does the app correctly say "I don't know"?
+
+People should label a first sample. Then an LLM judge can do the rest, but only after you compare it with the human labels and report how often they agree.
+
+Example: 200 answers with 5 claims each make 1,000 claims. If 30 have no support, the claim rate is 3%. If those 30 sit in 24 answers, 12% of answers contain a hallucination. Say both, and remember that 200 answers give a rough estimate, not an exact one.
+
+In production, score a random sample every day, watch user reports, and look at topics on their own, because a good average can hide one bad topic. Always track the refusal rate too: an app that refuses everything has no hallucinations and no use.
+@ llmops/evaluating-rag
+
+=== 88
+Tell it as a line of decisions, not a list of tools. About four minutes is enough.
+
+1. Problem: who had it, how you found it, and the number that showed it. "Support staff spent six minutes searching for each policy question."
+2. Why an LLM: what you compared it with, such as better search or a simple rule, and why that was not enough.
+3. Success and limits: the target you agreed on, plus privacy, speed and budget.
+4. First version: the simplest thing that could work, and what it got wrong.
+5. Evaluation: the test questions, who labelled them, the scores you used, and the score that allowed a launch.
+6. Improvement: one or two changes that moved the score, and one that did not.
+7. Launch: a pilot team first, then a small share of users, with a way to switch it off and a person for the hard cases.
+8. Running it: what you watch (quality, cost, response time, complaints) and what broke.
+9. Result: the first number again, after the launch.
+
+Say clearly which parts were yours. Keep employer secrets out: "a large bank" and rounded numbers are fine.
+
+Be ready for these: How did you know it was good enough? What did it cost per request? What would you do differently? If your project stopped at a demo, say so, and explain the steps that were still missing. That answer is honest and still shows that you know the way to production.
+@ problem-framing/tell-me-about-a-project

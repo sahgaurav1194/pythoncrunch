@@ -593,3 +593,375 @@ The engine journals the result of each step. After a crash another worker **repl
 
 So the workflow code must be deterministic, and side effects belong in steps with an idempotency key. Good for payments, orders and long approvals.
 @ system-design/durable-workflows
+
+=== 91
+Agree on the scope: several warehouses, add stock, hold stock during checkout, sell, cancel, and a low-stock alert. Leave suppliers and prices out.
+
+| Class | Owns |
+|---|---|
+| `Product` | sku, name |
+| `StockItem` | on hand and reserved, for one sku in one warehouse |
+| `Hold` | cart, end time, status |
+| `Inventory` | the public methods: add, reserve, confirm, release |
+| `StockMovement` | one line of history: what changed, by how much and why |
+
+The key idea is three numbers: `available = on_hand - reserved`. A hold raises `reserved`. A sale lowers both. A release lowers only `reserved`.
+
+Rules worth saying aloud:
+
+- Reserve is all or nothing. Check every line of the cart, then take.
+- Each hold has an end time, so an abandoned checkout gives its stock back.
+- `confirm` and `release` are safe to call twice.
+- Check and take must be one atomic step: a lock per sku in memory, or one conditional update in a database. Lock several skus in sorted order, so that two carts cannot block each other.
+- Never change a number without writing a movement. Then you can explain any difference after a stock count.
+
+Which warehouse to use is a strategy object (nearest, or fullest), and the low-stock alert is an observer. New rules then need no change in `Inventory`.
+@ system-design/preventing-lost-updates
+
+=== 92
+Ask how coupons combine before you design. One per order? The best one automatically? Item offers first, then a cart coupon? The answer changes the code more than anything else.
+
+Then keep the cart free of rules. Each coupon type is a strategy with the same method:
+
+```python
+class PercentOff:
+    def __init__(self, name, percent, cap):
+        self.name, self.percent, self.cap = name, percent, cap
+
+    def discount(self, cart):
+        return min(cart.total() * self.percent // 100, self.cap)
+
+def best_coupon(cart, coupons):
+    return max(coupons, key=lambda c: c.discount(cart), default=None)
+```
+
+A new offer is a new class, and the cart stays unchanged. Split "may this coupon be used?" (dates, first order, minimum total, category) from "how much does it save?". The first part can also return the reason, which the page needs: "Add ₹120 more to use this coupon".
+
+Details that show experience:
+
+- Store money as whole paise, never as floats. Decide the rounding once.
+- The total never drops below zero.
+- Store the discount per line, because a partial refund needs it later.
+- Calculate everything again on the server at checkout. Prices and coupons may have changed since the page was opened.
+- A coupon with a usage limit is stock too. Reserve it atomically, like the last item on the shelf.
+
+If offers stack, fix the order and write it down: 10% off and then ₹100 off is not the same as the other way round.
+@ system-design/clarifying-requirements
+
+=== 93
+This question tests state. List the states and the actions first:
+
+| State | Insert coin | Select | Refund |
+|---|---|---|---|
+| Idle | go to Has money | say the price | nothing |
+| Has money | add credit | check, then deliver | give coins back, go to Idle |
+| Delivering | refuse | refuse | refuse |
+
+Classes: `VendingMachine` (state and credit), `Slot` (product, price, quantity), `CashBox` (coins and change), and `Dispenser` for the hardware behind an interface, so tests need no real motor.
+
+`select` checks in a fixed order: unknown code, sold out, not enough credit, no change possible. Only after all checks does it change stock and money. So every refusal leaves the machine as it was.
+
+You can use the State pattern, with one class per state. For three states, an enum and a transition table are shorter. Say when you would switch: when the states begin to carry a lot of behaviour of their own.
+
+Change is the hidden problem. With 20, 10, 5, 2 and 1, taking the largest coin first gives the fewest coins. With other coin sets, or a cash box that runs out of some coins, that can fail, and you need dynamic programming. For example, making 6 from coins of 4, 3 and 1: greedy gives 4 + 1 + 1, but 3 + 3 is better.
+
+Follow-ups: card payment as another payment class, a jammed product (give the credit back), and a power cut (save the credit before you move the motor).
+@ python/enums
+
+=== 94
+The first good decision is to separate the book from its copies. `Book` is the title, author and ISBN. `BookCopy` is one object on a shelf, with a barcode and a status. Members search for books but borrow copies.
+
+| Class | Owns |
+|---|---|
+| `Book` | title, author, ISBN |
+| `BookCopy` | barcode, status (free, on loan, on hold, lost) |
+| `Member` | id, name, active loans |
+| `Loan` | copy, member, due date, return date |
+| `Reservation` | book, member, place in the queue |
+| `LoanPolicy` | how many loans, how many days, the fine per day |
+
+`Library.borrow(member, book)` asks the policy: is the member allowed, is a copy free, is the copy held for someone else? Then it creates a `Loan`. `give_back` closes the loan, works out the fine, and either frees the copy or holds it for the next person in the queue.
+
+Points that lift the answer:
+
+- Keep closed loans. They are the history, and a due date does not belong on the book.
+- Students and teachers have different limits. That is a different `LoanPolicy`, not an `if` in every method.
+- Pass the date in, so tests can jump 15 days ahead.
+- Two desks may lend the last copy at once. Make the change of status conditional: "set to on loan if it is still free".
+- Search and reminders are separate services.
+
+Start with borrow and return working from end to end. Add reservations only if there is time.
+@ python/classes-and-instances
+
+=== 95
+Write the table before the code. It is the design:
+
+| From | Event | To |
+|---|---|---|
+| placed | restaurant accepts | accepted |
+| placed | restaurant rejects | rejected |
+| placed, accepted | customer cancels | cancelled |
+| accepted | cooking starts | cooking |
+| cooking | food is ready | ready |
+| ready | rider picks up | on the way |
+| on the way | rider delivers | delivered |
+
+In code this is a dictionary, and one method does every move:
+
+```python
+def send(self, event):
+    new = MOVES.get((self.state, event))
+    if new is None:
+        raise IllegalMove(self.state, event)
+    self.state = new
+    self.history.append((new, event))
+```
+
+No other code may set the state. Then "delivered, but never picked up" cannot happen.
+
+What makes it work in a real system:
+
+- Events arrive twice or late, because phones lose signal. Repeating the last event must be harmless, and a late event must be refused, not applied.
+- Two events can race: the customer cancels while the restaurant accepts. Update with a condition: `UPDATE orders SET state = 'cancelled' WHERE id = 7 AND state = 'placed'`. If no row changes, read the order again.
+- Side effects such as refunds and messages come after the state is saved. Put them in an outbox table in the same transaction.
+- Timers are events too: no answer from the restaurant in five minutes leads to a rejection and a refund.
+
+Payment and the rider have their own small state machines. One machine with every combination would grow far too large.
+@ system-design/durable-workflows
+
+=== 96
+Four parts, each with one job:
+
+- `Logger`: what the application calls. It has a name and a lowest level.
+- `LogRecord`: time, level, logger name, message and extra fields.
+- `Sink` (a handler or appender): writes somewhere, such as the console, a file or the network. Each has its own lowest level.
+- `Formatter`: turns a record into text or JSON.
+
+A logger holds a list of sinks and passes each record to all of them. A new destination is a new class, so existing code does not change.
+
+Decisions to explain:
+
+1. Check the level before you build the message. Skipped debug lines should cost almost nothing, so accept a function or a template with arguments.
+2. Logging must never crash the application. If one sink fails, catch the error, count it and go on with the others.
+3. Slow sinks need a queue and a background thread. The queue has a limit, so choose what happens when it is full: wait, or drop debug lines first. Never use an unlimited queue.
+4. Two threads must not mix their lines, so each sink writes under a lock, or only one thread writes.
+5. Files need rotation by size or by day, plus a limit on old files.
+6. On shutdown, empty the queue. After a sudden kill, the last lines can still be lost.
+
+Loggers often form a tree: `shop.payment` takes its level from `shop` unless it has its own. For requests that cross services, add a trace id to every record. Mask passwords and card numbers in one place, before any sink sees them.
+@ python/logging-module
+
+=== 97
+Clarify: how many products, how many searches a second, how fresh must a price be, and do sellers upload products themselves?
+
+Split it in two.
+
+- Catalog service: the source of truth. Sellers write here. Shared fields are normal columns. Fields that differ per category (screen size, fabric) go into a JSON column or a document store, checked against a schema for each category.
+- Search service: a search engine such as Elasticsearch or OpenSearch, holding a flat copy of each product made for reading.
+
+Updates flow one way: the catalog saves the change and an outbox event, a queue carries it, and an indexer updates the search copy. Because the index is only a copy, you can rebuild it at any time: fill a new index, then switch an alias.
+
+A search runs like this:
+
+1. Clean the query: spelling, synonyms, language.
+2. Find matches in the inverted index and apply filters.
+3. Rank by text match, popularity, rating and whether it is in stock.
+4. Return one page of results with the counts for the filters.
+5. Read current price and stock for that page from a fast store.
+
+Step 5 matters. Price and stock change far more often than titles. Sending each change to the index is expensive, so the index keeps a rough "in stock" flag, and checkout always checks the real numbers.
+
+For speed, use a CDN for images, cache product pages and popular searches, and use a cursor instead of deep page numbers. If search is down, category pages from the cache still sell.
+
+Measure searches without results, clicks on the first results and the delay between a catalog change and the index.
+@ system-design/search-and-inverted-indexes
+
+=== 98
+Put numbers on it: 500 phones, 200,000 people, most in the first ten seconds. Nearly everyone must hear "sold out", so make that answer cheap and fast.
+
+Work from the outside in:
+
+1. The page is static and served by a CDN. The start time comes from the server, not from the phone's clock.
+2. A waiting room lets people in at a rate that checkout can handle. Limit requests per account and block obvious bots.
+3. A stock gate decides who gets an item. One atomic decrement in Redis, or a conditional update in the database, either gives a unit or says "sold out".
+4. The winner gets a hold for a few minutes. Payment turns it into an order. If the time ends, the unit goes back.
+5. Everything slow (order mail, invoice, analytics) goes through a queue.
+
+The item is a hot key: all requests hit one row. Two ways to help are to split the stock into several buckets (10 buckets of 50) and to let the gate reject before the database is reached. Buckets make the end harder, since one may be empty while another still has units, so try a second bucket before you say "sold out".
+
+If the gate is in Redis, the database is still the truth. Keep a condition there too (`stock > 0`), because a cache can lose its last writes in a failover. If the two disagree, it is better to sell a little less than to sell too much.
+
+Use an idempotency key per checkout, so a double tap does not buy two. Keep the sale away from the rest of the shop with its own servers and connection pool. Test it with more load than you expect, including the moment when the stock reaches zero and everyone reloads.
+@ system-design/hot-keys
+
+=== 99
+Separate two kinds of data, because they need opposite treatment.
+
+| | Status events | Rider positions |
+|---|---|---|
+| Example | packed, picked up, delivered | a point every few seconds |
+| Volume | about ten per order | hundreds per trip |
+| If one is lost | not acceptable | fine, the next one comes |
+| Storage | database, kept | newest in memory, history short |
+
+Status flow: a scanner or an app sends an event with its own id, the time and the order. The order service checks it against the state machine, saves it, and publishes it. The tracking page, notifications and support tools each read that stream. The event id makes repeats harmless. Use the time of the scan for display, and expect events to arrive late or out of order.
+
+Position flow: the rider's app sends points over one open connection or in small batches. A location service keeps the newest point per rider in memory, such as Redis, with an expiry. The customer's page gets updates over server-sent events or WebSockets, and only while the page is open.
+
+A quick estimate: 50,000 riders with one point every 5 seconds is 10,000 writes a second. That is easy for memory and wasteful for your main database.
+
+The arrival time comes from distance, traffic, time of day and time at the door. Calculate it again when something changes, not with every point. Show a range, because an exact minute that keeps moving loses trust.
+
+When the signal is lost, show "last seen 3 minutes ago" instead of a frozen dot. For privacy, share the position only during the delivery, and stop when it ends.
+@ system-design/geospatial-indexes
+
+=== 100
+The main idea is double-entry bookkeeping. You never overwrite an amount. Each movement adds at least two lines whose sum is zero: one account gives, another receives.
+
+| entry | account | amount (paise) |
+|---|---|---|
+| 901 | user:asha | -50000 |
+| 901 | user:ravi | +50000 |
+
+Lines are only added. A mistake is fixed with a new, opposite entry, so the history always explains the balance. Outside money has accounts too: a top-up moves money from a "bank clearing" account to the user.
+
+A transfer in one database transaction:
+
+1. Insert the request with its idempotency key. If the key exists, return the first result.
+2. Lock both balances, always in the same order, so two opposite transfers cannot block each other.
+3. Check that the sender has enough.
+4. Add the two lines and update the stored balances.
+5. Commit, together with an outbox event for messages and reports.
+
+The balance is a stored sum of the lines, kept because adding up years of lines is slow. A job adds them up regularly and raises an alarm if the two differ. Another job compares your clearing accounts with the bank's own file every day.
+
+Keep amounts as whole numbers in the smallest unit, together with the currency.
+
+Scaling: split by account. A transfer across two shards needs a saga through a transit account: the money leaves A, waits in transit, then reaches B. It is never lost, and a stuck transfer can be seen. A shop's account with many payments per second becomes a hot row, so write its lines at once and update its balance in batches.
+
+Choose correctness over availability here. If the database is not sure, refuse the transfer. Reading an old balance on a screen is fine. Spending from it is not.
+@ system-design/what-acid-really-promises
+
+=== 101
+The bug is a gap between reading and writing. Two requests both read "1 left", both decide it is fine, and both write 0. One item is sold twice.
+
+The simplest cure is a single statement that checks and changes together:
+
+```sql
+UPDATE stock
+SET available = available - 1
+WHERE sku = 'phone-1' AND available >= 1;
+```
+
+If one row changed, you have the item. If no row changed, it is sold out. The database lets the two updates run one after the other on that row. Add `CHECK (available >= 0)` as a last safety net.
+
+| Way | How it works | Use it when |
+|---|---|---|
+| Conditional update | check and change in one statement | the default |
+| Row lock | `SELECT ... FOR UPDATE`, then your logic | the decision needs several steps |
+| Version number | update only if the version is unchanged, else retry | conflicts are rare |
+| Counter in Redis | atomic decrement before the database | very hot items |
+
+A lock inside your application is not enough, because a second server does not see it.
+
+For a cart with several items, do all the updates in one transaction, in sorted order of sku. If one fails, roll everything back. The fixed order avoids deadlocks.
+
+Do not keep a transaction open while the customer pays. Take the stock as a hold with an end time, commit, and then confirm or give it back. Use an idempotency key, so a retry does not take a second unit.
+
+Then test it: start 100 parallel orders for 10 items. Exactly 10 must succeed, and the stock must end at 0.
+@ system-design/preventing-lost-updates
+
+=== 102
+They answer different questions. `ExecutorService` decides where work runs: it is a pool of threads that takes tasks. `CompletableFuture` describes a result that will come later, and what to do with it.
+
+With only an executor, `submit` returns a `Future`. To use the result you call `get()`, which blocks your thread. `CompletableFuture` lets you attach the next step instead:
+
+```java
+ExecutorService pool = Executors.newFixedThreadPool(20);
+
+CompletableFuture<Price> price =
+    CompletableFuture.supplyAsync(() -> priceOf(item), pool);
+CompletableFuture<Stock> stock =
+    CompletableFuture.supplyAsync(() -> stockOf(item), pool);
+
+CompletableFuture<Offer> offer = price
+    .thenCombine(stock, Offer::new)
+    .orTimeout(300, TimeUnit.MILLISECONDS)
+    .exceptionally(error -> Offer.unavailable());
+```
+
+Both calls run at the same time, and the page is ready when the slower one is.
+
+| | ExecutorService | CompletableFuture |
+|---|---|---|
+| Job | runs tasks, owns threads | combines results |
+| Get a result | `Future.get()` blocks | `thenApply`, `thenCompose`, `thenCombine` |
+| Errors | thrown from `get()` | `exceptionally`, `handle` |
+| Clean-up | must be shut down | nothing to shut down |
+
+Points that interviewers like:
+
+- Pass your own pool to `supplyAsync`. Otherwise the tasks normally share the common pool with the whole program, and slow database calls there hold up everyone.
+- `thenApply` is for a normal function. `thenCompose` is for a function that itself returns a future.
+- `cancel` on a `CompletableFuture` does not interrupt the task that is running.
+- Since Java 21, virtual threads make plain blocking code cheap. For many simple input and output calls, that is easier to read than long chains.
+
+In Python, `ThreadPoolExecutor` and its futures play the first role.
+@ python/concurrent-futures
+
+=== 103
+Start with a goal and a measurement, not with flags. "99% of checkouts under 300 ms at 2,000 requests a second" can be tested. Turn on garbage collection logs (`-Xlog:gc*`), record with Java Flight Recorder, and replay a realistic load.
+
+Check first that the JVM is the problem. Slow queries, a small connection pool or a slow payment provider are more common, and no flag fixes them. Compare the long requests with the times of the pauses.
+
+If garbage collection is the cause:
+
+1. Heap: set `-Xms` and `-Xmx` to the same value on a dedicated server, so the heap does not resize under load. Leave room for threads, buffers and class data. In a container, `-XX:MaxRAMPercentage` sizes the heap from the memory limit.
+2. Collector: G1 is the default on server machines and a good balance. If its pauses are too long, try ZGC, which keeps pauses very short and pays with more CPU and memory. Parallel GC suits batch jobs, where pauses do not matter.
+3. Goal: `-XX:MaxGCPauseMillis` is a target for G1, not a promise. A very low value makes it collect more often and lowers throughput.
+4. Your code: less garbage beats better flags. Look for large temporary lists, repeated JSON conversion and caches without a limit.
+
+Read the logs for two signs. Memory that stays higher after each full collection suggests a leak: take a heap dump. A high allocation rate with short-lived objects points to the code.
+
+Also warm up a new server before it takes full traffic, because the JIT compiler needs time to optimise the busy methods. Size thread pools and connection pools together.
+
+Change one thing at a time and compare the 99th percentile, not only the average. Keep a flag only if you can show what it improved.
+@ system-design/latency-vs-throughput
+
+=== 104
+"Happens-before" is a promise about visibility. If action A happens-before action B, then B sees everything A wrote. Without this link, a thread may see old values, or see writes in another order, because the compiler and the processor may reorder work.
+
+It is not about the clock. A write can be earlier in time and still not be visible.
+
+```java
+class Loader {
+    private Config config;
+    private volatile boolean ready;
+
+    void load() {            // thread 1
+        config = readFile();
+        ready = true;
+    }
+    void use() {             // thread 2
+        if (ready) {
+            config.apply();  // sees the finished config
+        }
+    }
+}
+```
+
+The write to a `volatile` field happens-before every later read that sees it. So a thread that reads `ready` as true also sees `config`. Without `volatile`, it could see `ready` as true and `config` still as null.
+
+The rules to remember:
+
+- In one thread, each action happens-before the next one in the program.
+- Unlocking a monitor happens-before each later lock of the same monitor.
+- A `volatile` write happens-before each later read of that field.
+- `thread.start()` happens-before everything in the new thread.
+- Everything in a thread happens-before another thread returns from `join()` on it.
+- The links form chains: A before B and B before C gives A before C.
+
+Visibility is not atomicity. `volatile int count` with `count++` still loses updates, because that is a read, an addition and a write. Use `AtomicInteger` or a lock.
+
+The classes in `java.util.concurrent` give the same promise: putting an object into a concurrent queue happens-before another thread takes it out. Fields marked `final` are safe to read once the constructor has finished, as long as `this` did not escape from it.
+@ python/race-conditions-and-locks

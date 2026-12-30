@@ -582,3 +582,465 @@ q = QuickShop(picker=lambda stores, km: max(stores, key=lambda s: s.km)); q.add_
 hint: Give each store its own small class with `has_all`, `reserve` and `release`. Check the whole cart before you take anything.
 hint: Remember each order's store and cart in a dict. `cancel` pops the order, so a second cancel finds nothing.
 hint: `QuickShop` should never compare distances itself. It asks `picker`, so a new rule needs no change to the class.
+
+=== iq api-developer-35
+title: A to-do REST API without a framework
+level: Medium
+prompt: Write `TodoAPI` with one method, `handle(method, path, body=None)`, that returns `(status, data)`. Tasks look like `{"id": 1, "title": "Buy milk", "done": False}`, with ids from 1 that are never reused. Support `POST /tasks` (201 and the task), `GET /tasks` (200 and a list in id order), `GET /tasks/<id>` (200), `PATCH /tasks/<id>` with `title` and/or `done` (200 and the task) and `DELETE /tasks/<id>` (204 and `None`). A title must be a non-empty string after `strip()`, and `done` must be `True` or `False`: otherwise return `(422, {"error": "invalid"})` and change nothing. An unknown task or path gives `(404, {"error": "not found"})`. A known path with another method gives `(405, {"error": "method not allowed"})`. For an unknown task, 404 comes before 422.
+starter:
+class TodoAPI:
+    def __init__(self):
+        self.tasks = {}
+        self.next_id = 1
+
+    def handle(self, method, path, body=None):
+        return 404, {"error": "not found"}
+solution:
+NOT_FOUND = (404, {"error": "not found"})
+NOT_ALLOWED = (405, {"error": "method not allowed"})
+INVALID = (422, {"error": "invalid"})
+
+def valid(body):
+    if "title" in body and not (isinstance(body["title"], str) and body["title"].strip()):
+        return False
+    return "done" not in body or isinstance(body["done"], bool)
+
+class TodoAPI:
+    def __init__(self):
+        self.tasks = {}
+        self.next_id = 1
+
+    def handle(self, method, path, body=None):
+        body = body or {}
+        parts = path.strip("/").split("/")
+        if parts == ["tasks"]:
+            if method == "GET":
+                return 200, [dict(t) for t in self.tasks.values()]
+            if method == "POST":
+                return self.create(body)
+            return NOT_ALLOWED
+        if len(parts) == 2 and parts[0] == "tasks" and parts[1].isdigit():
+            if method not in ("GET", "PATCH", "DELETE"):
+                return NOT_ALLOWED
+            task = self.tasks.get(int(parts[1]))
+            if task is None:
+                return NOT_FOUND
+            if method == "DELETE":
+                del self.tasks[task["id"]]
+                return 204, None
+            if method == "PATCH":
+                if not valid(body):
+                    return INVALID
+                task.update({k: body[k] for k in ("title", "done") if k in body})
+            return 200, dict(task)
+        return NOT_FOUND
+
+    def create(self, body):
+        if "title" not in body or not valid(body):
+            return INVALID
+        task = {"id": self.next_id, "title": body["title"], "done": False}
+        self.tasks[self.next_id] = task
+        self.next_id += 1
+        return 201, dict(task)
+tests:
+a = TodoAPI(); [a.handle("GET", "/tasks"), a.handle("POST", "/tasks", {"title": "Buy milk"}), a.handle("GET", "/tasks/1")]
+a = TodoAPI(); a.handle("POST", "/tasks", {"title": "A"}); a.handle("POST", "/tasks", {"title": "B"}); [a.handle("PATCH", "/tasks/1", {"done": True}), a.handle("GET", "/tasks")]
+a = TodoAPI(); a.handle("POST", "/tasks", {"title": "A"}); [a.handle("DELETE", "/tasks/1"), a.handle("GET", "/tasks/1"), a.handle("DELETE", "/tasks/1"), a.handle("POST", "/tasks", {"title": "B"})]
+a = TodoAPI(); [a.handle("POST", "/tasks", {}), a.handle("POST", "/tasks", {"title": "  "}), a.handle("POST", "/tasks", {"title": 5}), a.handle("GET", "/tasks")]
+a = TodoAPI(); a.handle("POST", "/tasks", {"title": "A"}); [a.handle("PATCH", "/tasks/1", {"title": "New", "done": "yes"}), a.handle("GET", "/tasks/1"), a.handle("PATCH", "/tasks/9", {"done": "yes"})]
+a = TodoAPI(); [a.handle("GET", "/users"), a.handle("PUT", "/tasks", {"title": "A"}), a.handle("GET", "/tasks/9")]
+hint: Split the path first: `path.strip("/").split("/")` gives `["tasks"]` or `["tasks", "7"]`. Each shape has its own allowed methods.
+hint: Order the checks: path, method, does the task exist, is the body valid, and only then change something.
+hint: Check the whole body before you update. Otherwise a good title is saved together with a bad `done`.
+
+=== iq backend-engineer-91
+title: Inventory with timed holds
+level: Hard
+prompt: Write `Inventory(hold_seconds)`. `add(sku, qty)` adds stock. `reserve(cart, now)` takes a dict of sku to quantity: if everything is available, it holds all of it and returns a hold id (from 1), otherwise it returns `None` and holds nothing. `confirm(hold_id, now)` turns the hold into a sale, and `release(hold_id, now)` gives the stock back. Both return `True`, or `False` if the hold is unknown, finished or expired. A hold made at time `t` has expired once `now >= t + hold_seconds`, and its stock is available again. `available(sku, now)` returns the free quantity. Time never goes backwards.
+starter:
+class Inventory:
+    def __init__(self, hold_seconds):
+        self.hold_seconds = hold_seconds
+        self.free = {}
+
+    def add(self, sku, qty):
+        pass
+
+    def reserve(self, cart, now):
+        return None
+
+    def confirm(self, hold_id, now):
+        return False
+
+    def release(self, hold_id, now):
+        return False
+
+    def available(self, sku, now):
+        return 0
+solution:
+class Inventory:
+    def __init__(self, hold_seconds):
+        self.hold_seconds = hold_seconds
+        self.free = {}
+        self.holds = {}
+        self.next_id = 1
+
+    def add(self, sku, qty):
+        self.free[sku] = self.free.get(sku, 0) + qty
+
+    def _put_back(self, hold_id):
+        cart, _ = self.holds.pop(hold_id)
+        for sku, qty in cart.items():
+            self.free[sku] += qty
+
+    def _expire(self, now):
+        for hold_id in [h for h, (_, end) in self.holds.items() if now >= end]:
+            self._put_back(hold_id)
+
+    def reserve(self, cart, now):
+        self._expire(now)
+        if any(self.free.get(sku, 0) < qty for sku, qty in cart.items()):
+            return None
+        for sku, qty in cart.items():
+            self.free[sku] = self.free.get(sku, 0) - qty
+        hold_id = self.next_id
+        self.next_id += 1
+        self.holds[hold_id] = (dict(cart), now + self.hold_seconds)
+        return hold_id
+
+    def confirm(self, hold_id, now):
+        self._expire(now)
+        return self.holds.pop(hold_id, None) is not None
+
+    def release(self, hold_id, now):
+        self._expire(now)
+        if hold_id not in self.holds:
+            return False
+        self._put_back(hold_id)
+        return True
+
+    def available(self, sku, now):
+        self._expire(now)
+        return self.free.get(sku, 0)
+tests:
+i = Inventory(10); i.add("pen", 5); h = i.reserve({"pen": 3}, 0); [h, i.available("pen", 1), i.confirm(h, 2), i.available("pen", 50)]
+i = Inventory(10); i.add("pen", 5); i.add("cap", 1); [i.reserve({"pen": 2, "cap": 2}, 0), i.available("pen", 0), i.available("cap", 0)]
+i = Inventory(10); i.add("pen", 1); h = i.reserve({"pen": 1}, 0); [i.reserve({"pen": 1}, 9), i.reserve({"pen": 1}, 10), i.confirm(h, 10)]
+i = Inventory(10); i.add("pen", 2); h = i.reserve({"pen": 2}, 0); [i.release(h, 1), i.release(h, 1), i.confirm(h, 1), i.available("pen", 1)]
+i = Inventory(5); i.add("pen", 2); i.add("pen", 3); [i.available("pen", 0), i.available("cup", 0), i.reserve({"cup": 1}, 0), i.confirm(99, 0)]
+hint: Keep the free quantity per sku, plus a dict from hold id to (cart, end time).
+hint: Write one private method that puts back every expired hold, and call it at the start of each public method.
+hint: Check the whole cart before you take anything, so a failed reserve changes nothing.
+
+=== iq backend-engineer-92
+title: A cart with coupon rules
+level: Medium
+prompt: Prices are whole rupees. `Cart.add(sku, price, qty)` adds items (the same sku always has the same price). `Cart.checkout(coupons)` uses the ONE coupon that saves the most and returns `(total, coupon_name)`, with `None` as the name if no coupon saves anything. On a tie, the first coupon in the list wins. Write three rules, each with a `name` and a method `discount(cart)`: `PercentOff(name, percent, cap)` rounds down and never exceeds `cap`; `FlatOff(name, amount, min_total)` needs a cart total of at least `min_total` and never exceeds the total; `BuyTwoGetOne(name, sku)` makes every third unit of that sku free.
+starter:
+class PercentOff:
+    def __init__(self, name, percent, cap):
+        self.name, self.percent, self.cap = name, percent, cap
+
+    def discount(self, cart):
+        return 0
+
+class FlatOff:
+    def __init__(self, name, amount, min_total):
+        self.name, self.amount, self.min_total = name, amount, min_total
+
+    def discount(self, cart):
+        return 0
+
+class BuyTwoGetOne:
+    def __init__(self, name, sku):
+        self.name, self.sku = name, sku
+
+    def discount(self, cart):
+        return 0
+
+class Cart:
+    def __init__(self):
+        self.items = {}
+
+    def add(self, sku, price, qty):
+        pass
+
+    def checkout(self, coupons):
+        return 0, None
+solution:
+class PercentOff:
+    def __init__(self, name, percent, cap):
+        self.name, self.percent, self.cap = name, percent, cap
+
+    def discount(self, cart):
+        return min(cart.total() * self.percent // 100, self.cap)
+
+class FlatOff:
+    def __init__(self, name, amount, min_total):
+        self.name, self.amount, self.min_total = name, amount, min_total
+
+    def discount(self, cart):
+        total = cart.total()
+        return min(self.amount, total) if total >= self.min_total else 0
+
+class BuyTwoGetOne:
+    def __init__(self, name, sku):
+        self.name, self.sku = name, sku
+
+    def discount(self, cart):
+        price, qty = cart.items.get(self.sku, (0, 0))
+        return qty // 3 * price
+
+class Cart:
+    def __init__(self):
+        self.items = {}
+
+    def add(self, sku, price, qty):
+        _, old = self.items.get(sku, (price, 0))
+        self.items[sku] = (price, old + qty)
+
+    def total(self):
+        return sum(price * qty for price, qty in self.items.values())
+
+    def checkout(self, coupons):
+        best, name = 0, None
+        for coupon in coupons:
+            saved = coupon.discount(self)
+            if saved > best:
+                best, name = saved, coupon.name
+        return self.total() - best, name
+tests:
+c = Cart(); c.add("pen", 10, 3); c.add("bag", 500, 1); c.checkout([])
+c = Cart(); c.add("bag", 555, 1); [c.checkout([PercentOff("P10", 10, 100)]), c.checkout([PercentOff("P50", 50, 100)])]
+c = Cart(); c.add("bag", 500, 1); [c.checkout([FlatOff("F100", 100, 500)]), c.checkout([FlatOff("F100", 100, 501)]), c.checkout([FlatOff("F900", 900, 0)])]
+c = Cart(); c.add("soap", 40, 2); c.add("soap", 40, 5); [c.checkout([BuyTwoGetOne("B2G1", "soap")]), c.checkout([BuyTwoGetOne("B2G1", "cup")])]
+c = Cart(); c.add("soap", 40, 3); c.add("bag", 500, 1); c.checkout([BuyTwoGetOne("B2G1", "soap"), PercentOff("P10", 10, 60), FlatOff("F50", 50, 100)])
+c = Cart(); c.add("bag", 1000, 1); c.checkout([FlatOff("A", 100, 0), PercentOff("B", 10, 100)])
+Cart().checkout([FlatOff("A", 100, 0)])
+hint: The cart should not know any coupon rule. It asks each coupon for `discount(self)` and keeps the best one.
+hint: Give `Cart` a `total()` method that the coupons can use. A strict `>` keeps the first coupon on a tie.
+
+=== iq backend-engineer-93
+title: A vending machine
+level: Medium
+prompt: Write `VendingMachine(slots)`, where `slots` maps a code to `(price, quantity)`. `insert(coin)` accepts 1, 2, 5, 10 and 20 and returns the credit; any other coin is refused and the credit stays the same. `select(code)` returns `("ok", change)` when the sale works, where `change` is a list of coins, largest first, with as few coins as possible, and the credit goes back to 0. Otherwise the credit stays and it returns `("unknown", [])`, `("sold out", [])` or `("need", missing_amount)`, checked in that order. `refund()` returns the credit as coins in the same way and sets it to 0. The machine never runs out of change.
+starter:
+class VendingMachine:
+    def __init__(self, slots):
+        self.slots = slots
+        self.credit = 0
+
+    def insert(self, coin):
+        return self.credit
+
+    def select(self, code):
+        return "unknown", []
+
+    def refund(self):
+        return []
+solution:
+class VendingMachine:
+    COINS = (20, 10, 5, 2, 1)
+
+    def __init__(self, slots):
+        self.price = {code: p for code, (p, _) in slots.items()}
+        self.stock = {code: q for code, (_, q) in slots.items()}
+        self.credit = 0
+
+    def insert(self, coin):
+        if coin in self.COINS:
+            self.credit += coin
+        return self.credit
+
+    def select(self, code):
+        if code not in self.price:
+            return "unknown", []
+        if self.stock[code] == 0:
+            return "sold out", []
+        if self.credit < self.price[code]:
+            return "need", self.price[code] - self.credit
+        self.stock[code] -= 1
+        self.credit -= self.price[code]
+        return "ok", self.refund()
+
+    def refund(self):
+        out = []
+        for coin in self.COINS:
+            n, self.credit = divmod(self.credit, coin)
+            out += [coin] * n
+        return out
+tests:
+m = VendingMachine({"A1": (15, 1)}); [m.insert(20), m.select("A1"), m.credit, m.select("A1")]
+m = VendingMachine({"A1": (15, 1)}); [m.insert(10), m.select("A1"), m.insert(2), m.insert(3), m.select("A1"), m.refund(), m.refund()]
+m = VendingMachine({"A1": (2, 5)}); [m.insert(20), m.insert(20), m.select("A1"), m.select("A1")]
+m = VendingMachine({"A1": (5, 0), "B1": (5, 2)}); [m.insert(5), m.select("Z9"), m.select("A1"), m.select("B1"), m.refund()]
+hint: Refuse early: unknown code, then sold out, then not enough credit. Only the last lines change stock and credit.
+hint: With coins 20, 10, 5, 2 and 1, taking the largest coin first always gives the fewest coins. `divmod` helps.
+
+=== iq backend-engineer-94
+title: Library loans and fines
+level: Medium
+prompt: Write `Library()`. `add_book(title, copies)` adds copies. `borrow(member, title, day)` returns `True` and lends one copy, or `False` if no copy is free, the member already has this title, the member has 3 loans, or the member owes a fine. A loan lasts 14 days. `give_back(member, title, day)` returns the new fine for this loan: 2 for each day after `borrow day + 14`, or `None` if the member does not have the book. Fines add up. `pay(member)` clears the fine and returns the amount paid. `free(title)` returns the free copies.
+starter:
+class Library:
+    def add_book(self, title, copies):
+        pass
+
+    def borrow(self, member, title, day):
+        return False
+
+    def give_back(self, member, title, day):
+        return None
+
+    def pay(self, member):
+        return 0
+
+    def free(self, title):
+        return 0
+solution:
+class Library:
+    MAX_LOANS, DAYS, FINE = 3, 14, 2
+
+    def __init__(self):
+        self.copies = {}
+        self.loans = {}
+        self.fines = {}
+
+    def add_book(self, title, copies):
+        self.copies[title] = self.copies.get(title, 0) + copies
+
+    def borrow(self, member, title, day):
+        mine = self.loans.setdefault(member, {})
+        if (self.free(title) == 0 or title in mine
+                or len(mine) >= self.MAX_LOANS or self.fines.get(member, 0)):
+            return False
+        self.copies[title] -= 1
+        mine[title] = day + self.DAYS
+        return True
+
+    def give_back(self, member, title, day):
+        due = self.loans.get(member, {}).pop(title, None)
+        if due is None:
+            return None
+        self.copies[title] += 1
+        fine = max(0, day - due) * self.FINE
+        self.fines[member] = self.fines.get(member, 0) + fine
+        return fine
+
+    def pay(self, member):
+        return self.fines.pop(member, 0)
+
+    def free(self, title):
+        return self.copies.get(title, 0)
+tests:
+l = Library(); l.add_book("Dune", 1); [l.borrow("Asha", "Dune", 0), l.borrow("Ravi", "Dune", 1), l.free("Dune"), l.give_back("Asha", "Dune", 14), l.borrow("Ravi", "Dune", 15)]
+l = Library(); l.add_book("Dune", 2); [l.borrow("Asha", "Dune", 0), l.borrow("Asha", "Dune", 1), l.give_back("Asha", "Dune", 17), l.borrow("Asha", "Dune", 18), l.pay("Asha"), l.pay("Asha"), l.borrow("Asha", "Dune", 18)]
+l = Library(); [l.add_book(t, 1) for t in "abcd"]; [l.borrow("Asha", t, 0) for t in "abcd"] + [l.give_back("Asha", "a", 3), l.borrow("Asha", "d", 3)]
+l = Library(); l.add_book("Dune", 1); [l.give_back("Asha", "Dune", 5), l.borrow("Asha", "Emma", 0), l.free("Emma"), l.free("Dune")]
+l = Library(); l.add_book("a", 1); l.add_book("b", 1); l.borrow("Asha", "a", 0); l.borrow("Asha", "b", 0); [l.give_back("Asha", "a", 15), l.give_back("Asha", "b", 16), l.pay("Asha")]
+hint: Keep three dicts: free copies per title, loans per member (title to due day) and fines per member.
+hint: `borrow` is one long check that returns `False`, then two lines that change something.
+
+=== iq backend-engineer-95
+title: Food order state machine
+level: Medium
+prompt: Write `Order()` with `state`, `history` and `send(event)`. It starts in `"placed"`. Allowed moves: `accept` placed → accepted, `cook` accepted → cooking, `ready` cooking → ready, `pick_up` ready → on_the_way, `deliver` on_the_way → delivered. `reject` moves placed → rejected. `cancel` moves placed or accepted → cancelled. `send` returns `True` after an allowed move. An event that is not allowed returns `False` and changes nothing, except that repeating the event that caused the last move returns `True` and changes nothing (a safe retry). `history` lists every state so far, in order.
+starter:
+class Order:
+    def __init__(self):
+        self.state = "placed"
+        self.history = ["placed"]
+
+    def send(self, event):
+        self.state = event
+        return True
+solution:
+class Order:
+    MOVES = {
+        ("placed", "accept"): "accepted",
+        ("placed", "reject"): "rejected",
+        ("placed", "cancel"): "cancelled",
+        ("accepted", "cancel"): "cancelled",
+        ("accepted", "cook"): "cooking",
+        ("cooking", "ready"): "ready",
+        ("ready", "pick_up"): "on_the_way",
+        ("on_the_way", "deliver"): "delivered",
+    }
+
+    def __init__(self):
+        self.state = "placed"
+        self.history = ["placed"]
+        self.last = None
+
+    def send(self, event):
+        new = self.MOVES.get((self.state, event))
+        if new is None:
+            return event == self.last
+        self.state, self.last = new, event
+        self.history.append(new)
+        return True
+tests:
+o = Order(); [[o.send(e) for e in ("accept", "cook", "ready", "pick_up", "deliver")], o.state, o.history]
+o = Order(); [o.send("accept"), o.send("cancel"), o.send("cook"), o.state]
+o = Order(); [o.send("accept"), o.send("cook"), o.send("cancel"), o.state, o.history]
+o = Order(); [o.send("accept"), o.send("accept"), o.history, o.send("deliver"), o.state]
+o = Order(); [o.send("reject"), o.send("accept"), o.send("reject"), o.history]
+o = Order(); [o.send("dance"), o.state]
+hint: Put the rules in one dict: `(state, event)` gives the next state. Then `send` needs no chain of `if` statements.
+hint: Remember the last event that worked. If an event is not allowed but equals it, return `True` without a change.
+
+=== iq backend-engineer-96
+title: A small logging framework
+level: Medium
+prompt: Levels are DEBUG < INFO < WARN < ERROR. Write `Logger(name, level="INFO")` with `add_sink(write, level="DEBUG", fmt=None)` and `log(level, message)`. A message below the logger's level is dropped. Otherwise each sink whose own level allows it gets `write(text)`, in the order they were added. `fmt(name, level, message)` builds the text; without it the text is `"LEVEL name: message"`. `message` may be a function without arguments: call it at most once, and only if at least one sink will write. If a sink raises an error, the others must still get the message. `log` returns how many sinks wrote it.
+starter:
+class Logger:
+    def __init__(self, name, level="INFO"):
+        self.name, self.level = name, level
+
+    def add_sink(self, write, level="DEBUG", fmt=None):
+        pass
+
+    def log(self, level, message):
+        return 0
+solution:
+LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "ERROR": 40}
+
+def plain(name, level, message):
+    return f"{level} {name}: {message}"
+
+class Logger:
+    def __init__(self, name, level="INFO"):
+        self.name, self.level = name, level
+        self.sinks = []
+
+    def add_sink(self, write, level="DEBUG", fmt=None):
+        self.sinks.append((write, level, fmt or plain))
+
+    def log(self, level, message):
+        rank = LEVELS[level]
+        if rank < LEVELS[self.level]:
+            return 0
+        targets = [(w, f) for w, low, f in self.sinks if rank >= LEVELS[low]]
+        if not targets:
+            return 0
+        if callable(message):
+            message = message()
+        done = 0
+        for write, fmt in targets:
+            try:
+                write(fmt(self.name, level, message))
+                done += 1
+            except Exception:
+                pass
+        return done
+tests:
+out = []; g = Logger("pay"); g.add_sink(out.append); [g.log("DEBUG", "a"), g.log("INFO", "b"), g.log("ERROR", "c"), out]
+a, b = [], []; g = Logger("pay", "DEBUG"); g.add_sink(a.append); g.add_sink(b.append, "ERROR", lambda n, l, m: m.upper()); [g.log("WARN", "slow"), g.log("ERROR", "down"), a, b]
+calls = []; g = Logger("pay"); g.add_sink(print, "ERROR"); [g.log("DEBUG", lambda: calls.append(1)), g.log("INFO", lambda: calls.append(1)), calls]
+calls, out = [], []; g = Logger("x"); g.add_sink(out.append); g.add_sink(out.append); [g.log("INFO", lambda: calls.append(1) or "hi"), calls, out]
+out = []; g = Logger("x"); g.add_sink(lambda t: 1 / 0); g.add_sink(out.append); [g.log("INFO", "still here"), out]
+Logger("x").log("ERROR", "nobody listens")
+hint: Store each sink as a tuple: where to write, its lowest level and its formatter.
+hint: First collect the sinks that will write. If there are none, stop before you build the message.
+hint: Put the `try` inside the loop, around one sink, so that one broken sink cannot stop the rest.
