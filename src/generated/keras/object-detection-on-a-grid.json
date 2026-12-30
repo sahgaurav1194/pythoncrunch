@@ -1,0 +1,245 @@
+{
+ "slug": "object-detection-on-a-grid",
+ "part": 4,
+ "order": 10,
+ "title": "Object detection on a grid",
+ "summary": "A one-pass detector lays a grid over the image. The cell that holds an object's centre predicts its box and a confidence.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Which cell is responsible?",
+   "code": "G, S = 4, 32\ndef encode(box):\n    x1, y1, x2, y2 = box\n    cx, cy, cell = (x1 + x2) / 2, (y1 + y2) / 2, S / G\n    t = np.zeros((G, G, 5))\n    r, c = int(cy // cell), int(cx // cell)\n    t[r, c] = [1, cx % cell / cell, cy % cell / cell,\n               (x2 - x1) / S, (y2 - y1) / S]\n    return t, (r, c)\nt, where = encode([10, 4, 22, 12])\nprint(\"cell\", where, \"->\", t[where].round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Confidence 1, the centre inside the cell, width and height.",
+     "out": "cell (1, 2) -> [1.   0.   0.   0.38 0.25]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "G",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "S",
+       "t": "int",
+       "v": "32",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "ndarray float64 [4, 4, 5]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "where",
+       "t": "tuple (2)",
+       "v": "(1, 2)",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Put a grid on the picture. The square that contains the middle of the object is in charge of it.",
+    "interview": "Each cell predicts [confidence, x, y, w, h] plus class scores; real YOLO models predict several boxes per cell at several scales."
+   },
+   "takeaway": "The grid cell holding the object's centre predicts its box.",
+   "interview": {
+    "q": "How does YOLO predict boxes in one pass?",
+    "a": "It divides the image into a grid; each cell predicts boxes with a confidence and class scores for objects whose centre falls in it, all in a single forward pass."
+   }
+  },
+  {
+   "title": "A loss with two parts",
+   "code": "def yolo_loss(y, p):\n    obj = y[..., :1]\n    conf = ops.square(p[..., :1] - obj)\n    conf = ops.where(obj > 0, conf, 0.5 * conf)\n    box = obj * ops.square(p[..., 1:] - y[..., 1:])\n    return ops.sum(conf) + 5.0 * ops.sum(box)\ny = encode([10, 4, 22, 12])[None].astype(\"float32\")\nempty = np.zeros_like(y)\nprint(\"says nothing:\", round(float(yolo_loss(y, empty)), 2))\nprint(\"perfect:\", float(yolo_loss(y, y)))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Empty cells are graded on confidence only, never on the box.",
+     "out": "says nothing: 2.02\nperfect: 0.0\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "G",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "S",
+       "t": "int",
+       "v": "32",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray float32 [1, 4, 4, 5]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "empty",
+       "t": "ndarray float32 [1, 4, 4, 5]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Two marks: did you see that something is there, and how well does the box fit? Empty cells only get the first.",
+    "interview": "Most cells are empty, so their confidence loss is scaled down. RetinaNet uses focal loss for the same imbalance."
+   },
+   "takeaway": "Detection loss = confidence everywhere + box error where an object is.",
+   "interview": {
+    "q": "Why does object detection need special loss weighting?",
+    "a": "Almost all grid cells or anchors are background, so they'd dominate the loss. Down-weighting them, hard-negative mining or focal loss keeps the focus on objects."
+   }
+  },
+  {
+   "title": "Train it and measure IoU",
+   "code": "convs = [layers.Conv2D(f, 3, strides=2, padding=\"same\",\n                       activation=\"relu\") for f in (16, 32, 64)]\nmodel = keras.Sequential([layers.Input((S, S, 1)), *convs,\n                          layers.Flatten(), layers.Dense(128, \"relu\"),\n                          layers.Dense(G * G * 5, \"sigmoid\"),\n                          layers.Reshape((G, G, 5))])\nmodel.compile(keras.optimizers.Adam(1e-3), yolo_loss)\nmodel.fit(X, T, epochs=20, batch_size=32, verbose=0)\nboxes = [decode(p) for p in model.predict(Xv, verbose=0)]\nprint(\"true\", Bv[0], \"predicted\", boxes[0].round().astype(int))\nscores = [iou(a, b) for a, b in zip(boxes, Bv)]\nprint(\"mean IoU\", round(float(np.mean(scores)), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "The box sits close to the real one.",
+     "out": "true [20 11 29 20] predicted [19 10 30 21]\nmean IoU 0.78\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "G",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      },
+      {
+       "n": "S",
+       "t": "int",
+       "v": "32",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1500, 32, 32, 1]",
+       "v": "[0.01257, -0.01321, 0.06404, 0.01049, -0.05357, 0.03616, …]",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "ndarray float32 [1500, 4, 4, 5]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "B",
+       "t": "ndarray int64 [1500, 4]",
+       "v": "[10, 14, 20, 23, 8, 22, …]",
+       "ch": true
+      },
+      {
+       "n": "Xv",
+       "t": "ndarray float32 [60, 32, 32, 1]",
+       "v": "[0.1939, -0.0173, -0.04273, -0.1222, 0.02097, 0.04097, …]",
+       "ch": true
+      },
+      {
+       "n": "Bv",
+       "t": "ndarray int64 [60, 4]",
+       "v": "[20, 11, 29, 20, 1, 15, …]",
+       "ch": true
+      },
+      {
+       "n": "convs",
+       "t": "list (3)",
+       "v": "[<Conv2D name=conv2d, built=True>, <Conv2D name=conv2d_1, built=True>, <Conv2D name=conv2d_2, built=True>]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 164,816 params",
+       "v": "7 layers",
+       "ch": true
+      },
+      {
+       "n": "boxes",
+       "t": "list (60)",
+       "v": "[array([18.97713453, 10.32862282, 30.37208349, 20.50634098]), array([ 1.3229816 , 14.17037392, 8.95374513, 21.94698381]…",
+       "ch": true
+      },
+      {
+       "n": "scores",
+       "t": "list (60)",
+       "v": "[np.float64(0.6984289204502644), np.float64(0.7437767108311808), np.float64(0.8040572510133888), np.float64(0.800833257…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After a short training the model draws boxes that sit well on the shapes.",
+    "interview": "Real detectors return many overlapping boxes: non-maximum suppression keeps the most confident one and drops others with high IoU. Report mAP over IoU thresholds."
+   },
+   "takeaway": "Match predictions to objects by IoU; use NMS to drop duplicates.",
+   "interview": {
+    "q": "What is non-maximum suppression?",
+    "a": "Sort boxes by confidence, keep the best, remove boxes that overlap it above an IoU threshold, and repeat, so each object ends up with one box."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -210,3 +210,58 @@ Storage: S3, GCS, ADLS. Warehouses: Redshift, BigQuery, Synapse (plus Snowflake 
 === 49
 An OLAP cube organises measures (revenue, count) by dimensions (time, region, product) with operations like roll-up, drill-down, slice and dice. Modern warehouses compute most aggregations on the fly, but materialised aggregate tables or views still help dashboards that hit the same heavy queries many times.
 @ data-engineering/olap-cubes-and-aggregates
+
+=== 50
+A shuffle moves rows between machines so that **equal keys land together**: for joins, GROUP BY, DISTINCT. It writes to disk and uses the network, so it's often the slowest part.
+
+Cheaper: filter and drop columns first, aggregate before it, **broadcast** the small table, or keep both tables partitioned by the same key.
+@ data-engineering/shuffle-and-batch-joins
+
+=== 51
+**Data skew**: one key, such as a celebrity or NULL, has far more rows, and they all go to one task.
+
+Fixes: filter out NULL keys, broadcast the other side, **salt** the hot key, aggregate first, or turn on adaptive skew handling. Check the row counts per key and the task times in the Spark UI.
+@ data-engineering/shuffle-and-batch-joins
+
+=== 52
+Compaction keeps at least the **latest value for every key**, so a topic works like a table. A new consumer reads it from the start, has the full state, and carries on with live changes.
+
+Delete a key by writing null (a **tombstone**). Used for CDC topics and for the state of stream jobs.
+@ data-engineering/log-compaction
+
+=== 53
+- **Stream-stream**: keep both sides in state for a time window and match by key.
+- **Stream-table**: keep a local copy of the table, fed by CDC, and look up each event.
+- **Table-table**: update a materialised view on changes from either side.
+
+Watch out for the size of the state, late events, and joining with the version that was valid at **event time**.
+@ data-engineering/joining-streams
+
+=== 54
+If the app writes to two systems, one write can fail, or two requests can arrive in a **different order**. The systems then differ for ever, without an error.
+
+Write to one system only and derive the others from its **change log** (CDC or an outbox). The order is then the same everywhere.
+@ data-engineering/deriving-views-instead-of-double-writes
+
+=== 55
+1. Use **lineage** to find all copies.
+2. In table formats: delete, rewrite the files, then **expire old snapshots**.
+3. In logs and backups: **crypto-shredding**. Encrypt per person and delete the key.
+4. Collect less and set short retention from the start.
+
+Record that it was done, and check with your legal team what counts as erased.
+@ data-engineering/erasing-from-immutable-data
+
+=== 56
+- **Vectorised execution**: work on batches of about a thousand values of one column in a tight loop, using SIMD and the CPU cache.
+- **Code generation**: compile the query into one loop.
+- Work directly on **compressed** data, such as run lengths and dictionary codes.
+
+The row-at-a-time model loses most of its time to function calls.
+@ data-engineering/vectorized-query-execution
+
+=== 57
+**Reconcile** source and target for each closed day: row counts, sums of key columns, perhaps a hash. Alert on differences.
+
+Also: volume checks against the usual level, test records sent through end to end, and raw data that's kept so you can run it again.
+@ data-engineering/trust-but-verify

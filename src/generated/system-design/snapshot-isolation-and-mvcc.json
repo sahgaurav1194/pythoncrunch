@@ -1,0 +1,356 @@
+{
+ "slug": "snapshot-isolation-and-mvcc",
+ "part": 13,
+ "order": 2,
+ "title": "Snapshot isolation: a photo of the data",
+ "summary": "Each transaction works from a consistent photo of the database. The database keeps several versions of every row to make that work.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Everyone gets a photo",
+   "scene": {
+    "els": [
+     {
+      "id": "v1",
+      "type": "box",
+      "label": "Row, version 1",
+      "sub": "500, by tx 3",
+      "x": 228,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 200
+     },
+     {
+      "id": "v2",
+      "type": "box",
+      "label": "Row, version 2",
+      "sub": "400, by tx 13",
+      "x": 492,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "v1",
+      "to": "v2",
+      "id": "v1>v2"
+     },
+     {
+      "id": "t12",
+      "type": "box",
+      "label": "Report, tx 12",
+      "sub": "sees 500",
+      "x": 228,
+      "y": 250.0,
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "t14",
+      "type": "box",
+      "label": "New page, tx 14",
+      "sub": "sees 400",
+      "x": 492,
+      "y": 250.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "v1",
+      "to": "t12",
+      "id": "v1>t12"
+     },
+     {
+      "type": "edge",
+      "from": "v2",
+      "to": "t14",
+      "id": "v2>t14"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "An update doesn't overwrite. It adds a new version.",
+     "hot": [
+      "v1",
+      "v2",
+      "v1>v2"
+     ]
+    },
+    {
+     "say": "The report started before the change, so it keeps seeing 500.",
+     "hot": [
+      "t12",
+      "v1>t12"
+     ]
+    },
+    {
+     "say": "A transaction that starts later sees 400.",
+     "hot": [
+      "t14",
+      "v2>t14"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Everybody looks at a photo taken when they started. Changes appear only in later photos.",
+    "interview": "MVCC = multi-version concurrency control. Readers never block writers and writers never block readers. That's why long backups can run next to normal traffic."
+   },
+   "takeaway": "MVCC keeps old row versions, so each transaction reads one moment in time.",
+   "interview": {
+    "q": "What is the main benefit of MVCC?",
+    "a": "Reads get a consistent snapshot without taking locks, so readers don't block writers and writers don't block readers."
+   }
+  },
+  {
+   "title": "Which version may I see?",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Written by a tx that",
+      "sub": "committed before me",
+      "x": 116,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 215
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Written by a tx",
+      "sub": "still running",
+      "x": 360,
+      "y": 90.0,
+      "tone": "red",
+      "w": 215
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Written by a tx",
+      "sub": "that began after me",
+      "x": 604,
+      "y": 90.0,
+      "tone": "red",
+      "w": 215
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "visible",
+      "x": 116,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 215
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "invisible",
+      "x": 360,
+      "y": 230.0,
+      "tone": "red",
+      "w": 215
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "invisible",
+      "x": 604,
+      "y": 230.0,
+      "tone": "red",
+      "w": 215
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "Even if it commits while I am working"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each version carries the number of the transaction that made it.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "Finished before my snapshot: I can see it.",
+     "hot": [
+      "a",
+      "a2"
+     ]
+    },
+    {
+     "say": "Still running then, or started later: I can't.",
+     "hot": [
+      "b",
+      "b2",
+      "c",
+      "c2",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The rule is simple: if it wasn't finished when you took your photo, it isn't in the photo.",
+    "interview": "In PostgreSQL these are xmin and xmax on each row plus a list of transactions in progress. Deletes only mark the row; VACUUM removes versions nobody can see any more."
+   },
+   "takeaway": "A version is visible if its writer committed before my snapshot.",
+   "interview": {
+    "q": "Why does PostgreSQL need VACUUM?",
+    "a": "Updates and deletes leave old row versions behind for running snapshots. VACUUM removes the ones no transaction can still see; otherwise tables and indexes bloat."
+   }
+  },
+  {
+   "title": "One name, many meanings",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "label": "PostgreSQL",
+      "sub": "\"repeatable read\"",
+      "x": 178,
+      "y": 80.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "p2",
+      "type": "box",
+      "label": "is snapshot isolation",
+      "x": 542,
+      "y": 80.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "MySQL",
+      "sub": "\"repeatable read\"",
+      "x": 178,
+      "y": 190.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "m2",
+      "type": "box",
+      "label": "weaker: updates can get lost",
+      "x": 542,
+      "y": 190.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "label": "Oracle",
+      "sub": "\"serializable\"",
+      "x": 178,
+      "y": 300.0,
+      "tone": "blue",
+      "w": 300
+     },
+     {
+      "id": "o2",
+      "type": "box",
+      "label": "is only snapshot isolation",
+      "x": 542,
+      "y": 300.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "p",
+      "to": "p2",
+      "id": "p>p2"
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "m2",
+      "id": "m>m2"
+     },
+     {
+      "type": "edge",
+      "from": "o",
+      "to": "o2",
+      "id": "o>o2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The same label means different things.",
+     "hot": [
+      "p",
+      "m",
+      "o"
+     ]
+    },
+    {
+     "say": "In PostgreSQL, repeatable read is a real snapshot.",
+     "hot": [
+      "p2",
+      "p>p2"
+     ]
+    },
+    {
+     "say": "In MySQL it doesn't stop lost updates by itself.",
+     "hot": [
+      "m2",
+      "m>m2"
+     ]
+    },
+    {
+     "say": "Oracle's serializable is snapshot isolation.",
+     "hot": [
+      "o2",
+      "o>o2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Don't trust the name on the box. Check what is inside.",
+    "interview": "The SQL standard defined levels before snapshot isolation was common. Long transactions are the hidden cost: they stop old versions from being cleaned up."
+   },
+   "takeaway": "Isolation names aren't portable: check which anomalies are really prevented.",
+   "interview": {
+    "q": "What problem do long-running transactions cause under MVCC?",
+    "a": "The database must keep every version their snapshot might read, so tables and indexes bloat, vacuum can't clean up, and everything slows down."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

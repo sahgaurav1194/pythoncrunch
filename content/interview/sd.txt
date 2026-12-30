@@ -496,3 +496,100 @@ When something breaks:
 
 End with the principle: the posts table is the source of truth, and the feed is a copy you can always rebuild.
 @ sharding-and-consistent-hashing
+
+=== 77
+**Writes** go to a log on disk (for crashes) and into a sorted table in memory. When that's full, it's written out as a sorted, immutable file (SSTable).
+
+**Reads** look in memory first, then in the files from new to old. Bloom filters skip files that can't contain the key.
+
+**Compaction** merges files in the background and drops overwritten and deleted values.
+@ system-design/lsm-trees-step-by-step
+
+=== 78
+- **B-tree**: one place per key, fast and steady reads, simple range scans and locks. Random page writes.
+- **LSM tree**: sequential writes, high write throughput, good compression. Reads may check several files, and compaction competes for the disk.
+
+Write-heavy events or metrics suggest LSM; a general transactional database suggests a B-tree. Measure with your own workload.
+@ system-design/btree-or-lsm
+
+=== 79
+Each transaction reads from a **consistent snapshot** taken when it starts, so readers don't block writers and never see half a change. Databases do it with row versions (MVCC).
+
+It doesn't prevent **write skew**: two transactions read the same facts, write different rows, and together break a rule, such as two doctors both going off call.
+
+Fixes: serializable isolation, `SELECT ... FOR UPDATE` on the rows read, or a constraint.
+@ system-design/write-skew-and-phantoms
+
+=== 80
+Two requests read 10, both write 11, and one increase is gone. Options:
+
+- **Atomic update**: `SET n = n + 1`
+- **Lock**: `SELECT ... FOR UPDATE`
+- **Compare and set**: `WHERE version = 7`, and retry if no row changed
+- Let the database detect it (repeatable read in Postgres aborts one)
+
+Prefer the atomic update when it's possible.
+@ system-design/preventing-lost-updates
+
+=== 81
+1. **Really one after another**: a single thread per shard, with short transactions in memory.
+2. **Two-phase locking**: readers and writers block each other until commit. Safe, but slow and prone to deadlocks.
+3. **Serializable snapshot isolation**: run on snapshots, track what was read, and abort at commit if it has gone stale. The app must retry.
+
+SSI is a good default if conflicts are rare.
+@ system-design/three-roads-to-serializable
+
+=== 82
+After voting yes, a participant has promised to commit and must **wait** for the decision, holding its locks. If the coordinator crashes in that moment, everyone is stuck: the transaction is **in doubt**.
+
+Fixes: replicate the coordinator with consensus (Spanner and similar), or avoid it between services with sagas and an outbox.
+@ system-design/two-phase-commit-in-doubt
+
+=== 83
+Clocks differ by milliseconds or more, drift, and can jump back after a sync. With "last write wins", a newer write from a slow clock is silently thrown away.
+
+Use **logical clocks** or version vectors for order, a sequence from one leader, or a hybrid clock. For durations on one machine, use the monotonic clock.
+@ system-design/clocks-you-cannot-trust
+
+=== 84
+A lock with an expiry can run out while its holder is paused (garbage collection, network). It wakes up, thinks it still has the lock, and writes: two writers.
+
+With each lock comes a **number that only goes up**. The storage remembers the highest and rejects writes with a lower one. The check has to be in the storage, not in the client.
+@ system-design/leases-pauses-and-fencing
+
+=== 85
+Once any read has returned the new value, all later reads must return it too, as if there were a **single copy**.
+
+You need it for locks, unique names and account limits. It costs latency, since replicas have to agree, and availability when the network splits. Don't confuse it with serializability, which is about whole transactions.
+@ system-design/linearizability
+
+=== 86
+**Conflict-free replicated data types** are structures whose changes can be merged in any order and always give the same result: counters, sets, lists, text.
+
+Use them for offline work and shared editing, where devices change data without a server. They can't enforce global rules such as "stock never below zero", and they carry extra metadata.
+@ system-design/crdts-and-local-first
+
+=== 87
+**Event sourcing** stores every change as an immutable event; the current state is worked out by replaying them. **CQRS** separates the write model from read views, and the views are built from the events.
+
+Good: full history, new views at any time. Hard: changing event formats, deleting personal data, and views that lag behind. Don't use it for simple CRUD.
+@ system-design/event-sourcing-and-cqrs
+
+=== 88
+- **Local index** (by document): each shard indexes its own rows. Writes touch one shard; a search asks **all** shards, and the slowest one decides.
+- **Global index** (by term): the index has its own shards. A search asks few shards; a write must update several, often asynchronously.
+
+Read-heavy searches suggest a global index, write-heavy loads a local one.
+@ system-design/secondary-indexes-across-shards
+
+=== 89
+A group of nodes agrees on **one ordered log**, even if some crash. A leader proposes entries; an entry counts once a **majority** has it. If the leader fails, a new one with all committed entries is elected.
+
+Three nodes survive one failure, five survive two. Used for metadata, leader election and locks (etcd, ZooKeeper, KRaft), rarely for bulk data.
+@ system-design/one-log-to-agree-on
+
+=== 90
+The engine journals the result of each step. After a crash another worker **replays** the code: finished steps return their stored result, and it goes on from there.
+
+So the workflow code must be deterministic, and side effects belong in steps with an idempotency key. Good for payments, orders and long approvals.
+@ system-design/durable-workflows

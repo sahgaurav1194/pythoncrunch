@@ -1,0 +1,315 @@
+{
+ "slug": "domain-adaptation",
+ "part": 4,
+ "order": 4,
+ "title": "Teach the model your domain first",
+ "summary": "A general model doesn't know your jargon. Train it to fill blanks in your unlabelled text first, then fine-tune on the few labels.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Hide words, guess them",
+   "code": "torch.manual_seed(1)\nlabels = ids.clone()\nhide = (torch.rand(ids.shape) < 0.3) & (ids != 0)\nmasked = ids.masked_fill(hide, V[\"[MASK]\"])\nlabels[~hide] = -100\nprint([words[i] for i in masked[0]])\nprint(int(hide.sum()), \"hidden words to guess\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "No human labels: the text itself is the answer key.",
+     "out": "['the', '[MASK]', 'crashed', 'on', '[MASK]', '[PAD]']\n6 hidden words to guess\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (19)",
+       "v": "['[PAD]', '[MASK]', 'the', 'pod', 'crashed', 'node', 'restarted', 'after', 'deploy', 'failed', 'on', 'cluster', 'pull',…",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "dict (19)",
+       "v": "{'[PAD]': 0, '[MASK]': 1, 'the': 2, 'pod': 3, 'crashed': 4, 'node': 5, 'restarted': 6, 'after': 7, 'deploy': 8, 'failed…",
+       "ch": true
+      },
+      {
+       "n": "sents",
+       "t": "list (6)",
+       "v": "['the pod crashed on node', 'the pod restarted after deploy', 'deploy failed on cluster', 'pull image error on node', '…",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[2, 3, 4, 10, 5, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[-100, 3, -100, -100, 5, -100, …]",
+       "ch": true
+      },
+      {
+       "n": "hide",
+       "t": "Tensor bool [6, 6]",
+       "v": "[False, True, False, False, True, False, …]",
+       "ch": true
+      },
+      {
+       "n": "masked",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[2, 1, 4, 10, 1, 0, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We cover some words and ask the model to guess them. Every page of your own text becomes practice.",
+    "interview": "BERT-style masking picks 15% of tokens (80% become [MASK], 10% random, 10% unchanged). DataCollatorForLanguageModeling does it for you. Hidden positions change every epoch."
+   },
+   "takeaway": "Masked language modelling turns unlabelled text into training data.",
+   "interview": {
+    "q": "What is domain adaptation of a language model?",
+    "a": "Continuing the model's original pretraining objective (masked or causal language modelling) on unlabelled text from your domain, before fine-tuning on your task."
+   }
+  },
+  {
+   "title": "Continue the pretraining",
+   "code": "mlm = BertForMaskedLM(cfg)\nopt = torch.optim.AdamW(mlm.parameters(), lr=3e-3)\nfor step in range(301):\n    hide = (torch.rand(ids.shape) < 0.3) & (ids != 0)\n    hide[0, 1] = True\n    x = ids.masked_fill(hide, V[\"[MASK]\"])\n    y = ids.masked_fill(~hide, -100)\n    loss = mlm(input_ids=x, attention_mask=ids != 0, labels=y).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 150 == 0:\n        print(step, round(loss.item(), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "The model gets used to pods, nodes and deploys.",
+     "out": "0 2.94\n150 0.27\n300 0.08\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (19)",
+       "v": "['[PAD]', '[MASK]', 'the', 'pod', 'crashed', 'node', 'restarted', 'after', 'deploy', 'failed', 'on', 'cluster', 'pull',…",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "dict (19)",
+       "v": "{'[PAD]': 0, '[MASK]': 1, 'the': 2, 'pod': 3, 'crashed': 4, 'node': 5, 'restarted': 6, 'after': 7, 'deploy': 8, 'failed…",
+       "ch": true
+      },
+      {
+       "n": "sents",
+       "t": "list (6)",
+       "v": "['the pod crashed on node', 'the pod restarted after deploy', 'deploy failed on cluster', 'pull image error on node', '…",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[2, 3, 4, 10, 5, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "mlm",
+       "t": "BertForMaskedLM · 42,259 params",
+       "v": "BertForMaskedLM( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(19, 48, padding_idx=0) (…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.003",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      },
+      {
+       "n": "hide",
+       "t": "Tensor bool [6, 6]",
+       "v": "[False, True, False, False, False, False, …]",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[2, 1, 4, 10, 5, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[-100, 3, -100, -100, -100, -100, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.07933",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The more of your text it reads, the better it guesses your special words.",
+    "interview": "In practice you load a pretrained checkpoint and train a few epochs. Watch perplexity on held-out domain text; it should fall."
+   },
+   "takeaway": "Keep training on domain text until held-out perplexity stops falling.",
+   "interview": {
+    "q": "How do you know domain adaptation worked?",
+    "a": "Perplexity on held-out domain text falls, and the downstream task improves over fine-tuning the original checkpoint at the same label count."
+   }
+  },
+  {
+   "title": "Reuse the body for the task",
+   "code": "mlm.save_pretrained(\"/tmp/ops-bert\")\nclf = BertForSequenceClassification.from_pretrained(\"/tmp/ops-bert\",\n                                                    num_labels=2)\na = mlm.bert.encoder.layer[0].attention.self.query.weight\nb = clf.bert.encoder.layer[0].attention.self.query.weight\nprint(torch.equal(a, b))\nprint(clf.classifier.weight.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Same body, new head: now fine-tune on the few labels.",
+     "out": "True\ntorch.Size([2, 48])\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (19)",
+       "v": "['[PAD]', '[MASK]', 'the', 'pod', 'crashed', 'node', 'restarted', 'after', 'deploy', 'failed', 'on', 'cluster', 'pull',…",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "dict (19)",
+       "v": "{'[PAD]': 0, '[MASK]': 1, 'the': 2, 'pod': 3, 'crashed': 4, 'node': 5, 'restarted': 6, 'after': 7, 'deploy': 8, 'failed…",
+       "ch": true
+      },
+      {
+       "n": "sents",
+       "t": "list (6)",
+       "v": "['the pod crashed on node', 'the pod restarted after deploy', 'deploy failed on cluster', 'pull image error on node', '…",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[2, 3, 4, 10, 5, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "mlm",
+       "t": "BertForMaskedLM · 42,259 params",
+       "v": "BertForMaskedLM( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(19, 48, padding_idx=0) (…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.003",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      },
+      {
+       "n": "hide",
+       "t": "Tensor bool [6, 6]",
+       "v": "[False, True, False, False, False, False, …]",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[2, 1, 4, 10, 5, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [6, 6]",
+       "v": "[-100, 3, -100, -100, -100, -100, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.07933",
+       "ch": true
+      },
+      {
+       "n": "clf",
+       "t": "BertForSequenceClassification · 42,242 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(19, 48, pa…",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "Parameter float32 [48, 48]",
+       "v": "[0.05865, -0.02184, -0.01649, 0.0002939, -0.0637, 0.1065, …]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "Parameter float32 [48, 48]",
+       "v": "[0.05865, -0.02184, -0.01649, 0.0002939, -0.0637, 0.1065, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We keep the part that learned the jargon and put a small new \"decision\" layer on top.",
+    "interview": "The masked-LM head is dropped and the classifier starts random. This recipe pays off with much unlabelled text and few labels."
+   },
+   "takeaway": "Adapt the body on unlabelled text, then swap the head and fine-tune.",
+   "interview": {
+    "q": "You have 200 labels and a million unlabelled tickets. What do you do?",
+    "a": "Adapt a pretrained encoder with masked language modelling on the tickets, then fine-tune the classifier on the 200 labels, and compare it with embeddings plus kNN."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,68 @@
+{
+ "slug": "image-segmentation-with-a-unet",
+ "part": 4,
+ "order": 9,
+ "title": "Segmentation: a label for every pixel",
+ "summary": "A segmentation model shrinks the image to understand it, then grows it back to say what each pixel is. Shortcuts keep the edges sharp.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Down, then up again",
+   "code": "x = layers.Input((32, 32, 1))\ndown = layers.Conv2D(8, 3, strides=2, padding=\"same\")(x)\nup = layers.Conv2DTranspose(8, 3, strides=2, padding=\"same\")(down)\nprint(x.shape[1:], \"->\", down.shape[1:], \"->\", up.shape[1:])\nprint(\"mask\", Y.shape, \"values\", np.unique(Y))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "The answer is a picture as large as the input."
+    }
+   ],
+   "explain": {
+    "beginner": "First make the picture small to see the big shapes. Then blow it up again to colour each pixel.",
+    "interview": "Use strides rather than max pooling: pooling throws away where things were, and segmentation needs that. Conv2DTranspose learns the upsampling."
+   },
+   "takeaway": "Segmentation output has the same height and width as the input.",
+   "interview": {
+    "q": "Semantic, instance and panoptic segmentation: what's the difference?",
+    "a": "Semantic gives each pixel a class. Instance separates individual objects of a class. Panoptic does both: a class for every pixel and an id for every object."
+   }
+  },
+  {
+   "title": "Shortcuts bring the detail back",
+   "code": "def unet():\n    inp = layers.Input((32, 32, 1))\n    kw = dict(activation=\"relu\", padding=\"same\")\n    a = layers.Conv2D(16, 3, **kw)(inp)\n    b = layers.Conv2D(32, 3, strides=2, **kw)(a)\n    c = layers.Conv2D(32, 3, strides=2, **kw)(b)\n    u = layers.Conv2DTranspose(32, 3, strides=2, **kw)(c)\n    u = layers.Concatenate()([u, b])\n    u = layers.Conv2DTranspose(16, 3, strides=2, **kw)(u)\n    u = layers.Concatenate()([u, a])\n    return keras.Model(inp, layers.Conv2D(1, 1)(u))\nprint(unet().output_shape, unet().count_params(), \"weights\")\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Early maps are glued onto the late ones: that's the U shape."
+    }
+   ],
+   "explain": {
+    "beginner": "The small version knows what is there. The early version knows exactly where. Together they are precise.",
+    "interview": "U-Net concatenates encoder maps with decoder maps of the same size; ResNets add instead. It works with small datasets, which is why medicine likes it."
+   },
+   "takeaway": "U-Net = encoder + decoder + skip connections at each size.",
+   "interview": {
+    "q": "What are the skip connections in U-Net for?",
+    "a": "They pass high-resolution detail from the encoder to the decoder, so boundaries are sharp instead of blurred by the bottleneck."
+   }
+  },
+  {
+   "title": "Score with IoU, not accuracy",
+   "code": "print(\"all background: accuracy\", round(1 - Yv.mean(), 2))\nmodel = unet()\nmodel.compile(keras.optimizers.Adam(3e-3), \"binary_crossentropy\")\nmodel.fit(X, Y, epochs=5, batch_size=16, verbose=0)\np = (model.predict(Xv, verbose=0) > 0.5).astype(\"float32\")\nprint(\"IoU, empty mask:\", iou(Yv, np.zeros_like(Yv)))\nprint(\"IoU, U-Net:\", round(iou(Yv, p), 2))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "An empty answer has high accuracy but an IoU of zero."
+    }
+   ],
+   "explain": {
+    "beginner": "Most pixels are background, so \"nothing here\" looks accurate. IoU asks how well the shapes overlap.",
+    "interview": "IoU = overlap / union; Dice = 2 × overlap / sum of sizes. With tiny objects, add a Dice loss to cross-entropy."
+   },
+   "takeaway": "IoU = overlap ÷ union. Pixel accuracy flatters empty masks.",
+   "interview": {
+    "q": "Why not use pixel accuracy for segmentation?",
+    "a": "Background pixels dominate, so predicting background everywhere scores high. IoU or Dice measures the overlap of the object masks."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\ndef make(n):\n    X = rng.normal(0, 0.25, (n, 32, 32, 1)).astype(\"float32\"); Y = np.zeros((n, 32, 32, 1), \"float32\")\n    yy, xx = np.mgrid[:32, :32]\n    for i in range(n):\n        r, c = rng.integers(8, 24, 2); R = rng.integers(3, 7)\n        m = (yy - r) ** 2 + (xx - c) ** 2 <= R * R\n        X[i, m, 0] += 1; Y[i, m, 0] = 1\n    return X, Y\nX, Y = make(240); Xv, Yv = make(40)\ndef iou(y, p):\n    i = (y * p).sum((1, 2, 3)); u = ((y + p) > 0).sum((1, 2, 3)); return float((i / u).mean())\ndef unet():\n    inp = layers.Input((32, 32, 1))\n    a = layers.Conv2D(16, 3, activation=\"relu\", padding=\"same\")(inp)\n    b = layers.Conv2D(32, 3, strides=2, activation=\"relu\", padding=\"same\")(a)\n    c = layers.Conv2D(32, 3, strides=2, activation=\"relu\", padding=\"same\")(b)\n    u = layers.Conv2DTranspose(32, 3, strides=2, activation=\"relu\", padding=\"same\")(c)\n    u = layers.Concatenate()([u, b])\n    u = layers.Conv2DTranspose(16, 3, strides=2, activation=\"relu\", padding=\"same\")(u)\n    u = layers.Concatenate()([u, a])\n    return keras.Model(inp, layers.Conv2D(1, 1, activation=\"sigmoid\")(u))\n"
+}

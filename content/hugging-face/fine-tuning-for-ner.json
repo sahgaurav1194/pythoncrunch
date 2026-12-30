@@ -1,0 +1,68 @@
+{
+ "slug": "fine-tuning-for-ner",
+ "part": 3,
+ "order": 7,
+ "title": "Fine-tuning for token labels",
+ "summary": "Token classification needs three changes: aligned labels, a collator that pads labels, and a metric that skips -100.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The collator pads labels too",
+   "code": "collate = DataCollatorForTokenClassification(tok)\nshort, long = {\"input_ids\": [2, 6], \"labels\": [1, 0]}, rows[0]\nbatch = collate([short, dict(long)])\nprint(batch[\"input_ids\"].tolist())\nprint(batch[\"labels\"].tolist())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Text is padded with 0, labels with -100."
+    }
+   ],
+   "explain": {
+    "beginner": "Sentences differ in length, so short ones are filled up. The filler gets a \"don't grade me\" mark.",
+    "interview": "The default collator would fail on label lists of different lengths. label_pad_token_id defaults to -100."
+   },
+   "takeaway": "DataCollatorForTokenClassification pads labels with -100.",
+   "interview": {
+    "q": "Why does token classification need its own data collator?",
+    "a": "Labels are sequences as long as the inputs, so they need padding too, with -100, so the loss skips padded positions."
+   }
+  },
+  {
+   "title": "A metric that skips the filler",
+   "code": "def metrics(p):\n    pred = p.predictions.argmax(-1)\n    keep = p.label_ids != -100\n    ent = keep & ((p.label_ids > 0) | (pred > 0))\n    return {\"entity_acc\": float((pred == p.label_ids)[ent].mean())}\nclass P:\n    predictions = np.eye(3)[[[1, 0, 2, 0]]]\n    label_ids = np.array([[1, 0, 0, -100]])\nprint(metrics(P))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "One name right, one invented city: 0.5. The -100 is ignored."
+    }
+   ],
+   "explain": {
+    "beginner": "We only look at places where there is a name, or where the model claims one.",
+    "interview": "Real projects convert ids back to tags and call seqeval for span-level F1; this small version shows the masking step."
+   },
+   "takeaway": "Filter -100 in compute_metrics before you count anything.",
+   "interview": {
+    "q": "What must compute_metrics do for NER?",
+    "a": "Take the argmax of the logits, drop positions labelled -100, map ids to tag names, and compute entity-level precision, recall and F1."
+   }
+  },
+  {
+   "title": "Train and check",
+   "code": "set_seed(0)\ntrainer = build(epochs=4)\nprint(\"before\", round(trainer.evaluate()[\"eval_entity_acc\"], 2))\ntrainer.train()\nprint(\"after\", round(trainer.evaluate()[\"eval_entity_acc\"], 2))\nx = tok(\"meera flew from goa today\", return_tensors=\"pt\")\npred = trainer.model(x[\"input_ids\"]).logits.argmax(-1)[0]\nprint([names[int(i)] for i in pred])\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "The same Trainer as for text classification."
+    }
+   ],
+   "explain": {
+    "beginner": "After a few passes the model marks the person and the place by itself.",
+    "interview": "Set id2label and label2id in the config so the pipeline prints names, not LABEL_1. aggregation_strategy=\"simple\" then merges pieces into whole entities."
+   },
+   "takeaway": "Set id2label in the config so predictions come back with real names.",
+   "interview": {
+    "q": "What does aggregation_strategy do in the NER pipeline?",
+    "a": "It groups neighbouring tokens of the same entity into one result with a combined score, instead of returning every subword separately."
+   }
+  }
+ ],
+ "setup": "import numpy as np, torch\nfrom datasets import Dataset\nfrom tokenizers import Tokenizer, models, pre_tokenizers\nfrom transformers import (PreTrainedTokenizerFast, BertConfig, BertForTokenClassification,\n                          DataCollatorForTokenClassification, Trainer, TrainingArguments, set_seed)\nfrom transformers.trainer_callback import PrinterCallback\nPrinterCallback.on_log = lambda *a, **k: None\nset_seed(0)\nwords = \"[PAD] [UNK] asha ravi meera john goes to lives in flew from pune delhi goa and now today\".split()\n_t = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\")\npeople, cities = words[2:6], words[12:15]\nimport random\nrandom.seed(0)\nrows = []\nfor _ in range(120):\n    p, c, v = random.choice(people), random.choice(cities), random.choice([[\"goes\", \"to\"], [\"lives\", \"in\"], [\"flew\", \"from\"]])\n    tail = random.choice([[], [\"now\"], [\"today\"]])\n    rows.append({\"input_ids\": tok(\" \".join([p, *v, c, *tail]))[\"input_ids\"],\n                 \"labels\": [1, 0, 0, 2] + [0] * len(tail)})\nds = Dataset.from_list(rows).train_test_split(test_size=20, seed=0)\nnames = {0: \"O\", 1: \"PER\", 2: \"LOC\"}\ndef metrics(p):\n    pred = p.predictions.argmax(-1); keep = p.label_ids != -100\n    ent = keep & ((p.label_ids > 0) | (pred > 0))\n    return {\"entity_acc\": float((pred == p.label_ids)[ent].mean())}\ndef build(epochs=4):\n    cfg = BertConfig(vocab_size=len(words), hidden_size=32, num_hidden_layers=1, num_attention_heads=4,\n                     intermediate_size=64, num_labels=3, id2label=names)\n    args = TrainingArguments(\"/tmp/ner\", num_train_epochs=epochs, per_device_train_batch_size=16, learning_rate=5e-3,\n                             report_to=[], logging_strategy=\"no\", save_strategy=\"no\", disable_tqdm=True, use_cpu=True)\n    return Trainer(BertForTokenClassification(cfg), args, train_dataset=ds[\"train\"], eval_dataset=ds[\"test\"],\n                   data_collator=DataCollatorForTokenClassification(tok), compute_metrics=metrics)\n"
+}

@@ -1,0 +1,225 @@
+{
+ "slug": "a-custom-head-on-a-body",
+ "part": 2,
+ "order": 6,
+ "title": "Your own head on a pretrained body",
+ "summary": "When no ready-made class fits, subclass PreTrainedModel: keep the body, add your layer, and saving and loading still work.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Body plus one layer",
+   "code": "class MeanPoolClassifier(BertPreTrainedModel):\n    def __init__(self, config):\n        super().__init__(config)\n        self.bert = BertModel(config, add_pooling_layer=False)\n        self.head = nn.Linear(config.hidden_size, config.num_labels)\n        self.post_init()\n    def forward(self, input_ids, attention_mask=None, labels=None):\n        h = self.bert(input_ids, attention_mask).last_hidden_state\n        m = attention_mask.unsqueeze(-1).float()\n        logits = self.head((h * m).sum(1) / m.sum(1))\n        return SequenceClassifierOutput(logits=logits)\nmodel = MeanPoolClassifier(cfg)\nprint(model(ids, mask).logits.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "The body reads the text; our layer turns it into 3 scores.",
+     "out": "torch.Size([2, 3])\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "Tensor int64 [2, 7]",
+       "v": "[[39, 9, 43, 5, 73, 69, 67], [33, 52, 28, 56, 6, 46, 69]]",
+       "ch": true
+      },
+      {
+       "n": "mask",
+       "t": "Tensor int64 [2, 7]",
+       "v": "[[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 0, 0]]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "MeanPoolClassifier · 36,899 params",
+       "v": "MeanPoolClassifier( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(100, 32, padding_idx=…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We keep the part that understands language and bolt our own small decision layer on top.",
+    "interview": "post_init() runs the library's weight initialisation. Name the body like the original (bert) so pretrained weights match by name."
+   },
+   "takeaway": "Custom model = PreTrainedModel subclass: body, head, post_init, forward.",
+   "interview": {
+    "q": "What do you gain by subclassing PreTrainedModel instead of nn.Module?",
+    "a": "from_pretrained and save_pretrained, config handling, weight initialisation, device and dtype helpers, and compatibility with Trainer and PEFT."
+   }
+  },
+  {
+   "title": "Body weights load, head starts fresh",
+   "code": "BertModel(cfg, add_pooling_layer=False).save_pretrained(\"/tmp/body\")\nm2, info = MeanPoolClassifier.from_pretrained(\n    \"/tmp/body\", config=cfg, output_loading_info=True)\nprint(sorted(info[\"missing_keys\"]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Only our new layer is missing from the checkpoint. That's expected.",
+     "out": "['head.bias', 'head.weight']\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "Tensor int64 [2, 7]",
+       "v": "[[39, 9, 43, 5, 73, 69, 67], [33, 52, 28, 56, 6, 46, 69]]",
+       "ch": true
+      },
+      {
+       "n": "mask",
+       "t": "Tensor int64 [2, 7]",
+       "v": "[[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 0, 0]]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "MeanPoolClassifier · 36,899 params",
+       "v": "MeanPoolClassifier( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(100, 32, padding_idx=…",
+       "ch": true
+      },
+      {
+       "n": "m2",
+       "t": "MeanPoolClassifier · 36,899 params",
+       "v": "MeanPoolClassifier( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(100, 32, padding_idx=…",
+       "ch": true
+      },
+      {
+       "n": "info",
+       "t": "dict (4)",
+       "v": "{'missing_keys': {'head.weight', 'head.bias'}, 'unexpected_keys': set(), 'mismatched_keys': set(), 'error_msgs': []}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The saved file knows nothing about our new layer, so that layer starts with random numbers and must be trained.",
+    "interview": "The warning \"some weights were newly initialized\" is normal here and alarming when it lists body weights: that means a name or architecture mismatch."
+   },
+   "takeaway": "Newly initialised head: fine. Newly initialised body: wrong checkpoint.",
+   "interview": {
+    "q": "Transformers warns that some weights were newly initialised. Is that a problem?",
+    "a": "If only the task head is listed, no: it's new and will be trained. If encoder layers are listed, the checkpoint doesn't match the model and the pretrained knowledge is lost."
+   }
+  },
+  {
+   "title": "Train the head first",
+   "code": "for p in model.bert.parameters():\n    p.requires_grad = False\nn = sum(p.numel() for p in model.parameters() if p.requires_grad)\ntotal = sum(p.numel() for p in model.parameters())\nprint(n, \"of\", total, \"weights will train\")\nloss = model(ids, mask).logits.sum()\nloss.backward()\nprint(model.bert.embeddings.word_embeddings.weight.grad)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Frozen weights get no gradient at all.",
+     "out": "99 of 36899 weights will train\nNone\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "BertConfig",
+       "v": "hidden 32, layers 2",
+       "ch": true
+      },
+      {
+       "n": "ids",
+       "t": "Tensor int64 [2, 7]",
+       "v": "[[39, 9, 43, 5, 73, 69, 67], [33, 52, 28, 56, 6, 46, 69]]",
+       "ch": true
+      },
+      {
+       "n": "mask",
+       "t": "Tensor int64 [2, 7]",
+       "v": "[[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 0, 0]]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "MeanPoolClassifier · 36,899 params",
+       "v": "MeanPoolClassifier( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(100, 32, padding_idx=…",
+       "ch": true
+      },
+      {
+       "n": "m2",
+       "t": "MeanPoolClassifier · 36,899 params",
+       "v": "MeanPoolClassifier( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(100, 32, padding_idx=…",
+       "ch": true
+      },
+      {
+       "n": "info",
+       "t": "dict (4)",
+       "v": "{'missing_keys': {'head.weight', 'head.bias'}, 'unexpected_keys': set(), 'mismatched_keys': set(), 'error_msgs': []}",
+       "ch": true
+      },
+      {
+       "n": "p",
+       "t": "Parameter float32 [32]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "99",
+       "ch": true
+      },
+      {
+       "n": "total",
+       "t": "int",
+       "v": "36899",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "-0.1565",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "First teach only the new layer, so its random start can't upset the trained body. Unfreeze later.",
+    "interview": "Common recipe: warm up the head, then unfreeze with a small learning rate for the body and a larger one for the head (parameter groups)."
+   },
+   "takeaway": "Freeze the body to train a new head cheaply, then unfreeze with a small rate.",
+   "interview": {
+    "q": "Why freeze the encoder at first?",
+    "a": "A random head sends large, noisy gradients that can damage pretrained weights. Training the head first is cheap and stabilises later fine-tuning."
+   }
+  }
+ ],
+ "kind": "code"
+}

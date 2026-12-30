@@ -1,0 +1,319 @@
+{
+ "slug": "leases-pauses-and-fencing",
+ "part": 14,
+ "order": 2,
+ "title": "Leases, pauses and fencing tokens",
+ "summary": "A lock that expires sounds safe. But a program can freeze right after checking it, and carry on when the lock belongs to someone else.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Frozen at the worst moment",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Get the lease",
+      "x": 83,
+      "y": 100.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Check: still valid",
+      "x": 268,
+      "y": 100.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Pause 15 s",
+      "x": 452,
+      "y": 100.0,
+      "tone": "red",
+      "w": 150
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Write the file",
+      "x": 637,
+      "y": 100.0,
+      "tone": "red",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "x": 520,
+      "y": 230,
+      "label": "Lease expired, client 2 has it",
+      "tone": "yellow",
+      "w": 270
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "e",
+      "id": "c>e"
+     },
+     {
+      "type": "edge",
+      "from": "e",
+      "to": "d",
+      "id": "e>d"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Client 1 gets a lease, a lock with an end time.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "It checks: the lease is still valid. Good.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Then the whole program freezes for 15 seconds.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "It wakes up and writes, though the lock is client 2's by now.",
+     "hot": [
+      "e",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You look at your ticket, it's valid, you fall asleep, and then you walk in with an expired ticket.",
+    "interview": "Causes: garbage collection, virtual machine migration, swapping, a laptop lid. The code can't notice: for the program no time has passed."
+   },
+   "takeaway": "A process can pause between checking a lock and using it.",
+   "interview": {
+    "q": "Why isn't checking the lease right before writing enough?",
+    "a": "The process can pause (GC, VM suspension) between the check and the write, or the write can be delayed in the network, so the lease may have expired when it arrives."
+   }
+  },
+  {
+   "title": "A number that only grows",
+   "scene": {
+    "els": [
+     {
+      "id": "c1",
+      "type": "box",
+      "label": "Client 1",
+      "sub": "token 33",
+      "x": 218,
+      "y": 90.0,
+      "tone": "red",
+      "w": 220
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "Client 2",
+      "sub": "token 34",
+      "x": 502,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 220
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 360,
+      "y": 230,
+      "label": "Storage",
+      "sub": "highest seen: 34",
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 330,
+      "text": "33 is smaller than 34: rejected"
+     },
+     {
+      "type": "edge",
+      "from": "c1",
+      "to": "s",
+      "id": "c1>s"
+     },
+     {
+      "type": "edge",
+      "from": "c2",
+      "to": "s",
+      "id": "c2>s"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each time the lock is given out, a number goes up.",
+     "hot": [
+      "c1",
+      "c2"
+     ]
+    },
+    {
+     "say": "Client 2 writes with token 34, and storage remembers it.",
+     "hot": [
+      "c2",
+      "c2>s",
+      "s"
+     ]
+    },
+    {
+     "say": "The late write arrives with 33 and is refused.",
+     "hot": [
+      "c1",
+      "c1>s",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Like queue numbers at a counter: once number 34 has been served, 33 is too late.",
+    "interview": "The check must be in the storage, not in the client. Where do tokens come from? ZooKeeper's zxid, etcd's revision, or a conditional write in object storage."
+   },
+   "takeaway": "Fencing token: a rising number that storage uses to refuse old lock holders.",
+   "interview": {
+    "q": "What is a fencing token?",
+    "a": "A number that increases each time a lock is granted. Clients send it with every write, and the resource rejects any token lower than the highest it has seen."
+   }
+  },
+  {
+   "title": "What is the lock for?",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "To save work",
+      "sub": "(no double report)",
+      "x": 178,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "To protect data",
+      "sub": "(no double writer)",
+      "x": 542,
+      "y": 90.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "A simple Redis lock is fine",
+      "x": 178,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "Consensus + fencing",
+      "x": 542,
+      "y": 210.0,
+      "tone": "lav",
+      "w": 300
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 310,
+      "text": "What happens if two hold it for a moment? That decides."
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Some locks just save double work.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "If two run once in a while, little harm is done.",
+     "hot": [
+      "a2"
+     ]
+    },
+    {
+     "say": "Others protect data. There even one double write is a disaster.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Those need a consensus-based service and fencing.",
+     "hot": [
+      "b2",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Two people cleaning the same room is silly. Two people operating on the same patient is a disaster.",
+    "interview": "Redis replication is asynchronous: after a failover two clients may hold the same lock. If the storage offers conditional writes, you often need no lock service at all."
+   },
+   "takeaway": "Efficiency locks can be simple; correctness locks need fencing.",
+   "interview": {
+    "q": "Is a Redis lock safe?",
+    "a": "For avoiding duplicate work, yes. For correctness, no: expiry, pauses and asynchronous failover can give two holders. Use a consensus store and fencing tokens, or conditional writes."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

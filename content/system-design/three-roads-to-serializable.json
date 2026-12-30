@@ -1,0 +1,337 @@
+{
+ "slug": "three-roads-to-serializable",
+ "part": 13,
+ "order": 5,
+ "title": "Three roads to serializable",
+ "summary": "Serializable means: the result is as if transactions ran one after another. Databases get there by queueing, by locking, or by checking at the end.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Really one after another",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "tx 1",
+      "x": 73,
+      "y": 120.0,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "tx 2",
+      "x": 264,
+      "y": 120.0,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "tx 3",
+      "x": 456,
+      "y": 120.0,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "One thread",
+      "x": 647,
+      "y": 120.0,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "t",
+      "id": "c>t"
+     },
+     {
+      "id": "g",
+      "type": "box",
+      "label": "No locks at all",
+      "x": 113,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 210
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Data in memory",
+      "x": 360,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 210
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Tiny transactions",
+      "x": 607,
+      "y": 260.0,
+      "tone": "sage",
+      "w": 210
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The simplest way: run them one by one on a single thread.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "t"
+     ]
+    },
+    {
+     "say": "That works only if each takes well under a millisecond.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "So the data sits in memory, and the whole transaction is sent at once.",
+     "hot": [
+      "g",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One cashier, very fast, and everybody has their coins ready.",
+    "interview": "VoltDB and Redis (Lua scripts) work like this. No back-and-forth with the client: use stored procedures. Scale by giving each shard its own thread; cross-shard transactions are much slower."
+   },
+   "takeaway": "Serial execution: one thread, short transactions, data in memory.",
+   "interview": {
+    "q": "When is single-threaded execution a good way to get serializability?",
+    "a": "When transactions are short, the active data fits in memory, and write load fits one CPU core per shard, with few cross-shard transactions."
+   }
+  },
+  {
+   "title": "Lock everything you touch",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Reader holds a shared lock",
+      "x": 203,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 250
+     },
+     {
+      "id": "w",
+      "type": "box",
+      "label": "Writer needs an exclusive one",
+      "x": 517,
+      "y": 90.0,
+      "tone": "red",
+      "w": 250
+     },
+     {
+      "id": "q",
+      "type": "box",
+      "x": 360,
+      "y": 210,
+      "label": "Writer waits, others wait behind it",
+      "tone": "yellow",
+      "w": 330
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "Deadlock? Abort one",
+      "tone": "red",
+      "w": 220
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "q",
+      "id": "r>q"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "q",
+      "id": "w>q"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "d",
+      "id": "q>d"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two-phase locking: reading takes a lock too.",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Readers block writers, and writers block readers.",
+     "hot": [
+      "w",
+      "q"
+     ]
+    },
+    {
+     "say": "Two that wait for each other are a deadlock; one is aborted.",
+     "hot": [
+      "d",
+      "q>d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you're reading a page, nobody may write on it, and if somebody is writing, nobody may read.",
+    "interview": "2PL holds all locks until commit. Index-range locks also cover rows that don't exist yet, so phantoms are stopped. The cost: unstable tail latency. Don't confuse 2PL with 2PC."
+   },
+   "takeaway": "Two-phase locking: readers and writers block each other until commit.",
+   "interview": {
+    "q": "How does two-phase locking differ from snapshot isolation?",
+    "a": "In 2PL readers block writers and the reverse, which gives serializability but poor concurrency. In snapshot isolation neither blocks the other, but write skew is possible."
+   }
+  },
+  {
+   "title": "Carry on, check at the end",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Read snapshot",
+      "x": 131,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 165
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Work freely",
+      "x": 360,
+      "y": 100.0,
+      "tone": "sage",
+      "w": 165
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Commit?",
+      "x": 589,
+      "y": 100.0,
+      "tone": "yellow",
+      "w": 165
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "id": "ok",
+      "type": "box",
+      "label": "Nothing changed: OK",
+      "x": 213,
+      "y": 240.0,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "id": "no",
+      "type": "box",
+      "label": "My reads are outdated:",
+      "sub": "abort, retry",
+      "x": 507,
+      "y": 240.0,
+      "tone": "red",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "ok",
+      "id": "c>ok"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "no",
+      "id": "c>no"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Everyone works on a snapshot, without waiting.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "The database remembers what each transaction has read.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "At commit it asks: did someone change what I relied on?",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "If so, the transaction is aborted and tried again.",
+     "hot": [
+      "no",
+      "ok"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Everybody just gets on with it. At the door someone checks whether your facts are still true.",
+    "interview": "Serializable snapshot isolation (SSI) is used by PostgreSQL's serializable level, CockroachDB and FoundationDB. It's optimistic: great with few conflicts, many aborts with lots of them."
+   },
+   "takeaway": "SSI: run on snapshots, abort at commit if a premise is outdated.",
+   "interview": {
+    "q": "What must your application do when it uses serializable isolation in PostgreSQL?",
+    "a": "Catch serialization failures (SQLSTATE 40001) and retry the whole transaction, keep transactions short, and avoid side effects inside them."
+   }
+  }
+ ]
+}

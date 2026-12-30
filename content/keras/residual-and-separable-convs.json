@@ -1,0 +1,68 @@
+{
+ "slug": "residual-and-separable-convs",
+ "part": 4,
+ "order": 7,
+ "title": "Residual and separable convolutions",
+ "summary": "Two ideas made deep vision models practical: shortcuts that let gradients through, and convolutions split into two cheap steps.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Deep stacks lose the signal",
+   "code": "def first_grad(residual, depth=30):\n    keras.utils.set_random_seed(0)\n    x = inp = layers.Input((16,))\n    for _ in range(depth):\n        h = layers.Dense(16, \"sigmoid\")(x)\n        x = layers.Add()([x, h]) if residual else h\n    m = keras.Model(inp, layers.Dense(1)(x))\n    with tf.GradientTape() as t:\n        loss = tf.reduce_mean(m(np.ones((4, 16), \"float32\")) ** 2)\n    g = t.gradient(loss, m.trainable_weights[0])\n    return float(tf.norm(g))\nprint(\"plain   \", f\"{first_grad(False):.0e}\")\nprint(\"residual\", f\"{first_grad(True):.0e}\")\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "With shortcuts, the first layer still gets a strong signal."
+    }
+   ],
+   "explain": {
+    "beginner": "In a very deep stack the message to the first layer fades. A shortcut carries it past the layers.",
+    "interview": "d(x + f(x))/dx = 1 + f'(x): the 1 keeps gradients alive. Match shapes with a 1x1 convolution (and strides) when the channel count changes."
+   },
+   "takeaway": "Residual: output = x + f(x), so gradients always have a direct path.",
+   "interview": {
+    "q": "Why do residual connections help deep networks train?",
+    "a": "The identity path lets gradients flow straight to early layers, and a block only has to learn a correction, so adding layers doesn't make it worse."
+   }
+  },
+  {
+   "title": "One convolution in two cheap steps",
+   "code": "x = layers.Input((32, 32, 64))\na = keras.Model(x, layers.Conv2D(64, 3, padding=\"same\")(x))\nb = keras.Model(x, layers.SeparableConv2D(64, 3, padding=\"same\")(x))\nprint(\"Conv2D         \", a.count_params())\nprint(\"SeparableConv2D\", b.count_params())\nprint(3 * 3 * 64 * 64 + 64, 3 * 3 * 64 + 64 * 64 + 64)\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "First each channel alone, then a 1x1 mix across channels."
+    }
+   ],
+   "explain": {
+    "beginner": "Look for patterns in each colour layer by itself, then mix the layers. That takes far fewer numbers.",
+    "interview": "Depthwise then pointwise. It assumes that patterns in space and across channels can be learned apart. Fewer weights help small data; on GPUs it isn't always faster."
+   },
+   "takeaway": "Separable convolution = depthwise + 1x1: about 7 to 9 times fewer weights.",
+   "interview": {
+    "q": "Why does MobileNet use depthwise separable convolutions?",
+    "a": "They cut weights and multiplications several times compared with normal convolutions at a small accuracy cost, which suits phones."
+   }
+  },
+  {
+   "title": "A small modern block",
+   "code": "def block(x, filters):\n    skip = layers.Conv2D(filters, 1, strides=2)(x)\n    for _ in range(2):\n        x = layers.BatchNormalization()(x)\n        x = layers.Activation(\"relu\")(x)\n        x = layers.SeparableConv2D(filters, 3, padding=\"same\")(x)\n    x = layers.MaxPooling2D(3, strides=2, padding=\"same\")(x)\n    return layers.Add()([x, skip])\ninp = x = layers.Input((64, 64, 3))\nfor f in [32, 64, 128]:\n    x = block(x, f)\nprint(x.shape, keras.Model(inp, x).count_params())\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Size halves, channels double, and each block has a shortcut."
+    }
+   ],
+   "explain": {
+    "beginner": "The same building block, stacked three times. The picture shrinks while the descriptions grow richer.",
+    "interview": "This is the Xception style: batch norm, activation, separable conv, pool, shortcut. End with global average pooling and dropout, then the classifier."
+   },
+   "takeaway": "Stack blocks: halve the size, double the channels, add a shortcut.",
+   "interview": {
+    "q": "What does the typical pyramid of a CNN look like?",
+    "a": "Spatial size goes down while the channel count goes up, usually doubling whenever the resolution halves, followed by global pooling and a dense classifier."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers\nimport tensorflow as tf\nkeras.utils.set_random_seed(0)\n"
+}

@@ -1,0 +1,68 @@
+{
+ "slug": "near-duplicates-with-minhash",
+ "part": 4,
+ "order": 5,
+ "title": "Finding near-copies with MinHash",
+ "summary": "Web text is full of near-copies. MinHash squeezes a document into a few numbers, so millions can be compared without reading them all.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Shingles and Jaccard",
+   "code": "def shingles(t, n=3):\n    w = t.split()\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\ndef jaccard(a, b):\n    return len(a & b) / len(a | b)\nprint(round(jaccard(shingles(A), shingles(B)), 2))\nprint(jaccard(shingles(A), shingles(C)))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Shared three-word pieces divided by all pieces."
+    }
+   ],
+   "explain": {
+    "beginner": "We cut each text into overlapping three-word bits and see how many bits they share.",
+    "interview": "Exact hashing only finds perfect copies; one changed word breaks it. Jaccard on shingles is robust to small edits."
+   },
+   "takeaway": "Jaccard similarity of shingles: shared pieces divided by all pieces.",
+   "interview": {
+    "q": "How do you measure near-duplicate text?",
+    "a": "Split each document into word or character n-grams (shingles) and compute the Jaccard similarity: the intersection size over the union size."
+   }
+  },
+  {
+   "title": "A short fingerprint",
+   "code": "def signature(t, k=64):\n    return [min(h(s, i) for s in shingles(t)) for i in range(k)]\nsa, sb, sc = signature(A), signature(B), signature(C)\ndef match(x, y):\n    return sum(a == b for a, b in zip(x, y)) / len(x)\nprint(match(sa, sb), match(sa, sc))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "The share of equal slots estimates the Jaccard similarity."
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of keeping the whole text, we keep 64 numbers. Similar texts get many equal numbers.",
+    "interview": "For a random hash, the chance that two sets have the same minimum equals their Jaccard similarity. More hashes give a better estimate: the error shrinks like 1/√k."
+   },
+   "takeaway": "The chance two MinHash slots match equals the Jaccard similarity.",
+   "interview": {
+    "q": "Why does MinHash estimate Jaccard similarity?",
+    "a": "Under a random hash, each element of the union is equally likely to be the smallest. The minimums agree exactly when that element is in both sets, which has probability equal to the Jaccard similarity."
+   }
+  },
+  {
+   "title": "Only compare likely pairs",
+   "code": "def bands(sig, r=4):\n    return {(i, tuple(sig[i:i + r])) for i in range(0, len(sig), r)}\ndocs = {\"A\": A, \"B\": B, \"C\": C}\nbuckets = {}\nfor name, t in docs.items():\n    for b in bands(signature(t)):\n        buckets.setdefault(b, []).append(name)\nprint({tuple(v) for v in buckets.values() if len(v) > 1})\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Only documents that share a bucket are compared at all."
+    }
+   ],
+   "explain": {
+    "beginner": "Similar texts fall into the same box. We only compare texts that share a box.",
+    "interview": "Locality-sensitive hashing: with b bands of r rows, a pair with similarity s collides with probability 1-(1-s^r)^b. Deduplicating pretraining data cuts memorisation and test-set leakage."
+   },
+   "takeaway": "LSH bands put similar documents in one bucket, so you skip most pairs.",
+   "interview": {
+    "q": "Why deduplicate a training corpus?",
+    "a": "Repeated text wastes compute, makes models memorise and repeat it, and can leak evaluation data into training. MinHash with LSH finds near-duplicates at scale."
+   }
+  }
+ ],
+ "setup": "import hashlib\nA = \"the new phone has a bright screen and a long battery life\"\nB = \"the new phone has a bright screen and a very long battery life\"\nC = \"add two eggs and stir the flour into the warm milk\"\ndef shingles(t, n=3):\n    w = t.split()\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\ndef h(s, seed):\n    return int(hashlib.md5(f\"{seed}:{s}\".encode()).hexdigest()[:8], 16)\ndef signature(t, k=64):\n    return [min(h(s, i) for s in shingles(t)) for i in range(k)]\n"
+}

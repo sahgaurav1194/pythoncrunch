@@ -1,0 +1,333 @@
+{
+ "slug": "happens-before-and-versions",
+ "part": 14,
+ "order": 3,
+ "title": "Which came first? Version vectors",
+ "summary": "Two writes are either one after the other, or neither knew about the other. Version numbers per node tell you which.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "After, or at the same time?",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "A adds milk",
+      "x": 228,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "B sees it, adds eggs",
+      "x": 492,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "A adds flour",
+      "x": 228,
+      "y": 230.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "B adds ham",
+      "x": 492,
+      "y": 230.0,
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "t1",
+      "type": "text",
+      "x": 360,
+      "y": 150,
+      "text": "B knew about A: B happened after"
+     },
+     {
+      "id": "t2",
+      "type": "text",
+      "x": 360,
+      "y": 300,
+      "text": "Neither knew: concurrent"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "B read the basket with the milk and then added eggs.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "So B's write comes after A's and may replace it.",
+     "hot": [
+      "t1"
+     ]
+    },
+    {
+     "say": "If neither saw the other's write, they are concurrent.",
+     "hot": [
+      "c",
+      "d",
+      "t2"
+     ]
+    },
+    {
+     "say": "Then replacing one by the other loses data.",
+     "hot": [
+      "c",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you answered my message, yours came after. If our messages crossed, neither came first.",
+    "interview": "\"Concurrent\" isn't about the clock but about knowledge: operations hours apart are concurrent if a broken network kept them from seeing each other."
+   },
+   "takeaway": "Concurrent means neither operation knew about the other.",
+   "interview": {
+    "q": "When are two operations concurrent?",
+    "a": "When neither happened before the other, meaning neither knew about or depended on the other's result, regardless of the wall-clock time."
+   }
+  },
+  {
+   "title": "A counter for every node",
+   "scene": {
+    "els": [
+     {
+      "id": "v1",
+      "type": "box",
+      "label": "milk",
+      "sub": "A:1 B:0",
+      "x": 360,
+      "y": 80.0,
+      "tone": "blue",
+      "w": 220
+     },
+     {
+      "id": "v2",
+      "type": "box",
+      "label": "milk, eggs",
+      "sub": "A:1 B:1",
+      "x": 218,
+      "y": 190.0,
+      "tone": "sage",
+      "w": 220
+     },
+     {
+      "id": "v3",
+      "type": "box",
+      "label": "milk, flour",
+      "sub": "A:2 B:0",
+      "x": 502,
+      "y": 190.0,
+      "tone": "yellow",
+      "w": 220
+     },
+     {
+      "id": "v4",
+      "type": "box",
+      "label": "milk, eggs, flour",
+      "sub": "A:2 B:1",
+      "x": 360,
+      "y": 310.0,
+      "tone": "lav",
+      "w": 260
+     },
+     {
+      "type": "edge",
+      "from": "v1",
+      "to": "v2",
+      "id": "v1>v2"
+     },
+     {
+      "type": "edge",
+      "from": "v1",
+      "to": "v3",
+      "id": "v1>v3"
+     },
+     {
+      "type": "edge",
+      "from": "v2",
+      "to": "v4",
+      "id": "v2>v4"
+     },
+     {
+      "type": "edge",
+      "from": "v3",
+      "to": "v4",
+      "id": "v3>v4"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each value carries one counter per node.",
+     "hot": [
+      "v1"
+     ]
+    },
+    {
+     "say": "Node B changes it: B's counter goes up. So does A's.",
+     "hot": [
+      "v2",
+      "v3"
+     ]
+    },
+    {
+     "say": "Neither is bigger in every place: they are concurrent.",
+     "hot": [
+      "v2",
+      "v3"
+     ]
+    },
+    {
+     "say": "Merge the values and take the larger counter in each place.",
+     "hot": [
+      "v4",
+      "v2>v4",
+      "v3>v4"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Compare the counters. If one is at least as big everywhere, it's newer. If each wins somewhere, both are new.",
+    "interview": "Version vectors compare replicas; dotted version vectors (Riak) avoid false siblings. The merge of several values is the application's job, unless you use CRDTs."
+   },
+   "takeaway": "Compare counters: bigger everywhere means newer; mixed means concurrent.",
+   "interview": {
+    "q": "How do version vectors detect concurrent writes?",
+    "a": "Each replica counts its own writes. If one vector is greater or equal in every entry, it supersedes the other. If each is greater somewhere, the writes are concurrent and must be merged."
+   }
+  },
+  {
+   "title": "Deleting needs a mark",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "A removes milk",
+      "sub": "eggs",
+      "x": 213,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "B still has",
+      "sub": "milk, eggs",
+      "x": 507,
+      "y": 100.0,
+      "tone": "yellow",
+      "w": 230
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "label": "Simple union",
+      "sub": "milk, eggs",
+      "x": 213,
+      "y": 220.0,
+      "tone": "red",
+      "w": 230
+     },
+     {
+      "id": "y",
+      "type": "box",
+      "label": "With a mark",
+      "sub": "milk (deleted), eggs",
+      "x": 507,
+      "y": 220.0,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "Without a mark, deleted things come back"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "x",
+      "id": "a>x"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "x",
+      "id": "b>x"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "y",
+      "id": "a>y"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "y",
+      "id": "b>y"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A removes the milk while B still has it.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "If you simply join both lists, the milk is back.",
+     "hot": [
+      "x"
+     ]
+    },
+    {
+     "say": "A tombstone says: this was deleted, on purpose.",
+     "hot": [
+      "y",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you just throw it away, the others will bring it back. Leave a note: \"removed, don't bring it again\".",
+    "interview": "A known shopping basket bug. Tombstones pile up, so systems remove them after a grace period; replicas offline for longer can bring data back."
+   },
+   "takeaway": "Merging by union revives deleted items: use tombstones.",
+   "interview": {
+    "q": "Why do deleted items reappear in eventually consistent stores?",
+    "a": "A replica that missed the delete still has the item, and merging copies it back. Tombstones record the deletion so the merge keeps it deleted."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

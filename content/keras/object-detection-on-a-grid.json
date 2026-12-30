@@ -1,0 +1,69 @@
+{
+ "slug": "object-detection-on-a-grid",
+ "part": 4,
+ "order": 10,
+ "title": "Object detection on a grid",
+ "summary": "A one-pass detector lays a grid over the image. The cell that holds an object's centre predicts its box and a confidence.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Which cell is responsible?",
+   "code": "G, S = 4, 32\ndef encode(box):\n    x1, y1, x2, y2 = box\n    cx, cy, cell = (x1 + x2) / 2, (y1 + y2) / 2, S / G\n    t = np.zeros((G, G, 5))\n    r, c = int(cy // cell), int(cx // cell)\n    t[r, c] = [1, cx % cell / cell, cy % cell / cell,\n               (x2 - x1) / S, (y2 - y1) / S]\n    return t, (r, c)\nt, where = encode([10, 4, 22, 12])\nprint(\"cell\", where, \"->\", t[where].round(2))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Confidence 1, the centre inside the cell, width and height."
+    }
+   ],
+   "explain": {
+    "beginner": "Put a grid on the picture. The square that contains the middle of the object is in charge of it.",
+    "interview": "Each cell predicts [confidence, x, y, w, h] plus class scores; real YOLO models predict several boxes per cell at several scales."
+   },
+   "takeaway": "The grid cell holding the object's centre predicts its box.",
+   "interview": {
+    "q": "How does YOLO predict boxes in one pass?",
+    "a": "It divides the image into a grid; each cell predicts boxes with a confidence and class scores for objects whose centre falls in it, all in a single forward pass."
+   }
+  },
+  {
+   "title": "A loss with two parts",
+   "code": "def yolo_loss(y, p):\n    obj = y[..., :1]\n    conf = ops.square(p[..., :1] - obj)\n    conf = ops.where(obj > 0, conf, 0.5 * conf)\n    box = obj * ops.square(p[..., 1:] - y[..., 1:])\n    return ops.sum(conf) + 5.0 * ops.sum(box)\ny = encode([10, 4, 22, 12])[None].astype(\"float32\")\nempty = np.zeros_like(y)\nprint(\"says nothing:\", round(float(yolo_loss(y, empty)), 2))\nprint(\"perfect:\", float(yolo_loss(y, y)))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Empty cells are graded on confidence only, never on the box."
+    }
+   ],
+   "explain": {
+    "beginner": "Two marks: did you see that something is there, and how well does the box fit? Empty cells only get the first.",
+    "interview": "Most cells are empty, so their confidence loss is scaled down. RetinaNet uses focal loss for the same imbalance."
+   },
+   "takeaway": "Detection loss = confidence everywhere + box error where an object is.",
+   "interview": {
+    "q": "Why does object detection need special loss weighting?",
+    "a": "Almost all grid cells or anchors are background, so they'd dominate the loss. Down-weighting them, hard-negative mining or focal loss keeps the focus on objects."
+   }
+  },
+  {
+   "title": "Train it and measure IoU",
+   "setup": "X, T, B = make(1500); Xv, _, Bv = make(60)\ndef yolo_loss(y, p):\n    obj = y[..., :1]; conf = ops.square(p[..., :1] - obj); conf = ops.where(obj > 0, conf, 0.5 * conf)\n    return ops.sum(conf) + 5.0 * ops.sum(obj * ops.square(p[..., 1:] - y[..., 1:]))\n",
+   "code": "convs = [layers.Conv2D(f, 3, strides=2, padding=\"same\",\n                       activation=\"relu\") for f in (16, 32, 64)]\nmodel = keras.Sequential([layers.Input((S, S, 1)), *convs,\n                          layers.Flatten(), layers.Dense(128, \"relu\"),\n                          layers.Dense(G * G * 5, \"sigmoid\"),\n                          layers.Reshape((G, G, 5))])\nmodel.compile(keras.optimizers.Adam(1e-3), yolo_loss)\nmodel.fit(X, T, epochs=20, batch_size=32, verbose=0)\nboxes = [decode(p) for p in model.predict(Xv, verbose=0)]\nprint(\"true\", Bv[0], \"predicted\", boxes[0].round().astype(int))\nscores = [iou(a, b) for a, b in zip(boxes, Bv)]\nprint(\"mean IoU\", round(float(np.mean(scores)), 2))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "The box sits close to the real one."
+    }
+   ],
+   "explain": {
+    "beginner": "After a short training the model draws boxes that sit well on the shapes.",
+    "interview": "Real detectors return many overlapping boxes: non-maximum suppression keeps the most confident one and drops others with high IoU. Report mAP over IoU thresholds."
+   },
+   "takeaway": "Match predictions to objects by IoU; use NMS to drop duplicates.",
+   "interview": {
+    "q": "What is non-maximum suppression?",
+    "a": "Sort boxes by confidence, keep the best, remove boxes that overlap it above an IoU threshold, and repeat, so each object ends up with one box."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nG, S = 4, 32\ndef make(n):\n    X = rng.normal(0, 0.1, (n, S, S, 1)).astype(\"float32\"); T = np.zeros((n, G, G, 5), \"float32\"); B = []\n    for i in range(n):\n        w, h = rng.integers(6, 13, 2); x, y = rng.integers(0, S - w), rng.integers(0, S - h)\n        X[i, y:y + h, x:x + w] += 1; cx, cy = x + w / 2, y + h / 2; c = S // G\n        T[i, int(cy // c), int(cx // c)] = [1, cx % c / c, cy % c / c, w / S, h / S]; B.append([x, y, x + w, y + h])\n    return X, T, np.array(B)\ndef encode(box):\n    x1, y1, x2, y2 = box; c = S / G; cx, cy = (x1 + x2) / 2, (y1 + y2) / 2\n    t = np.zeros((G, G, 5)); t[int(cy // c), int(cx // c)] = [1, cx % c / c, cy % c / c, (x2 - x1) / S, (y2 - y1) / S]; return t\ndef iou(a, b):\n    w = max(0, min(a[2], b[2]) - max(a[0], b[0])); h = max(0, min(a[3], b[3]) - max(a[1], b[1]))\n    area = lambda r: (r[2] - r[0]) * (r[3] - r[1]); return w * h / (area(a) + area(b) - w * h)\ndef decode(p):\n    r, c = np.unravel_index(p[..., 0].argmax(), (G, G)); _, x, y, w, h = p[r, c]\n    cx, cy = (c + x) * S / G, (r + y) * S / G; return np.array([cx - w * S / 2, cy - h * S / 2, cx + w * S / 2, cy + h * S / 2])\n"
+}

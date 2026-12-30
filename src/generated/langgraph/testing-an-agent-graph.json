@@ -1,0 +1,201 @@
+{
+ "slug": "testing-an-agent-graph",
+ "part": 5,
+ "order": 6,
+ "title": "Testing an agent without calling a model",
+ "summary": "Swap the model for a scripted one. Then you can test single nodes, routing, and the exact list of tools an agent calls.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Test the router alone",
+   "code": "state = {\"messages\": [call(\"refund\", 1)]}\nprint(tools_condition(state))\nstate = {\"messages\": [AIMessage(\"Done!\")]}\nprint(tools_condition(state))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Routing is plain code: test it like any other function.",
+     "out": "tools\n__end__\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "find_order",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='find_order', description='Find an order.', args_schema=<class 'langchain_core.…",
+       "ch": true
+      },
+      {
+       "n": "refund",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='refund', description='Refund an order.', args_schema=<class 'langchain_core.ut…",
+       "ch": true
+      },
+      {
+       "n": "state",
+       "t": "dict (1)",
+       "v": "{'messages': [AIMessage(content='Done!', additional_kwargs={}, response_metadata={}, id='lc_a8c51bd6-2c96-4a7b-b971-706…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The part that decides where to go next is normal code. Give it a state and check the answer.",
+    "interview": "Unit-test routers, reducers, parsers and tools without any model: fast, free and the same every time. Most agent bugs live there."
+   },
+   "takeaway": "Test routers and tools as plain functions, with no model call.",
+   "interview": {
+    "q": "Which parts of an agent can be unit-tested deterministically?",
+    "a": "Tools, argument validation, state reducers, routing functions, prompt templates and output parsers: everything except the model's own text."
+   }
+  },
+  {
+   "title": "A scripted model",
+   "code": "script = [call(\"find_order\", 1), call(\"refund\", 2),\n          AIMessage(\"Your refund is on its way.\")]\napp = build(GenericFakeChatModel(messages=iter(script)))\nout = app.invoke({\"messages\": [HumanMessage(\"Refund A1 please\")]})\nprint([m.type for m in out[\"messages\"]])\nprint(out[\"messages\"][-1].content)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The whole graph runs, with answers we wrote ourselves.",
+     "out": "['human', 'ai', 'tool', 'ai', 'tool', 'ai']\nYour refund is on its way.\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "find_order",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='find_order', description='Find an order.', args_schema=<class 'langchain_core.…",
+       "ch": true
+      },
+      {
+       "n": "refund",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='refund', description='Refund an order.', args_schema=<class 'langchain_core.ut…",
+       "ch": true
+      },
+      {
+       "n": "script",
+       "t": "list (3)",
+       "v": "[AIMessage(content='', additional_kwargs={}, response_metadata={}, id='lc_run--01a2c5dd-b57d-74e5-b0ec-c453b1746eb1-0',…",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "dict (1)",
+       "v": "{'messages': [HumanMessage(content='Refund A1 please', additional_kwargs={}, response_metadata={}, id='lc_ccd4d00f-4cc7…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "An actor with a script plays the model. So the same test always gives the same result.",
+    "interview": "This checks the wiring, not the model's judgement. Use recorded real responses for regressions, and a separate eval set for quality."
+   },
+   "takeaway": "A fake model tests the wiring; evals with the real model test judgement.",
+   "interview": {
+    "q": "Integration test versus eval for an agent?",
+    "a": "An integration test with a scripted model checks deterministically that nodes, tools and state work together. An eval runs the real model over many cases and measures a success rate."
+   }
+  },
+  {
+   "title": "Check the path, not only the answer",
+   "code": "def trajectory(msgs):\n    return [c[\"name\"] for m in msgs if m.type == \"ai\"\n            for c in m.tool_calls]\nbad = [call(\"refund\", 1), AIMessage(\"Your refund is on its way.\")]\napp = build(GenericFakeChatModel(messages=iter(bad)))\nout = app.invoke({\"messages\": [HumanMessage(\"Refund A1 please\")]})\npath = trajectory(out[\"messages\"])\nprint(path)\nprint(\"looked before refunding:\", path[:1] == [\"find_order\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Same final sentence, but it skipped the check.",
+     "out": "['refund']\nlooked before refunding: False\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "find_order",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='find_order', description='Find an order.', args_schema=<class 'langchain_core.…",
+       "ch": true
+      },
+      {
+       "n": "refund",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='refund', description='Refund an order.', args_schema=<class 'langchain_core.ut…",
+       "ch": true
+      },
+      {
+       "n": "bad",
+       "t": "list (2)",
+       "v": "[AIMessage(content='', additional_kwargs={}, response_metadata={}, id='lc_run--01a2c5dd-b5c7-72a7-b543-0824c729d28b-0',…",
+       "ch": true
+      },
+      {
+       "n": "app",
+       "t": "CompiledStateGraph",
+       "v": "langgraph.CompiledStateGraph",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "dict (1)",
+       "v": "{'messages': [HumanMessage(content='Refund A1 please', additional_kwargs={}, response_metadata={}, id='lc_d1fefed2-3b1b…",
+       "ch": true
+      },
+      {
+       "n": "path",
+       "t": "list (1)",
+       "v": "['refund']",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Both runs end with the same nice sentence. Only the path shows that one of them refunded blindly.",
+    "interview": "Match strictly for safety rules (verify before refund), loosely elsewhere: several paths can be fine. Compare arguments too."
+   },
+   "takeaway": "Judge an agent by its path as well: the right answer can hide a wrong step.",
+   "interview": {
+    "q": "What is trajectory evaluation?",
+    "a": "Comparing the sequence of tool calls and arguments an agent made with an expected one, exactly, in order, or as a set, to catch unsafe or wasteful paths the final answer hides."
+   }
+  }
+ ],
+ "kind": "code"
+}

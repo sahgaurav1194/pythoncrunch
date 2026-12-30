@@ -1,0 +1,68 @@
+{
+ "slug": "embeddings-as-a-lookup-table",
+ "part": 4,
+ "order": 2,
+ "title": "A few labels: look up the neighbours",
+ "summary": "With a handful of labels, skip training. Embed the text, find the most similar labelled examples and let them vote.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Find similar examples",
+   "code": "q = test[0]\nsim = unit(bank) @ unit(q)\nnear = np.argsort(-sim)[:3]\nprint([tags[i] for i in near], sim[near].round(2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "The three closest labelled examples, by cosine similarity."
+    }
+   ],
+   "explain": {
+    "beginner": "Texts with similar meaning sit close together. So we look at the closest examples we already labelled.",
+    "interview": "The vectors here are simulated so the lesson runs offline; in a project they come from a sentence embedding model. FAISS or a vector database does the search at scale."
+   },
+   "takeaway": "Similar meaning gives nearby vectors, so labelled neighbours are evidence.",
+   "interview": {
+    "q": "How can embeddings classify text without training a model?",
+    "a": "Embed a small labelled set. For a new text, find its nearest labelled vectors and take a majority vote of their labels."
+   }
+  },
+  {
+   "title": "Let k neighbours vote",
+   "code": "def predict(q, k):\n    near = np.argsort(-(unit(bank) @ unit(q)))[:k]\n    return Counter(tags[i] for i in near).most_common(1)[0][0]\nfor k in [1, 5, 33]:\n    ok = np.mean([predict(q, k) == t for q, t in zip(test, truth)])\n    print(k, round(float(ok), 2))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Choose k on a validation set: too many neighbours blur the classes."
+    }
+   ],
+   "explain": {
+    "beginner": "One neighbour may be odd. A few neighbours together are steadier. Too many, and other groups start voting.",
+    "interview": "k can't usefully exceed the number of examples per class. Weighting votes by similarity softens that."
+   },
+   "takeaway": "Pick k on validation data; keep it below the examples per class.",
+   "interview": {
+    "q": "How do you choose k in kNN classification over embeddings?",
+    "a": "Try several values on a validation set. Small k is noisy; large k lets the wrong classes vote, especially when each class has few examples."
+   }
+  },
+  {
+   "title": "A new class, no retraining",
+   "code": "new = np.array([4.0, 4.0, 4.0]) + rng.normal(0, 0.5, (5, 3))\nbank2 = np.vstack([bank, new])\ntags2 = tags + [\"security\"] * 5\nq = np.array([3.8, 4.1, 4.2])\nnear = np.argsort(-(unit(bank2) @ unit(q)))[:3]\nprint([tags2[i] for i in near])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Five new rows and the system knows a new label."
+    }
+   ],
+   "explain": {
+    "beginner": "To teach a new label, just add a few examples to the table. Nothing is retrained.",
+    "interview": "Also easy to explain: show the neighbours that decided. Limits: memory grows with the bank and quality is capped by the embedding model."
+   },
+   "takeaway": "Adding a class is adding rows, and the neighbours explain the decision.",
+   "interview": {
+    "q": "What are the advantages of kNN over embeddings versus fine-tuning?",
+    "a": "No training, new classes by adding rows, and explainable decisions. Fine-tuning usually wins once you have hundreds of labels per class."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom collections import Counter\nrng = np.random.default_rng(3)\ncentre = {\"bug\": [3, 0, 0], \"feature\": [0, 3, 0], \"question\": [0, 0, 3]}\ndef embed(lab, n):\n    return np.array(centre[lab]) + rng.normal(0, 1.8, (n, 3))\nbank = np.vstack([embed(l, 12) for l in centre])\ntags = [l for l in centre for _ in range(12)]\ntest = np.vstack([embed(l, 40) for l in centre])\ntruth = [l for l in centre for _ in range(40)]\nunit = lambda v: v / np.linalg.norm(v, axis=-1, keepdims=True)\n"
+}

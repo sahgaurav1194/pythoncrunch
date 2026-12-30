@@ -1,0 +1,70 @@
+{
+ "slug": "a-dense-network-by-hand",
+ "part": 0,
+ "order": 4,
+ "title": "A network by hand, without layers",
+ "summary": "Before you trust Dense and fit, build them once: weights, a forward pass, a gradient step. It's about thirty lines.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A layer is two tensors",
+   "code": "class MyDense:\n    def __init__(self, n_in, n_out, act):\n        self.w = tf.Variable(tf.random.normal((n_in, n_out)) * 0.5)\n        self.b = tf.Variable(tf.zeros((n_out,)))\n        self.act = act\n    def __call__(self, x):\n        return self.act(x @ self.w + self.b)\nlayers = [MyDense(2, 16, tf.nn.relu), MyDense(16, 2, tf.nn.softmax)]\ndef model(x):\n    for l in layers:\n        x = l(x)\n    return x\nprint(model(X[:3]).shape)\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "Three points in, two class probabilities each."
+    }
+   ],
+   "explain": {
+    "beginner": "A layer multiplies the input by a table of numbers, adds a few more numbers, and bends the result.",
+    "interview": "Dense computes act(x @ W + b). Stacking layers without an activation gives just one linear map, so the bend matters."
+   },
+   "takeaway": "Dense = activation(x @ W + b): one matrix, one vector, one bend.",
+   "interview": {
+    "q": "Why do neural networks need non-linear activations?",
+    "a": "Without them, stacked linear layers collapse into a single linear layer, so the network could only learn straight-line relations."
+   }
+  },
+  {
+   "title": "One training step",
+   "setup": "class MyDense:\n    def __init__(self, n_in, n_out, act):\n        self.w = tf.Variable(tf.random.normal((n_in, n_out)) * 0.5)\n        self.b = tf.Variable(tf.zeros((n_out,)))\n        self.act = act\n    def __call__(self, x):\n        return self.act(x @ self.w + self.b)\nlayers = [MyDense(2, 16, tf.nn.relu), MyDense(16, 2, tf.nn.softmax)]\ndef model(x):\n    for l in layers:\n        x = l(x)\n    return x\nprint(model(X[:3]).shape)\n",
+   "code": "def step(xb, yb, lr=0.5):\n    ws = [v for l in layers for v in (l.w, l.b)]\n    with tf.GradientTape() as tape:\n        p = model(xb)\n        right = tf.gather(p, yb, batch_dims=1)\n        loss = -tf.reduce_mean(tf.math.log(right + 1e-7))\n    for w, g in zip(ws, tape.gradient(loss, ws)):\n        w.assign_sub(lr * g)\n    return float(loss)\nprint(round(step(X, y), 3), round(step(X, y), 3))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "One step downhill and the loss is already smaller."
+    }
+   ],
+   "explain": {
+    "beginner": "See how wrong we are, find out which way each number should move, and nudge all of them a little.",
+    "interview": "The tape records operations to run backpropagation. The loss is sparse categorical cross-entropy: minus the log of the probability given to the right class."
+   },
+   "takeaway": "A training step: forward, loss, gradients, update.",
+   "interview": {
+    "q": "What happens inside one training step?",
+    "a": "A forward pass computes predictions and the loss, backpropagation computes the gradient for every weight, and the optimizer moves the weights against the gradient."
+   }
+  },
+  {
+   "title": "The loop that fit() runs",
+   "setup": "class MyDense:\n    def __init__(self, n_in, n_out, act):\n        self.w = tf.Variable(tf.random.normal((n_in, n_out)) * 0.5)\n        self.b = tf.Variable(tf.zeros((n_out,)))\n        self.act = act\n    def __call__(self, x):\n        return self.act(x @ self.w + self.b)\nlayers = [MyDense(2, 16, tf.nn.relu), MyDense(16, 2, tf.nn.softmax)]\ndef model(x):\n    for l in layers:\n        x = l(x)\n    return x\nprint(model(X[:3]).shape)\ndef step(xb, yb, lr=0.5):\n    ws = [v for l in layers for v in (l.w, l.b)]\n    with tf.GradientTape() as tape:\n        p = model(xb)\n        right = tf.gather(p, yb, batch_dims=1)\n        loss = -tf.reduce_mean(tf.math.log(right + 1e-7))\n    for w, g in zip(ws, tape.gradient(loss, ws)):\n        w.assign_sub(lr * g)\n    return float(loss)\nprint(round(step(X, y), 3), round(step(X, y), 3))\n",
+   "code": "def accuracy():\n    return float(np.mean(model(X).numpy().argmax(1) == y))\nprint(\"start\", round(accuracy(), 2))\nfor epoch in range(60):\n    order = np.random.permutation(200)\n    for i in range(0, 200, 32):\n        b = order[i:i + 32]\n        step(X[b], y[b])\nprint(\"end\", round(accuracy(), 2))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Shuffle, take a batch, step, repeat. That is fit()."
+    }
+   ],
+   "explain": {
+    "beginner": "Go through the data in small mixed groups, many times.",
+    "interview": "fit() adds compiled graphs, metrics, callbacks, validation and distribution on top. This accuracy is on training data, so it says nothing about new points yet."
+   },
+   "takeaway": "fit() is this loop plus metrics, callbacks and validation.",
+   "interview": {
+    "q": "Why shuffle the data every epoch?",
+    "a": "Ordered data gives batches that don't represent the whole set, so gradients are biased; shuffling makes each batch a fair random sample."
+   }
+  }
+ ],
+ "setup": "import tensorflow as tf\nimport numpy as np\ntf.random.set_seed(0); np.random.seed(0)\nX = np.random.randn(200, 2).astype(\"float32\")\ny = ((X[:, 0] * X[:, 1]) > 0).astype(\"int32\")\n"
+}

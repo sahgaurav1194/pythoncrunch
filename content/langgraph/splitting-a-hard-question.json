@@ -1,0 +1,72 @@
+{
+ "slug": "splitting-a-hard-question",
+ "part": 5,
+ "order": 3,
+ "title": "Splitting a hard question",
+ "summary": "Some questions hide several look-ups. Break them up, answer each part, then combine the parts.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One question, four look-ups",
+   "code": "question = \"Which company grew faster in 2025, Kaveri or Indus?\"\nprint(facts.get(question))\ndef split(s):\n    return {\"parts\": [f\"revenue of {c} in {y}\"\n                      for c in (\"Kaveri\", \"Indus\")\n                      for y in (2024, 2025)]}\nprint(split({})[\"parts\"])\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "No page answers this directly."
+    },
+    {
+     "to": 7,
+     "say": "But four small questions together do."
+    }
+   ],
+   "explain": {
+    "beginner": "Nobody wrote the answer down. But we can look up four numbers and work it out.",
+    "interview": "In a real graph a model writes the sub-questions as structured output. Single-shot retrieval fails on comparisons and multi-hop questions because no single chunk holds the answer."
+   },
+   "takeaway": "Comparison questions need one look-up per item, not one search.",
+   "interview": {
+    "q": "What is query decomposition in RAG?",
+    "a": "Splitting a complex question into simpler sub-questions, retrieving and answering each, then combining the results. It helps with comparisons and multi-hop questions."
+   }
+  },
+  {
+   "title": "Answer the parts in parallel",
+   "code": "def look_up(s):\n    return {\"found\": [(s[\"part\"], facts.get(s[\"part\"]))]}\ndef fan_out(s):\n    return [Send(\"look_up\", {\"part\": p}) for p in s[\"parts\"]]\ng = StateGraph(S)\ng.add_node(\"split\", split); g.add_node(\"look_up\", look_up)\ng.add_edge(START, \"split\")\ng.add_conditional_edges(\"split\", fan_out, [\"look_up\"])\nout = g.compile().invoke({\"question\": \"\", \"found\": []})\nprint(out[\"found\"])\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Send starts one look_up per part; the reducer collects them."
+    }
+   ],
+   "explain": {
+    "beginner": "Four helpers each fetch one number at the same time.",
+    "interview": "Parallel works only when the parts are independent. \"Who is the CEO of the company that bought X?\" needs the first answer before the second question."
+   },
+   "takeaway": "Independent parts fan out with Send; dependent parts run in order.",
+   "interview": {
+    "q": "Parallel or sequential sub-questions?",
+    "a": "Parallel when they're independent, such as comparing two companies. Sequential when a later question needs an earlier answer (multi-hop)."
+   }
+  },
+  {
+   "title": "Combine, and show the working",
+   "code": "found = [(\"revenue of Kaveri in 2024\", 120),\n         (\"revenue of Kaveri in 2025\", 150),\n         (\"revenue of Indus in 2024\", 200),\n         (\"revenue of Indus in 2025\", 210)]\nprint(combine({\"found\": found})[\"answer\"])\nmissing = [p for p, v in found + [(\"revenue of Tapi in 2025\", None)]\n           if v is None]\nprint(\"not found:\", missing)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Say which part is missing instead of guessing it."
+    }
+   ],
+   "explain": {
+    "beginner": "Put the numbers together and work out the answer. If one is missing, say so.",
+    "interview": "Do arithmetic in code, not in the model. Pass sub-answers with their sources to the final prompt, so the reader can check them."
+   },
+   "takeaway": "Combine in code where you can, and name the parts you couldn't find.",
+   "interview": {
+    "q": "How does error compound in query decomposition?",
+    "a": "If each of four sub-answers is right 90% of the time, all four are right only about 66% of the time. Verify sub-answers and keep the number of parts small."
+   }
+  }
+ ],
+ "setup": "from typing import TypedDict, Annotated\nimport operator\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.types import Send\nfacts = {\"revenue of Kaveri in 2024\": 120, \"revenue of Kaveri in 2025\": 150, \"revenue of Indus in 2024\": 200, \"revenue of Indus in 2025\": 210}\nclass S(TypedDict):\n    question: str\n    parts: list[str]\n    found: Annotated[list[tuple], operator.add]\n    answer: str\ndef split(s):\n    return {\"parts\": [f\"revenue of {c} in {y}\" for c in (\"Kaveri\", \"Indus\") for y in (2024, 2025)]}\ndef look_up(s):\n    return {\"found\": [(s[\"part\"], facts.get(s[\"part\"]))]}\ndef combine(s):\n    v = dict(s[\"found\"])\n    growth = {c: v[f\"revenue of {c} in 2025\"] / v[f\"revenue of {c} in 2024\"] - 1 for c in (\"Kaveri\", \"Indus\")}\n    best = max(growth, key=growth.get)\n    return {\"answer\": f\"{best} grew faster: {growth[best]:.0%}\"}\n"
+}

@@ -1,0 +1,165 @@
+{
+ "slug": "measure-before-you-optimise",
+ "part": 6,
+ "order": 0,
+ "title": "Measure first: size, latency, quality",
+ "summary": "Speeding up a model is a trade. Write one small benchmark that reports quality, size and p95 latency, then judge every trick with it.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Size on disk",
+   "code": "def size_mb(m):\n    buf = io.BytesIO()\n    torch.save(m.state_dict(), buf)\n    return buf.getbuffer().nbytes / 1e6\nn = sum(p.numel() for p in model.parameters())\nprint(n, \"weights x 4 bytes =\", round(n * 4 / 1e6, 2), \"MB\")\nprint(\"file:\", round(size_mb(model), 1), \"MB\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "float32 needs 4 bytes per weight; the file agrees.",
+     "out": "269250 weights x 4 bytes = 1.08 MB\nfile: 1.1 MB\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 269,250 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(500, 64, p…",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "269250",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each weight is a number that takes four bytes. Count the weights and you know the size.",
+    "interview": "Memory at run time adds activations, and for generation the KV cache. Quick sum: 7 billion weights are about 28 GB in float32, 14 GB in float16, 3.5 GB in 4 bits."
+   },
+   "takeaway": "Model size = weights × bytes per weight: 4 for float32, 2 for float16, 1 for int8.",
+   "interview": {
+    "q": "How much memory do a 7B model's weights need?",
+    "a": "About 28 GB in float32, 14 GB in float16 or bfloat16, 7 GB in int8 and 3.5 GB in 4-bit, plus KV cache and overhead."
+   }
+  },
+  {
+   "title": "Latency: warm up, then percentiles",
+   "code": "def latency(m, runs=60, warmup=10):\n    x = torch.randint(0, 500, (1, 32))\n    ms = []\n    with torch.inference_mode():\n        for i in range(runs + warmup):\n            t = time.perf_counter()\n            m(x)\n            if i >= warmup:\n                ms.append((time.perf_counter() - t) * 1000)\n    return np.percentile(ms, [50, 95])\np50, p95 = latency(model)\nprint(\"p50 <= p95:\", bool(p50 <= p95))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Your numbers will differ, so none are printed here.",
+     "out": "p50 <= p95: True\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 269,250 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(500, 64, p…",
+       "ch": true
+      },
+      {
+       "n": "p50",
+       "t": "float64",
+       "v": "1.762",
+       "ch": true
+      },
+      {
+       "n": "p95",
+       "t": "float64",
+       "v": "10.27",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The first runs are slow while things warm up, so we skip them. Then we time many runs, not one.",
+    "interview": "Report p95 or p99, not only the mean; use the real batch size and sequence length; fix the thread count; on a GPU call torch.cuda.synchronize() before you read the clock."
+   },
+   "takeaway": "Warm up, time many runs, report p50 and p95 at real input sizes.",
+   "interview": {
+    "q": "How do you benchmark model latency correctly?",
+    "a": "Discard warm-up runs, use realistic batch size and length, repeat many times, report percentiles, control threads, and synchronise the GPU before reading the clock."
+   }
+  },
+  {
+   "title": "One table to judge every trick",
+   "code": "rows = []\nfor layers in [4, 2, 1]:\n    m = make(layers)\n    rows.append((layers, round(size_mb(m), 2)))\nfor layers, mb in rows:\n    print(layers, \"layers\", mb, \"MB\", f\"{mb / rows[0][1]:.0%}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Add columns for quality and p95, then pick the best trade.",
+     "out": "4 layers 1.11 MB 100%\n2 layers 0.69 MB 62%\n1 layers 0.49 MB 44%\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 269,250 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(500, 64, p…",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (3)",
+       "v": "[(4, 1.11), (2, 0.69), (1, 0.49)]",
+       "ch": true
+      },
+      {
+       "n": "layers",
+       "t": "int",
+       "v": "1",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "BertForSequenceClassification · 119,298 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(500, 64, p…",
+       "ch": true
+      },
+      {
+       "n": "mb",
+       "t": "float",
+       "v": "0.49",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Put all versions side by side. A smaller model only wins if it is still good enough.",
+    "interview": "Set the limits first, for example \"p95 under 50 ms, F1 drop under 1 point\", then stop when they are met."
+   },
+   "takeaway": "Fix the latency and quality limits first; stop optimising when both hold.",
+   "interview": {
+    "q": "In what order would you try to speed up a transformer in production?",
+    "a": "Measure, then dynamic padding and batching, a better runtime (ONNX Runtime), quantization, a distilled or smaller model, and pruning last, checking quality at each step."
+   }
+  }
+ ],
+ "kind": "code"
+}

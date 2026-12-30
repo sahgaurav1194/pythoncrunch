@@ -1,0 +1,174 @@
+{
+ "slug": "quantizing-a-transformer",
+ "part": 6,
+ "order": 2,
+ "title": "Quantizing a transformer to int8",
+ "summary": "Quantization stores weights as 8-bit integers. Linear layers shrink about four times, and CPUs multiply integers fast.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "From floats to 256 steps",
+   "code": "w = torch.tensor([-0.62, -0.10, 0.0, 0.31, 0.58])\nscale = w.abs().max() / 127\nq = torch.round(w / scale).to(torch.int8)\nprint(q.tolist(), \"scale\", round(scale.item(), 5))\nback = q * scale\nprint((back - w).abs().max().item() < scale.item())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Each weight moves by at most about half a step.",
+     "out": "[-127, -20, 0, 63, 119] scale 0.00488\nTrue\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 517,762 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(300, 128, …",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "Tensor float32 [5]",
+       "v": "[-0.62, -0.1, 0., 0.31, 0.58]",
+       "ch": true
+      },
+      {
+       "n": "scale",
+       "t": "Tensor float32 []",
+       "v": "0.004882",
+       "ch": true
+      },
+      {
+       "n": "q",
+       "t": "Tensor int8 [5]",
+       "v": "[-127, -20, 0, 63, 119]",
+       "ch": true
+      },
+      {
+       "n": "back",
+       "t": "Tensor float32 [5]",
+       "v": "[-0.62, -0.09764, 0., 0.3076, 0.5809]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We squeeze every number onto a ruler with 256 marks. Each value moves a tiny bit to the nearest mark.",
+    "interview": "This is symmetric quantization (zero-point 0). Affine quantization adds a zero-point for ranges that aren't centred. One huge outlier stretches the scale and hurts every other weight."
+   },
+   "takeaway": "Quantize: divide by a scale, round to int8, keep the scale to go back.",
+   "interview": {
+    "q": "What are scale and zero-point in quantization?",
+    "a": "The scale is the float size of one integer step; the zero-point is the integer that stands for 0.0. Value ≈ scale × (q - zero_point)."
+   }
+  },
+  {
+   "title": "Dynamic quantization in one call",
+   "code": "qmodel = torch.ao.quantization.quantize_dynamic(\n    model, {torch.nn.Linear}, dtype=torch.qint8)\nprint([round(size_mb(m), 2) for m in (model, qmodel)], \"MB\")\nprint(type(qmodel.classifier))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Linear layers are now int8. Embeddings are still float32.",
+     "out": "[2.09, 0.87] MB\n<class 'torch.ao.nn.quantized.dynamic.modules.linear.Linear'>\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 517,762 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(300, 128, …",
+       "ch": true
+      },
+      {
+       "n": "qmodel",
+       "t": "BertForSequenceClassification · 105,472 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(300, 128, …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One line turns the big layers into small ones. No retraining.",
+    "interview": "Dynamic: weights are converted ahead, activations on the fly per batch. Static needs calibration data; quantization-aware training simulates rounding while training. For LLMs on GPU use bitsandbytes, GPTQ or AWQ."
+   },
+   "takeaway": "Dynamic quantization needs no data: weights int8 now, activations at run time.",
+   "interview": {
+    "q": "Dynamic, static or quantization-aware training?",
+    "a": "Dynamic converts weights ahead of time and activations at run time, with no data. Static calibrates activation ranges on sample data and is faster. QAT simulates quantization during training and keeps the most accuracy."
+   }
+  },
+  {
+   "title": "Do the answers change?",
+   "code": "x = torch.randint(0, 300, (64, 16))\nwith torch.no_grad():\n    a, b = model(x).logits, qmodel(x).logits\nprint(\"largest logit change\", round((a - b).abs().max().item(), 3))\nsame = (a.argmax(-1) == b.argmax(-1)).float().mean().item()\nprint(\"same prediction:\", f\"{same:.0%}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Measure on your real test set, not on random input like this.",
+     "out": "largest logit change 0.004\nsame prediction: 100%\n",
+     "vars": [
+      {
+       "n": "model",
+       "t": "BertForSequenceClassification · 517,762 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(300, 128, …",
+       "ch": true
+      },
+      {
+       "n": "qmodel",
+       "t": "BertForSequenceClassification · 105,472 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(300, 128, …",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [64, 16]",
+       "v": "[44, 39, 233, 60, 163, 279, …]",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "Tensor float32 [64, 2]",
+       "v": "[-0.02878, 0.05002, -0.03432, 0.05684, 0.05257, 0.03731, …]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "Tensor float32 [64, 2]",
+       "v": "[-0.0288, 0.04932, -0.03504, 0.05535, 0.05164, 0.03507, …]",
+       "ch": true
+      },
+      {
+       "n": "same",
+       "t": "float",
+       "v": "1.",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The scores move a little, and the final choice almost never changes.",
+    "interview": "Small average loss can hide damage on rare classes or long inputs: check slices. Keep the output head in higher precision if it suffers."
+   },
+   "takeaway": "After quantizing, re-check accuracy per slice, not only on average.",
+   "interview": {
+    "q": "How do you validate a quantized model?",
+    "a": "Run the full evaluation set on both versions, compare overall and per-slice metrics and the share of changed predictions, and measure size and p95 latency on the target hardware."
+   }
+  }
+ ],
+ "kind": "code"
+}

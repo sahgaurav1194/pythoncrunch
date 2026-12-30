@@ -1,0 +1,262 @@
+{
+ "slug": "a-diffusion-model-in-keras",
+ "part": 4,
+ "order": 16,
+ "title": "Diffusion: learning to remove noise",
+ "summary": "Add noise to data step by step, and train a model to tell noise from signal. Run it backwards from pure noise and new data appears.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The noise schedule",
+   "code": "def rates(t):\n    angle = 0.05 + t * (np.pi / 2 - 0.10)\n    return np.cos(angle), np.sin(angle)\nfor t in [0.0, 0.5, 1.0]:\n    s, n = rates(t)\n    print(t, \"signal\", round(s, 2), \"noise\", round(n, 2),\n          \"sum of squares\", round(s**2 + n**2, 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "From almost clean to almost pure noise.",
+     "out": "0.0 signal 1.0 noise 0.05 sum of squares 1.0\n0.5 signal 0.71 noise 0.71 sum of squares 1.0\n1.0 signal 0.05 noise 1.0 sum of squares 1.0\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "float",
+       "v": "1.",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "float64",
+       "v": "0.04998",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "float64",
+       "v": "0.9988",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Time 0 is the clean picture, time 1 is snow on a TV. In between, we mix the two.",
+    "interview": "x_t = signal × x0 + noise × ε. Squares add up to 1, so the variance stays stable. This is a cosine schedule."
+   },
+   "takeaway": "A noisy sample = signal rate × data + noise rate × random noise.",
+   "interview": {
+    "q": "What is the forward process in a diffusion model?",
+    "a": "A fixed schedule that gradually mixes data with Gaussian noise until only noise is left. Any noise level can be produced in one step, which makes training simple."
+   }
+  },
+  {
+   "title": "Train it to guess the noise",
+   "code": "x0, t = ring(1000), rng.uniform(0, 1, (1000, 1))\neps = rng.normal(size=x0.shape)\ns, n = rates(t)\nnoisy = s * x0 + n * eps\nprint(\"input\", noisy.shape, \"+ time, target\", eps.shape)\nnet, loss = make_net()\nprint(\"loss\", round(loss[0], 2), \"->\", round(loss[-1], 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Guessing zero would cost 1.0, so it has learned something.",
+     "out": "input (1000, 2) + time, target (1000, 2)\nloss 0.4 -> 0.31\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "x0",
+       "t": "ndarray float32 [1000, 2]",
+       "v": "[-0.6478, -0.7134, -0.01381, 1.029, 0.8968, 0.1218, …]",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "ndarray float64 [1000, 1]",
+       "v": "[0.8948, 0.03771, 0.4619, 0.1909, 0.3033, 0.1873, …]",
+       "ch": true
+      },
+      {
+       "n": "eps",
+       "t": "ndarray float64 [1000, 2]",
+       "v": "[-0.5094, -0.8898, 1.564, 0.6449, -0.2486, -1.22, …]",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "ndarray float64 [1000, 1]",
+       "v": "[0.2033, 0.9944, 0.7456, 0.9458, 0.8794, 0.9475, …]",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "ndarray float64 [1000, 1]",
+       "v": "[0.9791, 0.1053, 0.6664, 0.3247, 0.476, 0.3198, …]",
+       "ch": true
+      },
+      {
+       "n": "noisy",
+       "t": "ndarray float64 [1000, 2]",
+       "v": "[-0.6304, -1.016, 0.1508, 1.091, 0.503, -0.7224, …]",
+       "ch": true
+      },
+      {
+       "n": "net",
+       "t": "Sequential · 34,434 params",
+       "v": "4 layers",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "list (12)",
+       "v": "[0.3950655162334442, 0.3407539427280426, 0.3323976397514343, 0.32824674248695374, 0.32536137104034424, 0.32288864254951…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We show it a messy point and ask: which part is the mess?",
+    "interview": "Targets can be the noise (ε), the clean data (x0) or the velocity (v). For images the network is a U-Net or a transformer that also receives the time step."
+   },
+   "takeaway": "Diffusion training: predict the noise that was added, with an MSE loss.",
+   "interview": {
+    "q": "What does a diffusion model's network predict?",
+    "a": "Usually the noise added to the sample at a given time step (or the clean sample or velocity), trained with a mean squared error loss."
+   }
+  },
+  {
+   "title": "Run it backwards",
+   "code": "x, T = rng.normal(size=(400, 2)), 40\nfor i in range(T, 0, -1):\n    s, n = rates(i / T)\n    eps = net.predict_on_batch(feats(x, i / T))\n    clean = (x - n * eps) / s\n    s2, n2 = rates((i - 1) / T)\n    x = s2 * clean + n2 * eps\nr = np.linalg.norm(clean, axis=1)\nprint(\"distance from centre\", r.mean().round(2), \"+-\", r.std().round(2))\nplt.figure(figsize=(3, 3))\nplt.scatter(*clean.T, s=5); plt.axis(\"equal\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Random points moved onto the ring the model learned.",
+     "out": "distance from centre 0.99 +- 0.07\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "net",
+       "t": "Sequential · 34,434 params",
+       "v": "4 layers",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "list (12)",
+       "v": "[0.39383217692375183, 0.3396403193473816, 0.3305540382862091, 0.32719290256500244, 0.3246954083442688, 0.32321545481681…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "ndarray float64 [400, 2]",
+       "v": "[-0.6446, 0.7177, -0.3016, 1.035, -0.9722, 0.1694, …]",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "40",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "1",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "float64",
+       "v": "0.9962",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "float64",
+       "v": "0.08666",
+       "ch": true
+      },
+      {
+       "n": "eps",
+       "t": "ndarray float32 [400, 2]",
+       "v": "[0.2755, -0.3026, -0.348, 0.7211, 0.1378, -0.09782, …]",
+       "ch": true
+      },
+      {
+       "n": "clean",
+       "t": "ndarray float64 [400, 2]",
+       "v": "[-0.6592, 0.7337, -0.2846, 0.9999, -0.9803, 0.1745, …]",
+       "ch": true
+      },
+      {
+       "n": "s2",
+       "t": "float64",
+       "v": "0.9988",
+       "ch": true
+      },
+      {
+       "n": "n2",
+       "t": "float64",
+       "v": "0.04998",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "ndarray float64 [400]",
+       "v": "[0.9864, 1.04, 0.9957, 0.978, 1.029, 0.9975, …]",
+       "ch": true
+      }
+     ],
+     "fig": "/figs/keras/a-diffusion-model-in-keras--3-1-6d1cc0b9.svg"
+    }
+   ],
+   "explain": {
+    "beginner": "Start with random dots. Remove a little noise, again and again, and the dots gather on a ring.",
+    "interview": "This is a deterministic DDIM-style sampler. More steps give better samples but take longer; distilled models need 1 to 4 steps. Text guidance steers each step."
+   },
+   "takeaway": "Sampling: start from noise, estimate the clean data, step to less noise, repeat.",
+   "interview": {
+    "q": "Why is diffusion sampling slow and how is it sped up?",
+    "a": "The network runs once per denoising step, often dozens of times. Better samplers (DDIM, DPM-Solver), working in a latent space, and distillation to a few steps reduce that."
+   }
+  }
+ ],
+ "kind": "code"
+}

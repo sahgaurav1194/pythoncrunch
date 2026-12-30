@@ -1,0 +1,206 @@
+{
+ "slug": "actor-and-critic",
+ "part": 5,
+ "order": 5,
+ "title": "Actor and critic: draft several, keep the best",
+ "summary": "One node writes several drafts, another scores them against clear rules. The best one wins, or the critic asks for another round.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A rubric with clear checks",
+   "code": "rules = {\"says sorry\": lambda t: \"sorry\" in t.lower(),\n         \"gives a date\": lambda t: \"Friday\" in t,\n         \"offers help\": lambda t: \"help\" in t.lower(),\n         \"is short\": lambda t: len(t.split()) <= 20}\nt = \"Your order is late.\"\nprint({name: ok(t) for name, ok in rules.items()})\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Yes-or-no checks are easier to trust than \"rate it 1 to 10\".",
+     "out": "{'says sorry': False, 'gives a date': False, 'offers help': False, 'is short': True}\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "rounds",
+       "t": "list (2)",
+       "v": "[['Your order is late.', 'Sorry! Your order is late. It will arrive on Friday.', 'It will arrive on Friday.'], ['Sorry …",
+       "ch": true
+      },
+      {
+       "n": "rules",
+       "t": "dict (4)",
+       "v": "{'says sorry': <function <lambda>>, 'gives a date': <function <lambda>>, 'offers help': <function <lambda>>, 'is short'…",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "str",
+       "v": "'Your order is late.'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Decide what \"good\" means before you judge: say sorry, give a date, offer help, be short.",
+    "interview": "Use code for what code can check, and an LLM judge for the rest (tone, truth), with one question per criterion. Check the judge against human labels."
+   },
+   "takeaway": "Score with separate yes/no criteria, in code where possible.",
+   "interview": {
+    "q": "Why split a rubric into yes/no criteria for an LLM judge?",
+    "a": "Single checks are more consistent and easier to debug than one overall score, and you can see which criterion failed and fix that."
+   }
+  },
+  {
+   "title": "Best of several",
+   "code": "def grade(t):\n    return sum(ok(t) for ok in rules.values())\nfor t in rounds[0]:\n    print(grade(t), \"|\", t)\nbest = max(rounds[0], key=grade)\nprint(\"best:\", grade(best), \"of\", len(rules))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Three drafts, one winner, but it still misses one rule.",
+     "out": "1 | Your order is late.\n3 | Sorry! Your order is late. It will arrive on Friday.\n2 | It will arrive on Friday.\nbest: 3 of 4\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "rounds",
+       "t": "list (2)",
+       "v": "[['Your order is late.', 'Sorry! Your order is late. It will arrive on Friday.', 'It will arrive on Friday.'], ['Sorry …",
+       "ch": true
+      },
+      {
+       "n": "rules",
+       "t": "dict (4)",
+       "v": "{'says sorry': <function <lambda>>, 'gives a date': <function <lambda>>, 'offers help': <function <lambda>>, 'is short'…",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "str",
+       "v": "'It will arrive on Friday.'",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "str",
+       "v": "'Sorry! Your order is late. It will arrive on Friday.'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Ask for three versions and keep the best, like taking three photos.",
+    "interview": "Best-of-N costs N times the tokens but can run in parallel. Drafts must really differ (temperature, different prompts) or N doesn't help."
+   },
+   "takeaway": "Best-of-N trades tokens for quality, and only works if drafts differ.",
+   "interview": {
+    "q": "What is best-of-N sampling?",
+    "a": "Generating N candidates and keeping the one a scorer ranks highest. It raises quality without training, limited by the scorer's quality and the diversity of the candidates."
+   }
+  },
+  {
+   "title": "Go again only if needed",
+   "code": "def actor(s):\n    return {\"drafts\": rounds[s[\"round\"]], \"round\": s[\"round\"] + 1}\ndef critic(s):\n    best = max(s[\"drafts\"], key=grade)\n    return {\"best\": best, \"score\": grade(best)}\ng = StateGraph(S).add_node(\"actor\", actor).add_node(\"critic\", critic)\ng.add_edge(START, \"actor\").add_edge(\"actor\", \"critic\")\ng.add_conditional_edges(\"critic\", lambda s: END if s[\"score\"] == 4\n                        or s[\"round\"] >= 2 else \"actor\")\nout = g.compile().invoke({\"round\": 0})\nprint(out[\"round\"], \"rounds, score\", out[\"score\"])\nprint(out[\"best\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "The second round had the missing point in mind.",
+     "out": "2 rounds, score 4\nSorry for the delay! Your order arrives on Friday. Reply here if you need help.\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "rounds",
+       "t": "list (2)",
+       "v": "[['Your order is late.', 'Sorry! Your order is late. It will arrive on Friday.', 'It will arrive on Friday.'], ['Sorry …",
+       "ch": true
+      },
+      {
+       "n": "rules",
+       "t": "dict (4)",
+       "v": "{'says sorry': <function <lambda>>, 'gives a date': <function <lambda>>, 'offers help': <function <lambda>>, 'is short'…",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "dict (4)",
+       "v": "{'round': 2, 'drafts': ['Sorry for the delay! Your order arrives on Friday. Reply here if you need help.'], 'best': 'So…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the best draft isn't good enough, the critic sends it back once more.",
+    "interview": "Pass the failed criteria back to the actor. Use another model or prompt as the critic: a model tends to like its own writing."
+   },
+   "takeaway": "Loop until the bar is met or the rounds run out, and pass on what failed.",
+   "interview": {
+    "q": "Actor-critic versus best-of-N?",
+    "a": "Best-of-N makes one parallel batch and picks a winner. Actor-critic adds feedback and further rounds: more latency, but it can fix what every draft got wrong."
+   }
+  }
+ ],
+ "kind": "code"
+}

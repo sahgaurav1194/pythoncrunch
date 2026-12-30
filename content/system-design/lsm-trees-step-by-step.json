@@ -1,0 +1,297 @@
+{
+ "slug": "lsm-trees-step-by-step",
+ "part": 12,
+ "order": 0,
+ "title": "LSM trees, step by step",
+ "summary": "Log-structured storage never edits a file. It collects writes in memory, writes them out sorted, and merges old files later.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A write goes to two places",
+   "scene": {
+    "els": [
+     {
+      "id": "w",
+      "type": "box",
+      "label": "write k=7",
+      "x": 253,
+      "y": 110.0,
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Memtable",
+      "sub": "sorted, in memory",
+      "x": 467,
+      "y": 110.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "m",
+      "id": "w>m"
+     },
+     {
+      "id": "log",
+      "type": "box",
+      "x": 360,
+      "y": 250,
+      "label": "Append-only log",
+      "sub": "on disk, for crashes",
+      "tone": "peach",
+      "w": 220
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "log",
+      "id": "w>log",
+      "label": "append"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 340,
+      "text": "No search, no seek: just append"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A write first goes to the end of a log on disk.",
+     "hot": [
+      "w",
+      "log",
+      "w>log"
+     ]
+    },
+    {
+     "say": "Then it goes into a sorted table in memory.",
+     "hot": [
+      "m",
+      "w>m"
+     ]
+    },
+    {
+     "say": "After a crash, the memory table is rebuilt from the log.",
+     "hot": [
+      "log",
+      "m",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "It's like jotting orders on a pad (safe) while keeping a sorted list in your head (fast).",
+    "interview": "The memtable is a balanced tree or skip list. The log (WAL) is only there for recovery and is deleted once the memtable is safely on disk."
+   },
+   "takeaway": "LSM write: append to a log, insert into a sorted memory table. Both are fast.",
+   "interview": {
+    "q": "Why does an LSM engine need a log if it has a memtable?",
+    "a": "The memtable is in memory and would be lost in a crash. The append-only log lets the engine rebuild it on restart."
+   }
+  },
+  {
+   "title": "Memory fills, a sorted file is born",
+   "scene": {
+    "els": [
+     {
+      "id": "m",
+      "type": "box",
+      "label": "Memtable full",
+      "x": 243,
+      "y": 90.0,
+      "tone": "lav",
+      "w": 170
+     },
+     {
+      "id": "s3",
+      "type": "box",
+      "label": "SSTable 3",
+      "sub": "newest",
+      "x": 477,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "m",
+      "to": "s3",
+      "id": "m>s3"
+     },
+     {
+      "id": "s2",
+      "type": "box",
+      "label": "SSTable 2",
+      "x": 243,
+      "y": 210.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "s1",
+      "type": "box",
+      "label": "SSTable 1",
+      "sub": "oldest",
+      "x": 477,
+      "y": 210.0,
+      "tone": "blue",
+      "w": 170
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "read k=7",
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "s2",
+      "id": "r>s2"
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "s1",
+      "id": "r>s1"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "When the memory table is big enough, it is written out as a sorted file.",
+     "hot": [
+      "m",
+      "s3",
+      "m>s3"
+     ]
+    },
+    {
+     "say": "These files (SSTables) are never changed again.",
+     "hot": [
+      "s3",
+      "s2",
+      "s1"
+     ]
+    },
+    {
+     "say": "A read checks memory first, then files from newest to oldest.",
+     "hot": [
+      "r",
+      "r>s2",
+      "r>s1"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "When the pad is full, copy it neatly onto a page in A-to-Z order and start a new pad.",
+    "interview": "SSTable = sorted string table. Because keys are sorted, a small sparse index per file is enough. Bloom filters let reads skip files that surely don't have the key."
+   },
+   "takeaway": "A full memtable becomes an immutable, sorted file: an SSTable.",
+   "interview": {
+    "q": "Why are reads slower in an LSM tree than writes?",
+    "a": "A key may sit in the memtable or in any of several SSTables, so a read may check many files. Bloom filters, sparse indexes and compaction limit that."
+   }
+  },
+  {
+   "title": "Merging files: compaction",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "SSTable 1",
+      "sub": "a=1 c=4 k=7",
+      "x": 213,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "SSTable 2",
+      "sub": "c=9 k=deleted z=2",
+      "x": 507,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "m",
+      "type": "box",
+      "x": 360,
+      "y": 220,
+      "label": "Merged",
+      "sub": "a=1 c=9 z=2",
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "m",
+      "id": "a>m"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "m",
+      "id": "b>m"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "newest value wins, deleted keys disappear"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two sorted files are read side by side, like merging two card piles.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "For the same key, the newer value wins.",
+     "hot": [
+      "m",
+      "a>m",
+      "b>m"
+     ]
+    },
+    {
+     "say": "A deletion is a marker called a tombstone, dropped during the merge.",
+     "hot": [
+      "b",
+      "t",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Now and then, merge the pages into one clean page and throw away what is out of date.",
+    "interview": "Size-tiered compaction merges files of similar size (good for writes); levelled compaction keeps sorted levels with little overlap (good for reads and space)."
+   },
+   "takeaway": "Compaction merges sorted files, keeps the newest value and drops deleted keys.",
+   "interview": {
+    "q": "What is a tombstone and why can't it be removed at once?",
+    "a": "It's a marker that a key was deleted. It must stay until every older file that may contain the key has been merged, or the old value would come back."
+   }
+  }
+ ]
+}

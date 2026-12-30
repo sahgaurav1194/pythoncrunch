@@ -1,0 +1,309 @@
+{
+ "slug": "aligning-labels-with-subwords",
+ "part": 3,
+ "order": 0,
+ "title": "Lining up NER labels with subwords",
+ "summary": "NER labels belong to words, but the model sees subwords. Label the first piece of each word and hide the rest from the loss with -100.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Words and pieces disagree",
+   "code": "words = [\"Asha\", \"flew\", \"to\", \"Hyderabad\", \"with\", \"IndiGo\"]\nlabels = [\"B-PER\", \"O\", \"O\", \"B-LOC\", \"O\", \"B-ORG\"]\nenc = tok(words, is_split_into_words=True)\nprint(tok.convert_ids_to_tokens(enc[\"input_ids\"]))\nprint(len(labels), \"labels,\", len(enc[\"input_ids\"]), \"tokens\")\nprint(enc.word_ids())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Six labels, ten tokens: they no longer line up.",
+     "out": "['[CLS]', 'Asha', 'flew', 'to', 'Hyder', '##abad', 'with', 'Indi', '##Go', '[SEP]']\n6 labels, 10 tokens\n",
+     "vars": [
+      {
+       "n": "pieces",
+       "t": "list (13)",
+       "v": "['[UNK]', '[PAD]', '[CLS]', '[SEP]', 'Asha', 'flew', 'to', 'Hyder', '##abad', 'with', 'Indi', '##Go', '.']",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "list (6)",
+       "v": "['Asha', 'flew', 'to', 'Hyderabad', 'with', 'IndiGo']",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "list (6)",
+       "v": "['B-PER', 'O', 'O', 'B-LOC', 'O', 'B-ORG']",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 4, 5, 6, 7, 8, 9, 10, 11, 3], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "word_ids() says which word each token came from.",
+     "out": "[None, 0, 1, 2, 3, 3, 4, 5, 5, None]\n",
+     "vars": [
+      {
+       "n": "pieces",
+       "t": "list (13)",
+       "v": "['[UNK]', '[PAD]', '[CLS]', '[SEP]', 'Asha', 'flew', 'to', 'Hyder', '##abad', 'with', 'Indi', '##Go', '.']",
+       "ch": false
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": false
+      },
+      {
+       "n": "words",
+       "t": "list (6)",
+       "v": "['Asha', 'flew', 'to', 'Hyderabad', 'with', 'IndiGo']",
+       "ch": false
+      },
+      {
+       "n": "labels",
+       "t": "list (6)",
+       "v": "['B-PER', 'O', 'O', 'B-LOC', 'O', 'B-ORG']",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 4, 5, 6, 7, 8, 9, 10, 11, 3], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The city name was cut in two, and two special tokens were added. Now there are more tokens than labels.",
+    "interview": "is_split_into_words=True tells the tokenizer the input is already split into words. word_ids() needs a fast (Rust) tokenizer."
+   },
+   "takeaway": "word_ids() maps every token back to its word; special tokens map to None.",
+   "interview": {
+    "q": "Why don't NER labels match tokens after tokenization?",
+    "a": "Labels are per word, but subword tokenizers split rare words into several pieces and add special tokens, so there are more tokens than labels."
+   }
+  },
+  {
+   "title": "Copy each label to the first piece",
+   "code": "to_id = {\"O\": 0, \"B-PER\": 1, \"B-LOC\": 2, \"B-ORG\": 3}\naligned, prev = [], None\nfor w in enc.word_ids():\n    if w is None or w == prev:\n        aligned.append(-100)\n    else:\n        aligned.append(to_id[labels[w]])\n    prev = w\nprint(aligned)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "-100 marks positions the loss must ignore.",
+     "out": "[-100, 1, 0, 0, 2, -100, 0, 3, -100, -100]\n",
+     "vars": [
+      {
+       "n": "pieces",
+       "t": "list (13)",
+       "v": "['[UNK]', '[PAD]', '[CLS]', '[SEP]', 'Asha', 'flew', 'to', 'Hyder', '##abad', 'with', 'Indi', '##Go', '.']",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "list (6)",
+       "v": "['Asha', 'flew', 'to', 'Hyderabad', 'with', 'IndiGo']",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "list (6)",
+       "v": "['B-PER', 'O', 'O', 'B-LOC', 'O', 'B-ORG']",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 4, 5, 6, 7, 8, 9, 10, 11, 3], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}",
+       "ch": true
+      },
+      {
+       "n": "to_id",
+       "t": "dict (4)",
+       "v": "{'O': 0, 'B-PER': 1, 'B-LOC': 2, 'B-ORG': 3}",
+       "ch": true
+      },
+      {
+       "n": "aligned",
+       "t": "list (10)",
+       "v": "[-100, 1, 0, 0, 2, -100, 0, 3, -100, -100]",
+       "ch": true
+      },
+      {
+       "n": "prev",
+       "t": "NoneType",
+       "v": "None",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "NoneType",
+       "v": "None",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Only the first piece of each word keeps the label. Everything else gets -100, a code for \"skip me\".",
+    "interview": "The other choice is to label every piece (I- tags for the rest). First-piece labelling is simpler and keeps evaluation at word level."
+   },
+   "takeaway": "First piece gets the label; other pieces and special tokens get -100.",
+   "interview": {
+    "q": "How do you prepare labels for token classification?",
+    "a": "Use word_ids() to map tokens to words, give the word's label to its first token, and set the remaining pieces and special tokens to -100 so the loss skips them."
+   }
+  },
+  {
+   "title": "The loss really skips -100",
+   "code": "torch.manual_seed(0)\nlogits = torch.randn(len(aligned), 4)\ntarget = torch.tensor(aligned)\nloss = torch.nn.functional.cross_entropy(logits, target)\nkeep = target != -100\nsame = torch.nn.functional.cross_entropy(logits[keep], target[keep])\nprint(int(keep.sum()), \"tokens count\")\nprint(round(loss.item(), 4) == round(same.item(), 4))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Dropping those rows by hand gives the same loss.",
+     "out": "6 tokens count\nTrue\n",
+     "vars": [
+      {
+       "n": "pieces",
+       "t": "list (13)",
+       "v": "['[UNK]', '[PAD]', '[CLS]', '[SEP]', 'Asha', 'flew', 'to', 'Hyder', '##abad', 'with', 'Indi', '##Go', '.']",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 13",
+       "ch": true
+      },
+      {
+       "n": "words",
+       "t": "list (6)",
+       "v": "['Asha', 'flew', 'to', 'Hyderabad', 'with', 'IndiGo']",
+       "ch": true
+      },
+      {
+       "n": "labels",
+       "t": "list (6)",
+       "v": "['B-PER', 'O', 'O', 'B-LOC', 'O', 'B-ORG']",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [2, 4, 5, 6, 7, 8, 9, 10, 11, 3], 'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}",
+       "ch": true
+      },
+      {
+       "n": "to_id",
+       "t": "dict (4)",
+       "v": "{'O': 0, 'B-PER': 1, 'B-LOC': 2, 'B-ORG': 3}",
+       "ch": true
+      },
+      {
+       "n": "aligned",
+       "t": "list (10)",
+       "v": "[-100, 1, 0, 0, 2, -100, 0, 3, -100, -100]",
+       "ch": true
+      },
+      {
+       "n": "prev",
+       "t": "NoneType",
+       "v": "None",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "NoneType",
+       "v": "None",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [10, 4]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      },
+      {
+       "n": "target",
+       "t": "Tensor int64 [10]",
+       "v": "[-100, 1, 0, 0, 2, -100, 0, 3, -100, -100]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 []",
+       "v": "1.326",
+       "ch": true
+      },
+      {
+       "n": "keep",
+       "t": "Tensor bool [10]",
+       "v": "[False, True, True, True, True, False, True, True, False, False]",
+       "ch": true
+      },
+      {
+       "n": "same",
+       "t": "Tensor float32 []",
+       "v": "1.326",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "PyTorch leaves out every position marked -100 when it averages the loss.",
+    "interview": "-100 is cross_entropy's default ignore_index. DataCollatorForTokenClassification pads labels with it too, so padding never trains the model."
+   },
+   "takeaway": "cross_entropy ignores targets equal to -100, its default ignore_index.",
+   "interview": {
+    "q": "What does a label of -100 mean in Hugging Face training code?",
+    "a": "It is PyTorch cross-entropy's default ignore_index: those positions add nothing to the loss or the gradient. It is used for padding, special tokens and prompt tokens."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,223 @@
+{
+ "slug": "zero-shot-classification",
+ "part": 4,
+ "order": 1,
+ "title": "Zero-shot: classify with no labels",
+ "summary": "An entailment model judges whether one sentence follows from another. Turn each label into a sentence and it becomes a classifier.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Labels become sentences",
+   "code": "text = \"I was charged twice for one order\"\ntemplate = \"This message is about {}.\"\npairs = [(text, template.format(lab)) for lab in labels]\nfor p in pairs:\n    print(p)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Each pair asks: does the second sentence follow from the first?",
+     "out": "('I was charged twice for one order', 'This message is about billing.')\n('I was charged twice for one order', 'This message is about login.')\n('I was charged twice for one order', 'This message is about delivery.')\n",
+     "vars": [
+      {
+       "n": "labels",
+       "t": "list (3)",
+       "v": "['billing', 'login', 'delivery']",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "ndarray float64 [3, 3]",
+       "v": "[[-1., 0.5, 3.2], [2.1, 0.9, -1.5], [1.4, 1.1, -0.6]]",
+       "ch": true
+      },
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'I was charged twice for one order'",
+       "ch": true
+      },
+      {
+       "n": "template",
+       "t": "str",
+       "v": "'This message is about {}.'",
+       "ch": true
+      },
+      {
+       "n": "pairs",
+       "t": "list (3)",
+       "v": "[('I was charged twice for one order', 'This message is about billing.'), ('I was charged twice for one order', 'This m…",
+       "ch": true
+      },
+      {
+       "n": "p",
+       "t": "tuple (2)",
+       "v": "('I was charged twice for one order', 'This message is about delivery.')",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We never show examples. We ask: \"does this message mean it's about billing?\" once per label.",
+    "interview": "The model was trained on natural language inference (NLI) data, not on your task. Cost: one forward pass per label, so 100 labels means 100 passes."
+   },
+   "takeaway": "Zero-shot via NLI: text is the premise, \"this is about X\" is the hypothesis.",
+   "interview": {
+    "q": "How can an NLI model classify text without training on the labels?",
+    "a": "Each label is written as a hypothesis such as \"This text is about billing\". The model scores whether the text entails it, and the label with the highest entailment wins."
+   }
+  },
+  {
+   "title": "One label or several",
+   "code": "entail = logits[:, 2]\nprint(\"one of:\", softmax(entail).round(2))\neach = softmax(logits[:, [0, 2]])[:, 1]\nprint(\"any of:\", each.round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Single label: softmax over the labels, so they compete.",
+     "out": "one of: [0.97 0.01 0.02]\n",
+     "vars": [
+      {
+       "n": "labels",
+       "t": "list (3)",
+       "v": "['billing', 'login', 'delivery']",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "ndarray float64 [3, 3]",
+       "v": "[[-1., 0.5, 3.2], [2.1, 0.9, -1.5], [1.4, 1.1, -0.6]]",
+       "ch": true
+      },
+      {
+       "n": "entail",
+       "t": "ndarray float64 [3]",
+       "v": "[3.2, -1.5, -0.6]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3,
+      4
+     ],
+     "say": "Multi-label: entailment against contradiction, label by label.",
+     "out": "any of: [0.99 0.03 0.12]\n",
+     "vars": [
+      {
+       "n": "labels",
+       "t": "list (3)",
+       "v": "['billing', 'login', 'delivery']",
+       "ch": false
+      },
+      {
+       "n": "logits",
+       "t": "ndarray float64 [3, 3]",
+       "v": "[[-1., 0.5, 3.2], [2.1, 0.9, -1.5], [1.4, 1.1, -0.6]]",
+       "ch": false
+      },
+      {
+       "n": "entail",
+       "t": "ndarray float64 [3]",
+       "v": "[3.2, -1.5, -0.6]",
+       "ch": false
+      },
+      {
+       "n": "each",
+       "t": "ndarray float64 [3]",
+       "v": "[0.9852, 0.0266, 0.1192]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If only one label can be true, they compete. If several can be true, each gets its own yes or no.",
+    "interview": "These NLI scores here are made up to show the maths. In the pipeline the switch is multi_label=True."
+   },
+   "takeaway": "Single label: softmax across labels. Multi-label: entail vs contradict for each.",
+   "interview": {
+    "q": "How do the single-label and multi-label zero-shot modes differ?",
+    "a": "Single-label mode applies softmax over the entailment scores of all labels, so they sum to 1. Multi-label mode compares entailment with contradiction for each label independently."
+   }
+  },
+  {
+   "title": "Label names are your only lever",
+   "code": "names = {\"billing\": \"billing\", \"login\": \"signing in or passwords\",\n         \"delivery\": \"a parcel or its delivery\"}\nfor t in [\"This message is about {}.\", \"The problem is {}.\"]:\n    print([t.format(n) for n in names.values()][1])\nbest_threshold = 0.6\nprint(\"route\" if each.max() > best_threshold else \"ask a person\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Try several wordings on a small labelled sample, then keep one.",
+     "out": "This message is about signing in or passwords.\nThe problem is signing in or passwords.\nroute\n",
+     "vars": [
+      {
+       "n": "labels",
+       "t": "list (3)",
+       "v": "['billing', 'login', 'delivery']",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "ndarray float64 [3, 3]",
+       "v": "[[-1., 0.5, 3.2], [2.1, 0.9, -1.5], [1.4, 1.1, -0.6]]",
+       "ch": true
+      },
+      {
+       "n": "entail",
+       "t": "ndarray float64 [3]",
+       "v": "[3.2, -1.5, -0.6]",
+       "ch": true
+      },
+      {
+       "n": "each",
+       "t": "ndarray float64 [3]",
+       "v": "[0.9852, 0.0266, 0.1192]",
+       "ch": true
+      },
+      {
+       "n": "names",
+       "t": "dict (3)",
+       "v": "{'billing': 'billing', 'login': 'signing in or passwords', 'delivery': 'a parcel or its delivery'}",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "str",
+       "v": "'The problem is {}.'",
+       "ch": true
+      },
+      {
+       "n": "best_threshold",
+       "t": "float",
+       "v": "0.6",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model only knows the words in your label. A clearer name often gives a better result.",
+    "interview": "You still need a small labelled set to choose names, template and threshold; otherwise you're guessing. Once you have real labels, fine-tuning usually wins."
+   },
+   "takeaway": "Tune label names and thresholds on a small labelled sample.",
+   "interview": {
+    "q": "How do you improve a zero-shot classifier?",
+    "a": "Rewrite vague label names into clear phrases, try different hypothesis templates, and tune thresholds, all measured on a small labelled validation set."
+   }
+  }
+ ],
+ "kind": "code"
+}

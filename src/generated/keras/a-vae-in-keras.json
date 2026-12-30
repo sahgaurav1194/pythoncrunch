@@ -1,0 +1,230 @@
+{
+ "slug": "a-vae-in-keras",
+ "part": 4,
+ "order": 15,
+ "title": "A variational autoencoder in Keras",
+ "summary": "A plain autoencoder leaves holes in its code space. A VAE encodes a small cloud instead of a point, so new samples make sense.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Encode a cloud, not a point",
+   "code": "class Sample(layers.Layer):\n    def __init__(self):\n        super().__init__()\n        self.seed = keras.random.SeedGenerator(0)\n    def call(self, mean, logvar):\n        noise = keras.random.normal(ops.shape(mean), seed=self.seed)\n        return mean + ops.exp(0.5 * logvar) * noise\nmean, logvar = np.full((4, 1), 2.0), np.full((4, 1), -3.0)\nprint(ops.convert_to_numpy(Sample()(mean, logvar)).ravel().round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Same picture, four slightly different codes near 2.",
+     "out": "[1.62 1.89 1.85 2.02]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "yy",
+       "t": "ndarray int64 [12, 12]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "xx",
+       "t": "ndarray int64 [12, 12]",
+       "v": "[0, 1, 2, 3, 4, 5, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [600, 144]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "mean",
+       "t": "ndarray float64 [4, 1]",
+       "v": "[[2.], [2.], [2.], [2.]]",
+       "ch": true
+      },
+      {
+       "n": "logvar",
+       "t": "ndarray float64 [4, 1]",
+       "v": "[[-3.], [-3.], [-3.], [-3.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of one exact address, each picture gets a small neighbourhood. Any address in it must decode to that picture.",
+    "interview": "The reparameterisation trick: the randomness sits in noise, so gradients can flow through mean and variance."
+   },
+   "takeaway": "Sample z = mean + std × noise, so gradients can pass.",
+   "interview": {
+    "q": "What is the reparameterisation trick?",
+    "a": "Writing a random sample as z = mean + std × noise with noise from a standard normal. The random part doesn't depend on parameters, so backpropagation works through mean and std."
+   }
+  },
+  {
+   "title": "Two losses pull against each other",
+   "code": "vae = VAE()\nvae.compile(keras.optimizers.Adam(3e-3), loss=rebuild)\nh = vae.fit(X, X, epochs=40, batch_size=32, verbose=0).history\nprint(\"loss\", round(h[\"loss\"][0], 1), \"->\", round(h[\"loss\"][-1], 1))\nz = ops.convert_to_numpy(vae.enc(X))[:, :2]\nprint(\"codes: mean\", z.mean(0).round(1), \"std\", z.std(0).round(1))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The KL term keeps the codes centred, close together, no holes.",
+     "out": "loss 85.6 -> 12.3\ncodes: mean [-0.1 -0. ] std [1.2 1.2]\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "yy",
+       "t": "ndarray int64 [12, 12]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "xx",
+       "t": "ndarray int64 [12, 12]",
+       "v": "[0, 1, 2, 3, 4, 5, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [600, 144]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "vae",
+       "t": "VAE · 19,092 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "h",
+       "t": "dict (1)",
+       "v": "{'loss': [85.58690643310547, 50.937355041503906, 34.07418441772461, 27.07766342163086, 24.153593063354492, 22.849435806…",
+       "ch": true
+      },
+      {
+       "n": "z",
+       "t": "ndarray float32 [600, 2]",
+       "v": "[0.3149, 1.271, 0.3171, -1.171, 1.135, -2.81, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One goal says \"rebuild the picture well\". The other says \"keep all codes close to the centre\".",
+    "interview": "Reconstruction + β × KL(q(z|x) || N(0, 1)). Too much KL gives blurry output or a code that is ignored (posterior collapse); too little gives holes again."
+   },
+   "takeaway": "VAE loss = reconstruction + KL to a standard normal.",
+   "interview": {
+    "q": "What does the KL term do in a VAE?",
+    "a": "It pushes each encoded distribution towards a standard normal, so the latent space is continuous and you can sample new points from N(0, 1)."
+   }
+  },
+  {
+   "title": "Walk through the code space",
+   "code": "grid = np.linspace(-1.5, 1.5, 5)\nz = np.array([[a, b] for b in grid for a in grid], \"float32\")\nimg = ops.convert_to_numpy(vae.dec(z)).reshape(5, 5, 12, 12)\nplt.figure(figsize=(3.4, 3.4))\nplt.imshow(np.block([[img[i, j] for j in range(5)] for i in range(5)]),\n           cmap=\"gray\")\nplt.axis(\"off\")\nprint(img.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Neighbouring codes give similar discs: size and place vary smoothly.",
+     "out": "(5, 5, 12, 12)\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "yy",
+       "t": "ndarray int64 [12, 12]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "xx",
+       "t": "ndarray int64 [12, 12]",
+       "v": "[0, 1, 2, 3, 4, 5, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [600, 144]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "vae",
+       "t": "VAE · 19,092 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "grid",
+       "t": "ndarray float64 [5]",
+       "v": "[-1.5, -0.75, 0., 0.75, 1.5]",
+       "ch": true
+      },
+      {
+       "n": "z",
+       "t": "ndarray float32 [25, 2]",
+       "v": "[-1.5, -1.5, -0.75, -1.5, 0., -1.5, …]",
+       "ch": true
+      },
+      {
+       "n": "img",
+       "t": "ndarray float32 [5, 5, 12, 12]",
+       "v": "[0.0001306, 8.893e-05, 4.194e-05, 0.0001415, 9.652e-05, 0.0001003, …]",
+       "ch": true
+      }
+     ],
+     "fig": "/figs/keras/a-vae-in-keras--3-1-cafdcb38.svg"
+    }
+   ],
+   "explain": {
+    "beginner": "We pick 25 evenly spaced codes and draw them. Moving a little changes the picture a little.",
+    "interview": "That smoothness allows interpolation and editing. VAE images tend to be blurry; in latent diffusion a VAE only compresses, and diffusion does the drawing."
+   },
+   "takeaway": "In a VAE, close codes decode to similar pictures.",
+   "interview": {
+    "q": "What role does a VAE play in Stable Diffusion?",
+    "a": "It compresses images to a smaller latent space where the diffusion model works, and decodes the final latents back to pixels, which saves a lot of compute."
+   }
+  }
+ ],
+ "kind": "code"
+}

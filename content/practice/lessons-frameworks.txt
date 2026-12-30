@@ -1057,3 +1057,527 @@ tests:
 kept
 total
 hint: After `fit`, `explained_variance_ratio_` holds each component's share of the total variance.
+
+=== nlp aligning-labels-with-subwords
+title: Align word labels to pieces
+level: Medium
+prompt: Transformers can't run in the browser, so do the step around it. `word_ids` says which word each piece belongs to (`None` for special tokens). Write `align(labels, word_ids)` that gives the first piece of each word its label and every other piece `-100`.
+starter:
+def align(labels, word_ids):
+    # your code here
+    pass
+
+print(align([3, 0, 5], [None, 0, 0, 1, 2, 2, 2, None]))
+solution:
+def align(labels, word_ids):
+    out, last = [], None
+    for w in word_ids:
+        out.append(labels[w] if w is not None and w != last else -100)
+        last = w
+    return out
+tests:
+align([3, 0, 5], [None, 0, 0, 1, 2, 2, 2, None])
+align([1, 1], [None, 0, 1, None])
+align([7], [None, 0, 0, 0, None])
+hint: Remember the word id of the piece before. A new word id means it's a first piece.
+
+=== nlp scoring-ner-by-entity
+title: Entities from BIO tags
+level: Medium
+prompt: Write `entities(tags)` that turns BIO tags into a list of `(type, start, end)` tuples, with `end` not included. A new entity starts at every `B-`; `I-` continues it only if the type is the same. A stray `I-` with no entity before it is ignored.
+starter:
+def entities(tags):
+    # your code here
+    pass
+
+print(entities(['B-PER', 'I-PER', 'O', 'B-LOC']))
+solution:
+def entities(tags):
+    out, cur = [], None
+    for i, t in enumerate(list(tags) + ['O']):
+        if cur and t == 'I-' + cur[0]:
+            continue
+        if cur:
+            out.append((cur[0], cur[1], i))
+            cur = None
+        if t.startswith('B-'):
+            cur = (t[2:], i)
+    return out
+tests:
+entities(['B-PER', 'I-PER', 'O', 'B-LOC'])
+entities(['B-LOC', 'B-LOC', 'I-LOC'])
+entities(['O', 'I-PER', 'O'])
+entities(['B-PER', 'I-LOC'])
+hint: Add one extra 'O' at the end, so the last entity is closed as well.
+
+=== nlp long-documents-with-a-sliding-window
+title: Windows that overlap
+level: Easy
+prompt: Write `windows(tokens, size, overlap)` that cuts a list into windows of at most `size` tokens, where neighbours share `overlap` tokens. Stop as soon as a window reaches the end of the list.
+starter:
+def windows(tokens, size, overlap):
+    # your code here
+    pass
+
+print(windows(list(range(10)), 4, 1))
+solution:
+def windows(tokens, size, overlap):
+    out, start = [], 0
+    while True:
+        out.append(tokens[start:start + size])
+        if start + size >= len(tokens):
+            return out
+        start += size - overlap
+tests:
+windows(list(range(10)), 4, 1)
+windows(list(range(9)), 4, 2)
+windows([1, 2], 5, 1)
+hint: Each window starts size - overlap further on.
+
+=== nlp scoring-answers-em-and-f1
+title: Token F1 for an answer
+level: Medium
+prompt: Write `f1(pred, gold)` that lowercases both strings, splits them on spaces and returns the F1 of the shared words, rounded to 2 places. A repeated word only counts as often as it appears in both. No shared words gives 0.0.
+starter:
+from collections import Counter
+
+def f1(pred, gold):
+    # your code here
+    pass
+
+print(f1('in the city of Pune', 'Pune city'))
+solution:
+from collections import Counter
+
+def f1(pred, gold):
+    p, g = pred.lower().split(), gold.lower().split()
+    same = sum((Counter(p) & Counter(g)).values())
+    if same == 0:
+        return 0.0
+    precision, recall = same / len(p), same / len(g)
+    return round(2 * precision * recall / (precision + recall), 2)
+tests:
+f1('in the city of Pune', 'Pune city')
+f1('Pune', 'pune')
+f1('Delhi', 'Pune')
+f1('the the the', 'the cat')
+hint: Counter(a) & Counter(b) keeps the smaller count of each word.
+
+=== nlp bm25-keyword-search
+title: BM25 for one word
+level: Medium
+prompt: Write `bm25(tf, df, n_docs, length, avg_length)` for one search word, with `k1 = 1.5` and `b = 0.75`. Use idf = `log(1 + (n_docs - df + 0.5) / (df + 0.5))` and multiply it by `tf * (k1 + 1) / (tf + k1 * (1 - b + b * length / avg_length))`. Round to 3 places.
+starter:
+import math
+
+def bm25(tf, df, n_docs, length, avg_length):
+    # your code here
+    pass
+
+print(bm25(2, 3, 100, 50, 80))
+solution:
+import math
+
+def bm25(tf, df, n_docs, length, avg_length):
+    k1, b = 1.5, 0.75
+    idf = math.log(1 + (n_docs - df + 0.5) / (df + 0.5))
+    norm = k1 * (1 - b + b * length / avg_length)
+    return round(idf * tf * (k1 + 1) / (tf + norm), 3)
+tests:
+bm25(2, 3, 100, 50, 80)
+bm25(20, 3, 100, 50, 80)
+bm25(2, 90, 100, 50, 80)
+bm25(0, 3, 100, 50, 80)
+hint: Work out idf and the length part first, then put them together.
+
+=== nlp bleu-and-rouge
+title: Clipped bigram precision
+level: Medium
+prompt: Write `clipped_precision(candidate, reference, n)` for two strings split on spaces: the share of the candidate's n-grams that also appear in the reference, each counted at most as often as in the reference. Round to 3 places; return 0.0 if the candidate has no n-grams.
+starter:
+from collections import Counter
+
+def clipped_precision(candidate, reference, n):
+    # your code here
+    pass
+
+print(clipped_precision('the the the', 'the cat sat', 1))
+solution:
+from collections import Counter
+
+def clipped_precision(candidate, reference, n):
+    def grams(text):
+        w = text.split()
+        return Counter(tuple(w[i:i + n]) for i in range(len(w) - n + 1))
+    c, r = grams(candidate), grams(reference)
+    total = sum(c.values())
+    return round(sum((c & r).values()) / total, 3) if total else 0.0
+tests:
+clipped_precision('the the the', 'the cat sat', 1)
+clipped_precision('the cat sat down', 'the cat sat on the mat', 2)
+clipped_precision('hi', 'hi there', 2)
+hint: Count n-grams as tuples, then & two Counters to clip.
+
+=== nlp near-duplicates-with-minhash
+title: Jaccard similarity of shingles
+level: Easy
+prompt: Write `jaccard(a, b, k)` that makes the set of all character pieces of length `k` from each string and returns the size of the shared part divided by the size of both together, rounded to 2 places. Two empty sets give 0.0.
+starter:
+def jaccard(a, b, k):
+    # your code here
+    pass
+
+print(jaccard('good tea', 'good team', 3))
+solution:
+def jaccard(a, b, k):
+    A = {a[i:i + k] for i in range(len(a) - k + 1)}
+    B = {b[i:i + k] for i in range(len(b) - k + 1)}
+    return round(len(A & B) / len(A | B), 2) if A | B else 0.0
+tests:
+jaccard('good tea', 'good team', 3)
+jaccard('abc', 'xyz', 2)
+jaccard('aaaa', 'aa', 2)
+jaccard('a', 'b', 3)
+hint: Sets: & is the shared part, | is everything together.
+
+=== hugging-face distilling-with-a-custom-trainer
+title: Softened probabilities
+level: Medium
+prompt: Hugging Face can't run in the browser, so this uses NumPy. Write `soft_kl(teacher, student, T)` for two lists of logits: soften both with a softmax at temperature `T`, then return `T * T * sum(p * log(p / q))` (p = teacher, q = student), rounded to 4 places.
+starter:
+import numpy as np
+
+def soft_kl(teacher, student, T):
+    # your code here
+    pass
+
+print(soft_kl([4.0, 1.0, 0.0], [2.0, 1.0, 0.0], 2.0))
+solution:
+import numpy as np
+
+def soft_kl(teacher, student, T):
+    def soft(z):
+        z = np.array(z, dtype=float) / T
+        e = np.exp(z - z.max())
+        return e / e.sum()
+    p, q = soft(teacher), soft(student)
+    return round(float(T * T * np.sum(p * np.log(p / q))), 4) + 0.0
+tests:
+soft_kl([4.0, 1.0, 0.0], [2.0, 1.0, 0.0], 2.0)
+soft_kl([1.0, 2.0], [1.0, 2.0], 3.0)
+soft_kl([4.0, 1.0, 0.0], [0.0, 1.0, 4.0], 1.0)
+hint: Divide the logits by T before the softmax.
+
+=== hugging-face quantizing-a-transformer
+title: Weights as int8
+level: Medium
+prompt: This uses NumPy. Write `quantize(w)` for a list of weights: scale = largest absolute value / 127, each weight becomes `round(w / scale)`. Return the integers as a list and the largest error after turning them back into floats, rounded to 4 places.
+starter:
+import numpy as np
+
+def quantize(w):
+    # your code here
+    pass
+
+print(quantize([0.5, -1.27, 0.013]))
+solution:
+import numpy as np
+
+def quantize(w):
+    w = np.array(w, dtype=float)
+    scale = np.abs(w).max() / 127
+    q = np.round(w / scale).astype(int)
+    return q.tolist(), round(float(np.abs(q * scale - w).max()), 4)
+tests:
+quantize([0.5, -1.27, 0.013])
+quantize([0.1, 0.2, 12.7])
+quantize([1.0, -1.0])
+hint: One large weight makes the scale big, and then the small ones lose detail.
+
+=== hugging-face pruning-transformer-weights
+title: Drop the smallest weights
+level: Easy
+prompt: This uses NumPy. Write `prune(w, share)` that sets the given share of the weights with the smallest absolute value to 0 (number to drop: `int(len(w) * share)`) and returns the list.
+starter:
+import numpy as np
+
+def prune(w, share):
+    # your code here
+    pass
+
+print(prune([0.9, -0.1, 0.05, -2.0], 0.5))
+solution:
+import numpy as np
+
+def prune(w, share):
+    w = np.array(w, dtype=float)
+    k = int(len(w) * share)
+    w[np.argsort(np.abs(w), kind='stable')[:k]] = 0.0
+    return w.tolist()
+tests:
+prune([0.9, -0.1, 0.05, -2.0], 0.5)
+prune([1.0, 2.0, 3.0], 0.0)
+prune([-5.0, 4.0, 3.0, 2.0, 1.0], 0.6)
+hint: np.argsort(np.abs(w)) gives the positions from smallest to largest.
+
+=== hugging-face packing-text-into-blocks
+title: Pack tokens into blocks
+level: Easy
+prompt: Write `pack(docs, eos, size)` that joins lists of token ids into one stream with `eos` after every document, cuts it into blocks of exactly `size` and drops the rest at the end.
+starter:
+def pack(docs, eos, size):
+    # your code here
+    pass
+
+print(pack([[1, 2, 3], [4, 5]], 0, 3))
+solution:
+def pack(docs, eos, size):
+    stream = [t for d in docs for t in d + [eos]]
+    return [stream[i:i + size] for i in range(0, len(stream) - size + 1, size)]
+tests:
+pack([[1, 2, 3], [4, 5]], 0, 3)
+pack([[1, 2, 3], [4, 5]], 0, 2)
+pack([[1]], 9, 4)
+hint: First build the one long list, then cut it in steps of size.
+
+=== langgraph trimming-long-conversations
+title: Keep the newest messages
+level: Medium
+prompt: LangGraph can't run in the browser, so write the logic in plain Python. `trim(messages, limit)` gets `(role, tokens)` tuples. Always keep the first one if its role is `'system'`, then keep as many of the newest messages as fit into `limit` in total, in their old order. The first kept message after the system one must have the role `'user'`.
+starter:
+def trim(messages, limit):
+    # your code here
+    pass
+
+print(trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 40))
+solution:
+def trim(messages, limit):
+    head = messages[:1] if messages and messages[0][0] == 'system' else []
+    rest = messages[len(head):]
+    left = limit - sum(t for _, t in head)
+    keep = []
+    for m in reversed(rest):
+        if m[1] > left:
+            break
+        left -= m[1]
+        keep.insert(0, m)
+    while keep and keep[0][0] != 'user':
+        keep.pop(0)
+    return head + keep
+tests:
+trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 40)
+trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 75)
+trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 100)
+trim([('user', 5), ('ai', 5)], 5)
+hint: Walk backwards from the newest message until the budget is used up, then drop leading non-user messages.
+
+=== langgraph picking-tools-by-similarity
+title: Top k tools
+level: Easy
+prompt: Write `pick(query, tools, k)` with NumPy. `tools` is a dict of name to vector. Return the names of the `k` tools with the highest cosine similarity to `query`, best first.
+starter:
+import numpy as np
+
+def pick(query, tools, k):
+    # your code here
+    pass
+
+print(pick([1, 0], {'mail': [0.9, 0.1], 'maps': [0, 1], 'chat': [0.5, 0.5]}, 2))
+solution:
+import numpy as np
+
+def pick(query, tools, k):
+    q = np.array(query, dtype=float)
+    def score(v):
+        v = np.array(v, dtype=float)
+        return float(q @ v / (np.linalg.norm(q) * np.linalg.norm(v)))
+    return sorted(tools, key=lambda n: score(tools[n]), reverse=True)[:k]
+tests:
+pick([1, 0], {'mail': [0.9, 0.1], 'maps': [0, 1], 'chat': [0.5, 0.5]}, 2)
+pick([0, 1], {'mail': [9, 1], 'maps': [0, 0.1]}, 1)
+pick([1, 1], {'a': [1, 0], 'b': [2, 2], 'c': [0, -1]}, 3)
+hint: Cosine divides by both lengths, so a long vector has no advantage.
+
+=== langgraph a-plan-and-execute-graph
+title: Which steps can run now?
+level: Medium
+prompt: Write `rounds(needs)` for a plan given as a dict of step to the list of steps it needs. Return a list of rounds: each round is the sorted list of all steps whose needs are already done. If steps are left that can never start, return `None`.
+starter:
+def rounds(needs):
+    # your code here
+    pass
+
+print(rounds({'a': [], 'b': ['a'], 'c': ['a'], 'd': ['b', 'c']}))
+solution:
+def rounds(needs):
+    done, out = set(), []
+    while len(done) < len(needs):
+        ready = sorted(s for s in needs if s not in done and set(needs[s]) <= done)
+        if not ready:
+            return None
+        out.append(ready)
+        done |= set(ready)
+    return out
+tests:
+rounds({'a': [], 'b': ['a'], 'c': ['a'], 'd': ['b', 'c']})
+rounds({'x': ['y'], 'y': ['x']})
+rounds({'z': [], 'y': []})
+hint: Repeat: collect everything that's ready, mark it done, go on. Nothing ready but steps left means a circle.
+
+=== langgraph a-graph-memory
+title: Follow the arrows
+level: Medium
+prompt: Write `reach(facts, start, steps)`. `facts` is a list of `(subject, relation, object)`. Return the sorted list of everything you can get to from `start` in at most `steps` arrows, without `start` itself.
+starter:
+def reach(facts, start, steps):
+    # your code here
+    pass
+
+print(reach([('Asha', 'works at', 'Zeta'), ('Zeta', 'is in', 'Pune')], 'Asha', 2))
+solution:
+def reach(facts, start, steps):
+    seen, edge = {start}, {start}
+    for _ in range(steps):
+        edge = {o for s, _, o in facts if s in edge} - seen
+        seen |= edge
+    return sorted(seen - {start})
+tests:
+reach([('Asha', 'works at', 'Zeta'), ('Zeta', 'is in', 'Pune')], 'Asha', 2)
+reach([('Asha', 'works at', 'Zeta'), ('Zeta', 'is in', 'Pune')], 'Asha', 1)
+reach([('a', 'r', 'b'), ('b', 'r', 'a'), ('b', 'r', 'c')], 'a', 5)
+reach([('a', 'r', 'b')], 'b', 3)
+hint: Keep a set of everything seen and a set of what was new in the last step.
+
+=== keras a-dense-network-by-hand
+title: One dense layer
+level: Easy
+prompt: Keras can't run in the browser, so build its Dense layer in NumPy. Write `dense(x, W, b)` that returns `relu(x @ W + b)` as a nested list.
+starter:
+import numpy as np
+
+def dense(x, W, b):
+    # your code here
+    pass
+
+print(dense([[1.0, 2.0]], [[1.0, -1.0], [0.5, 0.0]], [0.0, 0.5]))
+solution:
+import numpy as np
+
+def dense(x, W, b):
+    z = np.array(x) @ np.array(W) + np.array(b)
+    return np.where(z > 0, z, 0.0).tolist()
+tests:
+dense([[1.0, 2.0]], [[1.0, -1.0], [0.5, 0.0]], [0.0, 0.5])
+dense([[1.0], [3.0]], [[2.0]], [-4.0])
+hint: relu keeps positive numbers and turns the rest into 0.
+
+=== keras k-fold-for-small-data
+title: Which rows are in the fold?
+level: Easy
+prompt: Write `fold(n, k, i)` for `n` rows and `k` folds without shuffling. Fold size is `n // k`. Return `(train, val)` as two lists of row numbers for fold `i`; rows left over at the end always stay in training.
+starter:
+def fold(n, k, i):
+    # your code here
+    pass
+
+print(fold(10, 5, 1))
+solution:
+def fold(n, k, i):
+    size = n // k
+    val = list(range(i * size, (i + 1) * size))
+    train = [r for r in range(n) if r not in val]
+    return train, val
+tests:
+fold(10, 5, 1)
+fold(7, 3, 2)
+fold(4, 4, 0)
+hint: Fold i holds the rows from i * size up to (i + 1) * size.
+
+=== keras residual-and-separable-convs
+title: Count the weights
+level: Easy
+prompt: Write `weights(k, c_in, c_out)` that returns a tuple: the number of weights in a normal `k x k` convolution, and in a depthwise separable one (`k x k` per input channel, then 1 x 1 to mix). Leave out the biases.
+starter:
+def weights(k, c_in, c_out):
+    # your code here
+    pass
+
+print(weights(3, 128, 128))
+solution:
+def weights(k, c_in, c_out):
+    return k * k * c_in * c_out, k * k * c_in + c_in * c_out
+tests:
+weights(3, 128, 128)
+weights(3, 3, 32)
+weights(5, 64, 128)
+hint: The separable one is a sum of two small numbers instead of one big product.
+
+=== keras object-detection-on-a-grid
+title: Overlap of two boxes
+level: Medium
+prompt: Write `iou(a, b)` for boxes given as `(x1, y1, x2, y2)`: shared area divided by the area both cover together, rounded to 3 places. Boxes that don't touch give 0.0.
+starter:
+def iou(a, b):
+    # your code here
+    pass
+
+print(iou((0, 0, 2, 2), (1, 1, 3, 3)))
+solution:
+def iou(a, b):
+    w = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    area = lambda r: (r[2] - r[0]) * (r[3] - r[1])
+    return round(w * h / (area(a) + area(b) - w * h), 3)
+tests:
+iou((0, 0, 2, 2), (1, 1, 3, 3))
+iou((0, 0, 2, 2), (0, 0, 2, 2))
+iou((0, 0, 1, 1), (2, 2, 3, 3))
+iou((0, 0, 4, 4), (1, 1, 2, 2))
+hint: The shared box goes from the larger left edge to the smaller right edge. Negative widths mean no overlap.
+
+=== keras forecasting-beat-the-baseline
+title: Is the model better than yesterday?
+level: Medium
+prompt: Write `skill(y, pred, lag)` with plain Python. The naive forecast for position `i` is `y[i - lag]`. Compare the mean absolute errors from position `lag` on and return `1 - model / naive`, rounded to 2 places: above 0 means the model beats the naive forecast.
+starter:
+def skill(y, pred, lag):
+    # your code here
+    pass
+
+print(skill([10, 12, 11, 13], [0, 11, 12, 13], 1))
+solution:
+def skill(y, pred, lag):
+    idx = range(lag, len(y))
+    model = sum(abs(y[i] - pred[i]) for i in idx) / len(idx)
+    naive = sum(abs(y[i] - y[i - lag]) for i in idx) / len(idx)
+    return round(1 - model / naive, 2)
+tests:
+skill([10, 12, 11, 13], [0, 11, 12, 13], 1)
+skill([1, 2, 3, 4], [0, 1, 2, 3], 1)
+skill([5, 9, 6, 9, 5, 9], [0, 0, 9, 5, 9, 5], 2)
+hint: Leave out the first lag positions for both, so the comparison is fair.
+
+=== keras a-diffusion-model-in-keras
+title: Add noise in one step
+level: Medium
+prompt: This uses NumPy. Write `noisy(x, noise, t)` for a cosine schedule: signal share = `cos(t * pi / 2)`, noise share = `sin(t * pi / 2)`, result = signal share * x + noise share * noise. Return the list rounded to 3 places.
+starter:
+import numpy as np
+
+def noisy(x, noise, t):
+    # your code here
+    pass
+
+print(noisy([1.0, -1.0], [0.5, 0.5], 0.5))
+solution:
+import numpy as np
+
+def noisy(x, noise, t):
+    a = t * np.pi / 2
+    out = np.cos(a) * np.array(x) + np.sin(a) * np.array(noise)
+    return (np.round(out, 3) + 0.0).tolist()
+tests:
+noisy([1.0, -1.0], [0.5, 0.5], 0.5)
+noisy([1.0, -1.0], [0.5, 0.5], 0.0)
+noisy([1.0, -1.0], [0.5, 0.25], 1.0)
+hint: At t = 0 only the picture is left, at t = 1 only the noise.

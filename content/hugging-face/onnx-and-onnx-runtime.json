@@ -1,0 +1,70 @@
+{
+ "slug": "onnx-and-onnx-runtime",
+ "part": 6,
+ "order": 3,
+ "title": "ONNX: one graph, any runtime",
+ "summary": "Exporting to ONNX freezes the model into a graph of standard operations that a fast runtime can run without PyTorch.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Export the graph",
+   "code": "batch, seq = torch.export.Dim(\"batch\"), torch.export.Dim(\"seq\")\nwith contextlib.redirect_stdout(io.StringIO()):\n    torch.onnx.export(net, (ids, mask), \"/tmp/m.onnx\", dynamo=True,\n                      input_names=[\"ids\", \"mask\"],\n                      output_names=[\"logits\"],\n                      dynamic_shapes={\"ids\": {0: batch, 1: seq},\n                                      \"mask\": {0: batch, 1: seq}})\ng = onnx.load(\"/tmp/m.onnx\").graph\nprint([i.name for i in g.input], \"->\", [o.name for o in g.output])\nprint(Counter(n.op_type for n in g.node).most_common(4))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "The model is now a list of standard operations."
+    }
+   ],
+   "explain": {
+    "beginner": "We turn the Python model into a recipe made of basic steps that many programs understand.",
+    "interview": "Mark batch and sequence length as dynamic, or the graph only accepts the example's shape. Python branches that depend on data are frozen at export."
+   },
+   "takeaway": "Export with dynamic batch and sequence axes, or shapes get frozen.",
+   "interview": {
+    "q": "What is ONNX?",
+    "a": "An open format that describes a model as a graph of standard operators plus weights, so it can run in different runtimes and languages without the training framework."
+   }
+  },
+  {
+   "title": "Same numbers outside PyTorch",
+   "setup": "batch, seq = torch.export.Dim(\"batch\"), torch.export.Dim(\"seq\")\nwith contextlib.redirect_stdout(io.StringIO()):\n    torch.onnx.export(net, (ids, mask), \"/tmp/m.onnx\", dynamo=True,\n                      input_names=[\"ids\", \"mask\"],\n                      output_names=[\"logits\"],\n                      dynamic_shapes={\"ids\": {0: batch, 1: seq},\n                                      \"mask\": {0: batch, 1: seq}})\ng = onnx.load(\"/tmp/m.onnx\").graph\nprint([i.name for i in g.input], \"->\", [o.name for o in g.output])\nprint(Counter(n.op_type for n in g.node).most_common(4))\n",
+   "code": "import onnxruntime as ort\nrun = ort.InferenceSession(\"/tmp/m.onnx\",\n                           providers=[\"CPUExecutionProvider\"])\nx = torch.randint(0, 50, (3, 9))\nm = torch.ones(3, 9, dtype=torch.long)\nout = run.run(None, {\"ids\": x.numpy(), \"mask\": m.numpy()})[0]\nwith torch.no_grad():\n    ref = net(x, m).numpy()\nprint(out.shape, np.abs(out - ref).max() < 1e-4)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "New batch size, new length, same answer. No PyTorch in the runtime."
+    }
+   ],
+   "explain": {
+    "beginner": "We ask both versions the same question and check that the answers match.",
+    "interview": "An execution provider picks the hardware: CPU, CUDA, TensorRT, CoreML. The server only needs onnxruntime, a much smaller install than PyTorch."
+   },
+   "takeaway": "After export, compare outputs with the original on new shapes.",
+   "interview": {
+    "q": "How do you check an ONNX export?",
+    "a": "Run the same inputs, including other batch sizes and lengths, through both models and require the outputs to match within a small tolerance, then run the full evaluation."
+   }
+  },
+  {
+   "title": "What the runtime changes",
+   "setup": "batch, seq = torch.export.Dim(\"batch\"), torch.export.Dim(\"seq\")\nwith contextlib.redirect_stdout(io.StringIO()):\n    torch.onnx.export(net, (ids, mask), \"/tmp/m.onnx\", dynamo=True,\n                      input_names=[\"ids\", \"mask\"],\n                      output_names=[\"logits\"],\n                      dynamic_shapes={\"ids\": {0: batch, 1: seq},\n                                      \"mask\": {0: batch, 1: seq}})\ng = onnx.load(\"/tmp/m.onnx\").graph\nprint([i.name for i in g.input], \"->\", [o.name for o in g.output])\nprint(Counter(n.op_type for n in g.node).most_common(4))\nimport onnxruntime as ort\nrun = ort.InferenceSession(\"/tmp/m.onnx\",\n                           providers=[\"CPUExecutionProvider\"])\nx = torch.randint(0, 50, (3, 9))\nm = torch.ones(3, 9, dtype=torch.long)\nout = run.run(None, {\"ids\": x.numpy(), \"mask\": m.numpy()})[0]\nwith torch.no_grad():\n    ref = net(x, m).numpy()\nprint(out.shape, np.abs(out - ref).max() < 1e-4)\n",
+   "code": "opt = ort.SessionOptions()\nopt.optimized_model_filepath = \"/tmp/opt.onnx\"\nopt.graph_optimization_level = (\n    ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED)\nort.InferenceSession(\"/tmp/m.onnx\", opt,\n                     providers=[\"CPUExecutionProvider\"])\nafter = onnx.load(\"/tmp/opt.onnx\").graph\nprint(len(g.node), \"->\", len(after.node), \"operations\")\nprint(sorted({n.op_type for n in after.node if n.domain})[:4])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Known patterns were fused into single, tuned operations."
+    }
+   ],
+   "explain": {
+    "beginner": "The runtime spots familiar groups of steps and swaps them for one fast step.",
+    "interview": "Main graph optimisations: operator fusion, constant folding, removing dead nodes. Combine with int8 for CPU serving. Hugging Face Optimum wraps export, optimisation and quantization."
+   },
+   "takeaway": "ONNX Runtime is fast because it fuses operators and folds constants.",
+   "interview": {
+    "q": "Why can ONNX Runtime be faster than eager PyTorch?",
+    "a": "It sees the whole graph ahead of time, so it can fuse operators, fold constants, drop unused nodes and choose kernels tuned for the hardware, without Python overhead."
+   }
+  }
+ ],
+ "setup": "import torch, onnx, logging, warnings\nimport numpy as np\nwarnings.filterwarnings(\"ignore\"); logging.disable(logging.CRITICAL)\nfrom collections import Counter\nfrom transformers import BertConfig, BertForSequenceClassification\ntorch.manual_seed(0)\nmodel = BertForSequenceClassification(BertConfig(vocab_size=50, hidden_size=16, num_hidden_layers=1, num_attention_heads=2,\n                                                 intermediate_size=32, attn_implementation=\"eager\", return_dict=False)).eval()\nclass Wrap(torch.nn.Module):\n    def __init__(self, m):\n        super().__init__(); self.m = m\n    def forward(self, ids, mask):\n        return self.m(input_ids=ids, attention_mask=mask)[0]\nnet = Wrap(model).eval()\nids = torch.randint(0, 50, (2, 6)); mask = torch.ones(2, 6, dtype=torch.long)\nimport contextlib, io\n"
+}

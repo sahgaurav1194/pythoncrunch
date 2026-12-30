@@ -1,0 +1,69 @@
+{
+ "slug": "a-mini-gpt-in-keras",
+ "part": 4,
+ "order": 14,
+ "title": "A mini GPT in Keras",
+ "summary": "Stack causal attention, train it to guess the next character, and let it write. Then see what temperature does.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "No peeking at the future",
+   "code": "att = layers.MultiHeadAttention(num_heads=1, key_dim=8)\nx = np.random.rand(1, 4, 8).astype(\"float32\")\n_, s = att(x, x, use_causal_mask=True, return_attention_scores=True)\nprint(ops.convert_to_numpy(s)[0, 0].round(2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Zeros above the diagonal: each token sees only itself and the past."
+    }
+   ],
+   "explain": {
+    "beginner": "When guessing the next letter, the model mustn't look at it. The mask covers everything to the right.",
+    "interview": "That mask is what makes a decoder-only model. All positions train in parallel, each one predicting its own next token."
+   },
+   "takeaway": "use_causal_mask=True hides future tokens, which makes it a decoder.",
+   "interview": {
+    "q": "What is the difference between a BERT block and a GPT block?",
+    "a": "The architecture is almost the same; GPT adds a causal mask so tokens attend only to earlier positions, which allows left-to-right generation."
+   }
+  },
+  {
+   "title": "Learn to continue",
+   "code": "print(X.shape, \"->\", Y.shape)\nprint(repr(\"\".join(chars[i] for i in X[0][:12])), \"->\",\n      repr(\"\".join(chars[i] for i in Y[0][:12])))\nmodel = gpt()\nh = model.fit(X, Y, epochs=6, batch_size=64, verbose=0).history\nprint([round(v, 2) for v in h[\"loss\"]])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "The target is the same text, one step to the left."
+    }
+   ],
+   "explain": {
+    "beginner": "For every letter, the right answer is simply the next letter.",
+    "interview": "One window of L tokens gives L training examples. Random guessing costs ln(vocabulary size)."
+   },
+   "takeaway": "Language model targets are the inputs shifted by one.",
+   "interview": {
+    "q": "How many training examples does one sequence of length L give a causal language model?",
+    "a": "L, one next-token prediction per position, all computed in a single forward pass thanks to the causal mask."
+   }
+  },
+  {
+   "title": "Write with a temperature",
+   "setup": "model = gpt()\nmodel.fit(X, Y, epochs=6, batch_size=64, verbose=0)\n",
+   "code": "def write(temp, n=30, start=\"the \"):\n    rng, ids = np.random.default_rng(0), [stoi[c] for c in start]\n    for _ in range(n):\n        z = model(np.array([ids[-L:]]))[0, -1]\n        z = ops.convert_to_numpy(z).astype(\"float64\") / temp\n        p = np.exp(z - z.max())\n        ids.append(int(rng.choice(V, p=p / p.sum())))\n    return \"\".join(chars[i] for i in ids)\nfor t in [0.2, 1.0, 3.0]:\n    print(t, repr(write(t)))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Low: safe and repetitive. High: creative until it breaks."
+    }
+   ],
+   "explain": {
+    "beginner": "Low temperature picks the safe letter. High temperature takes risks and starts to stammer.",
+    "interview": "Temperature divides the logits. Combine it with top-k or top-p to cut off the unlikely tail. Real systems cache keys and values rather than running the whole prefix again."
+   },
+   "takeaway": "Temperature divides the logits: low is safe, high is random.",
+   "interview": {
+    "q": "What does temperature do to the output distribution?",
+    "a": "It divides the logits before softmax. Below 1 the distribution sharpens towards the top token; above 1 it flattens and unlikely tokens are picked more often."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\ntext = (\"the sun is hot. the sea is wide. the cat is on the mat. the sun is on the sea. \") * 40\nchars = sorted(set(text)); stoi = {c: i for i, c in enumerate(chars)}\ndata = np.array([stoi[c] for c in text]); L = 24; V = len(chars)\nX = np.stack([data[i:i + L] for i in range(0, len(data) - L - 1, 3)]); Y = np.stack([data[i + 1:i + L + 1] for i in range(0, len(data) - L - 1, 3)])\nclass Block(layers.Layer):\n    def __init__(self, dim, heads):\n        super().__init__()\n        self.att = layers.MultiHeadAttention(heads, dim // heads)\n        self.ff = keras.Sequential([layers.Dense(dim * 2, \"gelu\"), layers.Dense(dim)])\n        self.n1, self.n2 = layers.LayerNormalization(), layers.LayerNormalization()\n    def call(self, x):\n        h = self.n1(x); x = x + self.att(h, h, use_causal_mask=True); return x + self.ff(self.n2(x))\ndef gpt(dim=48):\n    ids = layers.Input((None,), dtype=\"int32\")\n    x = layers.Embedding(V, dim)(ids)\n    p = layers.Embedding(L, dim)(layers.Lambda(lambda i: ops.arange(ops.shape(i)[1])[None], output_shape=(None,))(ids))\n    x = layers.Add()([x, p])\n    for _ in range(2):\n        x = Block(dim, 4)(x)\n    m = keras.Model(ids, layers.Dense(V)(x)); m.compile(keras.optimizers.Adam(3e-3), keras.losses.SparseCategoricalCrossentropy(from_logits=True)); return m\n"
+}

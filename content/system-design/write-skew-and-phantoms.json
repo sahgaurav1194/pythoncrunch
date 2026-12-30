@@ -1,0 +1,325 @@
+{
+ "slug": "write-skew-and-phantoms",
+ "part": 13,
+ "order": 4,
+ "title": "Write skew: both were right, together wrong",
+ "summary": "Two transactions check the same rule, both find it satisfied, and each changes a different row. The rule ends up broken.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Two doctors, one shift",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Asha: are 2 on call?",
+      "sub": "yes, so I can go",
+      "x": 213,
+      "y": 90.0,
+      "tone": "yellow",
+      "w": 230
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Ben: are 2 on call?",
+      "sub": "yes, so I can go",
+      "x": 507,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 230
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "Asha: off",
+      "x": 213,
+      "y": 230.0,
+      "tone": "red",
+      "w": 230
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "Ben: off",
+      "x": 507,
+      "y": 230.0,
+      "tone": "red",
+      "w": 230
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 330,
+      "text": "Rule: at least one doctor on call. Now: zero."
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "At least one doctor must stay on call. Two are.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "Both check at the same moment and both see two.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "Each signs off, each in their own row.",
+     "hot": [
+      "a2",
+      "b2"
+     ]
+    },
+    {
+     "say": "No row was written twice, yet the rule is broken.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each of them checked and was right. But because they did it at the same time, nobody is left.",
+    "interview": "Snapshot isolation doesn't catch this: the two writes touch different rows. Same shape: booking rooms, claiming usernames, spending from a shared budget."
+   },
+   "takeaway": "Write skew: same check, different rows written, rule broken.",
+   "interview": {
+    "q": "What is write skew?",
+    "a": "Two transactions read the same data, decide on it, and write different objects, so together they violate a rule that each kept alone. Snapshot isolation allows it."
+   }
+  },
+  {
+   "title": "Locking what doesn't exist",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "label": "Any booking 12-13?",
+      "sub": "0 rows",
+      "x": 208,
+      "y": 90.0,
+      "tone": "yellow",
+      "w": 240
+     },
+     {
+      "id": "q2",
+      "type": "box",
+      "label": "Any booking 12-13?",
+      "sub": "0 rows",
+      "x": 512,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 240
+     },
+     {
+      "id": "i",
+      "type": "box",
+      "label": "Insert booking",
+      "x": 208,
+      "y": 220.0,
+      "tone": "red",
+      "w": 240
+     },
+     {
+      "id": "i2",
+      "type": "box",
+      "label": "Insert booking",
+      "x": 512,
+      "y": 220.0,
+      "tone": "red",
+      "w": 240
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "i",
+      "id": "q>i"
+     },
+     {
+      "type": "edge",
+      "from": "q2",
+      "to": "i2",
+      "id": "q2>i2"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 320,
+      "text": "FOR UPDATE can only lock rows that are there"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two people look for a booking at noon and find none.",
+     "hot": [
+      "q",
+      "q2"
+     ]
+    },
+    {
+     "say": "There is nothing to lock, because the row isn't there yet.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "Both insert. The room is booked twice.",
+     "hot": [
+      "i",
+      "i2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You can't put a \"reserved\" sign on a chair that doesn't exist yet.",
+    "interview": "A write that changes the result of another transaction's search is a phantom. A unique constraint solves usernames; overlapping times need an exclusion constraint (PostgreSQL) or serializable isolation."
+   },
+   "takeaway": "Phantom: another insert changes the result of your search.",
+   "interview": {
+    "q": "Why doesn't SELECT FOR UPDATE prevent double booking of a room?",
+    "a": "If no booking exists yet, the query returns no rows, so there's nothing to lock. Use an exclusion or unique constraint, pre-created slots to lock, or serializable isolation."
+   }
+  },
+  {
+   "title": "Three ways out",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Constraint",
+      "x": 116,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 215
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Lock a real row",
+      "x": 360,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 215
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Serializable",
+      "x": 604,
+      "y": 90.0,
+      "tone": "lav",
+      "w": 215
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "unique, exclusion",
+      "x": 116,
+      "y": 210.0,
+      "w": 215
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "room 5, noon slot",
+      "x": 360,
+      "y": 210.0,
+      "w": 215
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "database checks",
+      "sub": "and may abort",
+      "x": 604,
+      "y": 210.0,
+      "w": 215
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "First choice: a constraint, if one fits",
+      "x": 360,
+      "y": 330.0,
+      "tone": "yellow",
+      "w": 420
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "If the database can state the rule, use a constraint.",
+     "hot": [
+      "a",
+      "a2",
+      "d"
+     ]
+    },
+    {
+     "say": "Or lock a row that stands for the thing, such as the room.",
+     "hot": [
+      "b",
+      "b2"
+     ]
+    },
+    {
+     "say": "Or run at serializable level and retry when it aborts.",
+     "hot": [
+      "c",
+      "c2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Let the database know the rule, lock something real, or ask for full isolation.",
+    "interview": "Making slot rows only to lock them is called materialising conflicts: it works, but puts concurrency control into your data model, so treat it as a last resort."
+   },
+   "takeaway": "Use a constraint first, then an explicit lock, then serializable.",
+   "interview": {
+    "q": "How would you guarantee that at least one doctor stays on call?",
+    "a": "Run at serializable isolation with retries, or lock the rows of all doctors on that shift with SELECT ... FOR UPDATE before checking and updating."
+   }
+  }
+ ]
+}

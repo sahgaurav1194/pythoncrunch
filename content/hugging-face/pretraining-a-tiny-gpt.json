@@ -1,0 +1,70 @@
+{
+ "slug": "pretraining-a-tiny-gpt",
+ "part": 7,
+ "order": 1,
+ "title": "Pretraining a tiny GPT from zero",
+ "summary": "from_config gives an untrained model; from_pretrained gives a trained one. Here we start from random weights and watch it learn a small language.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "An empty model",
+   "code": "set_seed(0)\nmodel = AutoModelForCausalLM.from_config(cfg)\nx = batch(8)\nloss = model(x, labels=x).loss.item()\nprint(round(loss, 2), \"vs log(vocab) =\", round(math.log(len(words)), 2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Random weights guess about evenly over all 12 words."
+    }
+   ],
+   "explain": {
+    "beginner": "A brand-new model knows nothing, so every word looks equally likely.",
+    "interview": "The start loss should be close to ln(vocab size). Much higher means bad initialisation or a data bug. Check it before you pay for a long run."
+   },
+   "takeaway": "A fresh language model should start near loss = ln(vocab size).",
+   "interview": {
+    "q": "What loss do you expect from an untrained language model?",
+    "a": "About the natural log of the vocabulary size, because it predicts nearly uniformly; a very different value points to a bug."
+   }
+  },
+  {
+   "title": "Train on next-token prediction",
+   "setup": "set_seed(0)\nmodel = AutoModelForCausalLM.from_config(cfg)\nx = batch(8)\nloss = model(x, labels=x).loss.item()\nprint(round(loss, 2), \"vs log(vocab) =\", round(math.log(len(words)), 2))\n",
+   "code": "opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.1)\nsteps, warm = 300, 30\nfor s in range(steps + 1):\n    lr = 3e-3 * min(1, (s + 1) / warm) * (1 - s / (steps + 1))\n    opt.param_groups[0][\"lr\"] = lr\n    x = batch(32)\n    loss = model(x, labels=x).loss\n    opt.zero_grad(); loss.backward()\n    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n    opt.step()\n    if s % 100 == 0:\n        print(s, *(round(v.item(), 2) for v in (loss, loss.exp())))\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Step, loss, perplexity: how many words it still hesitates between."
+    }
+   ],
+   "explain": {
+    "beginner": "It sees sentences and guesses the next word, over and over. The guesses get better.",
+    "interview": "Warm-up, decay, clipping and weight decay are the standard kit. Perplexity = exp(loss). The loss can't reach 0 here: the word choice in our language is random."
+   },
+   "takeaway": "Perplexity = exp(loss): the number of equally likely next tokens.",
+   "interview": {
+    "q": "What is perplexity?",
+    "a": "The exponential of the average cross-entropy per token. A perplexity of 10 means the model is as unsure as if it chose evenly among 10 tokens; lower is better."
+   }
+  },
+  {
+   "title": "Let it write",
+   "setup": "set_seed(0)\nmodel = AutoModelForCausalLM.from_config(cfg)\nx = batch(8)\nloss = model(x, labels=x).loss.item()\nprint(round(loss, 2), \"vs log(vocab) =\", round(math.log(len(words)), 2))\nopt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.1)\nsteps, warm = 300, 30\nfor s in range(steps + 1):\n    lr = 3e-3 * min(1, (s + 1) / warm) * (1 - s / (steps + 1))\n    opt.param_groups[0][\"lr\"] = lr\n    x = batch(32)\n    loss = model(x, labels=x).loss\n    opt.zero_grad(); loss.backward()\n    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n    opt.step()\n    if s % 100 == 0:\n        print(s, *(round(v.item(), 2) for v in (loss, loss.exp())))\n",
+   "code": "set_seed(1)\nstart = torch.tensor([[V[\"the\"]]])\nout = model.generate(start, attention_mask=torch.ones_like(start),\n                     do_sample=True, max_new_tokens=7, pad_token_id=0)\nprint(\" \".join(words[i] for i in out[0].tolist()))\nfloor = (math.log(2) + 2 * math.log(3)) * 2 + math.log(3)\nprint(\"lowest possible loss is about\", round(floor / 8, 2))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Correct grammar, learned only from examples."
+    }
+   ],
+   "explain": {
+    "beginner": "Nobody told it the rules. It picked up the word order from the examples.",
+    "interview": "Knowing the floor tells you when to stop. With real text you don't know it, so compare with a baseline and watch held-out loss."
+   },
+   "takeaway": "Compare the loss with a floor or a baseline, not with zero.",
+   "interview": {
+    "q": "How do you know a pretraining run is healthy?",
+    "a": "The loss starts near ln(vocab), falls smoothly, held-out loss follows the training loss, gradient norms stay stable, and samples improve."
+   }
+  }
+ ],
+ "setup": "import torch, random, math\nfrom transformers import GPT2Config, AutoModelForCausalLM, set_seed\nrandom.seed(0)\nwords = \"<eos> the a cat dog bird sees likes chases small big happy\".split()\nV = {w: i for i, w in enumerate(words)}\ndef sentence():\n    np_ = lambda: [random.choice([\"the\", \"a\"]), random.choice([\"small\", \"big\", \"happy\"]), random.choice([\"cat\", \"dog\", \"bird\"])]\n    return np_() + [random.choice([\"sees\", \"likes\", \"chases\"])] + np_() + [\"<eos>\"]\ndef batch(n):\n    return torch.tensor([[V[w] for s in range(2) for w in sentence()] for _ in range(n)])\ncfg = GPT2Config(vocab_size=len(words), n_positions=32, n_embd=48, n_layer=2, n_head=4,\n                 resid_pdrop=0, embd_pdrop=0, attn_pdrop=0, bos_token_id=0, eos_token_id=0)\n"
+}

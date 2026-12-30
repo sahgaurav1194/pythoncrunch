@@ -1,0 +1,69 @@
+{
+ "slug": "quantizing-a-transformer",
+ "part": 6,
+ "order": 2,
+ "title": "Quantizing a transformer to int8",
+ "summary": "Quantization stores weights as 8-bit integers. Linear layers shrink about four times, and CPUs multiply integers fast.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "From floats to 256 steps",
+   "code": "w = torch.tensor([-0.62, -0.10, 0.0, 0.31, 0.58])\nscale = w.abs().max() / 127\nq = torch.round(w / scale).to(torch.int8)\nprint(q.tolist(), \"scale\", round(scale.item(), 5))\nback = q * scale\nprint((back - w).abs().max().item() < scale.item())\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Each weight moves by at most about half a step."
+    }
+   ],
+   "explain": {
+    "beginner": "We squeeze every number onto a ruler with 256 marks. Each value moves a tiny bit to the nearest mark.",
+    "interview": "This is symmetric quantization (zero-point 0). Affine quantization adds a zero-point for ranges that aren't centred. One huge outlier stretches the scale and hurts every other weight."
+   },
+   "takeaway": "Quantize: divide by a scale, round to int8, keep the scale to go back.",
+   "interview": {
+    "q": "What are scale and zero-point in quantization?",
+    "a": "The scale is the float size of one integer step; the zero-point is the integer that stands for 0.0. Value ≈ scale × (q - zero_point)."
+   }
+  },
+  {
+   "title": "Dynamic quantization in one call",
+   "code": "qmodel = torch.ao.quantization.quantize_dynamic(\n    model, {torch.nn.Linear}, dtype=torch.qint8)\nprint([round(size_mb(m), 2) for m in (model, qmodel)], \"MB\")\nprint(type(qmodel.classifier))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Linear layers are now int8. Embeddings are still float32."
+    }
+   ],
+   "explain": {
+    "beginner": "One line turns the big layers into small ones. No retraining.",
+    "interview": "Dynamic: weights are converted ahead, activations on the fly per batch. Static needs calibration data; quantization-aware training simulates rounding while training. For LLMs on GPU use bitsandbytes, GPTQ or AWQ."
+   },
+   "takeaway": "Dynamic quantization needs no data: weights int8 now, activations at run time.",
+   "interview": {
+    "q": "Dynamic, static or quantization-aware training?",
+    "a": "Dynamic converts weights ahead of time and activations at run time, with no data. Static calibrates activation ranges on sample data and is faster. QAT simulates quantization during training and keeps the most accuracy."
+   }
+  },
+  {
+   "title": "Do the answers change?",
+   "setup": "qmodel = torch.ao.quantization.quantize_dynamic(\n    model, {torch.nn.Linear}, dtype=torch.qint8)\nprint([round(size_mb(m), 2) for m in (model, qmodel)], \"MB\")\nprint(type(qmodel.classifier))\n",
+   "code": "x = torch.randint(0, 300, (64, 16))\nwith torch.no_grad():\n    a, b = model(x).logits, qmodel(x).logits\nprint(\"largest logit change\", round((a - b).abs().max().item(), 3))\nsame = (a.argmax(-1) == b.argmax(-1)).float().mean().item()\nprint(\"same prediction:\", f\"{same:.0%}\")\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Measure on your real test set, not on random input like this."
+    }
+   ],
+   "explain": {
+    "beginner": "The scores move a little, and the final choice almost never changes.",
+    "interview": "Small average loss can hide damage on rare classes or long inputs: check slices. Keep the output head in higher precision if it suffers."
+   },
+   "takeaway": "After quantizing, re-check accuracy per slice, not only on average.",
+   "interview": {
+    "q": "How do you validate a quantized model?",
+    "a": "Run the full evaluation set on both versions, compare overall and per-slice metrics and the share of changed predictions, and measure size and p95 latency on the target hardware."
+   }
+  }
+ ],
+ "setup": "import torch, io, warnings\nwarnings.filterwarnings(\"ignore\")\nfrom transformers import BertConfig, BertForSequenceClassification\ntorch.manual_seed(0)\nmodel = BertForSequenceClassification(BertConfig(vocab_size=300, hidden_size=128, num_hidden_layers=2, num_attention_heads=4,\n                                                 intermediate_size=512)).eval()\ndef size_mb(m):\n    buf = io.BytesIO(); torch.save(m.state_dict(), buf)\n    return buf.getbuffer().nbytes / 1e6\n"
+}

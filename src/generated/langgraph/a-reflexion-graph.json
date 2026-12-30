@@ -1,0 +1,192 @@
+{
+ "slug": "a-reflexion-graph",
+ "part": 5,
+ "order": 4,
+ "title": "Try, get feedback, write a lesson, retry",
+ "summary": "Reflexion adds a memory of lessons to the retry loop: after a failure the agent writes down what to do differently.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A test gives the signal",
+   "code": "def test(s):\n    ns = {}\n    exec(s[\"code\"], ns)\n    for arg, want in [([1, 2, 3], 2), ([], None)]:\n        try:\n            assert ns[\"mid\"](arg) == want\n        except Exception as e:\n            return {\"error\": f\"mid({arg}): {type(e).__name__}\"}\n    return {\"error\": \"\"}\nprint(test({\"code\": \"def mid(a):\\n    return a[len(a) / 2]\"}))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Tests don't flatter. That makes them good feedback.",
+     "out": "{'error': 'mid([1, 2, 3]): TypeError'}\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "drafts",
+       "t": "dict (3)",
+       "v": "{0: 'def mid(a):\\n return a[len(a) / 2]', 1: 'def mid(a):\\n return a[len(a) // 2]', 2: 'def mid(a):\\n return a[len(a) /…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The agent wrote a function. We run it and see that it breaks.",
+    "interview": "Reflection needs an outside signal: tests, a validator, a tool error. Without one, a model often talks itself into changing right answers."
+   },
+   "takeaway": "Reflect on a real signal such as a failed test, not on a feeling.",
+   "interview": {
+    "q": "When does self-reflection improve an agent?",
+    "a": "When there's reliable external feedback (tests, compilers, validators, environment rewards). Purely self-judged reflection gives small or negative gains."
+   }
+  },
+  {
+   "title": "Turn the failure into a lesson",
+   "code": "tip = {\"TypeError\": \"an index must be a whole number: use //\",\n       \"IndexError\": \"handle the empty list first\"}\ndef reflect(s):\n    return {\"lessons\": [tip[s[\"error\"].split(\": \")[1]]]}\ns = {\"error\": \"mid([1, 2, 3]): TypeError\"}\nprint(reflect(s))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A sentence for next time, not just \"it failed\".",
+     "out": "{'lessons': ['an index must be a whole number: use //']}\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "drafts",
+       "t": "dict (3)",
+       "v": "{0: 'def mid(a):\\n return a[len(a) / 2]', 1: 'def mid(a):\\n return a[len(a) // 2]', 2: 'def mid(a):\\n return a[len(a) /…",
+       "ch": true
+      },
+      {
+       "n": "tip",
+       "t": "dict (2)",
+       "v": "{'TypeError': 'an index must be a whole number: use //', 'IndexError': 'handle the empty list first'}",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "dict (1)",
+       "v": "{'error': 'mid([1, 2, 3]): TypeError'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Don't only note that it went wrong. Note what to do next time.",
+    "interview": "In a real agent a model writes the lesson from the code and the error; here a small table stands in. Lessons are kept as text: no weights change."
+   },
+   "takeaway": "Store a short, actionable lesson, not the whole failed attempt.",
+   "interview": {
+    "q": "How is Reflexion different from a plain retry?",
+    "a": "A retry runs the same prompt again. Reflexion adds a written lesson from the failure to memory, so the next attempt starts with better instructions."
+   }
+  },
+  {
+   "title": "Close the loop",
+   "code": "g = StateGraph(S)\nfor n, f in [(\"write\", write), (\"test\", test), (\"reflect\", reflect)]:\n    g.add_node(n, f)\ng.add_edge(START, \"write\"); g.add_edge(\"write\", \"test\")\ndef again(s):\n    return \"reflect\" if s[\"error\"] and len(s[\"lessons\"]) < 3 else END\ng.add_conditional_edges(\"test\", again)\ng.add_edge(\"reflect\", \"write\")\nout = g.compile().invoke({\"lessons\": []})\nprint(\"attempts:\", len(out[\"lessons\"]) + 1)\nprint(out[\"lessons\"])\nprint(repr(out[\"error\"]), \"=> passed\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Two lessons, three attempts, then every test passes.",
+     "out": "attempts: 3\n['an index must be a whole number: use //', 'handle the empty list first']\n'' => passed\n",
+     "vars": [
+      {
+       "n": "START",
+       "t": "str",
+       "v": "'__start__'",
+       "ch": true
+      },
+      {
+       "n": "END",
+       "t": "str",
+       "v": "'__end__'",
+       "ch": true
+      },
+      {
+       "n": "drafts",
+       "t": "dict (3)",
+       "v": "{0: 'def mid(a):\\n return a[len(a) / 2]', 1: 'def mid(a):\\n return a[len(a) // 2]', 2: 'def mid(a):\\n return a[len(a) /…",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "StateGraph",
+       "v": "langgraph.StateGraph",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "str",
+       "v": "'reflect'",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "dict (3)",
+       "v": "{'code': 'def mid(a):\\n return a[len(a) // 2] if a else None', 'error': '', 'lessons': ['an index must be a whole numbe…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Write, test, learn, write again. It stops when the tests pass or after three lessons.",
+    "interview": "Always cap the attempts. Lessons that help across tasks can go to a long-term store and be retrieved for similar tasks later."
+   },
+   "takeaway": "Cap the loop, and save useful lessons for the next task.",
+   "interview": {
+    "q": "What limits should a reflection loop have?",
+    "a": "A maximum number of attempts, a cost or time budget, and a stop when the score no longer improves, with the best attempt so far as the result."
+   }
+  }
+ ],
+ "kind": "code"
+}

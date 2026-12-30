@@ -1,0 +1,69 @@
+{
+ "slug": "a-vae-in-keras",
+ "part": 4,
+ "order": 15,
+ "title": "A variational autoencoder in Keras",
+ "summary": "A plain autoencoder leaves holes in its code space. A VAE encodes a small cloud instead of a point, so new samples make sense.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Encode a cloud, not a point",
+   "code": "class Sample(layers.Layer):\n    def __init__(self):\n        super().__init__()\n        self.seed = keras.random.SeedGenerator(0)\n    def call(self, mean, logvar):\n        noise = keras.random.normal(ops.shape(mean), seed=self.seed)\n        return mean + ops.exp(0.5 * logvar) * noise\nmean, logvar = np.full((4, 1), 2.0), np.full((4, 1), -3.0)\nprint(ops.convert_to_numpy(Sample()(mean, logvar)).ravel().round(2))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Same picture, four slightly different codes near 2."
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of one exact address, each picture gets a small neighbourhood. Any address in it must decode to that picture.",
+    "interview": "The reparameterisation trick: the randomness sits in noise, so gradients can flow through mean and variance."
+   },
+   "takeaway": "Sample z = mean + std × noise, so gradients can pass.",
+   "interview": {
+    "q": "What is the reparameterisation trick?",
+    "a": "Writing a random sample as z = mean + std × noise with noise from a standard normal. The random part doesn't depend on parameters, so backpropagation works through mean and std."
+   }
+  },
+  {
+   "title": "Two losses pull against each other",
+   "code": "vae = VAE()\nvae.compile(keras.optimizers.Adam(3e-3), loss=rebuild)\nh = vae.fit(X, X, epochs=40, batch_size=32, verbose=0).history\nprint(\"loss\", round(h[\"loss\"][0], 1), \"->\", round(h[\"loss\"][-1], 1))\nz = ops.convert_to_numpy(vae.enc(X))[:, :2]\nprint(\"codes: mean\", z.mean(0).round(1), \"std\", z.std(0).round(1))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "The KL term keeps the codes centred, close together, no holes."
+    }
+   ],
+   "explain": {
+    "beginner": "One goal says \"rebuild the picture well\". The other says \"keep all codes close to the centre\".",
+    "interview": "Reconstruction + β × KL(q(z|x) || N(0, 1)). Too much KL gives blurry output or a code that is ignored (posterior collapse); too little gives holes again."
+   },
+   "takeaway": "VAE loss = reconstruction + KL to a standard normal.",
+   "interview": {
+    "q": "What does the KL term do in a VAE?",
+    "a": "It pushes each encoded distribution towards a standard normal, so the latent space is continuous and you can sample new points from N(0, 1)."
+   }
+  },
+  {
+   "title": "Walk through the code space",
+   "setup": "vae = VAE()\nvae.compile(keras.optimizers.Adam(3e-3), loss=rebuild)\nvae.fit(X, X, epochs=40, batch_size=32, verbose=0)\n",
+   "code": "grid = np.linspace(-1.5, 1.5, 5)\nz = np.array([[a, b] for b in grid for a in grid], \"float32\")\nimg = ops.convert_to_numpy(vae.dec(z)).reshape(5, 5, 12, 12)\nplt.figure(figsize=(3.4, 3.4))\nplt.imshow(np.block([[img[i, j] for j in range(5)] for i in range(5)]),\n           cmap=\"gray\")\nplt.axis(\"off\")\nprint(img.shape)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Neighbouring codes give similar discs: size and place vary smoothly."
+    }
+   ],
+   "explain": {
+    "beginner": "We pick 25 evenly spaced codes and draw them. Moving a little changes the picture a little.",
+    "interview": "That smoothness allows interpolation and editing. VAE images tend to be blurry; in latent diffusion a VAE only compresses, and diffusion does the drawing."
+   },
+   "takeaway": "In a VAE, close codes decode to similar pictures.",
+   "interview": {
+    "q": "What role does a VAE play in Stable Diffusion?",
+    "a": "It compresses images to a smaller latent space where the diffusion model works, and decodes the final latents back to pixels, which saves a lot of compute."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nyy, xx = np.mgrid[:12, :12]\ndef make(n):\n    c = rng.uniform(2, 9, (n, 1, 1)); r = rng.uniform(1.5, 3.5, (n, 1, 1))\n    return (((yy[None] - 5.5) ** 2 + (xx[None] - c) ** 2) <= r ** 2).astype(\"float32\").reshape(n, 144)\nX = make(600)\nclass Sample(layers.Layer):\n    def __init__(self):\n        super().__init__(); self.seed = keras.random.SeedGenerator(0)\n    def call(self, mean, logvar):\n        return mean + ops.exp(0.5 * logvar) * keras.random.normal(ops.shape(mean), seed=self.seed)\nclass VAE(keras.Model):\n    def __init__(self, beta=1.5):\n        super().__init__(); self.beta = beta\n        self.enc = keras.Sequential([layers.Dense(64, \"relu\"), layers.Dense(4)])\n        self.dec = keras.Sequential([layers.Dense(64, \"relu\"), layers.Dense(144, \"sigmoid\")])\n        self.sample = Sample()\n    def call(self, x):\n        mean, logvar = ops.split(self.enc(x), 2, axis=-1)\n        kl = -0.5 * ops.sum(1 + logvar - mean ** 2 - ops.exp(logvar), -1)\n        self.add_loss(self.beta * ops.mean(kl)); return self.dec(self.sample(mean, logvar))\ndef rebuild(y, p):\n    return ops.sum(keras.losses.binary_crossentropy(y[..., None], p[..., None]), -1)\nimport matplotlib.pyplot as plt\n"
+}

@@ -1,0 +1,422 @@
+{
+ "slug": "what-a-cnn-looks-at",
+ "part": 4,
+ "order": 8,
+ "title": "What does the CNN look at? Grad-CAM",
+ "summary": "Grad-CAM draws a heatmap of the pixels that pushed the model towards its answer. It shows when a model is right for the wrong reason.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Look at the feature maps",
+   "code": "print(model.predict(img, verbose=0).argmax(), \"= square\")\npeek = keras.Model(model.input, model.get_layer(\"last_conv\").output)\nmaps = peek(img).numpy()[0]\nprint(maps.shape)\nbusy = maps.sum((0, 1))\nprint(\"silent filters:\", int((busy < 1e-3).sum()), \"of 16\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A model that ends at an inner layer shows what that layer sees.",
+     "out": "1 = square\n(16, 16, 16)\nsilent filters: 0 of 16\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [300, 16, 16, 1]",
+       "v": "[0.01257, -0.01321, 0.06404, 0.01049, -0.05357, 0.03616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [300]",
+       "v": "[0, 1, 0, 1, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "inp",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 1,282 params",
+       "v": "5 layers",
+       "ch": true
+      },
+      {
+       "n": "img",
+       "t": "ndarray float32 [1, 16, 16, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "peek",
+       "t": "Functional · 1,248 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "maps",
+       "t": "ndarray float32 [16, 16, 16]",
+       "v": "[0.3062, 0., 0.1093, 0.05627, 0., 0.2712, …]",
+       "ch": true
+      },
+      {
+       "n": "busy",
+       "t": "ndarray float32 [16]",
+       "v": "[76.04, 135.9, 84.23, 56.76, 115.6, 59.91, 17.75, 15.4, 64.02, 0.2631, 45.06, 0.3644, 47.42, 83.33, 65.68, 4.248]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We look inside the network: sixteen small pictures, each lit up by a different pattern.",
+    "interview": "Early maps show edges and still look like the photo; deeper maps are sparser and more abstract. Silent filters mean the pattern isn't in this image."
+   },
+   "takeaway": "Build a second Model that outputs an inner layer to see its feature maps.",
+   "interview": {
+    "q": "How do you inspect what a CNN layer has learned?",
+    "a": "Create a model from the same input to that layer's output and plot the activations for some images, or use gradient ascent to create the input that excites a filter most."
+   }
+  },
+  {
+   "title": "Weigh the maps by gradient",
+   "code": "conv = model.get_layer(\"last_conv\")\nboth = keras.Model(model.input, [conv.output, model.output])\nwith tf.GradientTape() as tape:\n    maps, logits = both(img)\n    top = logits[0, 1]\ng = tape.gradient(top, maps)\nweight = tf.reduce_mean(g, axis=(1, 2))[0]\ncam = tf.nn.relu(tf.reduce_sum(maps[0] * weight, -1)).numpy()\nr, c = np.unravel_index(cam.argmax(), cam.shape)\nprint(\"hottest pixel:\", int(r), int(c))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "The square covers rows 9-12 and columns 2-5.",
+     "out": "hottest pixel: 10 3\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [300, 16, 16, 1]",
+       "v": "[0.01257, -0.01321, 0.06404, 0.01049, -0.05357, 0.03616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [300]",
+       "v": "[0, 1, 0, 1, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "inp",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 1,282 params",
+       "v": "5 layers",
+       "ch": true
+      },
+      {
+       "n": "img",
+       "t": "ndarray float32 [1, 16, 16, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "conv",
+       "t": "Layer Conv2D",
+       "v": "last_conv",
+       "ch": true
+      },
+      {
+       "n": "both",
+       "t": "Functional · 1,282 params",
+       "v": "5 layers",
+       "ch": true
+      },
+      {
+       "n": "tape",
+       "t": "GradientTape",
+       "v": "tensorflow.GradientTape",
+       "ch": true
+      },
+      {
+       "n": "maps",
+       "t": "Tensor float32 [1, 16, 16, 16]",
+       "v": "[0.3062, 0., 0.1093, 0.05627, 0., 0.2712, …]",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[0.2379, 13.35]]",
+       "ch": true
+      },
+      {
+       "n": "top",
+       "t": "Tensor float32 []",
+       "v": "13.35",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "Tensor float32 [1, 16, 16, 16]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "weight",
+       "t": "Tensor float32 [16]",
+       "v": "[-0.002184, 0.002943, -0.001144, -0.003002, 0.0008355, -0.002301, 0.001844, -0.002811, 0.0005413, 0.002487, -0.0009815, 0.001965, 0.001908, 0.002025, 0.002254, 0.0008575]",
+       "ch": true
+      },
+      {
+       "n": "cam",
+       "t": "ndarray float32 [16, 16]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "int64",
+       "v": "10",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "int64",
+       "v": "3",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Ask: which of those pictures made the answer \"square\" stronger? Add those up and you get a heatmap.",
+    "interview": "Grad-CAM averages each map's gradient to get its weight, sums the weighted maps, and keeps only positive values. It's as coarse as the last conv layer."
+   },
+   "takeaway": "Grad-CAM = feature maps weighted by the class score's mean gradient.",
+   "interview": {
+    "q": "How does Grad-CAM work?",
+    "a": "Take the gradient of a class score with respect to the last convolutional maps, average it per channel to get weights, sum the weighted maps, apply ReLU and overlay the result on the image."
+   }
+  },
+  {
+   "title": "Right for the wrong reason?",
+   "code": "fig, ax = plt.subplots(1, 2, figsize=(5, 2.6))\nax[0].imshow(img[0, :, :, 0], cmap=\"gray\"); ax[0].set_title(\"input\")\nax[1].imshow(cam, cmap=\"inferno\"); ax[1].set_title(\"Grad-CAM\")\nfor a in ax:\n    a.axis(\"off\")\ninside = cam[8:14, 1:7].sum() / cam.sum()\nprint(f\"{inside:.0%} of the heat is on or next to the square\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "If the heat sat on the background, don't trust the accuracy.",
+     "out": "95% of the heat is on or next to the square\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [300, 16, 16, 1]",
+       "v": "[0.01257, -0.01321, 0.06404, 0.01049, -0.05357, 0.03616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [300]",
+       "v": "[0, 1, 0, 1, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "inp",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "KerasTensor",
+       "v": "keras.KerasTensor",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 1,282 params",
+       "v": "5 layers",
+       "ch": true
+      },
+      {
+       "n": "img",
+       "t": "ndarray float32 [1, 16, 16, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "conv",
+       "t": "Layer Conv2D",
+       "v": "last_conv",
+       "ch": true
+      },
+      {
+       "n": "both",
+       "t": "Functional · 1,282 params",
+       "v": "5 layers",
+       "ch": true
+      },
+      {
+       "n": "tape",
+       "t": "GradientTape",
+       "v": "tensorflow.GradientTape",
+       "ch": true
+      },
+      {
+       "n": "maps",
+       "t": "Tensor float32 [1, 16, 16, 16]",
+       "v": "[0.3062, 0., 0.1093, 0.05627, 0., 0.2712, …]",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [1, 2]",
+       "v": "[[0.2379, 13.35]]",
+       "ch": true
+      },
+      {
+       "n": "top",
+       "t": "Tensor float32 []",
+       "v": "13.35",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "Tensor float32 [1, 16, 16, 16]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "weight",
+       "t": "Tensor float32 [16]",
+       "v": "[-0.002184, 0.002943, -0.001144, -0.003002, 0.0008355, -0.002301, 0.001844, -0.002811, 0.0005413, 0.002487, -0.0009815, 0.001965, 0.001908, 0.002025, 0.002254, 0.0008575]",
+       "ch": true
+      },
+      {
+       "n": "cam",
+       "t": "ndarray float32 [16, 16]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "int64",
+       "v": "10",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "int64",
+       "v": "3",
+       "ch": true
+      },
+      {
+       "n": "fig",
+       "t": "Figure",
+       "v": "matplotlib.Figure",
+       "ch": true
+      },
+      {
+       "n": "ax",
+       "t": "ndarray object [2]",
+       "v": "[<Axes: title={'center': 'input'}>, <Axes: title={'center': 'Grad-CAM'}>]",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "Axes",
+       "v": "matplotlib.Axes",
+       "ch": true
+      },
+      {
+       "n": "inside",
+       "t": "float32",
+       "v": "0.9476",
+       "ch": true
+      }
+     ],
+     "fig": "/figs/keras/what-a-cnn-looks-at--3-1-4acec3eb.svg"
+    }
+   ],
+   "explain": {
+    "beginner": "The warm area is on the square, so the model looks at the right thing.",
+    "interview": "Classic failures: hospital tags in X-rays, snow behind huskies. Look at heatmaps for correct answers as well as errors. A plausible map is a clue, not a proof."
+   },
+   "takeaway": "Check heatmaps on right answers too: they may be right for bad reasons.",
+   "interview": {
+    "q": "How would you find out that a classifier relies on the background?",
+    "a": "Look at Grad-CAM heatmaps on correct and wrong predictions, test on images with changed or removed backgrounds, and compare accuracy across groups with different backgrounds."
+   }
+  }
+ ],
+ "kind": "code"
+}

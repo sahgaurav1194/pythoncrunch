@@ -1,0 +1,161 @@
+{
+ "slug": "tracing-with-callbacks",
+ "part": 5,
+ "order": 7,
+ "title": "Seeing inside a run with callbacks",
+ "summary": "A callback handler hears every start and end of a model, tool or node. That is enough to build a trace with times and token counts.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Listen to tools",
+   "code": "class Trace(BaseCallbackHandler):\n    def __init__(self):\n        self.log = []\n    def on_tool_start(self, serialized, input_str, **kw):\n        self.log.append((\"tool start\", serialized[\"name\"]))\n    def on_tool_end(self, output, **kw):\n        self.log.append((\"tool end\", str(output)))\n    def on_tool_error(self, error, **kw):\n        self.log.append((\"tool error\", str(error)))\nt = Trace()\nstock.invoke({\"item\": \"pen\"}, config={\"callbacks\": [t]})\nprint(t.log)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "The tool didn't change. The handler heard it run.",
+     "out": "[('tool start', 'stock'), ('tool end', '7')]\n",
+     "vars": [
+      {
+       "n": "stock",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='stock', description='Units in stock.', args_schema=<class 'langchain_core.util…",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "Trace",
+       "v": "<__main__.Trace object>",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A callback is like a doorbell: it rings each time something starts or stops.",
+    "interview": "Tracing products (LangSmith, Langfuse, Phoenix) plug in the same way, or through OpenTelemetry. Never block in a handler: it slows the agent."
+   },
+   "takeaway": "Callbacks watch runs from outside: no change to the tool's code.",
+   "interview": {
+    "q": "How do tracing tools hook into LangChain?",
+    "a": "Through callback handlers passed in the config (or set globally). They get start, end and error events with run ids and parent ids, from which the trace tree is built."
+   }
+  },
+  {
+   "title": "Count the tokens",
+   "code": "class Cost(BaseCallbackHandler):\n    total = 0\n    def on_llm_end(self, response, **kw):\n        use = response.generations[0][0].message.usage_metadata\n        self.total += use[\"input_tokens\"] + use[\"output_tokens\"]\nc = Cost()\nmodel().invoke(\"How many pens?\", config={\"callbacks\": [c]})\nprint(c.total, \"tokens\")\nbudget = 40\nprint(\"over budget\" if c.total > budget else \"fine\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Add it up per user, per feature or per run.",
+     "out": "48 tokens\nover budget\n",
+     "vars": [
+      {
+       "n": "stock",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='stock', description='Units in stock.', args_schema=<class 'langchain_core.util…",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Cost",
+       "v": "<__main__.Cost object>",
+       "ch": true
+      },
+      {
+       "n": "budget",
+       "t": "int",
+       "v": "40",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every answer reports how many tokens it used. Add them up and you know the cost.",
+    "interview": "Tag runs with metadata (user, feature, prompt version) through the config, so cost and errors can be grouped later."
+   },
+   "takeaway": "Read usage_metadata at the end of each model call and add it up per run.",
+   "interview": {
+    "q": "How would you find out why your agent bill doubled?",
+    "a": "Record tokens per run with tags for feature, prompt version and model, then compare: longer contexts, more loop turns, retries, or a changed model."
+   }
+  },
+  {
+   "title": "One config covers the whole chain",
+   "code": "def answer(item, config):\n    n = stock.invoke({\"item\": item}, config=config)\n    return f\"{n} left\"\nchain = RunnableLambda(answer)\nt = Trace()\nprint(chain.invoke(\"pen\", config={\"callbacks\": [t], \"tags\": [\"shop\"]}))\ntry:\n    chain.invoke(\"ghost\", config={\"callbacks\": [t]})\nexcept ValueError:\n    pass\nprint(t.log[-1])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Errors are events too: the failing step names itself.",
+     "out": "7 left\n('tool error', 'no such item')\n",
+     "vars": [
+      {
+       "n": "stock",
+       "t": "StructuredTool",
+       "v": "StructuredTool(name='stock', description='Units in stock.', args_schema=<class 'langchain_core.util…",
+       "ch": true
+      },
+      {
+       "n": "chain",
+       "t": "RunnableLambda",
+       "v": "RunnableLambda(answer)",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "Trace",
+       "v": "<__main__.Trace object>",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Pass the listener once at the top. Everything inside is heard too, even failures.",
+    "interview": "Pass config on to inner calls; if you forget, child runs drop out of the trace. On Python 3.11+ context variables do this for async code as well."
+   },
+   "takeaway": "Pass config down, or inner steps vanish from the trace.",
+   "interview": {
+    "q": "Child calls are missing from your trace. Why?",
+    "a": "The config with the callbacks wasn't passed to the inner invoke calls, so they started as separate, untracked runs."
+   }
+  }
+ ],
+ "kind": "code"
+}

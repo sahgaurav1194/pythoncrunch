@@ -1,0 +1,68 @@
+{
+ "slug": "packing-text-into-blocks",
+ "part": 7,
+ "order": 0,
+ "title": "Packing text into equal blocks",
+ "summary": "For pretraining, padding is waste. Join documents with an end token between them and cut the stream into equal blocks.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Padding wastes work",
+   "code": "longest = max(map(len, docs))\ncells = longest * len(docs)\nreal = sum(map(len, docs))\nprint(real, \"tokens in\", cells, \"cells:\", f\"{real / cells:.0%} used\")\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Over a third of this batch would be empty filler."
+    }
+   ],
+   "explain": {
+    "beginner": "If you fill up short texts to the length of the longest, the computer spends time on nothing.",
+    "interview": "Dynamic padding or grouping by length helps in fine-tuning. In pretraining there is so much text that packing is standard."
+   },
+   "takeaway": "Padding spends compute on empty cells; packing fills every cell.",
+   "interview": {
+    "q": "Why pack sequences for pretraining?",
+    "a": "Documents vary in length, so padding would waste much of each batch. Concatenating and cutting to a fixed length uses every position."
+   }
+  },
+  {
+   "title": "Join and cut",
+   "code": "def pack(batch, size=8):\n    stream = [t for d in batch[\"ids\"] for t in d + [EOS]]\n    n = len(stream) // size * size\n    blocks = [stream[i:i + size] for i in range(0, n, size)]\n    return {\"input_ids\": blocks, \"labels\": [b[:] for b in blocks]}\nds = Dataset.from_dict({\"ids\": docs})\nout = ds.map(pack, batched=True, remove_columns=[\"ids\"])\nprint(out[\"input_ids\"][:])\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Four documents became two full blocks. The rest is dropped."
+    }
+   ],
+   "explain": {
+    "beginner": "We lay all texts in one long line, put a stop sign after each, and cut equal pieces.",
+    "interview": "batched=True lets map return a different number of rows than it got. Labels copy the inputs: the model shifts them by one inside."
+   },
+   "takeaway": "A batched map may change the row count: that is how packing works.",
+   "interview": {
+    "q": "How do you implement packing with datasets.map?",
+    "a": "Use batched=True, concatenate the token lists with EOS between documents, split into fixed blocks, return them with labels equal to input_ids, and remove the old columns."
+   }
+  },
+  {
+   "title": "Don't look into the next document",
+   "code": "block = [23, 24, 25, 26, 27, 0, 31, 32]\ndoc, ids = 0, []\nfor t in block:\n    ids.append(doc)\n    doc += t == EOS\nprint(ids)\npos, p = [], 0\nfor t in block:\n    pos.append(p)\n    p = 0 if t == EOS else p + 1\nprint(pos)\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Restart positions, and only attend to tokens with the same number."
+    }
+   ],
+   "explain": {
+    "beginner": "Two unrelated texts share a block. Ideally one shouldn't read the other.",
+    "interview": "Many pretraining runs ignore this. For fine-tuning it matters more: use position_ids that restart with an attention backend that respects them (DataCollatorWithFlattening)."
+   },
+   "takeaway": "In packed fine-tuning data, block attention across document borders.",
+   "interview": {
+    "q": "What can go wrong with packing in instruction tuning?",
+    "a": "Tokens of one example can attend to an unrelated example in the same block. Use per-document attention masks or restarting position ids, and mask prompts per example."
+   }
+  }
+ ],
+ "setup": "from datasets import Dataset\ndocs = [[11, 12, 13], [21, 22, 23, 24, 25, 26, 27], [31, 32], [41, 42, 43, 44, 45]]\nEOS = 0\n"
+}

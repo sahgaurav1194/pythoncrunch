@@ -1,0 +1,68 @@
+{
+ "slug": "word-order-bag-or-sequence",
+ "part": 4,
+ "order": 12,
+ "title": "Bag of words or sequence model?",
+ "summary": "A bag of words ignores order, a sequence model reads it. Which wins depends on the ratio of examples to text length.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Order is thrown away",
+   "code": "vec = layers.TextVectorization(output_mode=\"multi_hot\")\nvec.adapt([\"not dull but great\", \"not great but dull\"])\na = vec([\"not dull but great\"]).numpy()\nb = vec([\"not great but dull\"]).numpy()\nprint([str(w) for w in vec.get_vocabulary()])\nprint(\"identical:\", bool((a == b).all()))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Opposite reviews, same bag of words."
+    }
+   ],
+   "explain": {
+    "beginner": "If you shake the words in a bag, \"not dull but great\" and \"not great but dull\" look the same.",
+    "interview": "Multi-hot marks which words appear; TF-IDF weighs them. Fast and strong for topics, weak where order carries the meaning."
+   },
+   "takeaway": "A bag of words can't tell \"not dull but great\" from the opposite.",
+   "interview": {
+    "q": "What information does a bag-of-words model lose?",
+    "a": "Word order, and with it negation scope and who did what to whom. Counts of words remain."
+   }
+  },
+  {
+   "title": "Pairs of words bring some back",
+   "code": "for n in [1, 2]:\n    vec = layers.TextVectorization(output_mode=\"multi_hot\", ngrams=n)\n    vec.adapt(Xt)\n    m = keras.Sequential([layers.Input((vec.vocabulary_size(),)),\n                          layers.Dense(1, \"sigmoid\")])\n    acc = fit(m, vec(Xt), vec(Xv), epochs=15)\n    print(f\"{n}-grams: {vec.vocabulary_size()} features, \"\n          f\"accuracy {acc:.2f}\")\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "\"not great\" is now a feature of its own."
+    }
+   ],
+   "explain": {
+    "beginner": "If you also count neighbouring pairs, \"not great\" becomes one item, and the model gets it.",
+    "interview": "Bigrams often lift linear text models at the price of a much larger vocabulary. A linear model on single words can't express \"not\" combined with \"great\"."
+   },
+   "takeaway": "Bigrams capture local order cheaply: \"not great\" becomes a feature.",
+   "interview": {
+    "q": "How can a linear model handle negation?",
+    "a": "Add bigram or trigram features, so \"not good\" is a separate feature with its own weight."
+   }
+  },
+  {
+   "title": "Which one should you try first?",
+   "code": "def choose(samples, mean_words):\n    ratio = samples / mean_words\n    return \"bag of bigrams\" if ratio < 1500 else \"sequence model\"\nfor name, n, w in [(\"support tickets\", 20_000, 120),\n                   (\"short tweets\", 500_000, 18),\n                   (\"long reports\", 60_000, 900)]:\n    print(f\"{name:16}{n / w:8.0f}  {choose(n, w)}\")\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "A rule of thumb for training from scratch. Then measure."
+    }
+   ],
+   "explain": {
+    "beginner": "Many short texts: read them in order. Few long texts: count words.",
+    "interview": "The rule (samples ÷ mean length, threshold about 1,500) is for models trained from scratch. A pretrained transformer changes the sums and often wins with little data."
+   },
+   "takeaway": "Few long texts: bag of bigrams. Many short ones: sequence model.",
+   "interview": {
+    "q": "When would a bag-of-bigrams model beat a transformer trained from scratch?",
+    "a": "With few samples of long text: the simple model has fewer parameters, while the transformer can't learn good representations from so little data."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras, random\nfrom keras import layers\nkeras.utils.set_random_seed(0); random.seed(0)\ndef make(n):\n    X, y = [], []\n    for _ in range(n):\n        a, b = random.choice([\"film\", \"plot\", \"cast\"]), random.choice([\"great\", \"dull\"])\n        neg = random.random() < 0.5\n        X.append(f\"the {a} was {'not ' if neg else 'really '}{b} and the rest was fine\"); y.append(int((b == \"great\") != neg))\n    return np.array(X, dtype=object), np.array(y)\nXt, yt = make(400); Xv, yv = make(200)\nimport tensorflow as tf\ndef fit(model, a, b, epochs=8):\n    model.compile(keras.optimizers.Adam(0.01), \"binary_crossentropy\", metrics=[\"accuracy\"])\n    model.fit(a, yt, epochs=epochs, batch_size=32, verbose=0); return model.evaluate(b, yv, verbose=0)[1]\n"
+}

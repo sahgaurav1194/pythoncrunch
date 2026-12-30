@@ -1,0 +1,72 @@
+{
+ "slug": "bleu-and-rouge",
+ "part": 3,
+ "order": 8,
+ "title": "BLEU and ROUGE by hand",
+ "summary": "Both count shared word sequences. BLEU asks how much of the output is in the reference; ROUGE asks how much of the reference was covered.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Clipped precision",
+   "code": "bad = \"the the the the the the\"\nplain = sum(w in ref.split() for w in bad.split()) / 6\nprint(plain)\nc, r = Counter(bad.split()), Counter(ref.split())\nprint(sum((c & r).values()) / 6)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Counting naively, repeating one word gets full marks."
+    },
+    {
+     "to": 5,
+     "say": "Clipping: \"the\" is in the reference twice, so only two count."
+    }
+   ],
+   "explain": {
+    "beginner": "You can't win by repeating a common word. Each word counts only as often as the reference has it.",
+    "interview": "Clipping limits each n-gram's count to its maximum count in the references."
+   },
+   "takeaway": "BLEU clips counts, so repeating a word can't raise the score.",
+   "interview": {
+    "q": "What is modified (clipped) precision in BLEU?",
+    "a": "Each candidate n-gram is counted at most as many times as it appears in the reference, which stops repeated words from inflating precision."
+   }
+  },
+  {
+   "title": "BLEU: n-grams and a brevity penalty",
+   "code": "def bleu(cand, ref, N=2):\n    ps = [clipped(cand, ref, n) for n in range(1, N + 1)]\n    if min(ps) == 0:\n        return 0.0\n    c, r = len(cand.split()), len(ref.split())\n    bp = 1.0 if c > r else math.exp(1 - r / c)\n    return bp * math.exp(sum(map(math.log, ps)) / N)\nprint(round(bleu(\"the cat sat on a mat\", ref), 3))\nprint(round(bleu(\"the cat\", ref), 3))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Two perfect words are too short: the penalty cuts the score."
+    }
+   ],
+   "explain": {
+    "beginner": "BLEU looks at single words and word pairs, and punishes answers that are too short.",
+    "interview": "Standard BLEU uses n = 1 to 4 and a geometric mean, over a whole corpus. Use sacreBLEU to report it: different tokenisation makes scores incomparable."
+   },
+   "takeaway": "BLEU = brevity penalty × geometric mean of clipped n-gram precisions.",
+   "interview": {
+    "q": "Why does BLEU need a brevity penalty?",
+    "a": "Precision alone rewards very short outputs that contain only safe words. The penalty lowers the score when the candidate is shorter than the reference."
+   }
+  },
+  {
+   "title": "ROUGE: did we cover the reference?",
+   "code": "def rouge_n(cand, ref, n):\n    c, r = grams(cand, n), grams(ref, n)\n    hit = sum((c & r).values())\n    p, rc = hit / sum(c.values()), hit / sum(r.values())\n    return round(rc, 2), round(2 * p * rc / (p + rc), 2) if hit else 0\nprint(rouge_n(\"the cat sat\", ref, 1))\nprint(rouge_n(\"a cat was sitting on the mat\", ref, 1))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "First number: recall. Second: F1."
+    }
+   ],
+   "explain": {
+    "beginner": "ROUGE checks how much of the reference made it into the summary.",
+    "interview": "ROUGE-1 and ROUGE-2 use n-grams; ROUGE-L uses the longest common subsequence. Usual reports give F1. Both families miss synonyms and factual errors."
+   },
+   "takeaway": "BLEU leans on precision (translation); ROUGE leans on recall (summaries).",
+   "interview": {
+    "q": "BLEU or ROUGE: which for what?",
+    "a": "BLEU is precision-based and common in machine translation. ROUGE is recall-oriented and common in summarisation, where covering the reference's content matters."
+   }
+  }
+ ],
+ "setup": "import math\nfrom collections import Counter\ndef grams(s, n):\n    w = s.split()\n    return Counter(tuple(w[i:i + n]) for i in range(len(w) - n + 1))\ndef clipped(cand, ref, n):\n    c, r = grams(cand, n), grams(ref, n)\n    return sum((c & r).values()) / max(sum(c.values()), 1)\nref = \"the cat sat on the mat\"\n"
+}

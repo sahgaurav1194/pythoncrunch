@@ -1,0 +1,171 @@
+{
+ "slug": "a-graph-memory",
+ "part": 5,
+ "order": 8,
+ "title": "Remembering facts as a graph",
+ "summary": "Vector memory finds similar text. A graph memory stores who relates to whom, so an agent can follow links across several facts.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Facts as triples",
+   "code": "class Fact(BaseModel):\n    head: str\n    rel: str\n    tail: str\nsaid = \"Asha from Navya manages Ravi\"\nfound = [Fact(head=\"Asha\", rel=\"works_at\", tail=\"Navya\"),\n         Fact(head=\"Asha\", rel=\"manages\", tail=\"Ravi\")]\nfor f in found:\n    print(f.head, \"-\", f.rel, \"->\", f.tail)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "One sentence gave two facts: thing, link, thing.",
+     "out": "Asha - works_at -> Navya\nAsha - manages -> Ravi\n",
+     "vars": [
+      {
+       "n": "facts",
+       "t": "list (4)",
+       "v": "[Fact(head='Asha', rel='works_at', tail='Navya'), Fact(head='Navya', rel='based_in', tail='Pune'), Fact(head='Asha', re…",
+       "ch": true
+      },
+      {
+       "n": "said",
+       "t": "str",
+       "v": "'Asha from Navya manages Ravi'",
+       "ch": true
+      },
+      {
+       "n": "found",
+       "t": "list (2)",
+       "v": "[Fact(head='Asha', rel='works_at', tail='Navya'), Fact(head='Asha', rel='manages', tail='Ravi')]",
+       "ch": true
+      },
+      {
+       "n": "f",
+       "t": "Fact",
+       "v": "Fact(head='Asha', rel='manages', tail='Ravi')",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "We write each fact as \"who, does what, to whom\". Short, clear, easy to join.",
+    "interview": "A model extracts the triples as structured output; we hard-code them here. Use a fixed list of relation types, or you get works_at, employed_by and is_at for the same thing."
+   },
+   "takeaway": "Store facts as (head, relation, tail) with a fixed list of relations.",
+   "interview": {
+    "q": "How do you build a knowledge graph from text with an LLM?",
+    "a": "Define entity and relation types, extract triples per chunk as structured output, merge names that mean the same entity, and store each fact with its source."
+   }
+  },
+  {
+   "title": "Follow the links",
+   "code": "graph = {}\nfor f in facts:\n    merge(graph, f)\nprint(hops(graph, \"Asha\", 1))\nprint(hops(graph, \"Asha\", 2)[2:])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Two steps away we learn the city and Ravi's project.",
+     "out": "['Asha works_at Navya', 'Asha manages Ravi']\n['Navya based_in Pune', 'Ravi works_on Billing app']\n",
+     "vars": [
+      {
+       "n": "facts",
+       "t": "list (4)",
+       "v": "[Fact(head='Asha', rel='works_at', tail='Navya'), Fact(head='Navya', rel='based_in', tail='Pune'), Fact(head='Asha', re…",
+       "ch": true
+      },
+      {
+       "n": "graph",
+       "t": "dict (3)",
+       "v": "{'Asha': {'works_at': ['Navya'], 'manages': ['Ravi']}, 'Navya': {'based_in': ['Pune']}, 'Ravi': {'works_on': ['Billing …",
+       "ch": true
+      },
+      {
+       "n": "f",
+       "t": "Fact",
+       "v": "Fact(head='Ravi', rel='works_on', tail='Billing app')",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "From Asha we walk to her company, and from the company to its city. No single note said \"Asha works in Pune\".",
+    "interview": "That's multi-hop retrieval, where plain vector search is weak. Keep it to 1-2 hops: the number of facts explodes quickly."
+   },
+   "takeaway": "A graph answers \"how are these connected\" by walking its links.",
+   "interview": {
+    "q": "When is graph memory better than vector memory?",
+    "a": "When answers need several linked facts or exact relations (who manages whom, what depends on what). Vector memory is better for fuzzy similarity over free text."
+   }
+  },
+  {
+   "title": "Facts change",
+   "code": "new = Fact(head=\"Asha\", rel=\"works_at\", tail=\"Indus\")\nold = merge(graph, new)\nprint(\"replaced\", old, \"->\", graph[\"Asha\"][\"works_at\"])\nmerge(graph, Fact(head=\"Asha\", rel=\"manages\", tail=\"Meera\"))\nprint(graph[\"Asha\"][\"manages\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "One employer at a time, but several people to manage.",
+     "out": "replaced ['Navya'] -> ['Indus']\n['Ravi', 'Meera']\n",
+     "vars": [
+      {
+       "n": "facts",
+       "t": "list (4)",
+       "v": "[Fact(head='Asha', rel='works_at', tail='Navya'), Fact(head='Navya', rel='based_in', tail='Pune'), Fact(head='Asha', re…",
+       "ch": true
+      },
+      {
+       "n": "graph",
+       "t": "dict (3)",
+       "v": "{'Asha': {'works_at': ['Indus'], 'manages': ['Ravi', 'Meera']}, 'Navya': {'based_in': ['Pune']}, 'Ravi': {'works_on': […",
+       "ch": true
+      },
+      {
+       "n": "f",
+       "t": "Fact",
+       "v": "Fact(head='Ravi', rel='works_on', tail='Billing app')",
+       "ch": true
+      },
+      {
+       "n": "new",
+       "t": "Fact",
+       "v": "Fact(head='Asha', rel='works_at', tail='Indus')",
+       "ch": true
+      },
+      {
+       "n": "old",
+       "t": "list (1)",
+       "v": "['Navya']",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Asha changed jobs, so the old fact is replaced. But she can manage two people, so that list grows.",
+    "interview": "Keep old facts with valid_from and valid_to instead of deleting them, so the agent can answer \"where did she work before?\". Let a person confirm risky changes."
+   },
+   "takeaway": "Decide per relation: replace the old value, or add another one.",
+   "interview": {
+    "q": "What makes dynamic knowledge graphs risky?",
+    "a": "The model can extract wrong or conflicting facts, and errors spread through links. Store sources and times, set rules per relation, and review sensitive updates."
+   }
+  }
+ ],
+ "kind": "code"
+}
