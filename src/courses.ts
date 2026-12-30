@@ -406,6 +406,26 @@ export const COURSES: Course[] = [
     ],
   },
   {
+    key: 'fde', group: 'craft', icon: 'FDE', name: 'Papa FDE', subject: 'Forward Deployed Engineer', color: 'var(--peach)', status: 'live',
+    needs: 'Python and SQL basics; Papa API and Generative AI help',
+    tagline: 'Forward deployed engineering, from the first meeting to the handover.',
+    blurb: 'The whole forward deployed engineer job, drawn step by step through one customer project: discovery, breaking down vague problems, messy data, legacy integrations, deploying in a customer cloud, LLM apps and agents with evals, pilots, go-live and the FDE interview.',
+    outline: [
+      { title: 'The FDE role', topics: ['What a forward deployed engineer does', 'FDE vs the roles around it', 'A week in the life', 'The life of an engagement', 'The FDE skill map', 'Why companies pay for FDEs'] },
+      { title: 'Discovery and scoping', topics: ['Prepare for the first meeting', 'Run a discovery call', 'Map the workflow on site', 'Map the people', 'Audit data and access', 'Pick the first use case', 'Success criteria and the baseline', 'The scope document'] },
+      { title: 'Breaking down the problem', topics: ['From a vague ask to a problem tree', 'The walking skeleton', 'Slice the work thin', 'Model the customer\'s world', 'The riskiest part first', 'Estimates and honest plans'] },
+      { title: 'Customer data', topics: ['Messy files in real life', 'Match records across systems', 'Sync data with checkpoints', 'Loads you can repeat', 'Reconcile the numbers', 'Protect personal data in the field', 'Data checks and contracts'] },
+      { title: 'Integrations', topics: ['Choose an integration path', 'Working with legacy systems', 'Retries and rate limits in the field', 'Events, webhooks and the dead letter box', 'Single sign-on at a customer', 'Write back safely', 'SAP, Salesforce and ServiceNow'] },
+      { title: 'Deploying at a customer', topics: ['Where will it run?', 'Inside the customer\'s cloud', 'Access without the master keys', 'One product, many customers', 'Installs you can repeat', 'Installing without internet', 'Releases and going back', 'Pass the security review', 'Debug from far away'] },
+      { title: 'AI systems at a customer', topics: ['Does it need an LLM at all?', 'Search over the customer\'s documents', 'Answers only you may see', 'Agents with the customer\'s tools', 'Build the test set with the customer', 'Read the failures', 'Guardrails and human review', 'Cost and speed budgets', 'Hidden instructions in documents'] },
+      { title: 'From prototype to handover', topics: ['A prototype in days', 'A demo that lands', 'Plan the pilot', 'Why pilots die', 'Ready for production?', 'Watch what matters', 'Shadow mode and waves', 'An incident at the customer', 'Get people to use it', 'Hand over and leave'] },
+      { title: 'Working with people', topics: ['Explain it to an executive', 'The weekly update', 'Bring bad news early', 'Say no and keep the friendship', 'Win over a sceptic', 'Prove the value in money', 'Bring the field home'] },
+      { title: 'Field engineering craft', topics: ['Code that others inherit', 'Read unknown code fast', 'AI coding tools at customers', 'Several customers at once'] },
+      { title: 'Case studies, end to end', topics: ['Case: hospital beds', 'Case: a bank\'s document assistant', 'Case: a factory with bad internet', 'Case: an agent that reroutes shipments', 'Case: sorting insurance claims', 'Case: a support agent for an online shop'] },
+      { title: 'The FDE interview', topics: ['The FDE interview loop', '"Why FDE?" and your story', 'The practical coding round', 'The decomposition round', 'Design inside a customer\'s cloud', 'The customer role-play', 'The take-home task', 'Tell your project story', 'Build a portfolio project', 'Your first 90 days as an FDE'] },
+    ],
+  },
+  {
     key: 'problem-framing', group: 'craft', icon: '?!', name: 'Papa Problem Framing', subject: 'Problem Framing', color: 'var(--yellow-soft)', status: 'live',
     tagline: 'Framing, communication and behavioral rounds, one question at a time.',
     blurb: 'Turn a vague business ask into an ML problem, pick metrics and baselines, write the design doc, present to leaders, and answer behavioral and case questions with STAR.',
@@ -498,7 +518,7 @@ export const COURSES: Course[] = [
 // ---- Levels, "Start here" courses, card pictures, one-line descriptions and overlaps (review fixes 11 and 12) ----
 const LEVELS: Record<Level, string[]> = {
   Beginner: ['python', 'sql', 'statistics', 'data-viz', 'business-analyst', 'machine-learning', 'generative-ai', 'pandas', 'scikit-learn', 'problem-framing', 'dev-tools', 'github', 'api', 'aws', 'gcp'],
-  Intermediate: ['system-design', 'data-engineering', 'ai-agents', 'ai-apps', 'mlops', 'pytorch', 'keras', 'hugging-face', 'langgraph', 'pyspark', 'nlp', 'llm-frameworks', 'responsible-ai', 'dsa'],
+  Intermediate: ['system-design', 'data-engineering', 'ai-agents', 'ai-apps', 'mlops', 'pytorch', 'keras', 'hugging-face', 'langgraph', 'pyspark', 'nlp', 'llm-frameworks', 'responsible-ai', 'dsa', 'fde'],
   Advanced: ['llmops', 'ml-coding'],
 };
 export const START_HERE = ['python', 'sql', 'generative-ai', 'machine-learning', 'pandas'];
@@ -506,7 +526,7 @@ const PICS: Record<string, string> = {
   python: '🐍', sql: '🗃️', 'system-design': '🏗️', statistics: '📊', 'data-viz': '📈', 'data-engineering': '🚰',
   'machine-learning': '🤖', 'generative-ai': '✨', 'ai-agents': '🕵️', llmops: '📟', mlops: '🚢', 'ai-apps': '🧩',
   'scikit-learn': '🔬', pytorch: '🔥', keras: '🧱', 'hugging-face': '🤗', langgraph: '🕸️', pandas: '🐼', pyspark: '⚡',
-  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', 'business-analyst': '📋', 'responsible-ai': '⚖️', 'dev-tools': '🔧', github: '🐙', api: '🔌', aws: '☁️', gcp: '🌐', dsa: '🧮', 'ml-coding': '⌨️',
+  nlp: '💬', 'llm-frameworks': '🧰', 'problem-framing': '🎯', fde: '🧳', 'business-analyst': '📋', 'responsible-ai': '⚖️', 'dev-tools': '🔧', github: '🐙', api: '🔌', aws: '☁️', gcp: '🌐', dsa: '🧮', 'ml-coding': '⌨️',
 };
 const SHORT: Record<string, string> = {
   python: 'See what your code does in memory, line by line.',
@@ -531,6 +551,7 @@ const SHORT: Record<string, string> = {
   nlp: 'Text and audio models, from tokens to transcripts.',
   'llm-frameworks': 'DSPy, LlamaIndex and other LLM toolkits in code.',
   'problem-framing': 'Turn a business ask into the right ML problem.',
+  fde: 'Build AI and software inside a customer\'s world, end to end.',
   'business-analyst': 'Requirements, KPIs, Excel and Power BI dashboards.',
   'responsible-ai': 'Bias, harms, privacy and shipping AI responsibly.',
   'dev-tools': 'Git, packaging, code review and AI coding tools.',
@@ -580,6 +601,16 @@ const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = 
     2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: Papa MLOps.' },
     4: { key: 'data-engineering', note: 'Warehouses, streams and pipelines in depth: Papa Data Engineering.' },
     8: { key: 'mlops', note: 'Training and serving models on Vertex AI (now Agent Platform): Papa MLOps.' },
+  },
+  fde: {
+    1: { key: 'business-analyst', note: 'Interviews, process maps and requirements in depth: Papa Business Analyst.' },
+    2: { key: 'problem-framing', note: 'Turning a business ask into an ML problem: Papa Problem Framing.' },
+    3: { key: 'data-engineering', note: 'Pipelines, CDC and data quality in depth: Papa Data Engineering.' },
+    4: { key: 'api', note: 'Tokens, OAuth, webhooks and idempotency in depth: Papa API.' },
+    5: { key: 'aws', note: 'IAM, VPC and Terraform on a real cloud: Papa AWS (or Papa GCP).' },
+    6: { key: 'ai-agents', note: 'Agent patterns, MCP and secure tools in depth: Papa AI Agents.' },
+    7: { key: 'llmops', note: 'Evals, tracing, guardrails and serving in depth: Papa LLMOps.' },
+    11: { key: 'system-design', note: 'More design cases to practise: Papa System Design.' },
   },
   llmops: { 0: { key: 'generative-ai', note: 'Papa Generative AI part 6 is the short intro to evals and guardrails.' } },
 };
