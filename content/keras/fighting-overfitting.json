@@ -1,0 +1,68 @@
+{
+ "slug": "fighting-overfitting",
+ "part": 2,
+ "order": 7,
+ "title": "Fighting overfitting, one tool at a time",
+ "summary": "A big model memorises a small dataset. Shrink it, penalise big weights or add dropout, and compare the validation loss.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Watch the two curves split",
+   "code": "model, h = fit(units=64)\nfor e in [0, 4, 14, 59]:\n    print(e + 1, \"train\", round(h[\"loss\"][e], 2),\n          \"val\", round(h[\"val_loss\"][e], 2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Training loss goes to zero while validation loss climbs."
+    }
+   ],
+   "explain": {
+    "beginner": "The model learns the 100 examples by heart. On new ones it gets worse.",
+    "interview": "The lowest point of the validation loss is the moment to stop. First overfit on purpose: it proves the model has enough capacity. Then regularise."
+   },
+   "takeaway": "Train loss down, validation loss up: that gap is overfitting.",
+   "interview": {
+    "q": "Why is it useful to overfit first?",
+    "a": "It shows the model and the pipeline can learn the task. If it can't even fit the training data, more regularisation is the wrong medicine."
+   }
+  },
+  {
+   "title": "Three medicines",
+   "code": "runs = {\"big\": dict(units=64), \"small\": dict(units=4),\n        \"L2\": dict(units=64, l2=0.01), \"dropout\": dict(drop=0.5)}\nfor name, kw in runs.items():\n    m, h = fit(**kw)\n    v = h[\"val_binary_crossentropy\"]\n    print(f\"{name:8} last {v[-1]:.2f}  best {min(v):.2f}\")\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Compare the last epoch: how badly does each one drift off?"
+    }
+   ],
+   "explain": {
+    "beginner": "Use a smaller model, make big weights expensive, or switch off random neurons while training.",
+    "interview": "Compare plain cross-entropy: with L2 the reported loss includes the penalty. Usually more data or augmentation beats all three."
+   },
+   "takeaway": "Shrink, penalise or drop: compare them on plain validation loss.",
+   "interview": {
+    "q": "Why can't you compare the loss of an L2 model directly with one without?",
+    "a": "The training loss includes the weight penalty. Track the bare cross-entropy (or another metric) for a fair comparison."
+   }
+  },
+  {
+   "title": "Or simply stop in time",
+   "code": "stop = keras.callbacks.EarlyStopping(\n    monitor=\"val_loss\", patience=5, restore_best_weights=True)\nm, _ = fit(epochs=1)\nh = m.fit(Xt, yt, validation_data=(Xv, yv), epochs=60,\n          batch_size=20, verbose=0, callbacks=[stop]).history\nprint(\"stopped after\", len(h[\"loss\"]), \"of 60 epochs\")\nprint(\"val loss kept:\", round(min(h[\"val_loss\"]), 2))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "It waited 5 epochs for progress, then went back to the best."
+    }
+   ],
+   "explain": {
+    "beginner": "When new results stop getting better, stop, and go back to the best moment.",
+    "interview": "Validation data now steers training, so the final number needs a separate test set."
+   },
+   "takeaway": "EarlyStopping with restore_best_weights is the cheapest regulariser.",
+   "interview": {
+    "q": "What does restore_best_weights do?",
+    "a": "When training stops, it puts back the weights from the epoch with the best monitored value, instead of the weights after the patience ran out."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers, regularizers\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nX = rng.normal(size=(1100, 20)).astype(\"float32\")\ny = ((X[:, 0] + X[:, 1] * X[:, 2] + rng.normal(0, 0.8, 1100)) > 0).astype(\"float32\")[:, None]\nXt, yt, Xv, yv = X[:100], y[:100], X[100:], y[100:]\ndef fit(units=64, l2=0.0, drop=0.0, epochs=60):\n    keras.utils.set_random_seed(1)\n    reg = regularizers.l2(l2) if l2 else None\n    m = keras.Sequential([layers.Input((20,)), layers.Dense(units, \"relu\", kernel_regularizer=reg), layers.Dropout(drop),\n                          layers.Dense(units, \"relu\", kernel_regularizer=reg), layers.Dropout(drop), layers.Dense(1, \"sigmoid\")])\n    m.compile(keras.optimizers.Adam(3e-3), \"binary_crossentropy\", metrics=[\"accuracy\", \"binary_crossentropy\"])\n    return m, m.fit(Xt, yt, validation_data=(Xv, yv), epochs=epochs, batch_size=20, verbose=0).history\n"
+}

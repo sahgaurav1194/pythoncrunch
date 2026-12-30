@@ -1,0 +1,73 @@
+{
+ "slug": "summarisation-baselines",
+ "part": 3,
+ "order": 7,
+ "title": "Summaries: beat the first three sentences",
+ "summary": "Before you fine-tune a summariser, score two free baselines: the first sentences, and the most central ones.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Lead-3",
+   "code": "def lead(sentences, n=3):\n    return sentences[:n]\nprint(lead(text, 2))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "News puts the main facts first, so this is hard to beat."
+    }
+   ],
+   "explain": {
+    "beginner": "The simplest summary is the start of the story. For news it works surprisingly well.",
+    "interview": "Lead-3 is the standard baseline on news datasets such as CNN/DailyMail. It fails on dialogue and reports, where the conclusion comes last."
+   },
+   "takeaway": "Always report the lead-3 baseline before a summarisation model.",
+   "interview": {
+    "q": "Why is lead-3 a strong baseline for news?",
+    "a": "Journalists put the key facts first, and reference summaries often follow the opening, so the first three sentences overlap a lot with them."
+   }
+  },
+  {
+   "title": "Find the central sentences",
+   "code": "V = TfidfVectorizer(stop_words=\"english\").fit_transform(text)\nsim = (V @ V.T).toarray()\nnp.fill_diagonal(sim, 0)\nlinks = sim / np.maximum(sim.sum(1, keepdims=True), 1e-9)\nr = np.ones(5) / 5\nfor _ in range(30):\n    r = 0.15 / 5 + 0.85 * links.T @ r\nprint(r.round(2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Sentences similar to many others score high. The band scores low."
+    }
+   ],
+   "explain": {
+    "beginner": "Sentences vote for the ones they resemble. The sentence about the band gets no votes.",
+    "interview": "This is TextRank: PageRank on a sentence-similarity graph. It's extractive, needs no training, and can't invent facts, but the sentences may not flow."
+   },
+   "takeaway": "TextRank runs PageRank on sentence similarity to find central sentences.",
+   "interview": {
+    "q": "How does TextRank summarise a document?",
+    "a": "It links sentences by similarity, runs PageRank on that graph, and returns the top-ranked sentences in their original order."
+   }
+  },
+  {
+   "title": "Extractive or abstractive",
+   "setup": "V = TfidfVectorizer(stop_words=\"english\").fit_transform(text)\nsim = (V @ V.T).toarray()\nnp.fill_diagonal(sim, 0)\nlinks = sim / np.maximum(sim.sum(1, keepdims=True), 1e-9)\nr = np.ones(5) / 5\nfor _ in range(30):\n    r = 0.15 / 5 + 0.85 * links.T @ r\nprint(r.round(2))\n",
+   "code": "top = sorted(np.argsort(-r)[:2].tolist())\nprint([text[i] for i in top])\nwritten = \"A new metro line should cut airport traffic by a fifth.\"\nseen = set(\" \".join(text).lower().split())\nprint(sorted(set(written.lower().split()) - seen))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Picked sentences are copied word for word."
+    },
+    {
+     "to": 5,
+     "say": "A written summary adds its own words, and could add its own errors."
+    }
+   ],
+   "explain": {
+    "beginner": "Copying sentences is safe but clumsy. Writing new ones reads better but may say something untrue.",
+    "interview": "Abstractive models (BART, PEGASUS, T5, LLMs) need a faithfulness check: does every claim follow from the source? Word-overlap metrics don't see that."
+   },
+   "takeaway": "Extractive copies and stays faithful; abstractive writes and must be fact-checked.",
+   "interview": {
+    "q": "Extractive vs abstractive summarisation?",
+    "a": "Extractive selects existing sentences, so it is faithful but can be choppy. Abstractive generates new text, which is fluent and shorter but can hallucinate."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.feature_extraction.text import TfidfVectorizer\ntext = [\"The city opened a new metro line on Monday.\",\n        \"The line links the airport with the old town.\",\n        \"Trains on the line run every six minutes until midnight.\",\n        \"A band played at the station.\",\n        \"Officials expect the metro line to cut airport traffic by a fifth.\"]\n"
+}

@@ -1,0 +1,68 @@
+{
+ "slug": "search-then-ensemble",
+ "part": 5,
+ "order": 6,
+ "title": "Tuning by random search, then ensembling",
+ "summary": "Let the computer try settings, keep a few good and different models, and average them. Cheap ways to gain the last few points.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Try random settings",
+   "code": "search = np.random.default_rng(1)\ntrials = []\nfor i in range(6):\n    hp = dict(units=int(search.choice([8, 32, 96])),\n              lr=float(10 ** search.uniform(-4, -1.5)),\n              drop=float(search.choice([0.0, 0.3])))\n    trials.append((acc(proba(train(**hp), Xv), yv), i, hp))\nfor score, _, hp in sorted(trials, reverse=True)[:3]:\n    print(score, hp[\"units\"], f\"lr={hp['lr']:.4f}\", hp[\"drop\"])\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Search the learning rate on a log scale."
+    }
+   ],
+   "explain": {
+    "beginner": "Rather than guess the best settings, roll the dice a few times and compare.",
+    "interview": "KerasTuner or Optuna add smarter search (Bayesian, Hyperband) and stop bad trials early. More trials also overfit the validation set, so keep a test set."
+   },
+   "takeaway": "Random search first, with the learning rate sampled on a log scale.",
+   "interview": {
+    "q": "How do you tune hyperparameters for a neural network?",
+    "a": "Define a search space with log scales for rates, run random or Bayesian search with early stopping of bad trials, compare on validation data, and confirm once on a test set."
+   }
+  },
+  {
+   "title": "Average different models",
+   "code": "net = train(96, 0.003, 0.3)\nforest = RandomForestClassifier(200, random_state=0).fit(Xt, yt)\na, b = proba(net, Xs), forest.predict_proba(Xs)[:, 1]\nprint(\"network\", acc(a, ys))\nprint(\"forest \", acc(b, ys))\nprint(\"average\", acc((a + b) / 2, ys))\nprint(\"their errors overlap:\",\n      round(float(np.corrcoef(a - ys, b - ys)[0, 1]), 2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Models that fail on different rows help each other."
+    }
+   ],
+   "explain": {
+    "beginner": "Ask two different experts and take the middle. Their mistakes partly cancel.",
+    "interview": "Diversity matters more than the single best score: mix model families. Learn the weights on validation data, never on test data."
+   },
+   "takeaway": "Ensembles win when the models make different mistakes.",
+   "interview": {
+    "q": "Why is an ensemble of a neural net and boosted trees often better than two neural nets?",
+    "a": "Their errors are less correlated because they learn in different ways, so averaging cancels more error than with two similar models."
+   }
+  },
+  {
+   "title": "Is it worth the cost?",
+   "code": "rows = [(\"one network\", 1, 5), (\"network + forest\", 2, 13),\n        (\"ten networks\", 10, 50)]\nfor name, models, ms in rows:\n    fits = \"ok\" if ms <= 20 else \"too slow\"\n    print(f\"{name:18}{models:3} models {ms:3} ms  {fits}\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Example numbers with a 20 ms limit. Distil if you must have ten."
+    }
+   ],
+   "explain": {
+    "beginner": "Ten models are ten times the work for each answer. Decide whether the small gain is worth it.",
+    "interview": "To keep most of the gain, distil the ensemble into one model, or average weights (SWA, EMA) instead of predictions."
+   },
+   "takeaway": "Weigh the gain of an ensemble against its latency and upkeep.",
+   "interview": {
+    "q": "How do you get ensemble quality at single-model cost?",
+    "a": "Distil the ensemble into one student model, or average weights along training (SWA or EMA) so that only one network runs at inference."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers\nfrom sklearn.ensemble import RandomForestClassifier\nrng = np.random.default_rng(0)\nX = rng.normal(size=(1500, 8)).astype(\"float32\")\ny = ((np.sin(X[:, 0] * 2) + X[:, 1] * X[:, 2] + 0.5 * (X[:, 3] > 0.3) + rng.normal(0, 0.5, 1500)) > 0.2).astype(\"int32\")\nXt, yt, Xv, yv, Xs, ys = X[:600], y[:600], X[600:1000], y[600:1000], X[1000:], y[1000:]\ndef train(units, lr, drop, seed=0):\n    keras.utils.set_random_seed(seed)\n    m = keras.Sequential([layers.Input((8,)), layers.Dense(units, \"relu\"), layers.Dropout(drop), layers.Dense(units, \"relu\"), layers.Dense(1, \"sigmoid\")])\n    m.compile(keras.optimizers.Adam(lr), \"binary_crossentropy\"); m.fit(Xt, yt, epochs=15, batch_size=32, verbose=0); return m\ndef proba(m, X):\n    return m.predict(X, verbose=0).ravel()\ndef acc(p, y):\n    return round(float(((p > 0.5) == y).mean()), 3)\n"
+}

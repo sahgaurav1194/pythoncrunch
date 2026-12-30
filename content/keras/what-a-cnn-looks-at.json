@@ -1,0 +1,69 @@
+{
+ "slug": "what-a-cnn-looks-at",
+ "part": 4,
+ "order": 8,
+ "title": "What does the CNN look at? Grad-CAM",
+ "summary": "Grad-CAM draws a heatmap of the pixels that pushed the model towards its answer. It shows when a model is right for the wrong reason.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Look at the feature maps",
+   "code": "print(model.predict(img, verbose=0).argmax(), \"= square\")\npeek = keras.Model(model.input, model.get_layer(\"last_conv\").output)\nmaps = peek(img).numpy()[0]\nprint(maps.shape)\nbusy = maps.sum((0, 1))\nprint(\"silent filters:\", int((busy < 1e-3).sum()), \"of 16\")\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A model that ends at an inner layer shows what that layer sees."
+    }
+   ],
+   "explain": {
+    "beginner": "We look inside the network: sixteen small pictures, each lit up by a different pattern.",
+    "interview": "Early maps show edges and still look like the photo; deeper maps are sparser and more abstract. Silent filters mean the pattern isn't in this image."
+   },
+   "takeaway": "Build a second Model that outputs an inner layer to see its feature maps.",
+   "interview": {
+    "q": "How do you inspect what a CNN layer has learned?",
+    "a": "Create a model from the same input to that layer's output and plot the activations for some images, or use gradient ascent to create the input that excites a filter most."
+   }
+  },
+  {
+   "title": "Weigh the maps by gradient",
+   "code": "conv = model.get_layer(\"last_conv\")\nboth = keras.Model(model.input, [conv.output, model.output])\nwith tf.GradientTape() as tape:\n    maps, logits = both(img)\n    top = logits[0, 1]\ng = tape.gradient(top, maps)\nweight = tf.reduce_mean(g, axis=(1, 2))[0]\ncam = tf.nn.relu(tf.reduce_sum(maps[0] * weight, -1)).numpy()\nr, c = np.unravel_index(cam.argmax(), cam.shape)\nprint(\"hottest pixel:\", int(r), int(c))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "The square covers rows 9-12 and columns 2-5."
+    }
+   ],
+   "explain": {
+    "beginner": "Ask: which of those pictures made the answer \"square\" stronger? Add those up and you get a heatmap.",
+    "interview": "Grad-CAM averages each map's gradient to get its weight, sums the weighted maps, and keeps only positive values. It's as coarse as the last conv layer."
+   },
+   "takeaway": "Grad-CAM = feature maps weighted by the class score's mean gradient.",
+   "interview": {
+    "q": "How does Grad-CAM work?",
+    "a": "Take the gradient of a class score with respect to the last convolutional maps, average it per channel to get weights, sum the weighted maps, apply ReLU and overlay the result on the image."
+   }
+  },
+  {
+   "title": "Right for the wrong reason?",
+   "setup": "conv = model.get_layer(\"last_conv\")\nboth = keras.Model(model.input, [conv.output, model.output])\nwith tf.GradientTape() as tape:\n    maps, logits = both(img)\n    top = logits[0, 1]\ng = tape.gradient(top, maps)\nweight = tf.reduce_mean(g, axis=(1, 2))[0]\ncam = tf.nn.relu(tf.reduce_sum(maps[0] * weight, -1)).numpy()\nr, c = np.unravel_index(cam.argmax(), cam.shape)\nprint(\"hottest pixel:\", int(r), int(c))\n",
+   "code": "fig, ax = plt.subplots(1, 2, figsize=(5, 2.6))\nax[0].imshow(img[0, :, :, 0], cmap=\"gray\"); ax[0].set_title(\"input\")\nax[1].imshow(cam, cmap=\"inferno\"); ax[1].set_title(\"Grad-CAM\")\nfor a in ax:\n    a.axis(\"off\")\ninside = cam[8:14, 1:7].sum() / cam.sum()\nprint(f\"{inside:.0%} of the heat is on or next to the square\")\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "If the heat sat on the background, don't trust the accuracy."
+    }
+   ],
+   "explain": {
+    "beginner": "The warm area is on the square, so the model looks at the right thing.",
+    "interview": "Classic failures: hospital tags in X-rays, snow behind huskies. Look at heatmaps for correct answers as well as errors. A plausible map is a clue, not a proof."
+   },
+   "takeaway": "Check heatmaps on right answers too: they may be right for bad reasons.",
+   "interview": {
+    "q": "How would you find out that a classifier relies on the background?",
+    "a": "Look at Grad-CAM heatmaps on correct and wrong predictions, test on images with changed or removed backgrounds, and compare accuracy across groups with different backgrounds."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers\nimport tensorflow as tf\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\ndef make(n):\n    X = rng.normal(0, 0.1, (n, 16, 16, 1)).astype(\"float32\"); y = np.arange(n) % 2\n    for i in range(n):\n        r, c = rng.integers(1, 11, 2)\n        if y[i]:\n            X[i, r:r + 4, c:c + 4] += 1\n        else:\n            X[i, r + 1, c:c + 5] += 1\n    return X, y\nX, y = make(300)\ninp = layers.Input((16, 16, 1))\nx = layers.Conv2D(8, 3, activation=\"relu\", padding=\"same\")(inp)\nx = layers.Conv2D(16, 3, activation=\"relu\", padding=\"same\", name=\"last_conv\")(x)\nout = layers.Dense(2)(layers.GlobalMaxPooling2D()(x))\nmodel = keras.Model(inp, out)\nmodel.compile(keras.optimizers.Adam(0.01), keras.losses.SparseCategoricalCrossentropy(from_logits=True), metrics=[\"accuracy\"])\nmodel.fit(X, y, epochs=12, batch_size=32, verbose=0)\nimg = np.zeros((1, 16, 16, 1), \"float32\"); img[0, 9:13, 2:6] = 1\nimport matplotlib.pyplot as plt\n"
+}

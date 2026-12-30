@@ -1,0 +1,69 @@
+{
+ "slug": "a-retriever-and-a-reader",
+ "part": 3,
+ "order": 6,
+ "title": "Retriever plus reader: search, then answer",
+ "summary": "No model can read a million documents per question. A fast retriever picks a few, a slow reader answers from them, and each is measured alone.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The retriever narrows it down",
+   "code": "vec = TfidfVectorizer().fit(docs)\ndef retrieve(q, k):\n    score = (vec.transform([q]) @ vec.transform(docs).T).toarray()[0]\n    return np.argsort(-score, kind=\"stable\")[:k].tolist()\nprint(retrieve(\"how long does shipping take\", 2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Document 1, the shipping page, comes first."
+    }
+   ],
+   "explain": {
+    "beginner": "The retriever is like a librarian: it brings you a few books, not the answer.",
+    "interview": "The retriever is cheap per document (an index lookup); the reader runs a transformer per passage. k is the knob between recall and time."
+   },
+   "takeaway": "Retriever: fast, over everything. Reader: slow, over a few passages.",
+   "interview": {
+    "q": "Why split QA into a retriever and a reader?",
+    "a": "Running a reader over the whole corpus is far too slow. A cheap retriever cuts it to a handful of passages, and the expensive reader only sees those."
+   }
+  },
+  {
+   "title": "Recall@k is the ceiling",
+   "code": "order = np.argsort(-S, axis=1, kind=\"stable\")\nfor k in [1, 3, 6]:\n    hit = [g in row[:k] for row, g in zip(order, gold)]\n    print(\"recall@\", k, sum(hit) / len(hit))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "If the right page isn't retrieved, the reader can't answer."
+    }
+   ],
+   "explain": {
+    "beginner": "Recall@k asks: was the right page among the first k? If not, the best reader in the world is stuck.",
+    "interview": "End-to-end accuracy is at most recall@k. Measure the retriever alone first: many \"the model is dumb\" problems are retrieval problems."
+   },
+   "takeaway": "Recall@k of the retriever is the upper limit of the whole system.",
+   "interview": {
+    "q": "Your QA system gives wrong answers. What do you check first?",
+    "a": "Whether the right passage was retrieved (recall@k). If it wasn't, fix retrieval; if it was, look at the reader or generator."
+   }
+  },
+  {
+   "title": "Order matters too: MRR",
+   "setup": "order = np.argsort(-S, axis=1, kind=\"stable\")\nfor k in [1, 3, 6]:\n    hit = [g in row[:k] for row, g in zip(order, gold)]\n    print(\"recall@\", k, sum(hit) / len(hit))\n",
+   "code": "rr = []\nfor row, g in zip(order, gold):\n    rank = row.tolist().index(g) + 1\n    rr.append(1 / rank)\nprint([round(x, 2) for x in rr])\nprint(\"MRR\", round(float(np.mean(rr)), 2))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "First place scores 1, second 0.5, third 0.33, and so on."
+    }
+   ],
+   "explain": {
+    "beginner": "It's better when the right page is on top. MRR gives full marks for first place and less for lower places.",
+    "interview": "Recall@k ignores order inside the top k; MRR and NDCG reward early hits, which matters when the context window is small or a person reads the list."
+   },
+   "takeaway": "Recall@k asks \"is it there?\"; MRR asks \"how high is it?\".",
+   "interview": {
+    "q": "Recall@k versus MRR?",
+    "a": "Recall@k checks whether a relevant document is in the top k. MRR averages 1 / rank of the first relevant document, so it rewards putting it near the top."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.feature_extraction.text import TfidfVectorizer\ndocs = [\"returns are accepted within thirty days of delivery\",\n        \"standard shipping takes four working days\",\n        \"gift cards never expire and cannot be refunded\",\n        \"the warranty covers defects for two years\",\n        \"contact support by chat from nine to six\",\n        \"a repair is booked online and you talk to a technician\"]\nqs = [(\"how many days do I have for returns\", 0),\n      (\"how long does shipping take\", 1),\n      (\"can gift cards be refunded\", 2),\n      (\"my laptop broke, is the repair free\", 3),\n      (\"what time can I talk to a person\", 4)]\nvec = TfidfVectorizer().fit(docs)\nS = (vec.transform([q for q, _ in qs]) @ vec.transform(docs).T).toarray()\ngold = np.array([g for _, g in qs])\n"
+}

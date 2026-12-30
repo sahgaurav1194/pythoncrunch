@@ -1,0 +1,155 @@
+{
+ "slug": "scoring-ner-by-entity",
+ "part": 3,
+ "order": 1,
+ "title": "Scoring NER by entity, not by token",
+ "summary": "Most tokens are O, so token accuracy flatters a bad tagger. Compare whole entities: the span and the type must both be right.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Token accuracy looks great",
+   "code": "gold = [\"B-PER\", \"I-PER\", \"O\", \"O\", \"O\"]\ngold += [\"B-LOC\", \"I-LOC\", \"O\", \"O\", \"O\"]\nlazy = [\"O\"] * 10\nacc = sum(g == p for g, p in zip(gold, lazy)) / len(gold)\nprint(acc)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "A tagger that finds nothing still scores 60%.",
+     "out": "0.6\n",
+     "vars": [
+      {
+       "n": "gold",
+       "t": "list (10)",
+       "v": "['B-PER', 'I-PER', 'O', 'O', 'O', 'B-LOC', 'I-LOC', 'O', 'O', 'O']",
+       "ch": true
+      },
+      {
+       "n": "lazy",
+       "t": "list (10)",
+       "v": "['O', 'O', 'O', 'O', 'O', 'O', 'O', 'O', 'O', 'O']",
+       "ch": true
+      },
+      {
+       "n": "acc",
+       "t": "float",
+       "v": "0.6",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Most words are not names. A model that never finds a name can still be right for most words.",
+    "interview": "On real data O is often more than 85% of tokens, so token accuracy is close to useless. The same trap as accuracy on imbalanced classes."
+   },
+   "takeaway": "Token accuracy rewards predicting O everywhere; do not use it for NER.",
+   "interview": {
+    "q": "Why is token accuracy misleading for NER?",
+    "a": "The O class dominates, so a model that finds no entities still gets a high score. Entity-level precision, recall and F1 show whether real entities were found."
+   }
+  },
+  {
+   "title": "From BIO tags to spans",
+   "code": "def spans(tags):\n    out, start = set(), None\n    for i, t in enumerate(tags + [\"O\"]):\n        if start is not None and not t.startswith(\"I-\"):\n            out.add((start, i, tags[start][2:])); start = None\n        if t.startswith(\"B-\"):\n            start = i\n    return out\ngold = [\"B-PER\", \"I-PER\", \"O\", \"O\", \"O\", \"B-LOC\", \"I-LOC\", \"O\"]\nprint(sorted(spans(gold)))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Each entity is (start, end, type), end not included.",
+     "out": "[(0, 2, 'PER'), (5, 7, 'LOC')]\n",
+     "vars": [
+      {
+       "n": "gold",
+       "t": "list (8)",
+       "v": "['B-PER', 'I-PER', 'O', 'O', 'O', 'B-LOC', 'I-LOC', 'O']",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "B marks the beginning of a name and I marks the inside. We walk along the tags and collect whole names.",
+    "interview": "BIO needs B- to separate two neighbouring entities of the same type. BIOES adds End and Single tags. Decide how to treat an I- without a B-: strict mode ignores it."
+   },
+   "takeaway": "BIO tags turn into (start, end, type) spans; score those.",
+   "interview": {
+    "q": "What does the B in BIO tagging give you?",
+    "a": "It marks where an entity begins, so two adjacent entities of the same type can be told apart; with only inside/outside tags they would merge."
+   }
+  },
+  {
+   "title": "Entity-level F1",
+   "code": "gold = spans([\"B-PER\", \"I-PER\", \"O\", \"B-LOC\", \"I-LOC\", \"O\", \"B-ORG\"])\npred = spans([\"B-PER\", \"I-PER\", \"O\", \"B-LOC\", \"O\", \"O\", \"B-ORG\"])\ntp = len(gold & pred)\np, r = tp / len(pred), tp / len(gold)\nprint(tp, \"right of\", len(pred), \"found,\", len(gold), \"real\")\nprint(round(2 * p * r / (p + r), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Half of a place name counts as wrong: one false hit and one miss.",
+     "out": "2 right of 3 found, 3 real\n0.667\n",
+     "vars": [
+      {
+       "n": "gold",
+       "t": "set (3)",
+       "v": "{(0, 2, 'PER'), (6, 7, 'ORG'), (3, 5, 'LOC')}",
+       "ch": true
+      },
+      {
+       "n": "pred",
+       "t": "set (3)",
+       "v": "{(0, 2, 'PER'), (3, 4, 'LOC'), (6, 7, 'ORG')}",
+       "ch": true
+      },
+      {
+       "n": "tp",
+       "t": "int",
+       "v": "2",
+       "ch": true
+      },
+      {
+       "n": "p",
+       "t": "float",
+       "v": "0.6667",
+       "ch": true
+      },
+      {
+       "n": "r",
+       "t": "float",
+       "v": "0.6667",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The model found only the first word of the place. In strict scoring that is a mistake, not half a point.",
+    "interview": "A boundary error costs twice: one false positive and one false negative. The seqeval library does this per type. Report F1 per type, since rare types hide in the average."
+   },
+   "takeaway": "Strict NER F1: an entity counts only if span and type both match.",
+   "interview": {
+    "q": "How is entity-level F1 computed?",
+    "a": "Turn gold and predicted tags into sets of (start, end, type). True positives are exact matches; precision divides by predicted entities, recall by gold entities, and F1 is their harmonic mean."
+   }
+  }
+ ],
+ "kind": "code"
+}

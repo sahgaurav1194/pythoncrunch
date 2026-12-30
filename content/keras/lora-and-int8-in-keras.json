@@ -1,0 +1,68 @@
+{
+ "slug": "lora-and-int8-in-keras",
+ "part": 5,
+ "order": 7,
+ "title": "LoRA and int8 in Keras",
+ "summary": "Two built-in calls: enable_lora trains a tiny add-on instead of all the weights, and quantize shrinks a trained model to 8 bits.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Switch LoRA on",
+   "code": "m = base()\nprint(\"trainable before\", trainable(m))\nfor l in m.layers:\n    l.enable_lora(4)\nprint(\"trainable after \", trainable(m))\nd = m.layers[1]\nprint(d.lora_kernel_a.shape, \"x\", d.lora_kernel_b.shape,\n      \"added to\", d.kernel.shape)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Two thin matrices per layer; the big one is frozen."
+    }
+   ],
+   "explain": {
+    "beginner": "The big table of numbers stays as it is. Next to it we train two thin strips.",
+    "interview": "ΔW = A × B with rank r. The rank sets capacity: 4 to 16 is usual. One of the two starts at zero, so nothing changes until training begins."
+   },
+   "takeaway": "LoRA trains A × B with a small rank and freezes the original weights.",
+   "interview": {
+    "q": "Why does LoRA start one matrix at zero?",
+    "a": "Then A × B = 0 at the start, so the model behaves exactly like the pretrained one and training moves away from it smoothly."
+   }
+  },
+  {
+   "title": "Teach it a new task",
+   "code": "m = base()\nprint(\"new task, before:\", acc(m, yb))\nfor l in m.layers:\n    l.enable_lora(4)\nm.compile(keras.optimizers.Adam(3e-3),\n          keras.losses.SparseCategoricalCrossentropy(from_logits=True))\nm.fit(X[:1000], yb[:1000], epochs=15, batch_size=32, verbose=0)\nprint(\"new task, after: \", acc(m, yb))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Compile again after enable_lora, or the optimizer misses them."
+    }
+   ],
+   "explain": {
+    "beginner": "A small add-on is enough to turn the old skill into the new one.",
+    "interview": "Save only the LoRA weights per customer or task and swap them on one base model. KerasHub language models offer the same enable_lora on the backbone."
+   },
+   "takeaway": "After changing what is trainable, compile the model again.",
+   "interview": {
+    "q": "When is LoRA enough and when do you need full fine-tuning?",
+    "a": "LoRA is enough when the new task is close to what the model knows. For big shifts, such as a new language or domain with lots of data, full fine-tuning or a higher rank may win."
+   }
+  },
+  {
+   "title": "Shrink it to int8",
+   "code": "m = base()\ndef kb():\n    return round(sum(ops.convert_to_numpy(w).nbytes\n                     for w in m.weights) / 1024)\nacc32, kb32 = acc(m, ya), kb()\nm.quantize(\"int8\", verbose=False)\nprint(\"accuracy\", acc32, \"->\", acc(m, ya))\nprint(\"weights \", kb32, \"KB ->\", kb(), \"KB\")\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "About a quarter of the size for nearly the same answers."
+    }
+   ],
+   "explain": {
+    "beginner": "Each number now takes one byte instead of four.",
+    "interview": "Quantize after training. Mixed precision is another tool: it speeds up training with float16 and keeps float32 where it matters."
+   },
+   "takeaway": "model.quantize(\"int8\") shrinks a trained model in place.",
+   "interview": {
+    "q": "Mixed precision versus quantization?",
+    "a": "Mixed precision uses float16 or bfloat16 maths during training (and inference) for speed. Quantization stores weights as int8 or int4 after training, for smaller and faster inference."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nA = rng.normal(size=(32, 10)).astype(\"float32\")\nX = rng.normal(size=(1200, 32)).astype(\"float32\")\nya = (X @ A).argmax(1)\nyb = (X @ (A + 0.8 * rng.normal(size=(32, 2)) @ rng.normal(size=(2, 10)))).argmax(1)\ndef base():\n    keras.utils.set_random_seed(0)\n    m = keras.Sequential([layers.Input((32,)), layers.Dense(256, \"relu\"), layers.Dense(256, \"relu\"), layers.Dense(10)])\n    m.compile(keras.optimizers.Adam(1e-3), keras.losses.SparseCategoricalCrossentropy(from_logits=True), metrics=[\"accuracy\"])\n    m.fit(X[:1000], ya[:1000], epochs=15, batch_size=32, verbose=0); return m\ndef acc(m, y):\n    return round(float((m.predict(X[1000:], verbose=0).argmax(1) == y[1000:]).mean()), 2)\ndef trainable(m):\n    return sum(int(np.prod(w.shape)) for w in m.trainable_weights)\n"
+}

@@ -1,0 +1,419 @@
+{
+ "slug": "dataflow-engines",
+ "part": 10,
+ "order": 2,
+ "title": "What happens between two steps?",
+ "summary": "MapReduce writes every intermediate result to disk. Dataflow engines see the whole plan and skip most of that work.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Write everything down",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Job 1",
+      "x": 66,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 116
+     },
+     {
+      "id": "f1",
+      "type": "box",
+      "label": "HDFS",
+      "sub": "3 copies",
+      "x": 213,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 116
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Job 2",
+      "x": 360,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 116
+     },
+     {
+      "id": "f2",
+      "type": "box",
+      "label": "HDFS",
+      "sub": "3 copies",
+      "x": 507,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 116
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Job 3",
+      "x": 654,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 116
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "f1",
+      "id": "a>f1"
+     },
+     {
+      "type": "edge",
+      "from": "f1",
+      "to": "b",
+      "id": "f1>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "f2",
+      "id": "b>f2"
+     },
+     {
+      "type": "edge",
+      "from": "f2",
+      "to": "c",
+      "id": "f2>c"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 230,
+      "text": "Job 2 can't start before the last task of job 1 is done"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Three jobs in a row. Each writes its result to disk, three times.",
+     "hot": [
+      "a",
+      "f1",
+      "b",
+      "f2",
+      "c"
+     ]
+    },
+    {
+     "say": "The next one has to wait until the slowest task is finished.",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "Good for recovery, bad for speed.",
+     "hot": [
+      "f1",
+      "f2"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Everybody writes a neat report before the next person may begin.",
+    "interview": "Called materialising intermediate state. It makes recovery trivial (re-run one task) but costs disk, network and waiting time."
+   },
+   "takeaway": "MapReduce stores each intermediate result: robust but slow.",
+   "interview": {
+    "q": "Why is a chain of MapReduce jobs slow?",
+    "a": "Each job writes its output replicated to HDFS, the next must read it again and can't start until the previous has fully finished, and mappers often just re-read what a reducer wrote."
+   }
+  },
+  {
+   "title": "See the whole plan",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "read",
+      "x": 66,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 116
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "filter",
+      "x": 213,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 116
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "join",
+      "x": 360,
+      "y": 90.0,
+      "tone": "lav",
+      "w": 116
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "sum",
+      "x": 507,
+      "y": 90.0,
+      "tone": "lav",
+      "w": 116
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "write",
+      "x": 654,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 116
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "e",
+      "id": "d>e"
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "label": "read + filter run together",
+      "x": 178,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "y",
+      "type": "box",
+      "label": "Shuffle only where needed",
+      "x": 542,
+      "y": 230.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "x",
+      "id": "a>x"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "x",
+      "id": "b>x"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "y",
+      "id": "c>y"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A dataflow engine gets all steps as one graph.",
+     "hot": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e"
+     ]
+    },
+    {
+     "say": "Steps without a shuffle between them run as one, row by row.",
+     "hot": [
+      "x",
+      "a>x",
+      "b>x"
+     ]
+    },
+    {
+     "say": "Data is kept in memory or on local disk, not in three copies.",
+     "hot": [
+      "y"
+     ]
+    },
+    {
+     "say": "Later steps start as soon as the first rows arrive.",
+     "hot": [
+      "d",
+      "e"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "On an assembly line, things pass from hand to hand and nobody stores them in between.",
+    "interview": "Spark, Flink and Trino work like this. Only stages split by a shuffle are separate. The optimizer can reorder steps because it sees the whole graph."
+   },
+   "takeaway": "Dataflow engines run the whole graph as one job and fuse steps between shuffles.",
+   "interview": {
+    "q": "What is a stage in Spark?",
+    "a": "A group of steps that can run together on a partition without moving data. A new stage begins wherever a shuffle is needed."
+   }
+  },
+  {
+   "title": "And when a machine dies?",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Input",
+      "x": 83,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Step 1",
+      "x": 268,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Step 2",
+      "x": 452,
+      "y": 100.0,
+      "tone": "red",
+      "w": 150
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Step 3",
+      "x": 637,
+      "y": 100.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "label": "Compute it again from the input",
+      "x": 178,
+      "y": 250.0,
+      "tone": "yellow",
+      "w": 300
+     },
+     {
+      "id": "k",
+      "type": "box",
+      "label": "Checkpoint: save now and then",
+      "x": 542,
+      "y": 250.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "r",
+      "id": "c>r"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "k",
+      "id": "c>k"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 340,
+      "text": "Same input must give the same output"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The machine with step 2 dies, and its data was only in memory.",
+     "hot": [
+      "c"
+     ]
+    },
+    {
+     "say": "The engine knows the recipe and computes the lost part again.",
+     "hot": [
+      "r",
+      "c>r"
+     ]
+    },
+    {
+     "say": "For long jobs, save the state from time to time.",
+     "hot": [
+      "k",
+      "c>k"
+     ]
+    },
+    {
+     "say": "This only works if every step gives the same result again.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the cake falls on the floor, you still have the recipe. So bake that part again.",
+    "interview": "Spark calls the recipe lineage; Flink takes checkpoints. Random numbers, the current time or unordered input make a recomputation differ: fix the seeds."
+   },
+   "takeaway": "Recover by recomputing from lineage or a checkpoint; keep steps deterministic.",
+   "interview": {
+    "q": "Why must operators be deterministic for recomputation to be safe?",
+    "a": "If a recomputed partition differs from the lost one, and downstream tasks already used the old values, results become inconsistent, and more tasks must be restarted."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

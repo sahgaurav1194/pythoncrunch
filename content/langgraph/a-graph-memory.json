@@ -1,0 +1,69 @@
+{
+ "slug": "a-graph-memory",
+ "part": 5,
+ "order": 8,
+ "title": "Remembering facts as a graph",
+ "summary": "Vector memory finds similar text. A graph memory stores who relates to whom, so an agent can follow links across several facts.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Facts as triples",
+   "code": "class Fact(BaseModel):\n    head: str\n    rel: str\n    tail: str\nsaid = \"Asha from Navya manages Ravi\"\nfound = [Fact(head=\"Asha\", rel=\"works_at\", tail=\"Navya\"),\n         Fact(head=\"Asha\", rel=\"manages\", tail=\"Ravi\")]\nfor f in found:\n    print(f.head, \"-\", f.rel, \"->\", f.tail)\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "One sentence gave two facts: thing, link, thing."
+    }
+   ],
+   "explain": {
+    "beginner": "We write each fact as \"who, does what, to whom\". Short, clear, easy to join.",
+    "interview": "A model extracts the triples as structured output; we hard-code them here. Use a fixed list of relation types, or you get works_at, employed_by and is_at for the same thing."
+   },
+   "takeaway": "Store facts as (head, relation, tail) with a fixed list of relations.",
+   "interview": {
+    "q": "How do you build a knowledge graph from text with an LLM?",
+    "a": "Define entity and relation types, extract triples per chunk as structured output, merge names that mean the same entity, and store each fact with its source."
+   }
+  },
+  {
+   "title": "Follow the links",
+   "code": "graph = {}\nfor f in facts:\n    merge(graph, f)\nprint(hops(graph, \"Asha\", 1))\nprint(hops(graph, \"Asha\", 2)[2:])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Two steps away we learn the city and Ravi's project."
+    }
+   ],
+   "explain": {
+    "beginner": "From Asha we walk to her company, and from the company to its city. No single note said \"Asha works in Pune\".",
+    "interview": "That's multi-hop retrieval, where plain vector search is weak. Keep it to 1-2 hops: the number of facts explodes quickly."
+   },
+   "takeaway": "A graph answers \"how are these connected\" by walking its links.",
+   "interview": {
+    "q": "When is graph memory better than vector memory?",
+    "a": "When answers need several linked facts or exact relations (who manages whom, what depends on what). Vector memory is better for fuzzy similarity over free text."
+   }
+  },
+  {
+   "title": "Facts change",
+   "setup": "graph = {}\nfor f in facts:\n    merge(graph, f)\nprint(hops(graph, \"Asha\", 1))\nprint(hops(graph, \"Asha\", 2)[2:])\n",
+   "code": "new = Fact(head=\"Asha\", rel=\"works_at\", tail=\"Indus\")\nold = merge(graph, new)\nprint(\"replaced\", old, \"->\", graph[\"Asha\"][\"works_at\"])\nmerge(graph, Fact(head=\"Asha\", rel=\"manages\", tail=\"Meera\"))\nprint(graph[\"Asha\"][\"manages\"])\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "One employer at a time, but several people to manage."
+    }
+   ],
+   "explain": {
+    "beginner": "Asha changed jobs, so the old fact is replaced. But she can manage two people, so that list grows.",
+    "interview": "Keep old facts with valid_from and valid_to instead of deleting them, so the agent can answer \"where did she work before?\". Let a person confirm risky changes."
+   },
+   "takeaway": "Decide per relation: replace the old value, or add another one.",
+   "interview": {
+    "q": "What makes dynamic knowledge graphs risky?",
+    "a": "The model can extract wrong or conflicting facts, and errors spread through links. Store sources and times, set rules per relation, and review sensitive updates."
+   }
+  }
+ ],
+ "setup": "from pydantic import BaseModel\nclass Fact(BaseModel):\n    head: str\n    rel: str\n    tail: str\nfacts = [Fact(head=\"Asha\", rel=\"works_at\", tail=\"Navya\"), Fact(head=\"Navya\", rel=\"based_in\", tail=\"Pune\"),\n         Fact(head=\"Asha\", rel=\"manages\", tail=\"Ravi\"), Fact(head=\"Ravi\", rel=\"works_on\", tail=\"Billing app\")]\ndef merge(graph, f, single=(\"works_at\", \"based_in\")):\n    rels = graph.setdefault(f.head, {})\n    if f.rel in single:\n        old = rels.get(f.rel)\n        rels[f.rel] = [f.tail]\n        return old if old and old != [f.tail] else None\n    if f.tail not in rels.setdefault(f.rel, []):\n        rels[f.rel].append(f.tail)\ndef hops(graph, start, n):\n    out, front = [], [start]\n    for _ in range(n):\n        nxt = []\n        for a in front:\n            for rel, tails in graph.get(a, {}).items():\n                for b in tails:\n                    out.append(f\"{a} {rel} {b}\"); nxt.append(b)\n        front = nxt\n    return out\n"
+}

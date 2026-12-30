@@ -1,0 +1,176 @@
+{
+ "slug": "long-documents-with-a-sliding-window",
+ "part": 3,
+ "order": 3,
+ "title": "Long documents: the sliding window",
+ "summary": "Encoders read 512 tokens at most. Cut long text into overlapping windows, ask each one, and map the answers back to the original text.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A cut can split the answer",
+   "code": "chunks = [words[i:i + 512] for i in range(0, 1000, 512)]\nprint(chunks[0][-3:], \"|\", chunks[1][:3])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "The sentence sits on the border: no chunk holds all of it.",
+     "out": "['refund', 'window', 'is'] | ['thirty', 'days', 'w514']\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (1000)",
+       "v": "['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11', 'w12', 'w13', 'w14', 'w15', 'w16', 'w17', 'w…",
+       "ch": true
+      },
+      {
+       "n": "chunks",
+       "t": "list (2)",
+       "v": "[['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11', 'w12', 'w13', 'w14', 'w15', 'w16', 'w17', '…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you cut a page with scissors, a sentence can end up half on each piece.",
+    "interview": "Plain truncation is even worse: everything after token 512 is never read. In QA that quietly turns answers into \"not found\"."
+   },
+   "takeaway": "Hard cuts can split the answer; truncation can delete it.",
+   "interview": {
+    "q": "What goes wrong if you simply truncate long documents for QA?",
+    "a": "Any answer after the limit can never be found, and training examples whose answer was cut off get wrong labels."
+   }
+  },
+  {
+   "title": "Overlap the windows",
+   "code": "def windows(n, size, stride):\n    out, i = [], 0\n    while True:\n        out.append((i, min(i + size, n)))\n        if i + size >= n:\n            return out\n        i += size - stride\nw = windows(1000, 512, 128)\nprint(w)\nprint([a <= 508 and 514 <= b for a, b in w])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Neighbours share 128 tokens, so one window holds the whole sentence.",
+     "out": "[(0, 512), (384, 896), (768, 1000)]\n[False, True, False]\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (1000)",
+       "v": "['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11', 'w12', 'w13', 'w14', 'w15', 'w16', 'w17', 'w…",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "list (3)",
+       "v": "[(0, 512), (384, 896), (768, 1000)]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each window starts a little before the last one ended, so a sentence on the border fits fully in the next window.",
+    "interview": "In Hugging Face: truncation=\"only_second\", max_length, stride and return_overflowing_tokens=True. There, stride means the overlap, not the step. The overlap must be longer than the longest answer."
+   },
+   "takeaway": "Overlap windows by more than the longest answer you expect.",
+   "interview": {
+    "q": "What does stride mean in a Hugging Face QA tokenizer call?",
+    "a": "The number of tokens that neighbouring windows share. With return_overflowing_tokens=True, long contexts become several windows that overlap by that amount."
+   }
+  },
+  {
+   "title": "Merge the answers",
+   "code": "found = [(0, 505, 507, 1.2), (1, 126, 129, 9.4), (2, 10, 11, 0.7)]\nw = windows(1000, 512, 128)\ni, s, e, score = max(found, key=lambda f: f[3])\na, b = w[i][0] + s, w[i][0] + e\nprint(\"window\", i, \"-> words\", a, \"to\", b)\nprint(words[a:b + 1])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "Add the window's start to go back to positions in the document.",
+     "out": "window 1 -> words 510 to 513\n['window', 'is', 'thirty', 'days']\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (1000)",
+       "v": "['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w10', 'w11', 'w12', 'w13', 'w14', 'w15', 'w16', 'w17', 'w…",
+       "ch": true
+      },
+      {
+       "n": "found",
+       "t": "list (3)",
+       "v": "[(0, 505, 507, 1.2), (1, 126, 129, 9.4), (2, 10, 11, 0.7)]",
+       "ch": true
+      },
+      {
+       "n": "w",
+       "t": "list (3)",
+       "v": "[(0, 512), (384, 896), (768, 1000)]",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "1",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "int",
+       "v": "126",
+       "ch": true
+      },
+      {
+       "n": "e",
+       "t": "int",
+       "v": "129",
+       "ch": true
+      },
+      {
+       "n": "score",
+       "t": "float",
+       "v": "9.4",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "int",
+       "v": "510",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "int",
+       "v": "513",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every window gives its best answer. We keep the highest score and translate its position back to the full text.",
+    "interview": "Compare raw logits across windows, not softmax probabilities: softmax is normalised inside each window. offset_mapping turns token positions into character positions."
+   },
+   "takeaway": "Pick the best raw score across windows, then shift by the window's start.",
+   "interview": {
+    "q": "How do you combine answers from several windows?",
+    "a": "Take each window's best span with its raw score, choose the highest across windows, and map token positions back to the document with the window start or the offset mapping."
+   }
+  }
+ ],
+ "kind": "code"
+}

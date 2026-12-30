@@ -1,0 +1,262 @@
+{
+ "slug": "machine-translation-encoder-decoder",
+ "part": 3,
+ "order": 9,
+ "title": "Translation: encoder meets decoder",
+ "summary": "A translation model reads the whole source, then writes the target one token at a time. We train a tiny one to reverse digits.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Shift the target right",
+   "code": "src, tgt = batch(1)\nprint(\"source\", src[0].tolist())\nprint(\"target\", tgt[0].tolist())\ndec_in = model.prepare_decoder_input_ids_from_labels(tgt)\nprint(\"decoder sees\", dec_in[0].tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "The decoder's input is the target moved one step to the right.",
+     "out": "source [7, 12, 6, 3, 6, 2]\ntarget [6, 3, 6, 12, 7, 2]\ndecoder sees [2, 6, 3, 6, 12, 7]\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "BartConfig",
+       "v": "hidden 64, layers 1",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BartForConditionalGeneration · 89,216 params",
+       "v": "BartForConditionalGeneration( (model): BartModel( (shared): BartScaledWordEmbedding(14, 64, padding_idx=0) (encoder): B…",
+       "ch": true
+      },
+      {
+       "n": "src",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[7, 12, 6, 3, 6, 2]]",
+       "ch": true
+      },
+      {
+       "n": "tgt",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[6, 3, 6, 12, 7, 2]]",
+       "ch": true
+      },
+      {
+       "n": "dec_in",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[2, 6, 3, 6, 12, 7]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To learn writing, the decoder sees the words so far and must guess the next one.",
+    "interview": "This is teacher forcing: the true previous tokens are fed in, not the model's own guesses, so all positions train in parallel. A causal mask hides the future."
+   },
+   "takeaway": "Teacher forcing feeds the true previous tokens: the target shifted right.",
+   "interview": {
+    "q": "What is teacher forcing?",
+    "a": "During training the decoder receives the correct previous tokens instead of its own predictions. It speeds up and stabilises training, but inference then differs from training."
+   }
+  },
+  {
+   "title": "Train on a toy language",
+   "code": "opt = torch.optim.AdamW(model.parameters(), lr=3e-3)\nfor step in range(401):\n    x, y = batch(64)\n    loss = model(input_ids=x, labels=y).loss\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 200 == 0:\n        print(step, round(loss.item(), 3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "The loss falls as it learns to write the digits backwards.",
+     "out": "0 2.649\n200 0.003\n400 0.001\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "BartConfig",
+       "v": "hidden 64, layers 1",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BartForConditionalGeneration · 89,216 params",
+       "v": "BartForConditionalGeneration( (model): BartModel( (shared): BartScaledWordEmbedding(14, 64, padding_idx=0) (encoder): B…",
+       "ch": true
+      },
+      {
+       "n": "src",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[4, 10, 12, 9, 11, 2]]",
+       "ch": true
+      },
+      {
+       "n": "tgt",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[11, 9, 12, 10, 4, 2]]",
+       "ch": true
+      },
+      {
+       "n": "dec_in",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[2, 11, 9, 12, 10, 4]]",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.003",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "400",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [64, 6]",
+       "v": "[7, 6, 10, 3, 7, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [64, 6]",
+       "v": "[7, 3, 10, 6, 7, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.0009316",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Our \"language\" is simple: say the numbers in reverse. The model learns it from examples alone.",
+    "interview": "Passing labels makes the model shift them itself and return cross-entropy. Pad positions in labels should be -100."
+   },
+   "takeaway": "Pass labels to a seq2seq model: it shifts them and returns the loss.",
+   "interview": {
+    "q": "What happens when you pass labels to a Hugging Face seq2seq model?",
+    "a": "The model builds decoder_input_ids by shifting the labels right, runs encoder and decoder, and returns the cross-entropy loss; -100 labels are ignored."
+   }
+  },
+  {
+   "title": "Translate something new",
+   "code": "model.eval()\nx = torch.tensor([[3, 9, 4, 4, 12, 2]])\nwith torch.no_grad():\n    y = model.generate(x, max_new_tokens=7, num_beams=1)\nprint(y[0].tolist())\nout = model(x, decoder_input_ids=y[:, :-1], output_attentions=True)\natt = out.cross_attentions[0][0].mean(0)\nprint(att.shape, \"= target steps x source tokens\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "It writes token by token, looking back at the source each time.",
+     "out": "[2, 12, 4, 4, 9, 3, 2]\ntorch.Size([6, 6]) = target steps x source tokens\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "BartConfig",
+       "v": "hidden 64, layers 1",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "BartForConditionalGeneration · 89,216 params",
+       "v": "BartForConditionalGeneration( (model): BartModel( (shared): BartScaledWordEmbedding(14, 64, padding_idx=0) (encoder): B…",
+       "ch": true
+      },
+      {
+       "n": "src",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[4, 10, 12, 9, 11, 2]]",
+       "ch": true
+      },
+      {
+       "n": "tgt",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[11, 9, 12, 10, 4, 2]]",
+       "ch": true
+      },
+      {
+       "n": "dec_in",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[2, 11, 9, 12, 10, 4]]",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=0.003",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "400",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [1, 6]",
+       "v": "[[3, 9, 4, 4, 12, 2]]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [1, 7]",
+       "v": "[[2, 12, 4, 4, 9, 3, 2]]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.0009705",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Seq2SeqLMOutput (6)",
+       "v": "Seq2SeqLMOutput(loss=None, logits=tensor([[[-0.5310, -0.7053,  0.2886, -4.7989,  2.7305, -4.9580,  0.7059,\n           2…",
+       "ch": true
+      },
+      {
+       "n": "att",
+       "t": "Tensor float32 [6, 6] grad",
+       "v": "[6.915e-06, 0.005367, 0.04385, 0.03687, 0.9116, 0.002308, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The decoder looks back at the source for every word it writes. That link is called cross-attention.",
+    "interview": "In cross-attention the queries come from the decoder, the keys and values from the encoder. The encoder runs once; the decoder runs once per new token."
+   },
+   "takeaway": "Cross-attention: queries from the decoder, keys and values from the encoder.",
+   "interview": {
+    "q": "How does cross-attention differ from self-attention?",
+    "a": "In self-attention queries, keys and values come from the same sequence. In cross-attention the queries come from the decoder and the keys and values from the encoder's output."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,68 @@
+{
+ "slug": "a-plan-and-execute-graph",
+ "part": 5,
+ "order": 2,
+ "title": "Plan, execute, replan",
+ "summary": "A planner writes the steps once, an executor does them one by one, and a replanner changes the rest when something goes wrong.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The plan lives in state",
+   "code": "class S(TypedDict):\n    goal: str\n    plan: list[str]\n    done: Annotated[list[str], operator.add]\ndef planner(s):\n    return {\"plan\": [\"find flights\", \"book hotel\", \"send summary\"]}\nprint(planner({\"goal\": \"weekend in Goa\"})[\"plan\"])\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "plan is replaced on each update; done only grows."
+    }
+   ],
+   "explain": {
+    "beginner": "First write the to-do list. Then work through it and tick things off.",
+    "interview": "A strong model plans, cheap models or plain code execute. Plan as structured output (a list of steps) so the graph can loop over it."
+   },
+   "takeaway": "Keep the plan as data in state: what's left, and what's done.",
+   "interview": {
+    "q": "What are the benefits of plan-and-execute over ReAct?",
+    "a": "Fewer calls to the expensive model, a plan you can show or approve before anything runs, and steps that can be tracked. It adapts less quickly unless you replan."
+   }
+  },
+  {
+   "title": "Do one step at a time",
+   "code": "def execute(s):\n    step = s[\"plan\"][0]\n    ok = step != \"book hotel\"\n    note = \"ok\" if ok else \"FAILED, full\"\n    return {\"plan\": s[\"plan\"][1:], \"done\": [f\"{step}: {note}\"]}\ndef replan(s):\n    if \"FAILED\" in s[\"done\"][-1]:\n        return {\"plan\": [\"book hostel\"] + s[\"plan\"]}\n    return {}\ns = {\"goal\": \"\", \"plan\": [\"book hotel\", \"send summary\"], \"done\": []}\ns.update(execute(s))\nprint(s[\"done\"], \"->\", replan(s)[\"plan\"])\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "The hotel is full, so the rest of the plan changes."
+    }
+   ],
+   "explain": {
+    "beginner": "The hotel is full. Instead of carrying on blindly, we change the list.",
+    "interview": "Replan on failure or surprise, not after every step, or you pay ReAct prices again."
+   },
+   "takeaway": "Replan only when a step fails or the facts change.",
+   "interview": {
+    "q": "When should a plan-and-execute agent replan?",
+    "a": "When a step fails, returns something that breaks an assumption, or the user changes the goal; replanning after every step loses the cost advantage."
+   }
+  },
+  {
+   "title": "Loop until the list is empty",
+   "code": "g = StateGraph(S)\nfor name, f in [(\"planner\", planner), (\"execute\", execute),\n                (\"replan\", replan)]:\n    g.add_node(name, f)\ng.add_edge(START, \"planner\"); g.add_edge(\"planner\", \"execute\")\ng.add_edge(\"execute\", \"replan\")\ng.add_conditional_edges(\n    \"replan\", lambda s: \"execute\" if s[\"plan\"] else END)\nout = g.compile().invoke({\"goal\": \"weekend in Goa\", \"done\": []})\nfor d in out[\"done\"]:\n    print(\"-\", d)\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Four steps ran: three planned, one added on the way."
+    }
+   ],
+   "explain": {
+    "beginner": "The graph goes round until nothing is left to do.",
+    "interview": "Add a step limit and a \"give up and ask\" path, so a stubborn failure can't add new steps for ever. recursion_limit is only the last resort."
+   },
+   "takeaway": "Loop while the plan has steps, with a limit on replans.",
+   "interview": {
+    "q": "How do you stop a planning agent from looping for ever?",
+    "a": "Cap the number of steps and replans in state, detect repeated steps, and route to a human or a partial answer when a limit is hit."
+   }
+  }
+ ],
+ "setup": "from typing import TypedDict, Annotated\nimport operator\nfrom langgraph.graph import StateGraph, START, END\nclass S(TypedDict):\n    goal: str\n    plan: list[str]\n    done: Annotated[list[str], operator.add]\ndef planner(s):\n    return {\"plan\": [\"find flights\", \"book hotel\", \"send summary\"]}\ndef execute(s):\n    step = s[\"plan\"][0]\n    ok = step != \"book hotel\"\n    return {\"plan\": s[\"plan\"][1:], \"done\": [f\"{step}: {'ok' if ok else 'FAILED, full'}\"]}\ndef replan(s):\n    if \"FAILED\" in s[\"done\"][-1]:\n        return {\"plan\": [\"book hostel\"] + s[\"plan\"]}\n    return {}\n"
+}

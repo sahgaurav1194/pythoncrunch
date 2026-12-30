@@ -1,0 +1,354 @@
+{
+ "slug": "durable-workflows",
+ "part": 12,
+ "order": 9,
+ "title": "Durable workflows: code that survives crashes",
+ "summary": "Pay, reserve, ship: if the server dies halfway, what has been done? A workflow engine records every step and carries on where it stopped.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The problem: half done",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Charge card",
+      "x": 83,
+      "y": 120.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Reserve item",
+      "x": 268,
+      "y": 120.0,
+      "tone": "red",
+      "w": 150
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Ship",
+      "x": 452,
+      "y": 120.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Send mail",
+      "x": 637,
+      "y": 120.0,
+      "tone": "peach",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d"
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "x": 280,
+      "y": 260,
+      "label": "Server restarts",
+      "tone": "red",
+      "w": 160
+     },
+     {
+      "type": "edge",
+      "from": "x",
+      "to": "b",
+      "id": "x>b"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 340,
+      "text": "Was the card charged? Start again and charge twice?"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The card was charged, then the server crashed.",
+     "hot": [
+      "a",
+      "x",
+      "x>b"
+     ]
+    },
+    {
+     "say": "Starting from the beginning would charge twice.",
+     "hot": [
+      "a",
+      "t"
+     ]
+    },
+    {
+     "say": "Doing nothing leaves a customer who paid for nothing.",
+     "hot": [
+      "c",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You were interrupted while cooking. Did you already add the salt?",
+    "interview": "These services can't share one database transaction, so ordinary rollback doesn't exist here."
+   },
+   "takeaway": "A multi-step process can die halfway; a plain retry can repeat side effects.",
+   "interview": {
+    "q": "Why isn't a database transaction enough for an order process?",
+    "a": "The steps call outside services (payment, shipping) that aren't part of the database, so they can't be rolled back together. You need recorded steps, retries, idempotency and compensation."
+   }
+  },
+  {
+   "title": "Record each step, then replay",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Charge",
+      "x": 131,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 165
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Reserve",
+      "x": 360,
+      "y": 90.0,
+      "tone": "yellow",
+      "w": 165
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Ship",
+      "x": 589,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 165
+     },
+     {
+      "id": "h",
+      "type": "box",
+      "x": 360,
+      "y": 210,
+      "label": "History",
+      "sub": "charge -> ok, id 981",
+      "tone": "lav",
+      "w": 260
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "After restart: replay",
+      "tone": "blue",
+      "w": 220
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "h",
+      "id": "a>h"
+     },
+     {
+      "type": "edge",
+      "from": "h",
+      "to": "r",
+      "id": "h>r"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "After each step the engine saves its result.",
+     "hot": [
+      "a",
+      "h",
+      "a>h"
+     ]
+    },
+    {
+     "say": "After a crash the code runs again from the top.",
+     "hot": [
+      "r",
+      "h>r"
+     ]
+    },
+    {
+     "say": "Finished steps return the saved result and are not called again.",
+     "hot": [
+      "h",
+      "a"
+     ]
+    },
+    {
+     "say": "It goes on with the first step that has no result.",
+     "hot": [
+      "b"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Tick off each step on a list. After an interruption, read the ticks and go on from there.",
+    "interview": "Known as durable execution: Temporal, Restate, AWS Step Functions, Azure Durable Functions. An activity may still run twice if the crash comes before its result is saved, so use idempotency keys."
+   },
+   "takeaway": "Durable execution replays the code but takes finished steps from history.",
+   "interview": {
+    "q": "How does durable execution achieve exactly-once behaviour?",
+    "a": "The engine logs the result of each step and skips finished ones in a replay. Steps can still run twice around a crash, so external calls need idempotency keys for an effectively-once result."
+   }
+  },
+  {
+   "title": "Workflow code must be predictable",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "now()",
+      "x": 110,
+      "y": 90.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "random()",
+      "x": 360,
+      "y": 90.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "call an API",
+      "x": 610,
+      "y": 90.0,
+      "tone": "red",
+      "w": 205
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "engine's clock",
+      "x": 110,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "recorded value",
+      "x": 360,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "an activity",
+      "x": 610,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 205
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 310,
+      "text": "Changed the order of steps? Give the workflow a new version."
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "In a replay the code must take the same path.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "So time and randomness come from the engine.",
+     "hot": [
+      "a2",
+      "b2"
+     ]
+    },
+    {
+     "say": "Everything that touches the outside goes into a recorded step.",
+     "hot": [
+      "c2"
+     ]
+    },
+    {
+     "say": "New code for running workflows needs versions.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If you follow the recipe again, it must be the same recipe with the same amounts.",
+    "interview": "Reordering steps breaks workflows that are in flight. Use versioning or patch markers, or let old workflows finish on old code."
+   },
+   "takeaway": "Workflow code must be deterministic; side effects belong in recorded steps.",
+   "interview": {
+    "q": "Why must workflow code be deterministic?",
+    "a": "Recovery replays the code against the recorded history. If time, randomness or changed code took another branch, the recorded results would no longer match the steps."
+   }
+  }
+ ]
+}

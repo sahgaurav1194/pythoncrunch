@@ -1,0 +1,242 @@
+{
+ "slug": "lora-and-int8-in-keras",
+ "part": 5,
+ "order": 7,
+ "title": "LoRA and int8 in Keras",
+ "summary": "Two built-in calls: enable_lora trains a tiny add-on instead of all the weights, and quantize shrinks a trained model to 8 bits.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Switch LoRA on",
+   "code": "m = base()\nprint(\"trainable before\", trainable(m))\nfor l in m.layers:\n    l.enable_lora(4)\nprint(\"trainable after \", trainable(m))\nd = m.layers[1]\nprint(d.lora_kernel_a.shape, \"x\", d.lora_kernel_b.shape,\n      \"added to\", d.kernel.shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Two thin matrices per layer; the big one is frozen.",
+     "out": "trainable before 76810\ntrainable after  4786\n(256, 4) x (4, 256) added to (256, 256)\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "A",
+       "t": "ndarray float32 [32, 10]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1200, 32]",
+       "v": "[0.3479, -0.5568, -1.102, 0.3017, 0.9574, -0.1138, …]",
+       "ch": true
+      },
+      {
+       "n": "ya",
+       "t": "ndarray int64 [1200]",
+       "v": "[3, 1, 0, 9, 3, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "ndarray int64 [1200]",
+       "v": "[3, 4, 0, 5, 3, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "Sequential · 81,074 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "l",
+       "t": "Layer Dense",
+       "v": "dense_2",
+       "ch": true
+      },
+      {
+       "n": "d",
+       "t": "Layer Dense",
+       "v": "dense_1",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The big table of numbers stays as it is. Next to it we train two thin strips.",
+    "interview": "ΔW = A × B with rank r. The rank sets capacity: 4 to 16 is usual. One of the two starts at zero, so nothing changes until training begins."
+   },
+   "takeaway": "LoRA trains A × B with a small rank and freezes the original weights.",
+   "interview": {
+    "q": "Why does LoRA start one matrix at zero?",
+    "a": "Then A × B = 0 at the start, so the model behaves exactly like the pretrained one and training moves away from it smoothly."
+   }
+  },
+  {
+   "title": "Teach it a new task",
+   "code": "m = base()\nprint(\"new task, before:\", acc(m, yb))\nfor l in m.layers:\n    l.enable_lora(4)\nm.compile(keras.optimizers.Adam(3e-3),\n          keras.losses.SparseCategoricalCrossentropy(from_logits=True))\nm.fit(X[:1000], yb[:1000], epochs=15, batch_size=32, verbose=0)\nprint(\"new task, after: \", acc(m, yb))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Compile again after enable_lora, or the optimizer misses them.",
+     "out": "new task, before: 0.45\nnew task, after:  0.8\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "A",
+       "t": "ndarray float32 [32, 10]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1200, 32]",
+       "v": "[0.3479, -0.5568, -1.102, 0.3017, 0.9574, -0.1138, …]",
+       "ch": true
+      },
+      {
+       "n": "ya",
+       "t": "ndarray int64 [1200]",
+       "v": "[3, 1, 0, 9, 3, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "ndarray int64 [1200]",
+       "v": "[3, 4, 0, 5, 3, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "Sequential · 81,074 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "l",
+       "t": "Layer Dense",
+       "v": "dense_5",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A small add-on is enough to turn the old skill into the new one.",
+    "interview": "Save only the LoRA weights per customer or task and swap them on one base model. KerasHub language models offer the same enable_lora on the backbone."
+   },
+   "takeaway": "After changing what is trainable, compile the model again.",
+   "interview": {
+    "q": "When is LoRA enough and when do you need full fine-tuning?",
+    "a": "LoRA is enough when the new task is close to what the model knows. For big shifts, such as a new language or domain with lots of data, full fine-tuning or a higher rank may win."
+   }
+  },
+  {
+   "title": "Shrink it to int8",
+   "code": "m = base()\ndef kb():\n    return round(sum(ops.convert_to_numpy(w).nbytes\n                     for w in m.weights) / 1024)\nacc32, kb32 = acc(m, ya), kb()\nm.quantize(\"int8\", verbose=False)\nprint(\"accuracy\", acc32, \"->\", acc(m, ya))\nprint(\"weights \", kb32, \"KB ->\", kb(), \"KB\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "About a quarter of the size for nearly the same answers.",
+     "out": "accuracy 0.81 -> 0.81\nweights  300 KB -> 79 KB\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "A",
+       "t": "ndarray float32 [32, 10]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1200, 32]",
+       "v": "[0.3479, -0.5568, -1.102, 0.3017, 0.9574, -0.1138, …]",
+       "ch": true
+      },
+      {
+       "n": "ya",
+       "t": "ndarray int64 [1200]",
+       "v": "[3, 1, 0, 9, 3, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "yb",
+       "t": "ndarray int64 [1200]",
+       "v": "[3, 4, 0, 5, 3, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "Sequential · 77,332 params",
+       "v": "3 layers",
+       "ch": true
+      },
+      {
+       "n": "acc32",
+       "t": "float",
+       "v": "0.81",
+       "ch": true
+      },
+      {
+       "n": "kb32",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each number now takes one byte instead of four.",
+    "interview": "Quantize after training. Mixed precision is another tool: it speeds up training with float16 and keeps float32 where it matters."
+   },
+   "takeaway": "model.quantize(\"int8\") shrinks a trained model in place.",
+   "interview": {
+    "q": "Mixed precision versus quantization?",
+    "a": "Mixed precision uses float16 or bfloat16 maths during training (and inference) for speed. Quantization stores weights as int8 or int4 after training, for smaller and faster inference."
+   }
+  }
+ ],
+ "kind": "code"
+}

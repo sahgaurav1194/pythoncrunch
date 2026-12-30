@@ -1679,6 +1679,32 @@
   }
  },
  "hugging-face": {
+  "distilling-with-a-custom-trainer": {
+   "hints": [
+    "Divide the logits by T before the softmax."
+   ],
+   "id": "hugging-face:distilling-with-a-custom-trainer",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Hugging Face can&#x27;t run in the browser, so this uses NumPy. Write <code>soft_kl(teacher, student, T)</code> for two lists of logits: soften both with a softmax at temperature <code>T</code>, then return <code>T * T * sum(p * log(p / q))</code> (p = teacher, q = student), rounded to 4 places.",
+   "solution": "import numpy as np\n\ndef soft_kl(teacher, student, T):\n    def soft(z):\n        z = np.array(z, dtype=float) / T\n        e = np.exp(z - z.max())\n        return e / e.sum()\n    p, q = soft(teacher), soft(student)\n    return round(float(T * T * np.sum(p * np.log(p / q))), 4) + 0.0",
+   "starter": "import numpy as np\n\ndef soft_kl(teacher, student, T):\n    # your code here\n    pass\n\nprint(soft_kl([4.0, 1.0, 0.0], [2.0, 1.0, 0.0], 2.0))",
+   "tests": [
+    {
+     "expect": "0.4402",
+     "expr": "soft_kl([4.0, 1.0, 0.0], [2.0, 1.0, 0.0], 2.0)"
+    },
+    {
+     "expect": "0.0",
+     "expr": "soft_kl([1.0, 2.0], [1.0, 2.0], 3.0)"
+    },
+    {
+     "expect": "3.6764",
+     "expr": "soft_kl([4.0, 1.0, 0.0], [0.0, 1.0, 4.0], 1.0)"
+    }
+   ],
+   "title": "Softened probabilities"
+  },
   "generating-text": {
    "hints": [
     "At each step pick <code>max(p, key=p.get)</code>, append it, and stop on the end token or when you&#x27;ve added max_new tokens."
@@ -1701,6 +1727,32 @@
    ],
    "title": "Greedy decoding"
   },
+  "packing-text-into-blocks": {
+   "hints": [
+    "First build the one long list, then cut it in steps of size."
+   ],
+   "id": "hugging-face:packing-text-into-blocks",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Write <code>pack(docs, eos, size)</code> that joins lists of token ids into one stream with <code>eos</code> after every document, cuts it into blocks of exactly <code>size</code> and drops the rest at the end.",
+   "solution": "def pack(docs, eos, size):\n    stream = [t for d in docs for t in d + [eos]]\n    return [stream[i:i + size] for i in range(0, len(stream) - size + 1, size)]",
+   "starter": "def pack(docs, eos, size):\n    # your code here\n    pass\n\nprint(pack([[1, 2, 3], [4, 5]], 0, 3))",
+   "tests": [
+    {
+     "expect": "[[1, 2, 3], [0, 4, 5]]",
+     "expr": "pack([[1, 2, 3], [4, 5]], 0, 3)"
+    },
+    {
+     "expect": "[[1, 2], [3, 0], [4, 5]]",
+     "expr": "pack([[1, 2, 3], [4, 5]], 0, 2)"
+    },
+    {
+     "expect": "[]",
+     "expr": "pack([[1]], 9, 4)"
+    }
+   ],
+   "title": "Pack tokens into blocks"
+  },
   "padding-truncation-and-batches": {
    "hints": [
     "Find the longest length first, then add pad ids (and mask zeros) to every shorter sequence."
@@ -1722,6 +1774,58 @@
     }
    ],
    "title": "Pad a batch to its longest sequence"
+  },
+  "pruning-transformer-weights": {
+   "hints": [
+    "np.argsort(np.abs(w)) gives the positions from smallest to largest."
+   ],
+   "id": "hugging-face:pruning-transformer-weights",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "This uses NumPy. Write <code>prune(w, share)</code> that sets the given share of the weights with the smallest absolute value to 0 (number to drop: <code>int(len(w) * share)</code>) and returns the list.",
+   "solution": "import numpy as np\n\ndef prune(w, share):\n    w = np.array(w, dtype=float)\n    k = int(len(w) * share)\n    w[np.argsort(np.abs(w), kind='stable')[:k]] = 0.0\n    return w.tolist()",
+   "starter": "import numpy as np\n\ndef prune(w, share):\n    # your code here\n    pass\n\nprint(prune([0.9, -0.1, 0.05, -2.0], 0.5))",
+   "tests": [
+    {
+     "expect": "[0.9, 0.0, 0.0, -2.0]",
+     "expr": "prune([0.9, -0.1, 0.05, -2.0], 0.5)"
+    },
+    {
+     "expect": "[1.0, 2.0, 3.0]",
+     "expr": "prune([1.0, 2.0, 3.0], 0.0)"
+    },
+    {
+     "expect": "[-5.0, 4.0, 0.0, 0.0, 0.0]",
+     "expr": "prune([-5.0, 4.0, 3.0, 2.0, 1.0], 0.6)"
+    }
+   ],
+   "title": "Drop the smallest weights"
+  },
+  "quantizing-a-transformer": {
+   "hints": [
+    "One large weight makes the scale big, and then the small ones lose detail."
+   ],
+   "id": "hugging-face:quantizing-a-transformer",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "This uses NumPy. Write <code>quantize(w)</code> for a list of weights: scale = largest absolute value / 127, each weight becomes <code>round(w / scale)</code>. Return the integers as a list and the largest error after turning them back into floats, rounded to 4 places.",
+   "solution": "import numpy as np\n\ndef quantize(w):\n    w = np.array(w, dtype=float)\n    scale = np.abs(w).max() / 127\n    q = np.round(w / scale).astype(int)\n    return q.tolist(), round(float(np.abs(q * scale - w).max()), 4)",
+   "starter": "import numpy as np\n\ndef quantize(w):\n    # your code here\n    pass\n\nprint(quantize([0.5, -1.27, 0.013]))",
+   "tests": [
+    {
+     "expect": "[[50, -127, 1], 0.003]",
+     "expr": "quantize([0.5, -1.27, 0.013])"
+    },
+    {
+     "expect": "[[1, 2, 127], 0.0]",
+     "expr": "quantize([0.1, 0.2, 12.7])"
+    },
+    {
+     "expect": "[[127, -127], 0.0]",
+     "expr": "quantize([1.0, -1.0])"
+    }
+   ],
+   "title": "Weights as int8"
   },
   "training-a-bpe-tokenizer": {
    "hints": [
@@ -1769,6 +1873,54 @@
   }
  },
  "keras": {
+  "a-dense-network-by-hand": {
+   "hints": [
+    "relu keeps positive numbers and turns the rest into 0."
+   ],
+   "id": "keras:a-dense-network-by-hand",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Keras can&#x27;t run in the browser, so build its Dense layer in NumPy. Write <code>dense(x, W, b)</code> that returns <code>relu(x @ W + b)</code> as a nested list.",
+   "solution": "import numpy as np\n\ndef dense(x, W, b):\n    z = np.array(x) @ np.array(W) + np.array(b)\n    return np.where(z > 0, z, 0.0).tolist()",
+   "starter": "import numpy as np\n\ndef dense(x, W, b):\n    # your code here\n    pass\n\nprint(dense([[1.0, 2.0]], [[1.0, -1.0], [0.5, 0.0]], [0.0, 0.5]))",
+   "tests": [
+    {
+     "expect": "[[2.0, 0.0]]",
+     "expr": "dense([[1.0, 2.0]], [[1.0, -1.0], [0.5, 0.0]], [0.0, 0.5])"
+    },
+    {
+     "expect": "[[0.0], [2.0]]",
+     "expr": "dense([[1.0], [3.0]], [[2.0]], [-4.0])"
+    }
+   ],
+   "title": "One dense layer"
+  },
+  "a-diffusion-model-in-keras": {
+   "hints": [
+    "At t = 0 only the picture is left, at t = 1 only the noise."
+   ],
+   "id": "keras:a-diffusion-model-in-keras",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "This uses NumPy. Write <code>noisy(x, noise, t)</code> for a cosine schedule: signal share = <code>cos(t * pi / 2)</code>, noise share = <code>sin(t * pi / 2)</code>, result = signal share * x + noise share * noise. Return the list rounded to 3 places.",
+   "solution": "import numpy as np\n\ndef noisy(x, noise, t):\n    a = t * np.pi / 2\n    out = np.cos(a) * np.array(x) + np.sin(a) * np.array(noise)\n    return (np.round(out, 3) + 0.0).tolist()",
+   "starter": "import numpy as np\n\ndef noisy(x, noise, t):\n    # your code here\n    pass\n\nprint(noisy([1.0, -1.0], [0.5, 0.5], 0.5))",
+   "tests": [
+    {
+     "expect": "[1.061, -0.354]",
+     "expr": "noisy([1.0, -1.0], [0.5, 0.5], 0.5)"
+    },
+    {
+     "expect": "[1.0, -1.0]",
+     "expr": "noisy([1.0, -1.0], [0.5, 0.5], 0.0)"
+    },
+    {
+     "expect": "[0.5, 0.25]",
+     "expr": "noisy([1.0, -1.0], [0.5, 0.25], 1.0)"
+    }
+   ],
+   "title": "Add noise in one step"
+  },
   "callbacks": {
    "hints": [
     "Track the best loss and how many epochs since it improved. Stop the moment that count reaches <code>patience</code>."
@@ -1816,6 +1968,114 @@
     }
    ],
    "title": "Batch normalisation by hand"
+  },
+  "forecasting-beat-the-baseline": {
+   "hints": [
+    "Leave out the first lag positions for both, so the comparison is fair."
+   ],
+   "id": "keras:forecasting-beat-the-baseline",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>skill(y, pred, lag)</code> with plain Python. The naive forecast for position <code>i</code> is <code>y[i - lag]</code>. Compare the mean absolute errors from position <code>lag</code> on and return <code>1 - model / naive</code>, rounded to 2 places: above 0 means the model beats the naive forecast.",
+   "solution": "def skill(y, pred, lag):\n    idx = range(lag, len(y))\n    model = sum(abs(y[i] - pred[i]) for i in idx) / len(idx)\n    naive = sum(abs(y[i] - y[i - lag]) for i in idx) / len(idx)\n    return round(1 - model / naive, 2)",
+   "starter": "def skill(y, pred, lag):\n    # your code here\n    pass\n\nprint(skill([10, 12, 11, 13], [0, 11, 12, 13], 1))",
+   "tests": [
+    {
+     "expect": "0.6",
+     "expr": "skill([10, 12, 11, 13], [0, 11, 12, 13], 1)"
+    },
+    {
+     "expect": "0.0",
+     "expr": "skill([1, 2, 3, 4], [0, 1, 2, 3], 1)"
+    },
+    {
+     "expect": "-6.5",
+     "expr": "skill([5, 9, 6, 9, 5, 9], [0, 0, 9, 5, 9, 5], 2)"
+    }
+   ],
+   "title": "Is the model better than yesterday?"
+  },
+  "k-fold-for-small-data": {
+   "hints": [
+    "Fold i holds the rows from i * size up to (i + 1) * size."
+   ],
+   "id": "keras:k-fold-for-small-data",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Write <code>fold(n, k, i)</code> for <code>n</code> rows and <code>k</code> folds without shuffling. Fold size is <code>n // k</code>. Return <code>(train, val)</code> as two lists of row numbers for fold <code>i</code>; rows left over at the end always stay in training.",
+   "solution": "def fold(n, k, i):\n    size = n // k\n    val = list(range(i * size, (i + 1) * size))\n    train = [r for r in range(n) if r not in val]\n    return train, val",
+   "starter": "def fold(n, k, i):\n    # your code here\n    pass\n\nprint(fold(10, 5, 1))",
+   "tests": [
+    {
+     "expect": "[[0, 1, 4, 5, 6, 7, 8, 9], [2, 3]]",
+     "expr": "fold(10, 5, 1)"
+    },
+    {
+     "expect": "[[0, 1, 2, 3, 6], [4, 5]]",
+     "expr": "fold(7, 3, 2)"
+    },
+    {
+     "expect": "[[1, 2, 3], [0]]",
+     "expr": "fold(4, 4, 0)"
+    }
+   ],
+   "title": "Which rows are in the fold?"
+  },
+  "object-detection-on-a-grid": {
+   "hints": [
+    "The shared box goes from the larger left edge to the smaller right edge. Negative widths mean no overlap."
+   ],
+   "id": "keras:object-detection-on-a-grid",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>iou(a, b)</code> for boxes given as <code>(x1, y1, x2, y2)</code>: shared area divided by the area both cover together, rounded to 3 places. Boxes that don&#x27;t touch give 0.0.",
+   "solution": "def iou(a, b):\n    w = max(0, min(a[2], b[2]) - max(a[0], b[0]))\n    h = max(0, min(a[3], b[3]) - max(a[1], b[1]))\n    area = lambda r: (r[2] - r[0]) * (r[3] - r[1])\n    return round(w * h / (area(a) + area(b) - w * h), 3)",
+   "starter": "def iou(a, b):\n    # your code here\n    pass\n\nprint(iou((0, 0, 2, 2), (1, 1, 3, 3)))",
+   "tests": [
+    {
+     "expect": "0.143",
+     "expr": "iou((0, 0, 2, 2), (1, 1, 3, 3))"
+    },
+    {
+     "expect": "1.0",
+     "expr": "iou((0, 0, 2, 2), (0, 0, 2, 2))"
+    },
+    {
+     "expect": "0.0",
+     "expr": "iou((0, 0, 1, 1), (2, 2, 3, 3))"
+    },
+    {
+     "expect": "0.062",
+     "expr": "iou((0, 0, 4, 4), (1, 1, 2, 2))"
+    }
+   ],
+   "title": "Overlap of two boxes"
+  },
+  "residual-and-separable-convs": {
+   "hints": [
+    "The separable one is a sum of two small numbers instead of one big product."
+   ],
+   "id": "keras:residual-and-separable-convs",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Write <code>weights(k, c_in, c_out)</code> that returns a tuple: the number of weights in a normal <code>k x k</code> convolution, and in a depthwise separable one (<code>k x k</code> per input channel, then 1 x 1 to mix). Leave out the biases.",
+   "solution": "def weights(k, c_in, c_out):\n    return k * k * c_in * c_out, k * k * c_in + c_in * c_out",
+   "starter": "def weights(k, c_in, c_out):\n    # your code here\n    pass\n\nprint(weights(3, 128, 128))",
+   "tests": [
+    {
+     "expect": "[147456, 17536]",
+     "expr": "weights(3, 128, 128)"
+    },
+    {
+     "expect": "[864, 123]",
+     "expr": "weights(3, 3, 32)"
+    },
+    {
+     "expect": "[204800, 9792]",
+     "expr": "weights(5, 64, 128)"
+    }
+   ],
+   "title": "Count the weights"
   },
   "shuffle-batch-and-prefetch": {
    "hints": [
@@ -1871,6 +2131,62 @@
   }
  },
  "langgraph": {
+  "a-graph-memory": {
+   "hints": [
+    "Keep a set of everything seen and a set of what was new in the last step."
+   ],
+   "id": "langgraph:a-graph-memory",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>reach(facts, start, steps)</code>. <code>facts</code> is a list of <code>(subject, relation, object)</code>. Return the sorted list of everything you can get to from <code>start</code> in at most <code>steps</code> arrows, without <code>start</code> itself.",
+   "solution": "def reach(facts, start, steps):\n    seen, edge = {start}, {start}\n    for _ in range(steps):\n        edge = {o for s, _, o in facts if s in edge} - seen\n        seen |= edge\n    return sorted(seen - {start})",
+   "starter": "def reach(facts, start, steps):\n    # your code here\n    pass\n\nprint(reach([('Asha', 'works at', 'Zeta'), ('Zeta', 'is in', 'Pune')], 'Asha', 2))",
+   "tests": [
+    {
+     "expect": "['Pune', 'Zeta']",
+     "expr": "reach([('Asha', 'works at', 'Zeta'), ('Zeta', 'is in', 'Pune')], 'Asha', 2)"
+    },
+    {
+     "expect": "['Zeta']",
+     "expr": "reach([('Asha', 'works at', 'Zeta'), ('Zeta', 'is in', 'Pune')], 'Asha', 1)"
+    },
+    {
+     "expect": "['b', 'c']",
+     "expr": "reach([('a', 'r', 'b'), ('b', 'r', 'a'), ('b', 'r', 'c')], 'a', 5)"
+    },
+    {
+     "expect": "[]",
+     "expr": "reach([('a', 'r', 'b')], 'b', 3)"
+    }
+   ],
+   "title": "Follow the arrows"
+  },
+  "a-plan-and-execute-graph": {
+   "hints": [
+    "Repeat: collect everything that&#x27;s ready, mark it done, go on. Nothing ready but steps left means a circle."
+   ],
+   "id": "langgraph:a-plan-and-execute-graph",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>rounds(needs)</code> for a plan given as a dict of step to the list of steps it needs. Return a list of rounds: each round is the sorted list of all steps whose needs are already done. If steps are left that can never start, return <code>None</code>.",
+   "solution": "def rounds(needs):\n    done, out = set(), []\n    while len(done) < len(needs):\n        ready = sorted(s for s in needs if s not in done and set(needs[s]) <= done)\n        if not ready:\n            return None\n        out.append(ready)\n        done |= set(ready)\n    return out",
+   "starter": "def rounds(needs):\n    # your code here\n    pass\n\nprint(rounds({'a': [], 'b': ['a'], 'c': ['a'], 'd': ['b', 'c']}))",
+   "tests": [
+    {
+     "expect": "[['a'], ['b', 'c'], ['d']]",
+     "expr": "rounds({'a': [], 'b': ['a'], 'c': ['a'], 'd': ['b', 'c']})"
+    },
+    {
+     "expect": "None",
+     "expr": "rounds({'x': ['y'], 'y': ['x']})"
+    },
+    {
+     "expect": "[['y', 'z']]",
+     "expr": "rounds({'z': [], 'y': []})"
+    }
+   ],
+   "title": "Which steps can run now?"
+  },
   "conditional-edges-and-loops": {
    "hints": [
     "After each node, ask the router where to go. Count steps so a graph that never ends still stops (LangGraph&#x27;s recursion limit does the same)."
@@ -1919,6 +2235,32 @@
    ],
    "title": "Validate a record by hand"
   },
+  "picking-tools-by-similarity": {
+   "hints": [
+    "Cosine divides by both lengths, so a long vector has no advantage."
+   ],
+   "id": "langgraph:picking-tools-by-similarity",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Write <code>pick(query, tools, k)</code> with NumPy. <code>tools</code> is a dict of name to vector. Return the names of the <code>k</code> tools with the highest cosine similarity to <code>query</code>, best first.",
+   "solution": "import numpy as np\n\ndef pick(query, tools, k):\n    q = np.array(query, dtype=float)\n    def score(v):\n        v = np.array(v, dtype=float)\n        return float(q @ v / (np.linalg.norm(q) * np.linalg.norm(v)))\n    return sorted(tools, key=lambda n: score(tools[n]), reverse=True)[:k]",
+   "starter": "import numpy as np\n\ndef pick(query, tools, k):\n    # your code here\n    pass\n\nprint(pick([1, 0], {'mail': [0.9, 0.1], 'maps': [0, 1], 'chat': [0.5, 0.5]}, 2))",
+   "tests": [
+    {
+     "expect": "['mail', 'chat']",
+     "expr": "pick([1, 0], {'mail': [0.9, 0.1], 'maps': [0, 1], 'chat': [0.5, 0.5]}, 2)"
+    },
+    {
+     "expect": "['maps']",
+     "expr": "pick([0, 1], {'mail': [9, 1], 'maps': [0, 0.1]}, 1)"
+    },
+    {
+     "expect": "['b', 'a', 'c']",
+     "expr": "pick([1, 1], {'a': [1, 0], 'b': [2, 2], 'c': [0, -1]}, 3)"
+    }
+   ],
+   "title": "Top k tools"
+  },
   "state-nodes-and-edges": {
    "hints": [
     "Keep the current node name. Call it, merge its updates with <code>state.update(...)</code>, then follow its edge."
@@ -1940,6 +2282,36 @@
     }
    ],
    "title": "Run a tiny state graph"
+  },
+  "trimming-long-conversations": {
+   "hints": [
+    "Walk backwards from the newest message until the budget is used up, then drop leading non-user messages."
+   ],
+   "id": "langgraph:trimming-long-conversations",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "LangGraph can&#x27;t run in the browser, so write the logic in plain Python. <code>trim(messages, limit)</code> gets <code>(role, tokens)</code> tuples. Always keep the first one if its role is <code>&#x27;system&#x27;</code>, then keep as many of the newest messages as fit into <code>limit</code> in total, in their old order. The first kept message after the system one must have the role <code>&#x27;user&#x27;</code>.",
+   "solution": "def trim(messages, limit):\n    head = messages[:1] if messages and messages[0][0] == 'system' else []\n    rest = messages[len(head):]\n    left = limit - sum(t for _, t in head)\n    keep = []\n    for m in reversed(rest):\n        if m[1] > left:\n            break\n        left -= m[1]\n        keep.insert(0, m)\n    while keep and keep[0][0] != 'user':\n        keep.pop(0)\n    return head + keep",
+   "starter": "def trim(messages, limit):\n    # your code here\n    pass\n\nprint(trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 40))",
+   "tests": [
+    {
+     "expect": "[['system', 10], ['user', 20]]",
+     "expr": "trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 40)"
+    },
+    {
+     "expect": "[['system', 10], ['user', 20]]",
+     "expr": "trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 75)"
+    },
+    {
+     "expect": "[['system', 10], ['user', 30], ['ai', 40], ['user', 20]]",
+     "expr": "trim([('system', 10), ('user', 30), ('ai', 40), ('user', 20)], 100)"
+    },
+    {
+     "expect": "[]",
+     "expr": "trim([('user', 5), ('ai', 5)], 5)"
+    }
+   ],
+   "title": "Keep the newest messages"
   },
   "validating-llm-output-with-retries": {
    "hints": [
@@ -2415,6 +2787,114 @@
   }
  },
  "nlp": {
+  "aligning-labels-with-subwords": {
+   "hints": [
+    "Remember the word id of the piece before. A new word id means it&#x27;s a first piece."
+   ],
+   "id": "nlp:aligning-labels-with-subwords",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Transformers can&#x27;t run in the browser, so do the step around it. <code>word_ids</code> says which word each piece belongs to (<code>None</code> for special tokens). Write <code>align(labels, word_ids)</code> that gives the first piece of each word its label and every other piece <code>-100</code>.",
+   "solution": "def align(labels, word_ids):\n    out, last = [], None\n    for w in word_ids:\n        out.append(labels[w] if w is not None and w != last else -100)\n        last = w\n    return out",
+   "starter": "def align(labels, word_ids):\n    # your code here\n    pass\n\nprint(align([3, 0, 5], [None, 0, 0, 1, 2, 2, 2, None]))",
+   "tests": [
+    {
+     "expect": "[-100, 3, -100, 0, 5, -100, -100, -100]",
+     "expr": "align([3, 0, 5], [None, 0, 0, 1, 2, 2, 2, None])"
+    },
+    {
+     "expect": "[-100, 1, 1, -100]",
+     "expr": "align([1, 1], [None, 0, 1, None])"
+    },
+    {
+     "expect": "[-100, 7, -100, -100, -100]",
+     "expr": "align([7], [None, 0, 0, 0, None])"
+    }
+   ],
+   "title": "Align word labels to pieces"
+  },
+  "bleu-and-rouge": {
+   "hints": [
+    "Count n-grams as tuples, then &amp; two Counters to clip."
+   ],
+   "id": "nlp:bleu-and-rouge",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>clipped_precision(candidate, reference, n)</code> for two strings split on spaces: the share of the candidate&#x27;s n-grams that also appear in the reference, each counted at most as often as in the reference. Round to 3 places; return 0.0 if the candidate has no n-grams.",
+   "solution": "from collections import Counter\n\ndef clipped_precision(candidate, reference, n):\n    def grams(text):\n        w = text.split()\n        return Counter(tuple(w[i:i + n]) for i in range(len(w) - n + 1))\n    c, r = grams(candidate), grams(reference)\n    total = sum(c.values())\n    return round(sum((c & r).values()) / total, 3) if total else 0.0",
+   "starter": "from collections import Counter\n\ndef clipped_precision(candidate, reference, n):\n    # your code here\n    pass\n\nprint(clipped_precision('the the the', 'the cat sat', 1))",
+   "tests": [
+    {
+     "expect": "0.333",
+     "expr": "clipped_precision('the the the', 'the cat sat', 1)"
+    },
+    {
+     "expect": "0.667",
+     "expr": "clipped_precision('the cat sat down', 'the cat sat on the mat', 2)"
+    },
+    {
+     "expect": "0.0",
+     "expr": "clipped_precision('hi', 'hi there', 2)"
+    }
+   ],
+   "title": "Clipped bigram precision"
+  },
+  "bm25-keyword-search": {
+   "hints": [
+    "Work out idf and the length part first, then put them together."
+   ],
+   "id": "nlp:bm25-keyword-search",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>bm25(tf, df, n_docs, length, avg_length)</code> for one search word, with <code>k1 = 1.5</code> and <code>b = 0.75</code>. Use idf = <code>log(1 + (n_docs - df + 0.5) / (df + 0.5))</code> and multiply it by <code>tf * (k1 + 1) / (tf + k1 * (1 - b + b * length / avg_length))</code>. Round to 3 places.",
+   "solution": "import math\n\ndef bm25(tf, df, n_docs, length, avg_length):\n    k1, b = 1.5, 0.75\n    idf = math.log(1 + (n_docs - df + 0.5) / (df + 0.5))\n    norm = k1 * (1 - b + b * length / avg_length)\n    return round(idf * tf * (k1 + 1) / (tf + norm), 3)",
+   "starter": "import math\n\ndef bm25(tf, df, n_docs, length, avg_length):\n    # your code here\n    pass\n\nprint(bm25(2, 3, 100, 50, 80))",
+   "tests": [
+    {
+     "expect": "5.462",
+     "expr": "bm25(2, 3, 100, 50, 80)"
+    },
+    {
+     "expect": "7.976",
+     "expr": "bm25(20, 3, 100, 50, 80)"
+    },
+    {
+     "expect": "0.178",
+     "expr": "bm25(2, 90, 100, 50, 80)"
+    },
+    {
+     "expect": "0.0",
+     "expr": "bm25(0, 3, 100, 50, 80)"
+    }
+   ],
+   "title": "BM25 for one word"
+  },
+  "long-documents-with-a-sliding-window": {
+   "hints": [
+    "Each window starts size - overlap further on."
+   ],
+   "id": "nlp:long-documents-with-a-sliding-window",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Write <code>windows(tokens, size, overlap)</code> that cuts a list into windows of at most <code>size</code> tokens, where neighbours share <code>overlap</code> tokens. Stop as soon as a window reaches the end of the list.",
+   "solution": "def windows(tokens, size, overlap):\n    out, start = [], 0\n    while True:\n        out.append(tokens[start:start + size])\n        if start + size >= len(tokens):\n            return out\n        start += size - overlap",
+   "starter": "def windows(tokens, size, overlap):\n    # your code here\n    pass\n\nprint(windows(list(range(10)), 4, 1))",
+   "tests": [
+    {
+     "expect": "[[0, 1, 2, 3], [3, 4, 5, 6], [6, 7, 8, 9]]",
+     "expr": "windows(list(range(10)), 4, 1)"
+    },
+    {
+     "expect": "[[0, 1, 2, 3], [2, 3, 4, 5], [4, 5, 6, 7], [6, 7, 8]]",
+     "expr": "windows(list(range(9)), 4, 2)"
+    },
+    {
+     "expect": "[[1, 2]]",
+     "expr": "windows([1, 2], 5, 1)"
+    }
+   ],
+   "title": "Windows that overlap"
+  },
   "n-gram-language-models": {
    "hints": [
     "Count neighbouring word pairs with <code>zip(words, words[1:])</code>. Divide the count of (a, b) by all pairs that start with a."
@@ -2440,6 +2920,96 @@
     }
    ],
    "title": "Bigram probabilities"
+  },
+  "near-duplicates-with-minhash": {
+   "hints": [
+    "Sets: &amp; is the shared part, | is everything together."
+   ],
+   "id": "nlp:near-duplicates-with-minhash",
+   "lang": "python",
+   "level": "Easy",
+   "prompt": "Write <code>jaccard(a, b, k)</code> that makes the set of all character pieces of length <code>k</code> from each string and returns the size of the shared part divided by the size of both together, rounded to 2 places. Two empty sets give 0.0.",
+   "solution": "def jaccard(a, b, k):\n    A = {a[i:i + k] for i in range(len(a) - k + 1)}\n    B = {b[i:i + k] for i in range(len(b) - k + 1)}\n    return round(len(A & B) / len(A | B), 2) if A | B else 0.0",
+   "starter": "def jaccard(a, b, k):\n    # your code here\n    pass\n\nprint(jaccard('good tea', 'good team', 3))",
+   "tests": [
+    {
+     "expect": "0.86",
+     "expr": "jaccard('good tea', 'good team', 3)"
+    },
+    {
+     "expect": "0.0",
+     "expr": "jaccard('abc', 'xyz', 2)"
+    },
+    {
+     "expect": "1.0",
+     "expr": "jaccard('aaaa', 'aa', 2)"
+    },
+    {
+     "expect": "0.0",
+     "expr": "jaccard('a', 'b', 3)"
+    }
+   ],
+   "title": "Jaccard similarity of shingles"
+  },
+  "scoring-answers-em-and-f1": {
+   "hints": [
+    "Counter(a) &amp; Counter(b) keeps the smaller count of each word."
+   ],
+   "id": "nlp:scoring-answers-em-and-f1",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>f1(pred, gold)</code> that lowercases both strings, splits them on spaces and returns the F1 of the shared words, rounded to 2 places. A repeated word only counts as often as it appears in both. No shared words gives 0.0.",
+   "solution": "from collections import Counter\n\ndef f1(pred, gold):\n    p, g = pred.lower().split(), gold.lower().split()\n    same = sum((Counter(p) & Counter(g)).values())\n    if same == 0:\n        return 0.0\n    precision, recall = same / len(p), same / len(g)\n    return round(2 * precision * recall / (precision + recall), 2)",
+   "starter": "from collections import Counter\n\ndef f1(pred, gold):\n    # your code here\n    pass\n\nprint(f1('in the city of Pune', 'Pune city'))",
+   "tests": [
+    {
+     "expect": "0.57",
+     "expr": "f1('in the city of Pune', 'Pune city')"
+    },
+    {
+     "expect": "1.0",
+     "expr": "f1('Pune', 'pune')"
+    },
+    {
+     "expect": "0.0",
+     "expr": "f1('Delhi', 'Pune')"
+    },
+    {
+     "expect": "0.4",
+     "expr": "f1('the the the', 'the cat')"
+    }
+   ],
+   "title": "Token F1 for an answer"
+  },
+  "scoring-ner-by-entity": {
+   "hints": [
+    "Add one extra &#x27;O&#x27; at the end, so the last entity is closed as well."
+   ],
+   "id": "nlp:scoring-ner-by-entity",
+   "lang": "python",
+   "level": "Medium",
+   "prompt": "Write <code>entities(tags)</code> that turns BIO tags into a list of <code>(type, start, end)</code> tuples, with <code>end</code> not included. A new entity starts at every <code>B-</code>; <code>I-</code> continues it only if the type is the same. A stray <code>I-</code> with no entity before it is ignored.",
+   "solution": "def entities(tags):\n    out, cur = [], None\n    for i, t in enumerate(list(tags) + ['O']):\n        if cur and t == 'I-' + cur[0]:\n            continue\n        if cur:\n            out.append((cur[0], cur[1], i))\n            cur = None\n        if t.startswith('B-'):\n            cur = (t[2:], i)\n    return out",
+   "starter": "def entities(tags):\n    # your code here\n    pass\n\nprint(entities(['B-PER', 'I-PER', 'O', 'B-LOC']))",
+   "tests": [
+    {
+     "expect": "[['PER', 0, 2], ['LOC', 3, 4]]",
+     "expr": "entities(['B-PER', 'I-PER', 'O', 'B-LOC'])"
+    },
+    {
+     "expect": "[['LOC', 0, 1], ['LOC', 1, 3]]",
+     "expr": "entities(['B-LOC', 'B-LOC', 'I-LOC'])"
+    },
+    {
+     "expect": "[]",
+     "expr": "entities(['O', 'I-PER', 'O'])"
+    },
+    {
+     "expect": "[['PER', 0, 1]]",
+     "expr": "entities(['B-PER', 'I-LOC'])"
+    }
+   ],
+   "title": "Entities from BIO tags"
   },
   "semantic-search": {
    "hints": [

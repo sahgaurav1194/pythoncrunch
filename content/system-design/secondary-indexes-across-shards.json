@@ -1,0 +1,329 @@
+{
+ "slug": "secondary-indexes-across-shards",
+ "part": 12,
+ "order": 7,
+ "title": "Searching by something other than the key",
+ "summary": "Data is sharded by one key, but users search by others. An index can live with the data (local) or be sharded by its own terms (global).",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Local: ask everyone",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "x": 360,
+      "y": 60,
+      "label": "color = red?",
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Shard 0",
+      "sub": "red: 3, 9",
+      "x": 110,
+      "y": 190.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Shard 1",
+      "sub": "red: 14",
+      "x": 360,
+      "y": 190.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Shard 2",
+      "sub": "red: none",
+      "x": 610,
+      "y": 190.0,
+      "tone": "blue",
+      "w": 205
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 360,
+      "y": 320,
+      "label": "3, 9, 14",
+      "tone": "sage",
+      "w": 140
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "a",
+      "id": "q>a"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "b",
+      "id": "q>b"
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "c",
+      "id": "q>c"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "r",
+      "id": "a>r"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "r",
+      "id": "b>r"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "r",
+      "id": "c>r"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Cars are sharded by id. Each shard indexes only its own cars.",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "To find all red cars we must ask every shard.",
+     "hot": [
+      "q",
+      "q>a",
+      "q>b",
+      "q>c"
+     ]
+    },
+    {
+     "say": "The answers are gathered and joined.",
+     "hot": [
+      "r",
+      "a>r",
+      "b>r",
+      "c>r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Every shop has its own list. To find all red cars you have to call every shop.",
+    "interview": "Called scatter/gather, or a document-partitioned index. Writes are cheap (one shard); reads are as slow as the slowest shard, which hurts p99. Used by MongoDB, Cassandra and Elasticsearch."
+   },
+   "takeaway": "Local index: cheap writes, but every search asks all shards.",
+   "interview": {
+    "q": "What is the read cost of a local secondary index?",
+    "a": "The query goes to all shards and waits for the slowest, so tail latency grows with the shard count, unless the query also contains the partition key."
+   }
+  },
+  {
+   "title": "Global: ask one",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "box",
+      "x": 120,
+      "y": 200,
+      "label": "color = red?",
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "i1",
+      "type": "box",
+      "label": "Index a-m",
+      "sub": "blue: 5, 21",
+      "x": 430,
+      "y": 100.0,
+      "tone": "lav",
+      "w": 230
+     },
+     {
+      "id": "i2",
+      "type": "box",
+      "label": "Index n-z",
+      "sub": "red: 3, 9, 14",
+      "x": 430,
+      "y": 300.0,
+      "tone": "lav",
+      "w": 230
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 640,
+      "y": 300,
+      "label": "3, 9, 14",
+      "tone": "sage",
+      "w": 120
+     },
+     {
+      "type": "edge",
+      "from": "q",
+      "to": "i2",
+      "id": "q>i2"
+     },
+     {
+      "type": "edge",
+      "from": "i2",
+      "to": "r",
+      "id": "i2>r"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A global index is sharded by the search term.",
+     "hot": [
+      "i1",
+      "i2"
+     ]
+    },
+    {
+     "say": "All red cars are listed in one place.",
+     "hot": [
+      "q",
+      "q>i2",
+      "i2"
+     ]
+    },
+    {
+     "say": "One shard answers the whole search.",
+     "hot": [
+      "i2>r",
+      "r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One shared phone book, split by letter. Look under R and you're done.",
+    "interview": "Also called term-partitioned. You still fetch the records themselves from their shards. A very common term makes a hot index shard."
+   },
+   "takeaway": "Global index: one shard answers, because the index is sharded by term.",
+   "interview": {
+    "q": "Local versus global secondary index?",
+    "a": "Local indexes live with their data: fast writes, scatter/gather reads. Global indexes are partitioned by the indexed term: fast reads, but a write may touch several shards."
+   }
+  },
+  {
+   "title": "The price of global",
+   "scene": {
+    "els": [
+     {
+      "id": "w",
+      "type": "box",
+      "x": 100,
+      "y": 200,
+      "label": "Car 9: red, diesel",
+      "tone": "yellow",
+      "w": 180
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Shard 0: the car",
+      "x": 430.0,
+      "y": 105,
+      "tone": "blue",
+      "w": 220
+     },
+     {
+      "id": "i1",
+      "type": "box",
+      "label": "Index n-z: red",
+      "x": 430.0,
+      "y": 200,
+      "tone": "lav",
+      "w": 220
+     },
+     {
+      "id": "i2",
+      "type": "box",
+      "label": "Index a-m: diesel",
+      "x": 430.0,
+      "y": 295,
+      "tone": "lav",
+      "w": 220
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 360,
+      "text": "Often updated a moment later, so searches can be stale"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "d",
+      "id": "w>d"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "i1",
+      "id": "w>i1"
+     },
+     {
+      "type": "edge",
+      "from": "w",
+      "to": "i2",
+      "id": "w>i2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Now one write touches the data and several index shards.",
+     "hot": [
+      "w",
+      "w>d",
+      "w>i1",
+      "w>i2"
+     ]
+    },
+    {
+     "say": "Doing that at once needs a distributed transaction.",
+     "hot": [
+      "i1",
+      "i2"
+     ]
+    },
+    {
+     "say": "Many systems update the index a little later.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Reading got easier, writing got harder. And the phone book may be a moment out of date.",
+    "interview": "DynamoDB global secondary indexes are eventually consistent; Spanner, CockroachDB and TiDB keep them in step with distributed transactions, at higher write latency."
+   },
+   "takeaway": "A global index makes writes touch many shards; it's often updated asynchronously.",
+   "interview": {
+    "q": "A user adds an item but search doesn't show it for a second. Why?",
+    "a": "The search uses an asynchronously updated index (a global secondary index or search engine), so it lags behind the primary data. Read the item by key, or show the user's own write directly."
+   }
+  }
+ ]
+}

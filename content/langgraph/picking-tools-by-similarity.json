@@ -1,0 +1,68 @@
+{
+ "slug": "picking-tools-by-similarity",
+ "part": 5,
+ "order": 1,
+ "title": "Showing the agent only the right tools",
+ "summary": "Fifty tool descriptions fill the prompt and confuse the model. Search the tools first and bind only the best few.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Index the descriptions",
+   "code": "vec = TfidfVectorizer(stop_words=\"english\")\nindex = vec.fit_transform([t.description for t in tools])\ndef pick(query, k=2):\n    score = (index @ vec.transform([query]).T).toarray().ravel()\n    best = np.argsort(-score, kind=\"stable\")[:k]\n    return [tools[i].name for i in best]\nprint(pick(\"I want my money back for this order\"))\nprint(pick(\"where is my delivery\"))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Only the top two go into the prompt, not all six."
+    }
+   ],
+   "explain": {
+    "beginner": "Like a toolbox with labels: read the labels first, then take out two tools.",
+    "interview": "Use an embedding model instead of TF-IDF in production, so \"send it back\" also finds refund. Tool descriptions are now search text: write them the way users speak."
+   },
+   "takeaway": "Retrieve tools by description, then bind only the top few.",
+   "interview": {
+    "q": "How do you let an agent use hundreds of tools?",
+    "a": "Embed the tool descriptions, retrieve the top matches for the request and bind only those, or group tools into toolkits and choose a group first."
+   }
+  },
+  {
+   "title": "A node that chooses tools",
+   "code": "class S(TypedDict):\n    query: str\n    names: list[str]\n    answer: str\ndef choose(s):\n    score = (index @ vec.transform([s[\"query\"]]).T).toarray().ravel()\n    return {\"names\": [tools[i].name for i in np.argsort(-score)[:2]]}\ndef act(s):\n    chosen = {t.name: t for t in tools}[s[\"names\"][0]]\n    return {\"answer\": chosen.invoke({\"x\": \"A17\"})}\ng = StateGraph(S).add_node(\"choose\", choose).add_node(\"act\", act)\ng.add_edge(START, \"choose\").add_edge(\"choose\", \"act\")\nprint(g.compile().invoke({\"query\": \"refund order A17\"})[\"answer\"])\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "In a real agent, act calls model.bind_tools(chosen tools)."
+    }
+   ],
+   "explain": {
+    "beginner": "The first step picks the tools, the second one uses them.",
+    "interview": "Keeping the names in state makes the choice visible in traces. A few always-on tools (search, ask the user) are a good safety net."
+   },
+   "takeaway": "Store the chosen tools in state, so traces show what the agent could see.",
+   "interview": {
+    "q": "What happens if tool retrieval misses the right tool?",
+    "a": "The agent can't call it and picks a poor substitute. Track recall@k of tool retrieval, keep a few core tools always bound, and allow a second search."
+   }
+  },
+  {
+   "title": "Measure the picker alone",
+   "code": "tests = [(\"refund order 12\", \"refund_order\"),\n         (\"I forgot my login password\", \"reset_password\"),\n         (\"set up a meeting with Ravi\", \"book_meeting\"),\n         (\"my package never came\", \"track_parcel\")]\nfor k in [1, 2, 6]:\n    hit = 0\n    for q, want in tests:\n        s = (index @ vec.transform([q]).T).toarray().ravel()\n        top = [tools[i].name for i in np.argsort(-s)[:k] if s[i] > 0]\n        hit += want in top\n    print(\"k =\", k, \"recall\", hit / len(tests))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "\"package\" is not in any description, so word matching misses it."
+    }
+   ],
+   "explain": {
+    "beginner": "Make a short list of requests with the right tool for each, and count how often it's found.",
+    "interview": "A failed case tells you what to fix: add synonyms to the description, use embeddings, or raise k."
+   },
+   "takeaway": "Test tool retrieval with its own small labelled set.",
+   "interview": {
+    "q": "An agent often calls the wrong tool. How do you debug it?",
+    "a": "Check whether the right tool was in the bound set, then whether two descriptions overlap, then the arguments; fix descriptions or retrieval before touching the main prompt."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom langchain_core.tools import tool\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\ndef make(name, doc):\n    def f(x: str) -> str:\n        return f\"{name}({x})\"\n    f.__name__ = name; f.__doc__ = doc\n    return tool(f)\ntools = [make(\"refund_order\", \"Refund an order and return money to the customer card\"),\n         make(\"track_parcel\", \"Track a parcel and show where the delivery is now\"),\n         make(\"reset_password\", \"Reset the login password of an account\"),\n         make(\"book_meeting\", \"Book a meeting in the calendar with a person\"),\n         make(\"convert_currency\", \"Convert an amount of money between currencies\"),\n         make(\"search_docs\", \"Search help pages and product documentation\")]\nvec = TfidfVectorizer(stop_words=\"english\")\nindex = vec.fit_transform([t.description for t in tools])\n"
+}

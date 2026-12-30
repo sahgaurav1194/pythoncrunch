@@ -1,0 +1,68 @@
+{
+ "slug": "k-fold-for-small-data",
+ "part": 2,
+ "order": 8,
+ "title": "K-fold validation when data is scarce",
+ "summary": "With a hundred rows, one validation split is luck. Train k models, each validated on another slice, and average.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One split is a lottery",
+   "code": "idx = np.arange(120)\nfor seed in [1, 2, 3, 4]:\n    p = np.random.default_rng(seed).permutation(idx)\n    print(\"split\", seed, \"MAE\", round(score(p[24:], p[:24]), 2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Same model, same data: only the split changed."
+    }
+   ],
+   "explain": {
+    "beginner": "The score depends on which few rows you happened to keep aside.",
+    "interview": "With 24 validation rows the noise can be larger than the difference between two models you want to compare."
+   },
+   "takeaway": "On small data one split measures luck as much as quality.",
+   "interview": {
+    "q": "Your validation score changes a lot when you change the random seed. What do you do?",
+    "a": "Use k-fold (or repeated k-fold) cross-validation and report the mean and the spread, or collect more validation data."
+   }
+  },
+  {
+   "title": "k folds, k models",
+   "code": "k, scores = 4, []\nfolds = np.array_split(np.random.default_rng(0).permutation(120), k)\nfor i in range(k):\n    va = folds[i]\n    tr = np.concatenate([folds[j] for j in range(k) if j != i])\n    scores.append(score(tr, va))\nprint([round(s, 2) for s in scores])\nprint(\"mean\", round(np.mean(scores), 2), \"spread\",\n      round(np.std(scores), 2))\n",
+   "frames": [
+    {
+     "to": 9,
+     "say": "Every row is used for validation exactly once."
+    }
+   ],
+   "explain": {
+    "beginner": "Cut the data into four parts. Each part gets one turn as the exam. Then take the average.",
+    "interview": "Build a fresh model per fold, or weights leak from one fold into the next. Use stratified folds for classes, grouped folds for repeated customers, time splits for time series."
+   },
+   "takeaway": "Fresh model per fold; report the mean and the spread.",
+   "interview": {
+    "q": "What is a common bug in a Keras k-fold loop?",
+    "a": "Reusing the same model object, so later folds start from weights that have already seen their validation data. Build and compile a new model in each fold."
+   }
+  },
+  {
+   "title": "Scale inside the fold",
+   "code": "def scale(tr, va):\n    mu, sd = X[tr].mean(0), X[tr].std(0)\n    return (X[tr] - mu) / sd, (X[va] - mu) / sd\na, b = scale(np.arange(90), np.arange(90, 120))\nprint(np.abs(a.mean(0)).max() < 1e-3, a.std(0).round(1))\nprint(b.mean(0).round(1))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Training data is exactly centred, validation data only roughly."
+    }
+   ],
+   "explain": {
+    "beginner": "Learn the average only from the training part. The exam part mustn't help.",
+    "interview": "After choosing the settings with k-fold, train one final model on all the data and test it once on data you never touched."
+   },
+   "takeaway": "Compute mean and std on the training folds only.",
+   "interview": {
+    "q": "What do you do after k-fold has picked the best settings?",
+    "a": "Train a final model on all training data with those settings (and the average best epoch count), then evaluate once on the held-out test set."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(2)\nX = rng.normal(size=(120, 6)).astype(\"float32\") * np.array([1, 10, 100, 1, 1, 1], \"float32\")\ny = (X[:, 0] * 3 + X[:, 1] * 0.2 + rng.normal(0, 2, 120)).astype(\"float32\")\ndef build():\n    m = keras.Sequential([layers.Input((6,)), layers.Dense(16, \"relu\"), layers.Dense(1)])\n    m.compile(keras.optimizers.Adam(0.02), \"mse\", metrics=[\"mae\"]); return m\ndef score(tr, va):\n    mu, sd = X[tr].mean(0), X[tr].std(0)\n    keras.utils.set_random_seed(0); m = build()\n    m.fit((X[tr] - mu) / sd, y[tr], epochs=30, batch_size=16, verbose=0)\n    return m.evaluate((X[va] - mu) / sd, y[va], verbose=0)[1]\n"
+}

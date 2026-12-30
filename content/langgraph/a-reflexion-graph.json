@@ -1,0 +1,68 @@
+{
+ "slug": "a-reflexion-graph",
+ "part": 5,
+ "order": 4,
+ "title": "Try, get feedback, write a lesson, retry",
+ "summary": "Reflexion adds a memory of lessons to the retry loop: after a failure the agent writes down what to do differently.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A test gives the signal",
+   "code": "def test(s):\n    ns = {}\n    exec(s[\"code\"], ns)\n    for arg, want in [([1, 2, 3], 2), ([], None)]:\n        try:\n            assert ns[\"mid\"](arg) == want\n        except Exception as e:\n            return {\"error\": f\"mid({arg}): {type(e).__name__}\"}\n    return {\"error\": \"\"}\nprint(test({\"code\": \"def mid(a):\\n    return a[len(a) / 2]\"}))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Tests don't flatter. That makes them good feedback."
+    }
+   ],
+   "explain": {
+    "beginner": "The agent wrote a function. We run it and see that it breaks.",
+    "interview": "Reflection needs an outside signal: tests, a validator, a tool error. Without one, a model often talks itself into changing right answers."
+   },
+   "takeaway": "Reflect on a real signal such as a failed test, not on a feeling.",
+   "interview": {
+    "q": "When does self-reflection improve an agent?",
+    "a": "When there's reliable external feedback (tests, compilers, validators, environment rewards). Purely self-judged reflection gives small or negative gains."
+   }
+  },
+  {
+   "title": "Turn the failure into a lesson",
+   "code": "tip = {\"TypeError\": \"an index must be a whole number: use //\",\n       \"IndexError\": \"handle the empty list first\"}\ndef reflect(s):\n    return {\"lessons\": [tip[s[\"error\"].split(\": \")[1]]]}\ns = {\"error\": \"mid([1, 2, 3]): TypeError\"}\nprint(reflect(s))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "A sentence for next time, not just \"it failed\"."
+    }
+   ],
+   "explain": {
+    "beginner": "Don't only note that it went wrong. Note what to do next time.",
+    "interview": "In a real agent a model writes the lesson from the code and the error; here a small table stands in. Lessons are kept as text: no weights change."
+   },
+   "takeaway": "Store a short, actionable lesson, not the whole failed attempt.",
+   "interview": {
+    "q": "How is Reflexion different from a plain retry?",
+    "a": "A retry runs the same prompt again. Reflexion adds a written lesson from the failure to memory, so the next attempt starts with better instructions."
+   }
+  },
+  {
+   "title": "Close the loop",
+   "code": "g = StateGraph(S)\nfor n, f in [(\"write\", write), (\"test\", test), (\"reflect\", reflect)]:\n    g.add_node(n, f)\ng.add_edge(START, \"write\"); g.add_edge(\"write\", \"test\")\ndef again(s):\n    return \"reflect\" if s[\"error\"] and len(s[\"lessons\"]) < 3 else END\ng.add_conditional_edges(\"test\", again)\ng.add_edge(\"reflect\", \"write\")\nout = g.compile().invoke({\"lessons\": []})\nprint(\"attempts:\", len(out[\"lessons\"]) + 1)\nprint(out[\"lessons\"])\nprint(repr(out[\"error\"]), \"=> passed\")\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Two lessons, three attempts, then every test passes."
+    }
+   ],
+   "explain": {
+    "beginner": "Write, test, learn, write again. It stops when the tests pass or after three lessons.",
+    "interview": "Always cap the attempts. Lessons that help across tasks can go to a long-term store and be retrieved for similar tasks later."
+   },
+   "takeaway": "Cap the loop, and save useful lessons for the next task.",
+   "interview": {
+    "q": "What limits should a reflection loop have?",
+    "a": "A maximum number of attempts, a cost or time budget, and a stop when the score no longer improves, with the best attempt so far as the result."
+   }
+  }
+ ],
+ "setup": "from typing import TypedDict, Annotated\nimport operator\nfrom langgraph.graph import StateGraph, START, END\ndrafts = {0: \"def mid(a):\\n    return a[len(a) / 2]\", 1: \"def mid(a):\\n    return a[len(a) // 2]\",\n          2: \"def mid(a):\\n    return a[len(a) // 2] if a else None\"}\nclass S(TypedDict):\n    code: str\n    error: str\n    lessons: Annotated[list[str], operator.add]\ndef write(s):\n    return {\"code\": drafts[len(s[\"lessons\"])]}\ndef test(s):\n    ns = {}\n    exec(s[\"code\"], ns)\n    for arg, want in [([1, 2, 3], 2), ([], None)]:\n        try:\n            assert ns[\"mid\"](arg) == want\n        except Exception as e:\n            return {\"error\": f\"mid({arg}): {type(e).__name__}\"}\n    return {\"error\": \"\"}\ndef reflect(s):\n    tip = {\"TypeError\": \"an index must be a whole number: use //\", \"IndexError\": \"handle the empty list first\"}\n    return {\"lessons\": [tip[s[\"error\"].split(\": \")[1]]]}\n"
+}

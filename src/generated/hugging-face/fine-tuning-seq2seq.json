@@ -1,0 +1,253 @@
+{
+ "slug": "fine-tuning-seq2seq",
+ "part": 3,
+ "order": 8,
+ "title": "Fine-tuning a text-to-text model",
+ "summary": "Seq2SeqTrainer evaluates by really generating text, so you can score ROUGE or exact match instead of only the loss.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Source and target",
+   "code": "print(raw[0])\nprint(ds[\"train\"][0][\"labels\"], \"ends with\", tok.eos_token_id)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "The label is the short text, closed with an end token.",
+     "out": "{'src': 'the bus is blue and it is very big', 'tgt': 'big blue bus'}\n[13, 5, 7, 1] ends with 1\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (17)",
+       "v": "['[PAD]', '</s>', '[UNK]', 'red', 'blue', 'green', 'car', 'bus', 'bike', 'the', 'is', 'very', 'big', 'small', 'a', 'and…",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 17",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "330 rows · src, tgt",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "DatasetDict",
+       "v": "{'train': 300, 'test': 30}",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "T5Config",
+       "v": "hidden 48, layers 1",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "T5ForConditionalGeneration · 47,488 params",
+       "v": "T5ForConditionalGeneration( (shared): Embedding(17, 48) (encoder): T5Stack( (embed_tokens): Embedding(17, 48) (block): …",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each example is a pair: a long sentence and the short version we want.",
+    "interview": "The end token teaches the model when to stop. Cut the source and the target with their own max lengths."
+   },
+   "takeaway": "End every target with EOS, or the model never learns to stop.",
+   "interview": {
+    "q": "A fine-tuned summariser never stops writing. What do you check?",
+    "a": "Whether the training targets ended with the EOS token and whether it was masked or truncated away; then the generation settings such as max_new_tokens."
+   }
+  },
+  {
+   "title": "Score generated text",
+   "code": "def exact(p):\n    lab = np.where(p.label_ids == -100, 0, p.label_ids)\n    pre = np.where(p.predictions == -100, 0, p.predictions)\n    a = tok.batch_decode(pre, skip_special_tokens=True)\n    b = tok.batch_decode(lab, skip_special_tokens=True)\n    return {\"exact\": float(np.mean([x == y for x, y in zip(a, b)]))}\nargs = Seq2SeqTrainingArguments(\n    \"/tmp/s2s\", predict_with_generate=True, num_train_epochs=8,\n    per_device_train_batch_size=16, learning_rate=5e-3, report_to=[],\n    disable_tqdm=True, logging_strategy=\"no\", save_strategy=\"no\")\nprint(args.predict_with_generate)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Turn -100 back into padding before decoding, or decode fails.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (17)",
+       "v": "['[PAD]', '</s>', '[UNK]', 'red', 'blue', 'green', 'car', 'bus', 'bike', 'the', 'is', 'very', 'big', 'small', 'a', 'and…",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 17",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "330 rows · src, tgt",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "DatasetDict",
+       "v": "{'train': 300, 'test': 30}",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "T5Config",
+       "v": "hidden 48, layers 1",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "T5ForConditionalGeneration · 47,488 params",
+       "v": "T5ForConditionalGeneration( (shared): Embedding(17, 48) (encoder): T5Stack( (embed_tokens): Embedding(17, 48) (block): …",
+       "ch": true
+      },
+      {
+       "n": "args",
+       "t": "Seq2SeqTrainingArguments",
+       "v": "Seq2SeqTrainingArguments(output_dir='/tmp/s2s', per_device_train_batch_size=16, num_train_epochs=8,…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "To grade writing, let the model write. Then compare its text with ours.",
+    "interview": "Without predict_with_generate, evaluation uses teacher forcing and the numbers look better than real use. Generation makes evaluation slower: use a sample."
+   },
+   "takeaway": "predict_with_generate=True scores real output, not teacher-forced guesses.",
+   "interview": {
+    "q": "Why use predict_with_generate during evaluation?",
+    "a": "It produces text the way inference does, token by token, so metrics such as ROUGE reflect real behaviour; teacher-forced predictions are too optimistic."
+   }
+  },
+  {
+   "title": "Train and try it",
+   "code": "collate = DataCollatorForSeq2Seq(tok, model=model)\ntrainer = Seq2SeqTrainer(\n    model, args, train_dataset=ds[\"train\"], eval_dataset=ds[\"test\"],\n    data_collator=collate, compute_metrics=exact)\ntrainer.train()\nprint(trainer.evaluate(max_length=6)[\"eval_exact\"])\ntext = \"the bus is green and it is very small </s>\"\nx = tok(text, return_tensors=\"pt\")\ny = model.generate(x[\"input_ids\"], max_new_tokens=5)\nprint(tok.decode(y[0], skip_special_tokens=True))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "The long sentence became a three-word summary.",
+     "out": "1.0\nsmall green bus\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (17)",
+       "v": "['[PAD]', '</s>', '[UNK]', 'red', 'blue', 'green', 'car', 'bus', 'bike', 'the', 'is', 'very', 'big', 'small', 'a', 'and…",
+       "ch": true
+      },
+      {
+       "n": "tok",
+       "t": "TokenizersBackend",
+       "v": "vocab 17",
+       "ch": true
+      },
+      {
+       "n": "raw",
+       "t": "Dataset",
+       "v": "330 rows · src, tgt",
+       "ch": true
+      },
+      {
+       "n": "ds",
+       "t": "DatasetDict",
+       "v": "{'train': 300, 'test': 30}",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "T5Config",
+       "v": "hidden 48, layers 1",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "T5ForConditionalGeneration · 47,488 params",
+       "v": "T5ForConditionalGeneration( (shared): Embedding(17, 48) (encoder): T5Stack( (embed_tokens): Embedding(17, 48) (block): …",
+       "ch": true
+      },
+      {
+       "n": "args",
+       "t": "Seq2SeqTrainingArguments",
+       "v": "Seq2SeqTrainingArguments(output_dir='/tmp/s2s', per_device_train_batch_size=16, num_train_epochs=8,…",
+       "ch": true
+      },
+      {
+       "n": "collate",
+       "t": "DataCollatorForSeq2Seq",
+       "v": "DataCollatorForSeq2Seq(tokenizer=TokenizersBackend(name_or_path='', vocab_size=17, model_max_length…",
+       "ch": true
+      },
+      {
+       "n": "trainer",
+       "t": "Seq2SeqTrainer",
+       "v": "transformers.Seq2SeqTrainer",
+       "ch": true
+      },
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the bus is green and it is very small </s>'",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "BatchEncoding",
+       "v": "{'input_ids': [1, 10], 'attention_mask': [1, 10]}",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "Tensor int64 [1, 5]",
+       "v": "[[0, 13, 5, 7, 1]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "After training, the model shortens a sentence it has never seen in that exact form.",
+    "interview": "DataCollatorForSeq2Seq pads labels with -100 and builds decoder inputs from the model. For big models add LoRA with task_type SEQ_2_SEQ_LM."
+   },
+   "takeaway": "Seq2SeqTrainer + DataCollatorForSeq2Seq is the text-to-text recipe.",
+   "interview": {
+    "q": "What does DataCollatorForSeq2Seq do beyond padding inputs?",
+    "a": "It pads labels with -100 so padding doesn't count in the loss, and, given the model, prepares decoder_input_ids by shifting the labels right."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,69 @@
+{
+ "slug": "token-and-position-embeddings",
+ "part": 4,
+ "order": 13,
+ "title": "Telling the transformer where words are",
+ "summary": "Attention treats a sentence as a set. Add an embedding for each position and the same words in another order look different.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Attention can't see order",
+   "code": "emb = layers.Embedding(10, 8)\natt = layers.MultiHeadAttention(2, 4)\ndef sentence(ids):\n    x = emb(np.array([ids]))\n    return ops.convert_to_numpy(ops.mean(att(x, x), axis=1))\na, b = sentence([1, 2, 3]), sentence([3, 2, 1])\nprint(\"same vector:\", np.allclose(a, b, atol=1e-5))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "\"dog bites man\" and \"man bites dog\" come out equal."
+    }
+   ],
+   "explain": {
+    "beginner": "Attention compares every word with every word. It never asks which came first.",
+    "interview": "Self-attention is permutation-equivariant: shuffle the inputs and the outputs are shuffled the same way, so pooling gives the same result."
+   },
+   "takeaway": "Without position information a transformer sees a set of words, not a sentence.",
+   "interview": {
+    "q": "Why do transformers need positional information?",
+    "a": "Self-attention doesn't depend on order. Without position embeddings, sentences with the same words in another order get the same pooled representation."
+   }
+  },
+  {
+   "title": "Add a position vector",
+   "code": "class PositionalEmbedding(layers.Layer):\n    def __init__(self, length, vocab, dim):\n        super().__init__()\n        self.tok = layers.Embedding(vocab, dim)\n        self.pos = layers.Embedding(length, dim)\n    def call(self, ids):\n        n = ops.shape(ids)[-1]\n        return self.tok(ids) + self.pos(ops.arange(n))\nemb = PositionalEmbedding(length=20, vocab=10, dim=8)\nx = ops.convert_to_numpy(emb(np.array([[4, 4, 4]])))[0]\nprint(np.allclose(x[0], x[1]))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "The same word at two places now has two different vectors."
+    }
+   ],
+   "explain": {
+    "beginner": "Give each seat in the sentence its own small vector, and add it to the word sitting there.",
+    "interview": "Learned positions can't go past the trained length. Sinusoidal, rotary (RoPE) and ALiBi schemes handle longer input better."
+   },
+   "takeaway": "Input to a transformer = token embedding + position embedding.",
+   "interview": {
+    "q": "What limits learned position embeddings?",
+    "a": "There's one vector per trained position, so the model can't handle longer sequences than it saw, and rare late positions are poorly trained."
+   }
+  },
+  {
+   "title": "Now order counts",
+   "setup": "class PositionalEmbedding(layers.Layer):\n    def __init__(self, length, vocab, dim):\n        super().__init__()\n        self.tok = layers.Embedding(vocab, dim)\n        self.pos = layers.Embedding(length, dim)\n    def call(self, ids):\n        n = ops.shape(ids)[-1]\n        return self.tok(ids) + self.pos(ops.arange(n))\nemb = PositionalEmbedding(length=20, vocab=10, dim=8)\nx = ops.convert_to_numpy(emb(np.array([[4, 4, 4]])))[0]\nprint(np.allclose(x[0], x[1]))\n",
+   "code": "att = layers.MultiHeadAttention(2, 4)\ndef sentence(ids):\n    x = emb(np.array([ids]))\n    return ops.convert_to_numpy(ops.mean(att(x, x), axis=1))\nprint(\"same vector:\",\n      np.allclose(sentence([1, 2, 3]), sentence([3, 2, 1]), atol=1e-5))\nprint(emb.count_params(), \"=\", 10 * 8, \"token +\", 20 * 8, \"position\")\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "Two orders, two results."
+    }
+   ],
+   "explain": {
+    "beginner": "With seat numbers added, the two sentences are no longer the same.",
+    "interview": "Many tasks need less order than you think: for topic classification the gain is small; for translation, code and generation it's essential."
+   },
+   "takeaway": "With positions added, word order changes the output.",
+   "interview": {
+    "q": "How would you test whether word order matters for your task?",
+    "a": "Train the same model with and without position embeddings, or evaluate on shuffled inputs, and compare the scores."
+   }
+  }
+ ],
+ "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nclass PositionalEmbedding(layers.Layer):\n    def __init__(self, length, vocab, dim):\n        super().__init__()\n        self.tok = layers.Embedding(vocab, dim)\n        self.pos = layers.Embedding(length, dim)\n    def call(self, ids):\n        n = ops.shape(ids)[-1]\n        return self.tok(ids) + self.pos(ops.arange(n))\n"
+}

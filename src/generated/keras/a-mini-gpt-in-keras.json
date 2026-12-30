@@ -1,0 +1,286 @@
+{
+ "slug": "a-mini-gpt-in-keras",
+ "part": 4,
+ "order": 14,
+ "title": "A mini GPT in Keras",
+ "summary": "Stack causal attention, train it to guess the next character, and let it write. Then see what temperature does.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "No peeking at the future",
+   "code": "att = layers.MultiHeadAttention(num_heads=1, key_dim=8)\nx = np.random.rand(1, 4, 8).astype(\"float32\")\n_, s = att(x, x, use_causal_mask=True, return_attention_scores=True)\nprint(ops.convert_to_numpy(s)[0, 0].round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Zeros above the diagonal: each token sees only itself and the past.",
+     "out": "[[1.   0.   0.   0.  ]\n [0.48 0.52 0.   0.  ]\n [0.4  0.35 0.26 0.  ]\n [0.28 0.23 0.22 0.27]]\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the sun is hot. the sea is wide. the cat is on the mat. the sun is on the sea. the sun i…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (15)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'h', 'i', 'm', 'n', 'o', 's', 't', 'u', 'w']",
+       "ch": true
+      },
+      {
+       "n": "stoi",
+       "t": "dict (15)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'h': 6, 'i': 7, 'm': 8, 'n': 9, 'o': 10, 's': 11, 't': 12, 'u': 13, 'w…",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "ndarray int64 [3160]",
+       "v": "[12, 6, 5, 0, 11, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "L",
+       "t": "int",
+       "v": "24",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "int",
+       "v": "15",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray int64 [1045, 24]",
+       "v": "[12, 6, 5, 0, 11, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "ndarray int64 [1045, 24]",
+       "v": "[6, 5, 0, 11, 13, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "att",
+       "t": "Layer MultiHeadAttention",
+       "v": "multi_head_attention",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "ndarray float32 [1, 4, 8]",
+       "v": "[0.5488, 0.7152, 0.6028, 0.5449, 0.4237, 0.6459, …]",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "Tensor float32 [1, 1, 4, 4]",
+       "v": "[1., 0., 0., 0., 0.4832, 0.5168, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "When guessing the next letter, the model mustn't look at it. The mask covers everything to the right.",
+    "interview": "That mask is what makes a decoder-only model. All positions train in parallel, each one predicting its own next token."
+   },
+   "takeaway": "use_causal_mask=True hides future tokens, which makes it a decoder.",
+   "interview": {
+    "q": "What is the difference between a BERT block and a GPT block?",
+    "a": "The architecture is almost the same; GPT adds a causal mask so tokens attend only to earlier positions, which allows left-to-right generation."
+   }
+  },
+  {
+   "title": "Learn to continue",
+   "code": "print(X.shape, \"->\", Y.shape)\nprint(repr(\"\".join(chars[i] for i in X[0][:12])), \"->\",\n      repr(\"\".join(chars[i] for i in Y[0][:12])))\nmodel = gpt()\nh = model.fit(X, Y, epochs=6, batch_size=64, verbose=0).history\nprint([round(v, 2) for v in h[\"loss\"]])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The target is the same text, one step to the left.",
+     "out": "(1045, 24) -> (1045, 24)\n'the sun is h' -> 'he sun is ho'\n[2.01, 0.66, 0.3, 0.17, 0.12, 0.11]\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the sun is hot. the sea is wide. the cat is on the mat. the sun is on the sea. the sun i…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (15)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'h', 'i', 'm', 'n', 'o', 's', 't', 'u', 'w']",
+       "ch": true
+      },
+      {
+       "n": "stoi",
+       "t": "dict (15)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'h': 6, 'i': 7, 'm': 8, 'n': 9, 'o': 10, 's': 11, 't': 12, 'u': 13, 'w…",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "ndarray int64 [3160]",
+       "v": "[12, 6, 5, 0, 11, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "L",
+       "t": "int",
+       "v": "24",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "int",
+       "v": "15",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray int64 [1045, 24]",
+       "v": "[12, 6, 5, 0, 11, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "ndarray int64 [1045, 24]",
+       "v": "[6, 5, 0, 11, 13, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 40,527 params",
+       "v": "8 layers",
+       "ch": true
+      },
+      {
+       "n": "h",
+       "t": "dict (1)",
+       "v": "{'loss': [2.0115065574645996, 0.6627877354621887, 0.2995592951774597, 0.1667080968618393, 0.12102868407964706, 0.105742…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "For every letter, the right answer is simply the next letter.",
+    "interview": "One window of L tokens gives L training examples. Random guessing costs ln(vocabulary size)."
+   },
+   "takeaway": "Language model targets are the inputs shifted by one.",
+   "interview": {
+    "q": "How many training examples does one sequence of length L give a causal language model?",
+    "a": "L, one next-token prediction per position, all computed in a single forward pass thanks to the causal mask."
+   }
+  },
+  {
+   "title": "Write with a temperature",
+   "code": "def write(temp, n=30, start=\"the \"):\n    rng, ids = np.random.default_rng(0), [stoi[c] for c in start]\n    for _ in range(n):\n        z = model(np.array([ids[-L:]]))[0, -1]\n        z = ops.convert_to_numpy(z).astype(\"float64\") / temp\n        p = np.exp(z - z.max())\n        ids.append(int(rng.choice(V, p=p / p.sum())))\n    return \"\".join(chars[i] for i in ids)\nfor t in [0.2, 1.0, 3.0]:\n    print(t, repr(write(t)))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Low: safe and repetitive. High: creative until it breaks.",
+     "out": "0.2 'the sun is on the sea. the sun is '\n1.0 'the sea is wide the cat is on the '\n3.0 'the se amat. th t. ma thde siswun '\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the sun is hot. the sea is wide. the cat is on the mat. the sun is on the sea. the sun i…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (15)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'h', 'i', 'm', 'n', 'o', 's', 't', 'u', 'w']",
+       "ch": true
+      },
+      {
+       "n": "stoi",
+       "t": "dict (15)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'h': 6, 'i': 7, 'm': 8, 'n': 9, 'o': 10, 's': 11, 't': 12, 'u': 13, 'w…",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "ndarray int64 [3160]",
+       "v": "[12, 6, 5, 0, 11, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "L",
+       "t": "int",
+       "v": "24",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "int",
+       "v": "15",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray int64 [1045, 24]",
+       "v": "[12, 6, 5, 0, 11, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "ndarray int64 [1045, 24]",
+       "v": "[6, 5, 0, 11, 13, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Functional · 40,527 params",
+       "v": "8 layers",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "float",
+       "v": "3.",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Low temperature picks the safe letter. High temperature takes risks and starts to stammer.",
+    "interview": "Temperature divides the logits. Combine it with top-k or top-p to cut off the unlikely tail. Real systems cache keys and values rather than running the whole prefix again."
+   },
+   "takeaway": "Temperature divides the logits: low is safe, high is random.",
+   "interview": {
+    "q": "What does temperature do to the output distribution?",
+    "a": "It divides the logits before softmax. Below 1 the distribution sharpens towards the top token; above 1 it flattens and unlikely tokens are picked more often."
+   }
+  }
+ ],
+ "kind": "code"
+}

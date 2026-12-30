@@ -1,0 +1,348 @@
+{
+ "slug": "search-then-ensemble",
+ "part": 5,
+ "order": 6,
+ "title": "Tuning by random search, then ensembling",
+ "summary": "Let the computer try settings, keep a few good and different models, and average them. Cheap ways to gain the last few points.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Try random settings",
+   "code": "search = np.random.default_rng(1)\ntrials = []\nfor i in range(6):\n    hp = dict(units=int(search.choice([8, 32, 96])),\n              lr=float(10 ** search.uniform(-4, -1.5)),\n              drop=float(search.choice([0.0, 0.3])))\n    trials.append((acc(proba(train(**hp), Xv), yv), i, hp))\nfor score, _, hp in sorted(trials, reverse=True)[:3]:\n    print(score, hp[\"units\"], f\"lr={hp['lr']:.4f}\", hp[\"drop\"])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Search the learning rate on a log scale.",
+     "out": "0.81 32 lr=0.0238 0.3\n0.782 8 lr=0.0235 0.0\n0.772 96 lr=0.0022 0.3\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1500, 8]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int32 [1500]",
+       "v": "[1, 0, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "Xt",
+       "t": "ndarray float32 [600, 8]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "yt",
+       "t": "ndarray int32 [600]",
+       "v": "[1, 0, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "Xv",
+       "t": "ndarray float32 [400, 8]",
+       "v": "[0.7883, -1.26, 0.6344, 0.5224, 0.2528, -0.2524, …]",
+       "ch": true
+      },
+      {
+       "n": "yv",
+       "t": "ndarray int32 [400]",
+       "v": "[1, 1, 1, 1, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "Xs",
+       "t": "ndarray float32 [500, 8]",
+       "v": "[0.5838, -1.396, -0.03566, -2.632, 0.7864, -0.4896, …]",
+       "ch": true
+      },
+      {
+       "n": "ys",
+       "t": "ndarray int32 [500]",
+       "v": "[1, 1, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "search",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "trials",
+       "t": "list (6)",
+       "v": "[(0.81, 0, {'units': 32, 'lr': 0.02377711951814864, 'drop': 0.3}), (0.782, 1, {'units': 8, 'lr': 0.023530091600229057, …",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "5",
+       "ch": true
+      },
+      {
+       "n": "hp",
+       "t": "dict (3)",
+       "v": "{'units': 96, 'lr': 0.002214921215604761, 'drop': 0.3}",
+       "ch": true
+      },
+      {
+       "n": "score",
+       "t": "float",
+       "v": "0.772",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Rather than guess the best settings, roll the dice a few times and compare.",
+    "interview": "KerasTuner or Optuna add smarter search (Bayesian, Hyperband) and stop bad trials early. More trials also overfit the validation set, so keep a test set."
+   },
+   "takeaway": "Random search first, with the learning rate sampled on a log scale.",
+   "interview": {
+    "q": "How do you tune hyperparameters for a neural network?",
+    "a": "Define a search space with log scales for rates, run random or Bayesian search with early stopping of bad trials, compare on validation data, and confirm once on a test set."
+   }
+  },
+  {
+   "title": "Average different models",
+   "code": "net = train(96, 0.003, 0.3)\nforest = RandomForestClassifier(200, random_state=0).fit(Xt, yt)\na, b = proba(net, Xs), forest.predict_proba(Xs)[:, 1]\nprint(\"network\", acc(a, ys))\nprint(\"forest \", acc(b, ys))\nprint(\"average\", acc((a + b) / 2, ys))\nprint(\"their errors overlap:\",\n      round(float(np.corrcoef(a - ys, b - ys)[0, 1]), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Models that fail on different rows help each other.",
+     "out": "network 0.818\nforest  0.776\naverage 0.846\ntheir errors overlap: 0.82\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1500, 8]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int32 [1500]",
+       "v": "[1, 0, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "Xt",
+       "t": "ndarray float32 [600, 8]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "yt",
+       "t": "ndarray int32 [600]",
+       "v": "[1, 0, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "Xv",
+       "t": "ndarray float32 [400, 8]",
+       "v": "[0.7883, -1.26, 0.6344, 0.5224, 0.2528, -0.2524, …]",
+       "ch": true
+      },
+      {
+       "n": "yv",
+       "t": "ndarray int32 [400]",
+       "v": "[1, 1, 1, 1, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "Xs",
+       "t": "ndarray float32 [500, 8]",
+       "v": "[0.5838, -1.396, -0.03566, -2.632, 0.7864, -0.4896, …]",
+       "ch": true
+      },
+      {
+       "n": "ys",
+       "t": "ndarray int32 [500]",
+       "v": "[1, 1, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "net",
+       "t": "Sequential · 10,273 params",
+       "v": "4 layers",
+       "ch": true
+      },
+      {
+       "n": "forest",
+       "t": "RandomForestClassifier",
+       "v": "RandomForestClassifier(n_estimators=200, random_state=0)",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "ndarray float32 [500]",
+       "v": "[0.2276, 0.6939, 0.137, 0.3904, 0.5385, 0.769, …]",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "ndarray float64 [500]",
+       "v": "[0.73, 0.755, 0.095, 0.395, 0.565, 0.4, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Ask two different experts and take the middle. Their mistakes partly cancel.",
+    "interview": "Diversity matters more than the single best score: mix model families. Learn the weights on validation data, never on test data."
+   },
+   "takeaway": "Ensembles win when the models make different mistakes.",
+   "interview": {
+    "q": "Why is an ensemble of a neural net and boosted trees often better than two neural nets?",
+    "a": "Their errors are less correlated because they learn in different ways, so averaging cancels more error than with two similar models."
+   }
+  },
+  {
+   "title": "Is it worth the cost?",
+   "code": "rows = [(\"one network\", 1, 5), (\"network + forest\", 2, 13),\n        (\"ten networks\", 10, 50)]\nfor name, models, ms in rows:\n    fits = \"ok\" if ms <= 20 else \"too slow\"\n    print(f\"{name:18}{models:3} models {ms:3} ms  {fits}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Example numbers with a 20 ms limit. Distil if you must have ten.",
+     "out": "one network         1 models   5 ms  ok\nnetwork + forest    2 models  13 ms  ok\nten networks       10 models  50 ms  too slow\n",
+     "vars": [
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float32 [1500, 8]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int32 [1500]",
+       "v": "[1, 0, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "Xt",
+       "t": "ndarray float32 [600, 8]",
+       "v": "[0.1257, -0.1321, 0.6404, 0.1049, -0.5357, 0.3616, …]",
+       "ch": true
+      },
+      {
+       "n": "yt",
+       "t": "ndarray int32 [600]",
+       "v": "[1, 0, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "Xv",
+       "t": "ndarray float32 [400, 8]",
+       "v": "[0.7883, -1.26, 0.6344, 0.5224, 0.2528, -0.2524, …]",
+       "ch": true
+      },
+      {
+       "n": "yv",
+       "t": "ndarray int32 [400]",
+       "v": "[1, 1, 1, 1, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "Xs",
+       "t": "ndarray float32 [500, 8]",
+       "v": "[0.5838, -1.396, -0.03566, -2.632, 0.7864, -0.4896, …]",
+       "ch": true
+      },
+      {
+       "n": "ys",
+       "t": "ndarray int32 [500]",
+       "v": "[1, 1, 0, 0, 0, 1, …]",
+       "ch": true
+      },
+      {
+       "n": "rows",
+       "t": "list (3)",
+       "v": "[('one network', 1, 5), ('network + forest', 2, 13), ('ten networks', 10, 50)]",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'ten networks'",
+       "ch": true
+      },
+      {
+       "n": "models",
+       "t": "int",
+       "v": "10",
+       "ch": true
+      },
+      {
+       "n": "ms",
+       "t": "int",
+       "v": "50",
+       "ch": true
+      },
+      {
+       "n": "fits",
+       "t": "str",
+       "v": "'too slow'",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Ten models are ten times the work for each answer. Decide whether the small gain is worth it.",
+    "interview": "To keep most of the gain, distil the ensemble into one model, or average weights (SWA, EMA) instead of predictions."
+   },
+   "takeaway": "Weigh the gain of an ensemble against its latency and upkeep.",
+   "interview": {
+    "q": "How do you get ensemble quality at single-model cost?",
+    "a": "Distil the ensemble into one student model, or average weights along training (SWA or EMA) so that only one network runs at inference."
+   }
+  }
+ ],
+ "kind": "code"
+}

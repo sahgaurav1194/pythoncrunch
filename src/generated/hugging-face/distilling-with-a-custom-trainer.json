@@ -1,0 +1,207 @@
+{
+ "slug": "distilling-with-a-custom-trainer",
+ "part": 6,
+ "order": 1,
+ "title": "Distillation with a custom Trainer",
+ "summary": "A small student learns from a big teacher's full probabilities, not only the right answer. Override compute_loss and Trainer does the rest.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Soft answers say more",
+   "code": "logits = torch.tensor([6.0, 3.0, -2.0])\nfor T in [1, 2, 4]:\n    print(T, F.softmax(logits / T, -1).numpy().round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "A higher temperature shows what the teacher finds similar.",
+     "out": "1 [0.95 0.05 0.  ]\n2 [0.81 0.18 0.01]\n4 [0.62 0.29 0.08]\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "Generator",
+       "v": "torch.Generator",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [600, 8]",
+       "v": "[4, 39, 13, 0, 3, 19, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [600]",
+       "v": "[2, 1, 2, 0, 2, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "DatasetDict",
+       "v": "{'train': 450, 'test': 150}",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [3]",
+       "v": "[6., 3., -2.]",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "4",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "\"It's a cat, but it looks a bit like a fox\" teaches more than just \"cat\".",
+    "interview": "Those small probabilities are called dark knowledge. The KL term is multiplied by T² so its gradients stay the same size as T changes."
+   },
+   "takeaway": "Temperature softens the teacher's output so the student sees the runner-up classes.",
+   "interview": {
+    "q": "Why use a temperature in knowledge distillation?",
+    "a": "It flattens the teacher's distribution, so relative probabilities of wrong classes become visible and give the student more information than hard labels."
+   }
+  },
+  {
+   "title": "Override compute_loss",
+   "code": "class Distiller(Trainer):\n    def __init__(self, *a, teacher=None, T=2.0, alpha=0.5, **kw):\n        super().__init__(*a, **kw)\n        self.teacher, self.T, self.alpha = teacher.eval(), T, alpha\n    def compute_loss(self, model, inputs, return_outputs=False, **kw):\n        out = model(**inputs)\n        with torch.no_grad():\n            t = self.teacher(**inputs).logits\n        kd = F.kl_div(F.log_softmax(out.logits / self.T, -1),\n                      F.softmax(t / self.T, -1), reduction=\"batchmean\")\n        loss = self.alpha * out.loss + (1 - self.alpha) * self.T**2 * kd\n        return (loss, out) if return_outputs else loss\nprint(Distiller.__mro__[1].__name__, \"with a new loss\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "Two parts: match the true label, and match the teacher.",
+     "out": "Trainer with a new loss\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "Generator",
+       "v": "torch.Generator",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [600, 8]",
+       "v": "[4, 39, 13, 0, 3, 19, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [600]",
+       "v": "[2, 1, 2, 0, 2, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "DatasetDict",
+       "v": "{'train': 450, 'test': 150}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The student is graded twice: once against the real answer, once against the teacher's opinion.",
+    "interview": "compute_loss is the usual Trainer hook for custom losses (class weights, focal loss, distillation). The teacher runs without gradients."
+   },
+   "takeaway": "Distillation loss = α × label loss + (1-α) × T² × KL to the teacher.",
+   "interview": {
+    "q": "How do you use a custom loss with the Hugging Face Trainer?",
+    "a": "Subclass Trainer and override compute_loss(model, inputs, return_outputs), returning the loss, and the outputs when asked; the training loop stays the same."
+   }
+  },
+  {
+   "title": "Teacher, then student",
+   "code": "set_seed(0)\nteacher = net(2, 64)\nTrainer(teacher, args(12), train_dataset=data[\"train\"]).train()\nstudent = net(1, 32)\nDistiller(student, args(12, 5e-3), train_dataset=data[\"train\"],\n          teacher=teacher).train()\nn = [m.num_parameters() for m in (teacher, student)]\nprint(\"teacher\", acc(teacher), \"student\", acc(student))\nprint(f\"student has {n[1] / n[0]:.0%} of the weights\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Always compare with the same student trained on labels only.",
+     "out": "teacher 0.92 student 0.89\nstudent has 15% of the weights\n",
+     "vars": [
+      {
+       "n": "g",
+       "t": "Generator",
+       "v": "torch.Generator",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [600, 8]",
+       "v": "[4, 39, 13, 0, 3, 19, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [600]",
+       "v": "[2, 1, 2, 0, 2, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "DatasetDict",
+       "v": "{'train': 450, 'test': 150}",
+       "ch": true
+      },
+      {
+       "n": "teacher",
+       "t": "BertForSequenceClassification · 75,139 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(40, 64, pa…",
+       "ch": true
+      },
+      {
+       "n": "student",
+       "t": "BertForSequenceClassification · 11,619 params",
+       "v": "BertForSequenceClassification( (bert): BertModel( (embeddings): BertEmbeddings( (word_embeddings): Embedding(40, 32, pa…",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "list (2)",
+       "v": "[75139, 11619]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The student is much smaller and learns from the big one's answers.",
+    "interview": "DistilBERT kept about 97% of BERT's score on GLUE with 40% fewer parameters. Start the student from some of the teacher's layers when the shapes match."
+   },
+   "takeaway": "Judge a student against the same small model trained without a teacher.",
+   "interview": {
+    "q": "How do you know distillation helped?",
+    "a": "Train the same small architecture on the hard labels only and compare. If the distilled student isn't better, the teacher added nothing."
+   }
+  }
+ ],
+ "kind": "code"
+}

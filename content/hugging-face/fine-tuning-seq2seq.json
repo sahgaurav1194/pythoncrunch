@@ -1,0 +1,69 @@
+{
+ "slug": "fine-tuning-seq2seq",
+ "part": 3,
+ "order": 8,
+ "title": "Fine-tuning a text-to-text model",
+ "summary": "Seq2SeqTrainer evaluates by really generating text, so you can score ROUGE or exact match instead of only the loss.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Source and target",
+   "code": "print(raw[0])\nprint(ds[\"train\"][0][\"labels\"], \"ends with\", tok.eos_token_id)\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "The label is the short text, closed with an end token."
+    }
+   ],
+   "explain": {
+    "beginner": "Each example is a pair: a long sentence and the short version we want.",
+    "interview": "The end token teaches the model when to stop. Cut the source and the target with their own max lengths."
+   },
+   "takeaway": "End every target with EOS, or the model never learns to stop.",
+   "interview": {
+    "q": "A fine-tuned summariser never stops writing. What do you check?",
+    "a": "Whether the training targets ended with the EOS token and whether it was masked or truncated away; then the generation settings such as max_new_tokens."
+   }
+  },
+  {
+   "title": "Score generated text",
+   "code": "def exact(p):\n    lab = np.where(p.label_ids == -100, 0, p.label_ids)\n    pre = np.where(p.predictions == -100, 0, p.predictions)\n    a = tok.batch_decode(pre, skip_special_tokens=True)\n    b = tok.batch_decode(lab, skip_special_tokens=True)\n    return {\"exact\": float(np.mean([x == y for x, y in zip(a, b)]))}\nargs = Seq2SeqTrainingArguments(\n    \"/tmp/s2s\", predict_with_generate=True, num_train_epochs=8,\n    per_device_train_batch_size=16, learning_rate=5e-3, report_to=[],\n    disable_tqdm=True, logging_strategy=\"no\", save_strategy=\"no\")\nprint(args.predict_with_generate)\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Turn -100 back into padding before decoding, or decode fails."
+    }
+   ],
+   "explain": {
+    "beginner": "To grade writing, let the model write. Then compare its text with ours.",
+    "interview": "Without predict_with_generate, evaluation uses teacher forcing and the numbers look better than real use. Generation makes evaluation slower: use a sample."
+   },
+   "takeaway": "predict_with_generate=True scores real output, not teacher-forced guesses.",
+   "interview": {
+    "q": "Why use predict_with_generate during evaluation?",
+    "a": "It produces text the way inference does, token by token, so metrics such as ROUGE reflect real behaviour; teacher-forced predictions are too optimistic."
+   }
+  },
+  {
+   "title": "Train and try it",
+   "setup": "def exact(p):\n    lab = np.where(p.label_ids == -100, 0, p.label_ids)\n    pre = np.where(p.predictions == -100, 0, p.predictions)\n    a = tok.batch_decode(pre, skip_special_tokens=True)\n    b = tok.batch_decode(lab, skip_special_tokens=True)\n    return {\"exact\": float(np.mean([x == y for x, y in zip(a, b)]))}\nargs = Seq2SeqTrainingArguments(\n    \"/tmp/s2s\", predict_with_generate=True, num_train_epochs=8,\n    per_device_train_batch_size=16, learning_rate=5e-3, report_to=[],\n    disable_tqdm=True, logging_strategy=\"no\", save_strategy=\"no\")\nprint(args.predict_with_generate)\n",
+   "code": "collate = DataCollatorForSeq2Seq(tok, model=model)\ntrainer = Seq2SeqTrainer(\n    model, args, train_dataset=ds[\"train\"], eval_dataset=ds[\"test\"],\n    data_collator=collate, compute_metrics=exact)\ntrainer.train()\nprint(trainer.evaluate(max_length=6)[\"eval_exact\"])\ntext = \"the bus is green and it is very small </s>\"\nx = tok(text, return_tensors=\"pt\")\ny = model.generate(x[\"input_ids\"], max_new_tokens=5)\nprint(tok.decode(y[0], skip_special_tokens=True))\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "The long sentence became a three-word summary."
+    }
+   ],
+   "explain": {
+    "beginner": "After training, the model shortens a sentence it has never seen in that exact form.",
+    "interview": "DataCollatorForSeq2Seq pads labels with -100 and builds decoder inputs from the model. For big models add LoRA with task_type SEQ_2_SEQ_LM."
+   },
+   "takeaway": "Seq2SeqTrainer + DataCollatorForSeq2Seq is the text-to-text recipe.",
+   "interview": {
+    "q": "What does DataCollatorForSeq2Seq do beyond padding inputs?",
+    "a": "It pads labels with -100 so padding doesn't count in the loss, and, given the model, prepares decoder_input_ids by shifting the labels right."
+   }
+  }
+ ],
+ "setup": "import numpy as np, torch, random\nfrom datasets import Dataset\nfrom transformers import (T5Config, T5ForConditionalGeneration, Seq2SeqTrainer, PreTrainedTokenizerFast,\n                          Seq2SeqTrainingArguments, DataCollatorForSeq2Seq, set_seed)\nfrom tokenizers import Tokenizer, models, pre_tokenizers\nfrom transformers.trainer_callback import PrinterCallback\nPrinterCallback.on_log = lambda *a, **k: None\nset_seed(0); random.seed(0)\nwords = \"[PAD] </s> [UNK] red blue green car bus bike the is very big small a and it\".split()\n_t = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\", eos_token=\"</s>\")\ndef row():\n    c, t, s = random.choice(words[3:6]), random.choice(words[6:9]), random.choice([\"big\", \"small\"])\n    return {\"src\": f\"the {t} is {c} and it is very {s}\", \"tgt\": f\"{s} {c} {t}\"}\ndef encode(b):\n    out = tok([s + \" </s>\" for s in b[\"src\"]])\n    return {\"input_ids\": out[\"input_ids\"], \"attention_mask\": out[\"attention_mask\"],\n            \"labels\": tok([s + \" </s>\" for s in b[\"tgt\"]])[\"input_ids\"]}\nraw = Dataset.from_list([row() for _ in range(330)])\nds = raw.map(encode, batched=True, remove_columns=[\"src\", \"tgt\"]).train_test_split(test_size=30, seed=0)\ncfg = T5Config(vocab_size=len(words), d_model=48, d_ff=96, d_kv=12, num_layers=1, num_heads=4, dropout_rate=0.0,\n               decoder_start_token_id=0, pad_token_id=0, eos_token_id=1)\nmodel = T5ForConditionalGeneration(cfg)\ndef exact(p):\n    lab = np.where(p.label_ids == -100, 0, p.label_ids)\n    pre = np.where(p.predictions == -100, 0, p.predictions)\n    a = tok.batch_decode(pre, skip_special_tokens=True); b = tok.batch_decode(lab, skip_special_tokens=True)\n    return {\"exact\": float(np.mean([x == y for x, y in zip(a, b)]))}\n"
+}

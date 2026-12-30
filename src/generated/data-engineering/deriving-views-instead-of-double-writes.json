@@ -1,0 +1,366 @@
+{
+ "slug": "deriving-views-instead-of-double-writes",
+ "part": 10,
+ "order": 6,
+ "title": "Don't write twice, derive",
+ "summary": "Writing to the database, the cache and the search index from your code goes wrong sooner or later. Write once and derive the rest.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Two writes, two orders",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Asha: x = A",
+      "x": 233,
+      "y": 90.0,
+      "tone": "yellow",
+      "w": 190
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Ben: x = B",
+      "x": 487,
+      "y": 90.0,
+      "tone": "peach",
+      "w": 190
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Database: A then B",
+      "sub": "x = B",
+      "x": 213,
+      "y": 240.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Search: B then A",
+      "sub": "x = A",
+      "x": 507,
+      "y": 240.0,
+      "tone": "red",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "d",
+      "id": "a>d"
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "s",
+      "id": "a>s"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "d",
+      "id": "b>d"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "s",
+      "id": "b>s"
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 360,
+      "y": 330,
+      "text": "They will never agree again, and nobody gets an error"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two people change the same thing at the same moment.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "The database sees A first, the search index sees B first.",
+     "hot": [
+      "d",
+      "s"
+     ]
+    },
+    {
+     "say": "Now they differ for good, and no error was raised.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You phone two friends with the news. If two people phone at the same time, each friend may hear it in another order.",
+    "interview": "Dual writes also fail halfway: the database write works and the index write times out. Neither retry nor try/except solves the order problem."
+   },
+   "takeaway": "Dual writes from application code drift apart silently.",
+   "interview": {
+    "q": "What is the dual-write problem?",
+    "a": "Application code writes the same change to two systems without a common transaction. Races or partial failure leave them permanently inconsistent, usually without an error."
+   }
+  },
+  {
+   "title": "One writes, the others follow",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "App",
+      "x": 136,
+      "y": 100.0,
+      "tone": "yellow",
+      "w": 160
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Database",
+      "x": 360,
+      "y": 100.0,
+      "tone": "blue",
+      "w": 160
+     },
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Change log",
+      "x": 584,
+      "y": 100.0,
+      "tone": "lav",
+      "w": 160
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "d",
+      "id": "a>d"
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "l",
+      "id": "d>l"
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Cache",
+      "x": 106,
+      "y": 250.0,
+      "tone": "sage",
+      "w": 190
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Search index",
+      "x": 360,
+      "y": 250.0,
+      "tone": "sage",
+      "w": 190
+     },
+     {
+      "id": "w",
+      "type": "box",
+      "label": "Warehouse",
+      "x": 614,
+      "y": 250.0,
+      "tone": "sage",
+      "w": 190
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "c",
+      "id": "l>c"
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "s",
+      "id": "l>s"
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "w",
+      "id": "l>w"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The app writes only to the database.",
+     "hot": [
+      "a",
+      "d",
+      "a>d"
+     ]
+    },
+    {
+     "say": "Every change comes out as an ordered log.",
+     "hot": [
+      "l",
+      "d>l"
+     ]
+    },
+    {
+     "say": "All others follow the log in the same order.",
+     "hot": [
+      "l>c",
+      "l>s",
+      "l>w"
+     ]
+    },
+    {
+     "say": "They're a little behind, but they end up the same.",
+     "hot": [
+      "c",
+      "s",
+      "w"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One person writes the diary and all the others copy from it, page by page.",
+    "interview": "Change data capture or the outbox pattern. The log decides the order; the consumers must be idempotent. Expect a short delay: a user may not find their own change yet."
+   },
+   "takeaway": "One system decides the order; the others follow its change log.",
+   "interview": {
+    "q": "How do you keep a search index in sync with a database?",
+    "a": "Write only to the database, capture changes from its log (CDC) or an outbox table, and apply them in order and idempotently to the index."
+   }
+  },
+  {
+   "title": "A new view beside the old one",
+   "scene": {
+    "els": [
+     {
+      "id": "l",
+      "type": "box",
+      "label": "Log",
+      "x": 360,
+      "y": 90.0,
+      "tone": "lav",
+      "w": 180
+     },
+     {
+      "id": "o",
+      "type": "box",
+      "label": "Old view",
+      "x": 213,
+      "y": 210.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "n",
+      "type": "box",
+      "label": "New view",
+      "sub": "built from the start",
+      "x": 507,
+      "y": 210.0,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "id": "u",
+      "type": "box",
+      "label": "90% of users",
+      "x": 213,
+      "y": 330.0,
+      "tone": "blue",
+      "w": 230
+     },
+     {
+      "id": "v",
+      "type": "box",
+      "label": "10% try the new one",
+      "x": 507,
+      "y": 330.0,
+      "tone": "sage",
+      "w": 230
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "o",
+      "id": "l>o"
+     },
+     {
+      "type": "edge",
+      "from": "l",
+      "to": "n",
+      "id": "l>n"
+     },
+     {
+      "type": "edge",
+      "from": "o",
+      "to": "u",
+      "id": "o>u"
+     },
+     {
+      "type": "edge",
+      "from": "n",
+      "to": "v",
+      "id": "n>v"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "You want to change the structure of the index.",
+     "hot": [
+      "o"
+     ]
+    },
+    {
+     "say": "Build a new one from the log, next to the old one.",
+     "hot": [
+      "n",
+      "l>n"
+     ]
+    },
+    {
+     "say": "Send a few users to it and compare.",
+     "hot": [
+      "v",
+      "u"
+     ]
+    },
+    {
+     "say": "Fine? Move everyone and delete the old one. Not fine? Go back.",
+     "hot": [
+      "n",
+      "o"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Build the new shop next door, let some customers try it, and then move.",
+    "interview": "Every step can be undone, unlike a migration in place. You need enough log (or a compacted topic plus snapshot) and code that can process both history and live data."
+   },
+   "takeaway": "Change a derived view by building a second one from the log, then switch.",
+   "interview": {
+    "q": "How would you migrate a derived dataset without downtime?",
+    "a": "Run the new version of the job from the start of the log into a new table, let it catch up, compare results, shift reads gradually, and keep the old one until you're sure."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

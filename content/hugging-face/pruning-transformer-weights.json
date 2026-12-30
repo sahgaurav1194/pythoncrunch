@@ -1,0 +1,72 @@
+{
+ "slug": "pruning-transformer-weights",
+ "part": 6,
+ "order": 4,
+ "title": "Pruning: removing weights that don't matter",
+ "summary": "Many weights are near zero. Pruning sets them to zero, but you only gain speed if the hardware or the format can skip the zeros.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Drop the smallest weights",
+   "code": "net = fresh()\nprint(\"full\", acc(net))\nfor amount in [0.5, 0.9, 0.99]:\n    m = fresh()\n    prune.l1_unstructured(m[0], \"weight\", amount=amount)\n    print(f\"{amount:.0%} zeros ->\", acc(m))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Losing half costs almost nothing. From 90% on it hurts."
+    }
+   ],
+   "explain": {
+    "beginner": "We remove the smallest numbers first, because they change the result the least.",
+    "interview": "This is magnitude pruning. l1_unstructured keeps the original weight plus a mask; prune.remove makes it permanent."
+   },
+   "takeaway": "Magnitude pruning zeroes the weights with the smallest absolute value.",
+   "interview": {
+    "q": "What is magnitude pruning?",
+    "a": "Setting the weights with the smallest absolute values to zero, on the idea that they add least to the output, often step by step with fine-tuning in between."
+   }
+  },
+  {
+   "title": "Prune a little, train a little",
+   "code": "m = fresh()\nprune.l1_unstructured(m[0], \"weight\", amount=0.97)\nprint(\"pruned\", acc(m))\ntrain(m, 100)\nprint(\"after more training\", acc(m))\nprint(round((m[0].weight == 0).float().mean().item(), 2), \"still zero\")\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "The survivors learn to do the work of the missing ones."
+    }
+   ],
+   "explain": {
+    "beginner": "After cutting, let the model practise again. The weights that remain adjust.",
+    "interview": "Gradual schedules (cubic, from 0 to the target) beat one big cut. For fine-tuned models, movement pruning looks at whether a weight moves away from zero, not at its size."
+   },
+   "takeaway": "Prune gradually and fine-tune between cuts.",
+   "interview": {
+    "q": "Why is movement pruning better than magnitude pruning for transfer learning?",
+    "a": "In a pretrained model large weights reflect pretraining, not your task. Movement pruning keeps weights that grow during fine-tuning, so it follows what the task needs."
+   }
+  },
+  {
+   "title": "Zeros don't make it faster by themselves",
+   "code": "dense = torch.randn(256, 256)\nsparse = dense * (torch.rand(256, 256) > 0.9)\nprint(dense.numel(), sparse.numel())\nsmall = dense[:, dense.abs().sum(0).topk(64).indices]\nprint(small.shape)\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "A normal tensor stores the zeros too: same size, same work."
+    },
+    {
+     "to": 5,
+     "say": "Removing whole columns gives a truly smaller matrix."
+    }
+   ],
+   "explain": {
+    "beginner": "A zero still takes a seat. You only save space when you remove the whole row of seats.",
+    "interview": "Unstructured sparsity needs sparse formats or special kernels. Structured pruning removes heads, neurons or layers and speeds up any hardware, at a higher cost in quality."
+   },
+   "takeaway": "Unstructured pruning saves little without sparse kernels; structured pruning does.",
+   "interview": {
+    "q": "Your model is 90% zeros but not faster. Why?",
+    "a": "Dense kernels multiply zeros like any other number. You need sparse storage and kernels, or structured pruning that removes whole heads, neurons or layers."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\nfrom torch.nn.utils import prune\ntorch.manual_seed(0)\nX = torch.randn(800, 20); true = torch.zeros(20); true[:4] = torch.tensor([2., -1.5, 1., .8])\nY = (X @ true > 0).long()\ndef train(m, steps=200):\n    opt = torch.optim.Adam(m.parameters(), lr=0.01)\n    for _ in range(steps):\n        loss = nn.functional.cross_entropy(m(X[:600]), Y[:600]); opt.zero_grad(); loss.backward(); opt.step()\ndef acc(m):\n    return round((m(X[600:]).argmax(-1) == Y[600:]).float().mean().item(), 2)\ndef fresh():\n    torch.manual_seed(1); m = nn.Sequential(nn.Linear(20, 64), nn.ReLU(), nn.Linear(64, 2)); train(m); return m\n"
+}

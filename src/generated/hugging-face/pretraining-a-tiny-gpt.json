@@ -1,0 +1,290 @@
+{
+ "slug": "pretraining-a-tiny-gpt",
+ "part": 7,
+ "order": 1,
+ "title": "Pretraining a tiny GPT from zero",
+ "summary": "from_config gives an untrained model; from_pretrained gives a trained one. Here we start from random weights and watch it learn a small language.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "An empty model",
+   "code": "set_seed(0)\nmodel = AutoModelForCausalLM.from_config(cfg)\nx = batch(8)\nloss = model(x, labels=x).loss.item()\nprint(round(loss, 2), \"vs log(vocab) =\", round(math.log(len(words)), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Random weights guess about evenly over all 12 words.",
+     "out": "2.56 vs log(vocab) = 2.48\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (12)",
+       "v": "['<eos>', 'the', 'a', 'cat', 'dog', 'bird', 'sees', 'likes', 'chases', 'small', 'big', 'happy']",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "dict (12)",
+       "v": "{'<eos>': 0, 'the': 1, 'a': 2, 'cat': 3, 'dog': 4, 'bird': 5, 'sees': 6, 'likes': 7, 'chases': 8, 'small': 9, 'big': 10…",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "GPT2Config",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 58,752 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(12, 48) (wpe): Embedding(32, 48) (drop): Dropout(p=0, inpla…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [8, 16]",
+       "v": "[2, 10, 3, 7, 2, 10, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "float",
+       "v": "2.555",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A brand-new model knows nothing, so every word looks equally likely.",
+    "interview": "The start loss should be close to ln(vocab size). Much higher means bad initialisation or a data bug. Check it before you pay for a long run."
+   },
+   "takeaway": "A fresh language model should start near loss = ln(vocab size).",
+   "interview": {
+    "q": "What loss do you expect from an untrained language model?",
+    "a": "About the natural log of the vocabulary size, because it predicts nearly uniformly; a very different value points to a bug."
+   }
+  },
+  {
+   "title": "Train on next-token prediction",
+   "code": "opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=0.1)\nsteps, warm = 300, 30\nfor s in range(steps + 1):\n    lr = 3e-3 * min(1, (s + 1) / warm) * (1 - s / (steps + 1))\n    opt.param_groups[0][\"lr\"] = lr\n    x = batch(32)\n    loss = model(x, labels=x).loss\n    opt.zero_grad(); loss.backward()\n    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n    opt.step()\n    if s % 100 == 0:\n        print(s, *(round(v.item(), 2) for v in (loss, loss.exp())))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Step, loss, perplexity: how many words it still hesitates between.",
+     "out": "0 2.55 12.81\n100 0.88 2.42\n200 0.88 2.4\n300 0.88 2.4\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (12)",
+       "v": "['<eos>', 'the', 'a', 'cat', 'dog', 'bird', 'sees', 'likes', 'chases', 'small', 'big', 'happy']",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "dict (12)",
+       "v": "{'<eos>': 0, 'the': 1, 'a': 2, 'cat': 3, 'dog': 4, 'bird': 5, 'sees': 6, 'likes': 7, 'chases': 8, 'small': 9, 'big': 10…",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "GPT2Config",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 58,752 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(12, 48) (wpe): Embedding(32, 48) (drop): Dropout(p=0, inpla…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [32, 16]",
+       "v": "[2, 10, 5, 7, 2, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.876",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=9.967e-06",
+       "ch": true
+      },
+      {
+       "n": "steps",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      },
+      {
+       "n": "warm",
+       "t": "int",
+       "v": "30",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "9.967e-06",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "It sees sentences and guesses the next word, over and over. The guesses get better.",
+    "interview": "Warm-up, decay, clipping and weight decay are the standard kit. Perplexity = exp(loss). The loss can't reach 0 here: the word choice in our language is random."
+   },
+   "takeaway": "Perplexity = exp(loss): the number of equally likely next tokens.",
+   "interview": {
+    "q": "What is perplexity?",
+    "a": "The exponential of the average cross-entropy per token. A perplexity of 10 means the model is as unsure as if it chose evenly among 10 tokens; lower is better."
+   }
+  },
+  {
+   "title": "Let it write",
+   "code": "set_seed(1)\nstart = torch.tensor([[V[\"the\"]]])\nout = model.generate(start, attention_mask=torch.ones_like(start),\n                     do_sample=True, max_new_tokens=7, pad_token_id=0)\nprint(\" \".join(words[i] for i in out[0].tolist()))\nfloor = (math.log(2) + 2 * math.log(3)) * 2 + math.log(3)\nprint(\"lowest possible loss is about\", round(floor / 8, 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Correct grammar, learned only from examples.",
+     "out": "the happy cat likes the happy cat <eos>\nlowest possible loss is about 0.86\n",
+     "vars": [
+      {
+       "n": "words",
+       "t": "list (12)",
+       "v": "['<eos>', 'the', 'a', 'cat', 'dog', 'bird', 'sees', 'likes', 'chases', 'small', 'big', 'happy']",
+       "ch": true
+      },
+      {
+       "n": "V",
+       "t": "dict (12)",
+       "v": "{'<eos>': 0, 'the': 1, 'a': 2, 'cat': 3, 'dog': 4, 'bird': 5, 'sees': 6, 'likes': 7, 'chases': 8, 'small': 9, 'big': 10…",
+       "ch": true
+      },
+      {
+       "n": "cfg",
+       "t": "GPT2Config",
+       "v": "hidden 48, layers 2",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 58,752 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(12, 48) (wpe): Embedding(32, 48) (drop): Dropout(p=0, inpla…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [32, 16]",
+       "v": "[1, 10, 5, 8, 1, 9, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.876",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "AdamW",
+       "v": "lr=9.967e-06",
+       "ch": true
+      },
+      {
+       "n": "steps",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      },
+      {
+       "n": "warm",
+       "t": "int",
+       "v": "30",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "int",
+       "v": "300",
+       "ch": true
+      },
+      {
+       "n": "lr",
+       "t": "float",
+       "v": "9.967e-06",
+       "ch": true
+      },
+      {
+       "n": "start",
+       "t": "Tensor int64 [1, 1]",
+       "v": "[[1]]",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Tensor int64 [1, 8]",
+       "v": "[[1, 11, 3, 7, 1, 11, 3, 0]]",
+       "ch": true
+      },
+      {
+       "n": "floor",
+       "t": "float",
+       "v": "6.879",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Nobody told it the rules. It picked up the word order from the examples.",
+    "interview": "Knowing the floor tells you when to stop. With real text you don't know it, so compare with a baseline and watch held-out loss."
+   },
+   "takeaway": "Compare the loss with a floor or a baseline, not with zero.",
+   "interview": {
+    "q": "How do you know a pretraining run is healthy?",
+    "a": "The loss starts near ln(vocab), falls smoothly, held-out loss follows the training loss, gradient norms stay stable, and samples improve."
+   }
+  }
+ ],
+ "kind": "code"
+}

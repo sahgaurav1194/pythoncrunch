@@ -1,0 +1,68 @@
+{
+ "slug": "encoder-decoder-t5-and-bart",
+ "part": 2,
+ "order": 7,
+ "title": "Encoder-decoder models: T5 and BART",
+ "summary": "Seq2seq models read with an encoder and write with a decoder. They suit tasks that turn one text into another.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Two stacks, one model",
+   "code": "enc = model.get_encoder()(x).last_hidden_state\nprint(\"encoder\", enc.shape)\nout = model(input_ids=x, decoder_input_ids=torch.tensor([[0, 7, 8]]))\nprint(\"decoder\", out.logits.shape)\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "9 source tokens in, scores for 3 target positions out."
+    }
+   ],
+   "explain": {
+    "beginner": "One half reads your text, the other half writes the answer.",
+    "interview": "Encoder self-attention sees both directions; decoder self-attention is causal and adds cross-attention to the encoder output."
+   },
+   "takeaway": "Encoder: reads in both directions. Decoder: writes left to right.",
+   "interview": {
+    "q": "Which tasks suit encoder-decoder models?",
+    "a": "Tasks that transform one text into another of different length: translation, summarisation, rewriting, and structured output from text."
+   }
+  },
+  {
+   "title": "The encoder runs only once",
+   "code": "calls = {\"enc\": 0, \"dec\": 0}\nmodel.encoder.register_forward_hook(\n    lambda *a: calls.update(enc=calls[\"enc\"] + 1))\nmodel.decoder.register_forward_hook(\n    lambda *a: calls.update(dec=calls[\"dec\"] + 1))\nmodel.generate(x, max_new_tokens=6, min_new_tokens=6)\nprint(calls)\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "The source is read once, then reused for every new token."
+    }
+   ],
+   "explain": {
+    "beginner": "The text is read a single time. After that only the writing half works, word by word.",
+    "interview": "That is why long inputs with short outputs are cheap for seq2seq models. The decoder caches its own keys and values and the cross-attention ones."
+   },
+   "takeaway": "Encoder output is computed once and reused at each decoding step.",
+   "interview": {
+    "q": "What is cached when an encoder-decoder model generates?",
+    "a": "The encoder output with its cross-attention keys and values (fixed for the whole generation) and the decoder's self-attention keys and values, which grow by one token per step."
+   }
+  },
+  {
+   "title": "Every task is text to text",
+   "code": "rows = [(\"summarize: \", \"the match was long ...\", \"short match report\"),\n        (\"translate English to German: \", \"the train is late\",\n         \"der zug ist spät\"),\n        (\"sst2 sentence: \", \"loved it\", \"positive\")]\nfor prefix, source, target in rows:\n    print(repr(prefix + source), \"->\", repr(target))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "T5 even writes class labels as words."
+    }
+   ],
+   "explain": {
+    "beginner": "T5 has one trick: put the task's name in front of the text, and always answer in words.",
+    "interview": "BART's pretraining rebuilds corrupted text (deleted, shuffled, masked spans); T5's fills masked spans. PEGASUS masks whole important sentences, which suits summarisation."
+   },
+   "takeaway": "T5 puts the task in a prefix, and every answer is text.",
+   "interview": {
+    "q": "How do T5 and BART differ in pretraining?",
+    "a": "T5 uses span corruption: masked spans are replaced by sentinel tokens and the decoder writes the missing text. BART is a denoising autoencoder that reconstructs the whole original from several kinds of noise."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom transformers import T5Config, T5ForConditionalGeneration\ntorch.manual_seed(0)\ncfg = T5Config(vocab_size=60, d_model=32, d_ff=64, d_kv=8, num_layers=2, num_heads=4,\n               decoder_start_token_id=0, pad_token_id=0, eos_token_id=1)\nmodel = T5ForConditionalGeneration(cfg).eval()\nx = torch.randint(2, 60, (1, 9))\n"
+}

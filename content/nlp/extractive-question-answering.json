@@ -1,0 +1,72 @@
+{
+ "slug": "extractive-question-answering",
+ "part": 3,
+ "order": 2,
+ "title": "Question answering by pointing",
+ "summary": "An extractive QA model does not write. It points: one score for \"the answer starts here\" and one for \"it ends here\", per token.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Two scores per token",
+   "code": "print(len(tokens), start.shape, end.shape)\ns, e = int(start.argmax()), int(end.argmax())\nprint(s, e, tokens[s:e + 1])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The best start and best end mark the answer inside the text."
+    }
+   ],
+   "explain": {
+    "beginner": "The question and the text go in together. The model marks where the answer starts and where it stops.",
+    "interview": "Input is [CLS] question [SEP] context [SEP]. The head is one linear layer with two outputs per token; the loss is the average of two cross-entropies (start and end position)."
+   },
+   "takeaway": "Extractive QA predicts a start and an end position inside the given text.",
+   "interview": {
+    "q": "How does BERT do extractive question answering?",
+    "a": "It encodes question and context together, and a linear layer gives every token a start score and an end score. The answer is the span with the highest combined score."
+   }
+  },
+  {
+   "title": "Only legal spans",
+   "code": "best, ctx, longest = [], range(8, 18), 5\nfor i in ctx:\n    for j in range(i, min(i + longest, 18)):\n        best.append((start[i] + end[j], i, j))\nbest.sort(reverse=True)\nfor score, i, j in best[:3]:\n    print(round(float(score), 1), \" \".join(tokens[i:j + 1]))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "End before start, spans in the question, and very long spans are out."
+    }
+   ],
+   "explain": {
+    "beginner": "We try every sensible pair of start and end, add the two scores, and keep the best ones.",
+    "interview": "Taking the two argmaxes separately can give end < start or a span in the question. Real pipelines take the top 20 starts and ends, filter illegal pairs, and rank the sums."
+   },
+   "takeaway": "Search start-end pairs together and drop illegal spans; don't trust two separate argmaxes.",
+   "interview": {
+    "q": "Why not just take the argmax of the start and end scores?",
+    "a": "The two are chosen independently, so the end can fall before the start, inside the question, or far away. Scoring valid pairs jointly avoids that."
+   }
+  },
+  {
+   "title": "\"The text doesn't say\"",
+   "code": "null = start[0] + end[0]\nanswer = max(start[i] + end[j] for i in range(8, 18)\n             for j in range(i, min(i + 5, 18)))\nprint(float(null), float(answer))\nprint(\"answer\" if answer > null else \"no answer\")\nweak = answer - 11.0\nprint(\"answer\" if weak > null else \"no answer\")\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "[CLS] stands for \"no answer\". Here the real span wins."
+    },
+    {
+     "to": 7,
+     "say": "When every span scores low, saying nothing is the right reply."
+    }
+   ],
+   "explain": {
+    "beginner": "The first token doubles as a \"no answer here\" button. If it scores higher than every span, the model says it does not know.",
+    "interview": "SQuAD 2.0 added unanswerable questions. Tune the threshold on (span score - null score) on a dev set to trade wrong answers against missed ones."
+   },
+   "takeaway": "Compare the best span with the no-answer score, and tune that margin.",
+   "interview": {
+    "q": "How can an extractive QA model say there is no answer?",
+    "a": "It is trained with unanswerable questions whose target is the [CLS] position. At inference, if the [CLS] score beats the best span by a tuned margin, it returns no answer."
+   }
+  }
+ ],
+ "setup": "import numpy as np\ntokens = (\"[CLS] how long does the battery last [SEP] the battery lasts \"\n          \"nine hours and charges in one hour [SEP]\").split()\nstart = np.array([1., 0, 0, 0, 0, 0, 0, 0, .5, .2, 1., 6., 1., 0, .5, 0, 3., .5, 0])\nend = np.array([1., 0, 0, 0, 0, 0, 0, 0, 0, .2, .5, 1.5, 6.5, 0, .2, 0, .5, 3., 0])\n"
+}

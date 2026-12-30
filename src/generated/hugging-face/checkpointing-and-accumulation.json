@@ -1,0 +1,221 @@
+{
+ "slug": "checkpointing-and-accumulation",
+ "part": 7,
+ "order": 2,
+ "title": "Fitting a big model in small memory",
+ "summary": "When a batch doesn't fit, trade time for memory: add up gradients over small batches, and recompute activations instead of storing them.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Accumulate gradients",
+   "code": "model.zero_grad()\nmodel(x, labels=x).loss.backward()\nbig = grads().clone()\nmodel.zero_grad()\nfor part in x.chunk(4):\n    (model(part, labels=part).loss / 4).backward()\nprint(torch.allclose(big, grads(), atol=1e-6))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "Four batches of 2 give the same gradient as one batch of 8.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "GPT2Config",
+       "v": "hidden 32, layers 4",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 52,992 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(50, 32) (wpe): Embedding(16, 32) (drop): Dropout(p=0, inpla…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [8, 16]",
+       "v": "[30, 17, 9, 41, 32, 32, …]",
+       "ch": true
+      },
+      {
+       "n": "big",
+       "t": "Tensor float32 [52992]",
+       "v": "[-0.006547, -0.02159, -0.008266, -0.0001487, 0.01345, 0.02764, …]",
+       "ch": true
+      },
+      {
+       "n": "part",
+       "t": "Tensor int64 [2, 16]",
+       "v": "[16, 10, 13, 35, 2, 6, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Can't lift 8 boxes at once? Carry 2 at a time, four times, then count them together.",
+    "interview": "Divide each loss by the number of steps. If batches hold different numbers of real tokens, divide by the total token count instead. In Trainer: gradient_accumulation_steps."
+   },
+   "takeaway": "Accumulation: same gradient as a big batch, using less memory and more time.",
+   "interview": {
+    "q": "How does gradient accumulation work?",
+    "a": "Run several small batches, add up their scaled gradients without stepping, then do one optimizer step. It mimics a large batch when memory is limited."
+   }
+  },
+  {
+   "title": "Recompute instead of store",
+   "code": "saved = {\"n\": 0}\ndef pack(t):\n    saved[\"n\"] += t.numel()\n    return t\ndef count():\n    saved[\"n\"] = 0\n    with torch.autograd.graph.saved_tensors_hooks(pack, lambda t: t):\n        loss = model(x, labels=x).loss\n    return saved[\"n\"], loss\na, _ = count()\nmodel.gradient_checkpointing_enable()\nb, _ = count()\nprint(f\"stored numbers: {b / a:.0%} of before\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+     ],
+     "say": "The rest is computed again during the backward pass.",
+     "out": "stored numbers: 7% of before\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "GPT2Config",
+       "v": "hidden 32, layers 4",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 52,992 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(50, 32) (wpe): Embedding(16, 32) (drop): Dropout(p=0, inpla…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [8, 16]",
+       "v": "[30, 17, 9, 41, 32, 32, …]",
+       "ch": true
+      },
+      {
+       "n": "saved",
+       "t": "dict (1)",
+       "v": "{'n': 39569}",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "int",
+       "v": "552081",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "int",
+       "v": "39569",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of keeping every note, keep a few and work the rest out again when you need it.",
+    "interview": "Gradient checkpointing costs roughly 20 to 30% more time for a large memory saving. Turn use_cache off while training with it."
+   },
+   "takeaway": "Gradient checkpointing drops activations and recomputes them in backward.",
+   "interview": {
+    "q": "What is the trade-off of gradient checkpointing?",
+    "a": "It stores activations only at some layers and recomputes the others in the backward pass: much less memory for one extra forward pass, roughly 20-30% more time."
+   }
+  },
+  {
+   "title": "Where the memory goes",
+   "code": "n = 1_000_000_000\ngb = 1e9\nparts = {\"weights fp16\": 2 * n, \"gradients fp16\": 2 * n,\n         \"Adam, 2 states fp32\": 8 * n}\nfor k, v in parts.items():\n    print(f\"{k:22}{v / gb:.0f} GB\")\nprint(\"total\", sum(parts.values()) / gb, \"GB before activations\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "The optimizer needs more than the weights themselves.",
+     "out": "weights fp16          2 GB\ngradients fp16        2 GB\nAdam, 2 states fp32   8 GB\ntotal 12.0 GB before activations\n",
+     "vars": [
+      {
+       "n": "cfg",
+       "t": "GPT2Config",
+       "v": "hidden 32, layers 4",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "GPT2LMHeadModel · 52,992 params",
+       "v": "GPT2LMHeadModel( (transformer): GPT2Model( (wte): Embedding(50, 32) (wpe): Embedding(16, 32) (drop): Dropout(p=0, inpla…",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor int64 [8, 16]",
+       "v": "[30, 17, 9, 41, 32, 32, …]",
+       "ch": true
+      },
+      {
+       "n": "n",
+       "t": "int",
+       "v": "1000000000",
+       "ch": true
+      },
+      {
+       "n": "gb",
+       "t": "float",
+       "v": "1e+09",
+       "ch": true
+      },
+      {
+       "n": "parts",
+       "t": "dict (3)",
+       "v": "{'weights fp16': 2000000000, 'gradients fp16': 2000000000, 'Adam, 2 states fp32': 8000000000}",
+       "ch": true
+      },
+      {
+       "n": "k",
+       "t": "str",
+       "v": "'Adam, 2 states fp32'",
+       "ch": true
+      },
+      {
+       "n": "v",
+       "t": "int",
+       "v": "8000000000",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Training needs far more room than running a model: weights, gradients and the optimizer's notes.",
+    "interview": "That is why LoRA (few trainable weights), 8-bit optimizers and ZeRO sharding help. Mixed precision usually also keeps an fp32 master copy."
+   },
+   "takeaway": "Adam's two states often take more memory than the weights.",
+   "interview": {
+    "q": "You get out-of-memory in training. What do you try, in order?",
+    "a": "A smaller batch with accumulation, mixed precision, gradient checkpointing, shorter sequences, LoRA or an 8-bit optimizer, and then sharding over several GPUs."
+   }
+  }
+ ],
+ "kind": "code"
+}

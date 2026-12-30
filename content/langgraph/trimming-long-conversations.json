@@ -1,0 +1,69 @@
+{
+ "slug": "trimming-long-conversations",
+ "part": 2,
+ "order": 9,
+ "title": "Trimming and summarising long chats",
+ "summary": "Message state grows with every turn. Trim old messages, or replace them with a summary, before the context window (and the bill) fills up.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Keep the last tokens",
+   "code": "def count(ms):\n    return sum(len(m.content.split()) for m in ms)\nprint(len(chat), \"messages,\", count(chat), \"words\")\nshort = trim_messages(chat, max_tokens=20, token_counter=count,\n                      strategy=\"last\", start_on=\"human\",\n                      include_system=True)\nfor m in short:\n    print(m.type, \"|\", m.content)\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "The system message stays, the oldest turns go."
+    }
+   ],
+   "explain": {
+    "beginner": "The chat keeps growing, so we send only the instructions and the newest part.",
+    "interview": "start_on=\"human\" avoids starting in the middle of a turn, for example on a tool result whose call was cut off: most APIs reject that. Use the model's real token counter."
+   },
+   "takeaway": "Trim to a token budget, keep the system message, start on a human turn.",
+   "interview": {
+    "q": "What must you watch for when trimming an agent's messages?",
+    "a": "Keep the system prompt, keep each tool call together with its tool result, and start on a user message; orphaned tool messages cause API errors."
+   }
+  },
+  {
+   "title": "Trimming forgets",
+   "setup": "def count(ms):\n    return sum(len(m.content.split()) for m in ms)\nprint(len(chat), \"messages,\", count(chat), \"words\")\nshort = trim_messages(chat, max_tokens=20, token_counter=count,\n                      strategy=\"last\", start_on=\"human\",\n                      include_system=True)\nfor m in short:\n    print(m.type, \"|\", m.content)\n",
+   "code": "text = \" \".join(m.content for m in short)\nprint(\"Pune\" in text, \"20000\" in text)\nprint(\"Pune\" in \" \".join(m.content for m in chat))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The city and the budget are gone. The agent will ask again."
+    }
+   ],
+   "explain": {
+    "beginner": "What we cut is really gone for the model. It no longer knows where you travel from.",
+    "interview": "Trim only what you send; keep the full history in state or in a store, so nothing is lost for later turns or audits."
+   },
+   "takeaway": "Trim the view you send to the model, not your only copy of the history.",
+   "interview": {
+    "q": "What is the downside of a sliding window over messages?",
+    "a": "Early facts such as names, limits and decisions drop out, so the agent repeats questions or contradicts itself. Save key facts in state, or summarise."
+   }
+  },
+  {
+   "title": "Summarise, then remove",
+   "code": "class S(MessagesState):\n    summary: str\ndef squeeze(state: S):\n    old = state[\"messages\"][:-2]\n    facts = [m.content for m in old if m.type == \"human\"][:2]\n    return {\"summary\": \"User: \" + \"; \".join(facts),\n            \"messages\": [RemoveMessage(id=m.id) for m in old]}\ng = StateGraph(S); g.add_node(\"squeeze\", squeeze)\ng.add_edge(START, \"squeeze\"); g.add_edge(\"squeeze\", END)\nout = g.compile().invoke({\"messages\": chat, \"summary\": \"\"})\nprint(out[\"summary\"])\nprint([m.content for m in out[\"messages\"]])\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Old turns became one line. The newest turn is untouched."
+    }
+   ],
+   "explain": {
+    "beginner": "Replace a long story with a short note, and keep the last few lines word for word.",
+    "interview": "A real node asks a cheap model for the summary; this stand-in just picks lines. RemoveMessage works because the add_messages reducer matches by id. Summarise at a threshold, not on every turn."
+   },
+   "takeaway": "RemoveMessage(id) deletes from message state; keep a summary field instead.",
+   "interview": {
+    "q": "How do you delete messages in LangGraph state?",
+    "a": "Return RemoveMessage objects with the ids to delete. The add_messages reducer sees them and removes those messages instead of appending."
+   }
+  }
+ ],
+ "setup": "from langchain_core.messages import (HumanMessage, AIMessage, SystemMessage, RemoveMessage, trim_messages)\nfrom langgraph.graph import StateGraph, START, END, MessagesState\nfrom langgraph.checkpoint.memory import InMemorySaver\ndef count(ms):\n    return sum(len(m.content.split()) for m in ms)\nchat = [SystemMessage(\"You are a travel helper\", id=\"s\")]\nfor i, (q, a) in enumerate([(\"I leave from Pune\", \"Noted, from Pune\"), (\"My budget is 20000 rupees\", \"Good, that is enough for Goa\"),\n                            (\"Which month is dry\", \"November to February is dry\"), (\"Any beach tip\", \"Try Palolem\")]):\n    chat += [HumanMessage(q, id=f\"h{i}\"), AIMessage(a, id=f\"a{i}\")]\n"
+}
