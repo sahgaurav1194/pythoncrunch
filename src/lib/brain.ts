@@ -148,7 +148,7 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
     // Phones fire resize whenever the browser bars slide in or out; setting a canvas's size wipes it, so only do it when needed.
     if (r.width === W && r.height === H && dpr === DPR) return false;
     DPR = dpr; W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR;
-    const brainArea = W > 860 ? { x: W * 0.69, y: H * 0.5, s: Math.min(W * 0.25, H * 0.5) } : { x: W * 0.5, y: 76 + Math.min(W * 0.42, 170) * 0.75, s: Math.min(W * 0.42, 170) };
+    const brainArea = W > 860 ? { x: W * 0.69, y: H * 0.5, s: Math.min(W * 0.25, H * 0.5) } : { x: W * 0.5, y: 138, s: Math.min(W * 0.4, 165) };
     CX = brainArea.x; CY = brainArea.y; S = brainArea.s;
     return true;
   }
@@ -283,9 +283,10 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
   const done = new MessageChannel();
   function loop(now: number) {
     if (!running) return;
-    const gap = now - last; last = now;
+    const gap = now - last; // the first frame's time can be earlier than `last`: never step backwards
+    last = now;
     const began = performance.now();
-    step(Math.min(0.05, gap / 1000)); draw();
+    step(Math.max(0, Math.min(0.05, gap / 1000))); draw();
     // The canvas paints after this callback returns, so a message (delivered right after the frame) times the whole frame.
     // Slow = a gap over ~45 ms (phones in low-power mode run a steady 33 ms, which is fine), or over 10 ms of main thread (12 before freezing): steady 60 fps can still leave the page too busy to tap.
     done.port1.onmessage = () => {

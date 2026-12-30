@@ -1,38 +1,59 @@
 ---
-// "What do you want to become?": one colourful block per job at the top of the hub. Data and sources: src/lib/careers.ts.
+// "What do you want to become?": six job blocks with one pay line each; the button shows the rest. A tap opens a
+// sheet with pay by experience and its source. Without JS the block links straight to its course or path.
+// Data and sources: src/lib/careers.ts.
 import { CAREERS, SOURCES } from '../lib/careers';
+const FIRST = ['AI Engineer', 'Forward Deployed Engineer', 'Gen AI Engineer', 'Machine Learning Engineer', 'Data Analyst', 'Data Scientist'];
+const rank = (n: string) => (FIRST.indexOf(n) + 1) || 99;
+const jobs = [...CAREERS].sort((a, b) => rank(a.name) - rank(b.name));
+const max = (c: (typeof jobs)[number]) => c.pay.at(-1)!.hi;
 ---
-<section class="cb" aria-labelledby="cb-h">
-  <div class="cb-head">
-    <h2 id="cb-h">What do you want to become?</h2>
-    <p>Pick a job. See what it pays in India, then start learning for it.</p>
-  </div>
-  <ul class="cb-grid">
-    {CAREERS.map((c) => (
-      <li>
-        <a class="cb-card" href={c.href} style={`--g1:${c.grad[0]};--g2:${c.grad[1]}`}>
-          <span class="cb-pic" aria-hidden="true">{c.icon}</span>
-          <b class="cb-name">{c.short ?? c.name}{c.short && <small>{c.name}</small>}</b>
-          <span class="cb-pay"><strong>₹{c.pay[0].lo}–{c.pay.at(-1)!.hi}</strong> lakh a year{c.estimate && '*'}</span>
-          <span class="cb-bands">
-            {c.pay.map((p) => <span><i>{p.exp}</i><em>₹{p.lo}–{p.hi} L</em></span>)}
-          </span>
-          <span class="cb-go">{c.learn} →</span>
+<section class="sec" aria-labelledby="jobs-h">
+  <h2 id="jobs-h">What do you want to become?</h2>
+  <noscript><style>.pg .jbs [hidden] { display: block; } #jobs-all { display: none; }</style></noscript>
+  <ul class="jbs">
+    {jobs.map((c, i) => (
+      <li hidden={i >= FIRST.length}>
+        <a class="jb" href={c.href} data-sheet={`job-${i}`} style={`--g2:${c.grad[1]}`}>
+          <i aria-hidden="true">{c.icon}</i>
+          <b>{c.name}</b>
+          <span><strong>₹{c.pay[0].lo}–{max(c)}</strong> lakh a year{c.estimate && ' (estimate)'}</span>
         </a>
       </li>
     ))}
-    <li>
-      <a class="cb-card cb-any" href="/plan/">
-        <span class="cb-pic" aria-hidden="true">🧭</span>
-        <b class="cb-name">Another job?</b>
-        <span class="cb-any-t">Paste any job posting and get a week-by-week study plan for it.</span>
-        <span class="cb-go">Make my plan →</span>
-      </a>
+    <li hidden>
+      <a class="jb any" href="/plan/"><i aria-hidden="true">🧭</i><b>Another job?</b><span>Paste a job posting and get a study plan.</span></a>
     </li>
   </ul>
-  <details class="cb-src">
-    <summary>Typical yearly pay (CTC) in India by experience, not a promise. Where do these numbers come from?</summary>
-    <p>Self-reported salaries, so real offers can be lower or higher. A missing experience row means there were too few reports to trust. "Senior" for Data Analyst is the Senior Data Analyst title, 2 to 9 years. * FDE is a new job in India, so its figures are a market estimate for product companies.</p>
-    <ul>{Object.values(SOURCES).map((s) => <li><a class="u" href={s.url} rel="nofollow noopener" target="_blank">{s.label}</a></li>)}</ul>
-  </details>
+  <button class="more" id="jobs-all" type="button">Show all {jobs.length} jobs</button>
+  <p class="note">Typical yearly pay (CTC) in India. Tap a job for pay by experience and the source.</p>
+  {jobs.map((c, i) => (
+    <dialog class="js-sheet" id={`job-${i}`} aria-labelledby={`job-${i}-h`} style={`--g2:${c.grad[1]}`}>
+      <div class="js-top"><span aria-hidden="true">{c.icon}</span><h3 id={`job-${i}-h`}>{c.name}</h3></div>
+      <div class="js-body">
+        {c.pay.map((p) => (
+          <div class="js-row"><span>{p.exp}</span><b>₹{p.lo}–{p.hi} lakh</b><div class="js-bar" aria-hidden="true"><i style={`left:${(100 * p.lo) / max(c)}%;right:${100 - (100 * p.hi) / max(c)}%`}></i></div></div>
+        ))}
+        <p>{c.estimate ? 'A market estimate for product companies, because this job is new in India.' : 'Self-reported salaries, so real offers can be lower or higher.'}{c.pay.some((p) => p.exp === 'Senior') && ' Senior means the Senior Data Analyst title, 2 to 9 years.'} Not a promise. Source: <a href={SOURCES[c.src].url} rel="nofollow noopener" target="_blank">{SOURCES[c.src].label}</a></p>
+        <a class="js-go" href={c.href}>{c.learn.includes('course') ? 'Start the course' : 'Start the 30-day path'}</a>
+        <button class="js-x" type="button">Close</button>
+      </div>
+    </dialog>
+  ))}
 </section>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-sheet]').forEach((a) => a.addEventListener('click', (e) => {
+    const d = document.getElementById(a.dataset.sheet!) as HTMLDialogElement;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || !d.showModal) return;
+    e.preventDefault(); d.showModal();
+  }));
+  document.querySelectorAll<HTMLDialogElement>('.js-sheet').forEach((d) => d.addEventListener('click', (e) => {
+    if (e.target === d || (e.target as HTMLElement).closest('.js-x')) d.close();
+  }));
+  document.getElementById('jobs-all')?.addEventListener('click', (e) => {
+    const more = [...document.querySelectorAll<HTMLElement>('.jbs [hidden]')];
+    more.forEach((li) => { li.hidden = false; });
+    (e.target as HTMLElement).hidden = true;
+    more[0]?.querySelector('a')?.focus({ preventScroll: true });
+  });
+</script>

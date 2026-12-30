@@ -15,7 +15,7 @@ import { COMPANIES, companyHref } from '../lib/companies';
 import { PROJECTS, projectHref } from '../lib/projects';
 
 export const GET: APIRoute = () => {
-  const urls = ['/', ...COURSES.map((c) => `/${c.key}/`), '/privacy/', '/help/', '/refunds/', '/terms/', '/interview-questions/', ...ROLES.map((r) => `/interview-questions/${r.slug}/`), ...ROLES.flatMap((r) => r.questions.map((q) => qHref(r, q))),
+  const urls = ['/', '/courses/', '/practice/', ...COURSES.map((c) => `/${c.key}/`), '/privacy/', '/help/', '/refunds/', '/terms/', '/interview-questions/', ...ROLES.map((r) => `/interview-questions/${r.slug}/`), ...ROLES.flatMap((r) => r.questions.map((q) => qHref(r, q))),
     ...sheetCourses().map((c) => `/${c.key}/cheat-sheet/`), '/paths/', ...PATHS.map((p) => `/paths/${p.slug}/`), '/plan/', '/interview-prep/', ...ROLE_GUIDES.map((g) => `/interview-prep/${g.slug}/`), '/interview-questions/mock/', '/daily/',
     ...sheetCourses().flatMap((c) => partQuizzes(c).filter((q) => q.qs.length >= 3).map((q) => `/${c.key}/quiz/${q.part}/`)),
     '/python/visualize/', '/games/', ...GAMES.map((g) => `/games/${g.slug}/`), '/errors/', ...ERRORS.map(errorHref), '/resume-check/', '/companies/', ...COMPANIES.map(companyHref), '/projects/', ...PROJECTS.map(projectHref), '/cards/',

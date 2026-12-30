@@ -8,11 +8,21 @@ import { CERT_REGULAR, CERT_SALE, SALE_ENDS, SALE_ENDS_LABEL, SALE_NAME, rupees 
 // Round Ask Papa button: the logo's face on a blue circle (same source as the header mark).
 const roundLogo = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29.5" fill="#2f5f8f" stroke="#1d1a16" stroke-width="3"/><g transform="translate(2 3)">${logoSvg.slice(logoSvg.indexOf('<g class="face">'), logoSvg.lastIndexOf('</g>') + 4)}</g></svg>`;
 // `course` (a key from src/courses.ts) switches the logo to "Papa <Subject>" and adds a Home link back to the hub.
-interface Props { title: string; description?: string; image?: string; type?: 'website' | 'article'; jsonLd?: object | object[]; course?: string; home?: boolean; noindex?: boolean; ask?: boolean; lesson?: string }
-const { title, description = SITE_DESCRIPTION, image = '/og/home.png', type = 'website', jsonLd, course, home = false, noindex = false, ask = true, lesson } = Astro.props;
+interface Props { title: string; description?: string; image?: string; type?: 'website' | 'article'; jsonLd?: object | object[]; course?: string; noindex?: boolean; ask?: boolean; lesson?: string }
+const { title, description = SITE_DESCRIPTION, image = '/og/home.png', type = 'website', jsonLd, course, noindex = false, ask = true, lesson } = Astro.props;
 const c = course ? getCourse(course) : undefined;
 const canonical = abs(Astro.url.pathname);
 const img = abs(image);
+// The home page stays calm: no offer strip, no walking Papa, no sale pill (the offer is a line near its end).
+const path = Astro.url.pathname;
+const front = path === '/';
+// The four-item menu, on every page outside a course. The regex says which pages belong to an item.
+const MENU: [string, string, RegExp][] = [
+  ['Courses', '/courses/', /^\/(courses|paths)\//],
+  ['Interview', '/interview-questions/', /^\/(interview-questions|interview-prep|companies|plan|resume-check|compare)\//],
+  ['Practice', '/practice/', /^\/(practice|daily|errors|projects|cards)\//],
+  ['Games', '/games/', /^\/games\//],
+];
 ---
 <!doctype html>
 <html lang="en" data-theme="dark" data-neural="">
@@ -57,22 +67,25 @@ const img = abs(image);
   </head>
   <body>
     {/* Offer strip above the header on every page: the tagline stays; the offer part is removed before paint once the sale ends. */}
-    <a class="offer-strip" href="/certificates/" data-ends={SALE_ENDS}>
+    {!front && <a class="offer-strip" href="/certificates/" data-ends={SALE_ENDS}>
       <span>📚 <b>Learning is free.</b></span>
       <span class="os-mid">🎓 Certificate {rupees(CERT_REGULAR)}.</span>
       <span class="os-offer">🎆 <b class="os-long">{SALE_NAME}:</b> <b class="os-price">{rupees(CERT_SALE)}</b> <span class="os-long">only for a certificate,</span><span class="os-short">certificate</span> until {SALE_ENDS_LABEL} →</span>
-    </a>
-    <script is:inline>
+    </a>}
+    {!front && <script is:inline>
       (function () { var s = document.currentScript.previousElementSibling; if (Date.now() > +s.dataset.ends) { var o = s.querySelector('.os-offer'); if (o) o.remove(); } })();
-    </script>
-    <header class="site-head">
+    </script>}
+    <header class:list={['site-head', { menu: !c }]}>
       <a href={c ? `/${c.key}/` : '/'} class="brand" aria-label={`Papa ${c ? c.subject : 'Code'} home`}>
         <Fragment set:html={logoSvg.replace('<svg ', '<svg aria-hidden="true" ')} />
         <b>Papa <span>{!c ? 'Code' : c.subject.length > 20 ? c.name.replace('Papa ', '') : c.subject}</span></b>
       </a>
-      <nav class="head-nav">
-        {(c || home) && <a class="home-link" href="/">⌂ Home</a>}
-        <button class="theme" id="theme-toggle" type="button" aria-label="Theme: switch between neural, light and retro terminal" title="Neural → Light → Retro terminal">◐ Theme</button>
+      {!c && <nav class="site-menu" aria-label="Main">
+        {MENU.map(([t, h, on]) => <a href={h} aria-current={path === h ? 'page' : on.test(path) ? 'true' : undefined}>{t}</a>)}
+      </nav>}
+      <nav class="head-nav" aria-label="Account and settings">
+        {c && <a class="home-link" href="/">⌂ Home</a>}
+        {!front && <button class="theme" id="theme-toggle" type="button" aria-label="Theme: switch between neural, light and retro terminal" title="Neural → Light → Retro terminal">◐ Theme</button>}
         <button class="acct-btn" id="acct-btn" type="button" aria-haspopup="dialog">Sign in</button>
       </nav>
     </header>
@@ -98,12 +111,14 @@ const img = abs(image);
       <button class="ask-fab" id="ask-fab" type="button" aria-haspopup="dialog" aria-label="Ask Papa, the AI tutor" data-lesson={lesson}>
         <Fragment set:html={roundLogo} />
       </button>
+    )}
+    {ask && !front && (
       <script is:inline>
         // First visit: hide the round button until Papa kicks it into the corner (src/lib/papa.ts); back after 5 s regardless.
         try { if (!sessionStorage.getItem('pc-hello') && !sessionStorage.getItem('pc-ask') && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const f = document.getElementById('ask-fab'); f.classList.add('pp-wait'); setTimeout(() => f.classList.remove('pp-wait'), 5000); } } catch {}
       </script>
     )}
-    <SiteFooter />
+    <SiteFooter short={front} />
     <script is:inline>
       document.getElementById('theme-toggle').addEventListener('click', () => {
         const el = document.documentElement;
@@ -126,7 +141,7 @@ const img = abs(image);
         });
         // Papa walks in and says hello once per visit (src/lib/papa.ts, ~2.5 KB, fetched 1 s after load when the browser is idle).
         const greet = () => {
-          if (!fab || fab.getAttribute('aria-expanded') === 'true') return;
+          if (!fab || location.pathname === '/' || fab.getAttribute('aria-expanded') === 'true') return;
           try { if (sessionStorage.getItem('pc-hello') || sessionStorage.getItem('pc-ask')) return; sessionStorage.setItem('pc-hello', '1'); } catch { return; }
           import('../lib/papa').then((m) => m.greet(fab)).catch(() => fab.classList.remove('pp-wait'));
         };
@@ -146,7 +161,7 @@ const img = abs(image);
       import { SALE_ENDS } from '../lib/certPrice';
       const sale = () => {
         try { if (localStorage.getItem('pc-sale-x') === String(SALE_ENDS)) return; } catch { return; }
-        if (Date.now() > SALE_ENDS || /^\/(certificates|offline)\//.test(location.pathname)) return;
+        if (Date.now() > SALE_ENDS || /^\/((certificates|offline)\/)?$/.test(location.pathname)) return;
         if (document.querySelector('.player')) return; // on phones it covers the lesson's Next button (the top strip still shows the offer)
         import('../lib/saleBanner').then((m) => m.show()).catch(() => {});
       };
@@ -210,7 +225,8 @@ const img = abs(image);
         if (days[days.length - 1] !== iso(d)) d.setDate(d.getDate() - 1);
         let streak = 0; const set = new Set(days);
         while (set.has(iso(d))) { streak++; d.setDate(d.getDate() - 1); }
-        const a = box.querySelector('a'); a.href = p.last.path; a.querySelector('b').textContent = p.last.title;
+        const fresh = document.getElementById('pc-new'); if (fresh) fresh.hidden = true;
+        box.querySelector('a').href = p.last.path; box.querySelector('b').textContent = p.last.title;
         box.querySelector('.streak').textContent = streak > 0 ? '🔥 ' + streak + '-day streak' : 'Learn today to start a streak';
         const t = Object.keys(done).length; box.querySelector('.total').textContent = week + ' of ' + goal + ' lessons this week' + (t ? ' · ' + t + ' in all' : '');
         box.hidden = false;
