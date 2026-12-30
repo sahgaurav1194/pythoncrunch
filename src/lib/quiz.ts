@@ -18,6 +18,14 @@ const MAX_LESSON_QS = 8, MAX_BANK_QS = 2;
 /** `n` items spread evenly over `xs`. */
 const spread = <T,>(xs: T[], n: number) => (xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.floor((i * xs.length) / n)]));
 
+const withQuiz = new Map<string, Set<number>>();
+/** Parts of a course that have a quiz page (at least 3 questions); worked out once per course, as every lesson page asks. */
+export function quizParts(c: Course): Set<number> {
+  let s = withQuiz.get(c.key);
+  if (!s) withQuiz.set(c.key, s = new Set(partQuizzes(c).filter((q) => q.qs.length >= 3).map((q) => q.part)));
+  return s;
+}
+
 export function partQuizzes(c: Course): PartQuiz[] {
   const lessons = fullLessons(c);
   const parts = [...new Set(lessons.map((l) => l.part))];

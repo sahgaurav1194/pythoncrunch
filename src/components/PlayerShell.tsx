@@ -13,6 +13,8 @@
 //   pc-voice-vol) reads each step's explanation aloud; autoplay waits for the clip before the next step.
 //   Volume goes through a Web Audio gain node, because iPhones ignore <audio>.volume. A "Listen" button in the
 //   header turns it on from the first step; the choice is remembered (pc-voice-vol, last level in pc-voice-on).
+// - no dead end: on the last frame Next becomes "Next lesson" (data from NextUp.astro), and autoplay counts down
+//   UP_SECS and opens it by itself. sessionStorage pc-flow carries autoplay and the focus view to that page.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import Inline from './Inline';
 import { finishLesson, visitLesson } from '../lib/progress';
@@ -22,6 +24,8 @@ import type { StepText } from './course-types';
 type Mode = 'beginner' | 'interview' | 'hinglish';
 const LABEL: Record<Mode, string> = { beginner: 'Beginner', interview: 'Interview prep', hinglish: 'Hinglish' };
 const SPEEDS = [0.5, 1, 1.5, 2];
+const UP_SECS = 8;
+interface NextUp { href: string; title: string; last: boolean; part: string | null; quiz: string | null; practice: boolean }
 
 function useStored<T extends string>(key: string, ok: (v: string) => boolean, fallback: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(fallback);
@@ -61,6 +65,9 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const [playing, setPlaying] = useState(false);
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const [focus, setFocus] = useState(false);
+  const [up, setUp] = useState<NextUp | null>(null);
+  const [count, setCount] = useState<number | null>(null); // seconds until autoplay opens the next lesson
+  const root = useRef<HTMLDivElement>(null);
   const cheered = useRef(false);
   const stepList = useRef<HTMLOListElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -127,7 +134,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     else if (a.ended) a.currentTime = 0;
     a.playbackRate = speed;
     setHeard(false);
-    a.play().catch(() => setHeard(true));
+    // a phone may refuse sound on a freshly opened page: stop, so the learner's tap on Play starts it with the voice
+    a.play().catch((e) => { setHeard(true); if (e?.name === 'NotAllowedError') setPlaying(false); });
   };
   const stopClip = () => { audio.current?.pause(); setHeard(true); };
   const setGain = (v: number) => {
@@ -160,11 +168,18 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     setTimeout(show, c === choices.right ? 700 : 1300);
   };
   const goStep = (i: number, keepPlaying = false) => { setStepIdx(i); setFrameIdx(0); if (!keepPlaying) setPlaying(false); };
+  const openNext = (play = false) => {
+    if (!up) return;
+    setCount(null);
+    try { sessionStorage.setItem('pc-flow', JSON.stringify({ to: up.href, play, focus })); } catch {}
+    location.href = up.href;
+  };
   const next = () => {
     if (gated) return;
     if (hidden) return show();
     if (f < last) setFrameIdx(f + 1);
     else if (stepIdx < steps.length - 1) goStep(stepIdx + 1);
+    else openNext();
   };
   const prev = () => (f > 0 ? setFrameIdx(f - 1) : stepIdx > 0 && (setStepIdx(stepIdx - 1), setFrameIdx(counts[stepIdx - 1] - 1), setPlaying(false)));
   const seek = (p: number) => {
@@ -173,6 +188,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     setPlaying(false); setStepIdx(i); setFrameIdx(p - starts[i]);
   };
   const togglePlay = () => {
+    if (count !== null) return setCount(null);
     if (playing) { audio.current?.pause(); return setPlaying(false); }
     if (gated) return;
     if (atEnd) { setStepIdx(0); setFrameIdx(0); }
@@ -182,6 +198,19 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   };
 
   useEffect(() => { if (!bare) visitLesson(); }, []);
+  useEffect(() => {
+    if (bare) return;
+    try { setUp(JSON.parse(document.querySelector<HTMLElement>('[data-next-up]')?.dataset.nextUp || 'null')); } catch {}
+    // arriving from the lesson before: straight to the player, still playing if it was
+    try {
+      const flow = JSON.parse(sessionStorage.getItem('pc-flow') || 'null');
+      sessionStorage.removeItem('pc-flow');
+      if (flow?.to !== location.pathname) return;
+      if (flow.focus) setFocus(true);
+      if (flow.play) setPlaying(true);
+      root.current?.scrollIntoView({ block: 'start' });
+    } catch {}
+  }, []);
   // links from quizzes open a lesson at a step (#step-3)
   useEffect(() => {
     if (bare) return;
@@ -230,17 +259,36 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   // autoplay: wait on hidden output, then move to the next frame, then into the next step
   useEffect(() => {
     if (!playing || hidden) return;
-    if (atEnd) { setPlaying(false); return; }
+    if (atEnd && !up) { setPlaying(false); return; }
     if (f === last && voice && !heard) return; // let Papa finish the step first
     const wait = (f < last ? delay : delay * 1.6) / speed;
-    const t = setTimeout(() => (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
+    const t = setTimeout(() => atEnd ? (setPlaying(false), !up!.last && setCount(UP_SECS)) : (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
     return () => clearTimeout(t);
-  }, [playing, hidden, stepIdx, f, last, delay, speed, atEnd, voice, heard]);
+  }, [playing, hidden, stepIdx, f, last, delay, speed, atEnd, voice, heard, up]);
+  // the countdown to the next lesson: off as soon as the learner goes back, scrolls away or does something else
+  useEffect(() => {
+    if (count === null) return;
+    if (!atEnd) return setCount(null);
+    const t = setTimeout(() => {
+      if (count > 1) return setCount(count - 1);
+      const away = document.hidden || (root.current?.getBoundingClientRect().bottom ?? 0) < innerHeight * 0.4;
+      if (away) setCount(null); else openNext(true);
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [count, atEnd]);
+  const counting = count !== null;
+  useEffect(() => {
+    if (!counting) return;
+    const stop = (e: Event) => { if (!root.current?.contains(e.target as Node)) setCount(null); };
+    document.addEventListener('pointerdown', stop);
+    document.addEventListener('focusin', stop);
+    return () => { document.removeEventListener('pointerdown', stop); document.removeEventListener('focusin', stop); };
+  }, [counting]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'ArrowRight') next();
+      if (e.key === 'ArrowRight') { if (!(atEnd && e.repeat)) next(); } // holding the key stops at the lesson's end
       else if (e.key === 'ArrowLeft') prev();
       else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
       else if (e.key === 'Escape') setFocus(false);
@@ -311,7 +359,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   )) : null;
 
   return (
-    <div className={`player${focus ? ' focus' : ''}${bare ? ' bare' : ''}`}>
+    <div ref={root} className={`player${focus ? ' focus' : ''}${bare ? ' bare' : ''}`}>
       {!bare && <nav className="steps" aria-label="Steps">
         <div className="steps-title">IN THIS LESSON</div>
         <ol ref={stepList}>
@@ -367,11 +415,11 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
         <div className="controls">
           <div className="ctl-row">
             <button onClick={prev} disabled={pos === 0} aria-label="Back">◀<span className="lbl"> Back</span></button>
-            <button className="play" onClick={togglePlay} aria-label={playing ? 'Pause' : atEnd ? 'Replay lesson' : 'Play'}>
-              {playing ? '❚❚' : atEnd ? '↻' : '▶'}<span className="lbl">{playing ? ' Pause' : atEnd ? ' Replay' : ' Play'}</span>
+            <button className="play" onClick={togglePlay} aria-label={counting ? 'Stay on this lesson' : playing ? 'Pause' : atEnd ? 'Replay lesson' : 'Play'}>
+              {playing || counting ? '❚❚' : atEnd ? '↻' : '▶'}<span className="lbl">{counting ? ' Stay' : playing ? ' Pause' : atEnd ? ' Replay' : ' Play'}</span>
             </button>
-            <button className="next" onClick={next} disabled={gated || (atEnd && !hidden)}>
-              {hidden ? 'Reveal' : <>Next<span className="lbl"> ▶</span></>}
+            <button className={`next${atEnd && up ? ' go' : ''}`} onClick={next} disabled={gated || (atEnd && !hidden && !up)}>
+              {hidden ? 'Reveal' : atEnd && up ? <>{up.last ? 'Finish' : counting ? `Next (${count})` : 'Next lesson'}<span className="lbl"> ▶</span></> : <>Next<span className="lbl"> ▶</span></>}
             </button>
             <label className="speed" title="Playback speed">
               <span className="sr">Speed</span>
@@ -403,6 +451,20 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <span className="count">{pos + 1}/{total}</span>
           </div>
         </div>
+        {atEnd && !hidden && !gated && up && <div className="up-next">
+          <div>
+            <div className="kicker">{up.last ? 'COURSE COMPLETE' : up.part ? `UP NEXT · NEW PART: ${up.part}` : 'UP NEXT'}</div>
+            <b>{up.title}</b>
+            {(up.practice || up.quiz) && <p>
+              Or first: {up.practice && <a href="#practice" onClick={() => { setCount(null); setFocus(false); }}>practise this lesson</a>}
+              {up.practice && up.quiz && ' · '}
+              {up.quiz && <a href={up.quiz}>quiz on this part</a>}
+            </p>}
+          </div>
+          <a className="up-go" href={up.href} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); openNext(); }}>
+            {up.last ? 'Back to the course' : 'Start'} →
+          </a>
+        </div>}
         {!bare && !gated && <div className={`cards${simple ? ' one' : ''}`}>
           <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={(mode === 'hinglish' && step.takeawayHi) || step.takeaway} /></p></div>
           {simple ? <p className="iq-later">Getting ready for interviews? Switch to <button type="button" className="u" onClick={() => setMode('interview')}>Interview prep</button> to see the interview angle.</p>
