@@ -1,0 +1,344 @@
+=== 1
+A forward deployed engineer (FDE) works directly with one customer at a time and is responsible for the **result**: finding the real problem, building and deploying a solution in the customer's environment, getting people to use it, and bringing lessons back to the product.
+
+| | Software engineer | FDE |
+|---|---|---|
+| Serves | All users of a product | One customer deeply |
+| Starts from | A ticket or a spec | A vague business problem |
+| Environment | Own cloud, own rules | Customer's systems and rules |
+| Success | Feature shipped and stable | Customer's number moved |
+
+Both write production code. The FDE adds discovery, trust and change management.
+@ fde/what-an-fde-does
+
+=== 2
+Use three parts, under two minutes:
+
+1. **Reason:** what draws you to it, tied to outcomes. "I like seeing whether people really use what I build."
+2. **Proof:** one moment. "For our finance team I sat beside two accountants for a day and threw away half of my design. The tool cut their month-end from three days to one."
+3. **Bridge:** why this company's customers and product.
+
+Avoid "I like people" (empty) and "I want to code less" (a warning sign). Name the price too: travel, politics, interruptions. It shows you know the job.
+@ fde/why-fde-and-your-story
+
+=== 3
+Do not reject it, and do not start building. Say "that may be right, help me understand what it would change", then ask about the **last real case**:
+
+- Who would use it, and what do they do today, step by step?
+- How often does it happen, and how long does it take?
+- What happens if it goes wrong?
+- What did you already try?
+
+Then restate the problem in one sentence without technology, for example "planners lose five of nine minutes on lookups". Compare the simplest options: one screen with all facts, better search, a drafted reply, or a chatbot. Recommend one with a reason and a measure of success.
+@ fde/run-a-discovery-call
+
+=== 4
+Score the ideas **with the customer** on two axes: value (volume x time x cost of the pain) and effort (data access, complexity, approvals). Then check the best ones:
+
+1. Does it happen often, so results show quickly?
+2. Can we reach the data within weeks?
+3. Is a mistake cheap and repairable at the start?
+4. Does one person own it and want it?
+
+Prefer a case whose data work also helps the next one. Say why the others wait, and write a visible "not now" list.
+@ fde/pick-the-first-use-case
+
+=== 5
+- **One goal metric** tied to the business: handling time per email.
+- **Baseline** measured before anything changes: 9 minutes over three normal weeks.
+- **Target, date and group:** 5 minutes within 6 weeks for the night shift.
+- **Guardrails** that must not get worse: wrong replies below 2%, user rating at least 4 of 5.
+- **Decision rule** written in advance: all met, roll out; one missed, fix once or stop.
+- **Decision maker and day**, already in the calendar.
+
+Use a measure the customer already trusts, best from their own system.
+@ fde/success-criteria-and-baseline
+
+=== 6
+**1. Clarify.** Which calls, which area, and when does the clock start and stop? Who is the user: the call taker, the dispatcher or the crew?
+
+**2. Today, in stages** (rough numbers): take the call 75 s, choose a vehicle 60 s, leave 90 s, drive 420 s, find the entrance 95 s.
+
+**3. Size against control.** Driving is largest but hard to change. Choosing the vehicle and finding the door are 155 s, and software can help there.
+
+**4. First version:** show the three nearest suitable free vehicles, and collect floor, entrance and gate code during the call. One district, six weeks, a person decides.
+
+**5. Data needed:** live position and status, vehicle type, address and map.
+
+**6. Measure:** median and 90th percentile by stage. Guard: no wrong vehicle type. Fallback: the old way by radio.
+
+**7. Left out on purpose:** predicting demand and moving waiting positions. That comes next, when the data is reliable.
+@ fde/the-decomposition-round
+
+=== 7
+It is the smallest version that goes through **every real part** of the system: real login, real source data, a trivial piece of logic, a plain screen, running in the real place.
+
+At a customer the greatest unknowns are access, networks and data, and they depend on other people. A skeleton brings those problems into week one instead of week twelve.
+
+Rule of thumb: make real what you do **not** control (access, login, source systems), and fake what you do control (model quality, design, reports).
+@ fde/the-walking-skeleton
+
+=== 8
+1. **Look first:** encoding, separator, row count, distinct values, formats per column, empty and double keys.
+2. **Ask, don't guess:** 03/04 can be March or April. Two formats usually mean two sources.
+3. **Normalise:** strip spaces, unify case, parse numbers by their known format.
+4. **Validate each row:** load good rows, keep bad rows with row number and reason.
+5. **Deduplicate** by a stable key, with a rule for which row wins.
+6. **Make the counts add up:** loaded + rejected = read.
+7. **Stop** the whole load if bad rows pass a limit, such as 5%, because then the format has changed.
+
+Write it so that a second run changes nothing, and send the rejected rows back to the owner.
+@ fde/messy-files-in-real-life
+
+=== 9
+Such a load is **idempotent**. Three common ways:
+
+- **Upsert by a stable key**, and only let newer data win:
+
+```sql
+insert into shipment (id, status, updated_at) values (...)
+on conflict (id) do update
+set status = excluded.status, updated_at = excluded.updated_at
+where excluded.updated_at > shipment.updated_at
+```
+
+- **Replace a partition:** delete and insert one day in a single transaction, when there is no good key.
+- **Remember processed inputs:** store file names or event IDs and skip known ones.
+
+With a sync, save the data first and the checkpoint second. A crash then repeats work instead of losing it.
+@ fde/loads-you-can-repeat
+
+=== 10
+1. Thank them and say when they will hear from you.
+2. Agree on the **definition** and the time range: what counts as late, which time zone, are cancelled ones included?
+3. Get both **lists of IDs** and look at the rows in one but not the other.
+4. Group the 16 differences by cause, for example 10 cancelled and 6 after midnight in another time zone.
+5. Fix or document each cause until the gap is explained completely.
+6. Prevent it: a daily automatic comparison with the source, visible on the dashboard, and one written definition with an owner.
+@ fde/reconcile-the-numbers
+
+=== 11
+- **503 or timeout:** retry with exponential backoff and a random part (jitter), up to about five times. Retry writes only if they are idempotent.
+- **429:** slow down, and use the `Retry-After` value if it is given.
+- **400, 401, 403, 404:** do not retry. Report and fix.
+- **After the last try:** move the job to a dead-letter queue with the error, alert an owner and make it replayable.
+
+Be a good guest: stay well below their limit, load large amounts at quiet times, cache what rarely changes, and give their admin a stop switch. Check the body too: some old systems return 200 with an error text.
+@ fde/retries-and-rate-limits-in-the-field
+
+=== 12
+Follow **one failed connection** step by step:
+
+1. **DNS:** is the name known there? (`dig`)
+2. **Port:** is it open? A *timeout* points to a firewall, *connection refused* means nothing listens there.
+3. **TLS:** is the certificate trusted? Many companies have their own certificate authority or inspect traffic at a proxy.
+4. **Login and rights:** does this account have the permission?
+
+Typical causes: an outbound call at start (packages, fonts, licence check), missing proxy settings, a blocked image registry, or a private certificate authority. Each finding names the team that can fix it. To prevent it, send a preflight script a week before the installation and test in a network without internet.
+@ fde/inside-the-customers-cloud
+
+=== 13
+| Option | Good for | Price you pay |
+|---|---|---|
+| Shared SaaS | Most customers | Must convince on isolation |
+| Single-tenant in our cloud | Data separation | More instances to run |
+| Customer's VPC | Data stays in their account | Their approvals, limited sight |
+| Air-gapped on-premises | Defence, factories | Manual installs, rare updates |
+
+First ask for the **rule behind the wish**: residency, access by our staff, or no external processing at all. A local region, customer-managed keys or private networking often satisfies it. Include yearly upgrades and support in the price, not only the installation.
+@ fde/where-will-it-run
+
+=== 14
+**Clarify:** who uses the answers for which decision, valid documents and owners, allowed models, audit duties.
+
+**Draw the network border first.** Inside: SSO, app, ingestion, search index, privately reachable model, logs.
+
+- **Ingestion:** only documents with an owner and validity dates; split by structure; keep title, version, page.
+- **Permission-aware search:** filter by the user's groups inside the query, never after it and never by prompt.
+- **Answer:** only from retrieved passages, with rule, date and page; otherwise "not found".
+- **Audit:** store question, passages, versions, model, prompt and answer.
+- **Evaluation:** expert questions, questions without an answer, attacks. The risk team can repeat it.
+- **Operation:** numbers without content for us, support bundle, tested fallback, handover.
+
+**Not included on purpose:** the model makes no credit decision.
+@ fde/case-bank-document-assistant
+
+=== 15
+Send a prepared folder early: a data flow drawing, standard answers, the SOC 2 or ISO 27001 report, a penetration test summary, the list of subprocessors, and retention and deletion rules.
+
+For AI add: which model and region, whether data is used for training, how long the provider stores it, protection against prompt injection, human oversight.
+
+If something is missing, say "not yet", with a date and a **compensating control** until then. One false "yes" makes all other answers worthless. Begin in week two of the pilot, not at the end.
+@ fde/pass-the-security-review
+
+=== 16
+1. **Sample about 100 real cases** from different weeks, plus hard ones and traps where the right answer is "I don't know".
+2. Let their experts judge a few alone, look at the **disagreements**, and write a rubric of yes-or-no points.
+3. Measure how often two experts agree. If they do not, no automatic judge will either.
+4. Run the set before **every** change, and read the cases that got worse, not only the total.
+5. Measure each step: extraction, retrieval, writing.
+6. In production, watch edits, rejects and samples, and add failures to the set.
+
+100 cases show large differences, not small ones. 85 against 87 is noise.
+@ fde/build-the-eval-set-together
+
+=== 17
+"Maybe. Let's look at the failures first." Read 50 bad answers completely, from input to retrieved data to output, write down each reason and count.
+
+Example: 21 wrong shipment, 13 old data, 9 tone, 5 too long, 2 other. The first two groups, 34 of 50, come from lookup and stale data. A bigger model repairs none of them.
+
+Then propose: fix the lookup first, and test the bigger model on the same failures as an experiment, with cost and speed beside it. The customer decides with numbers. You did not say no, and you did not guess.
+@ fde/read-the-failures
+
+=== 18
+Sort by **damage and reversibility**:
+
+- **Read:** alone, with the user's own rights.
+- **Change that can be undone:** with limits, a log and undo.
+- **Money, legal effect, no way back:** a person confirms and sees the exact effect.
+
+Widen in stages: read, suggest, write after approval, automatic. Move on only when the numbers allow it, for example 98% of 500 suggestions accepted unchanged, and only for that kind of action.
+
+Enforce rules in the **tool's code**, not in the prompt. Add caps per hour, a stop switch and an audit trail, and calculate the worst hour under those caps: 20 bookings of 500 dollars are 10,000 dollars. The business owner must accept that number.
+@ fde/agents-with-customer-tools
+
+=== 19
+This is **indirect prompt injection**. No prompt or filter stops all of it, so design for a tricked model:
+
+- Danger needs three things together: text from strangers, access to private data and a way to send something out. Remove at least one.
+- Limit data to what this case needs, with the user's rights.
+- Allow sending only to fixed targets, for example the original sender, or after a person approves.
+- Separate the step that reads untrusted text from the step that acts.
+- Check outputs with code, log everything and alert on unusual behaviour.
+- Keep attack cases in the test set for each release.
+
+Tell the customer what an attacker could reach at worst. Do not promise that it cannot be tricked.
+@ fde/hidden-instructions-in-documents
+
+=== 20
+Usually for reasons that are not technical:
+
+- Nobody owns it after the pilot.
+- No budget is planned.
+- Security and legal see it only at the end.
+- Success was never defined, so nobody can decide.
+- It works only because the project team repairs it every morning.
+
+Prevent it by starting production work **during** the pilot: name the owner in week one, invite security in week two, show the rollout price in week four, write down all manual help, and put the decision meeting into the calendar before you begin.
+@ fde/why-pilots-die
+
+=== 21
+On the day you know it, in a call, not hidden in an email:
+
+1. **News:** "We will be two weeks late: 26 April, not 12."
+2. **Reason**, as a fact without blame: "The GPS key arrived on day 24, not on day 10."
+3. **Options:** "We can start on time without GPS, or complete on the 26th."
+4. **Recommendation:** "I recommend starting on time and adding GPS later."
+5. Then **listen**: whom did they promise it to, and what do they need for that talk?
+
+Confirm in writing the same day. If you are not sure yet, say "the date is in danger, I'll know more on Wednesday".
+@ fde/bring-bad-news-early
+
+=== 22
+Ask what is behind it first. Then make the trade-off visible: "Yes, we can. It moves GPS by a week. Which one is more important to you?"
+
+Three honest answers exist: **swap** (something goes out), **later** (on the list) or **extra** (new date and budget). The sponsor chooses, and it is written down.
+
+Never absorb it silently, and do not hide behind "no time". A plain no is right only for law, security and honesty, for example a shared password, and then together with help on the right path.
+@ fde/say-no-kindly
+
+=== 23
+1. **Stop the harm:** switch the feature off or roll back.
+2. **Tell the customer's owner** what happened, what the state is now, what they should do, and when the next message comes. No guesses about the cause.
+3. **Find who was affected**, and help to correct it.
+4. **Then** look for the cause: what changed at that time?
+5. Keep the promised update times, even without news.
+
+Within days, send a blameless report: timeline, impact, cause in plain words, repairs with owners and dates. A month later, show that the repairs are done.
+@ fde/an-incident-at-the-customer
+
+=== 24
+"Imagine a new colleague who never answers from memory. For each question they walk to your shelf, take out the right pages, answer only from those pages and show you the page. If they find nothing, they say so."
+
+Then the two things an executive needs: "It is as good as the shelf, so old documents give old answers. And it is wrong in about 1 of 90 cases, so a person checks the important ones."
+
+Leave out embeddings, vectors and reranking unless they ask. Compare the error rate with today's, not with perfection.
+@ fde/explain-it-to-an-executive
+
+=== 25
+Talk to them alone and early. Do not argue; ask: "show me one case where this fails". Sceptics often know the most, and their "never" is a list of test cases.
+
+- Fix one small complaint by the next day, and give them the credit.
+- Invite them into the pilot. A pilot of fans proves little.
+- Find out if a fear is behind it, such as the job, status or more work, and bring that to the sponsor.
+- Accept that some people never switch. You need most, not all.
+
+If the resistance is political, it is the sponsor's task to solve, with your facts.
+@ fde/win-over-a-sceptic
+
+=== 26
+Example: 1,200 emails a day x 4.8 minutes saved = 96 hours a day. x 300 days = 28,800 hours. x 400 rupees = 11.52 million rupees a year. Minus 4 million yearly cost = **7.52 million**.
+
+- Use the customer's own numbers, best from their finance team.
+- Separate **hard savings** (less overtime, fewer penalties, no new hires) from **freed time**, which counts only if it is used.
+- Include running cost, support and change effort.
+- Show a cautious, a likely and a hopeful case, and stand behind the cautious one.
+- Measure again 90 days after launch.
+@ fde/prove-the-value
+
+=== 27
+**Leave:** runbook, architecture and data flow, decision records with reasons, access and certificate list with dates, monitoring guide, evaluation set, known issues, named owners.
+
+**Practise in three steps:** you do it and they watch; they do it and you watch; they do it and you are away.
+
+**Prove it:** they make one release and solve one simulated incident with the runbook alone.
+
+Write the documents during the project, use languages and tools their team knows, and check in after 30 and 90 days.
+@ fde/hand-over-and-leave
+
+=== 28
+- **First time:** solve it for the customer, on supported extension points.
+- **Second time:** reuse it and clean it up.
+- **Third time:** it is a pattern. Make it a product feature with an owner, tests, documentation and a migration path.
+
+For this, all field engineers must record requests in one list with evidence: how many customers, how often, what it costs, the workaround. Never fork the code per customer; use configuration, feature flags and extension points. Watch the effort per new customer: if it does not fall, you have become an agency.
+@ fde/bring-the-field-home
+
+=== 29
+1. **Run it**, and reproduce one real case.
+2. **Follow that request** from entry to database and back. Read the five files on the way, not the folder.
+3. Look at the **data model**, the tests and the change history: which files change most?
+4. Draw a one-page map and let somebody who knows the system correct it.
+5. Before changing anything, write a **characterization test** that pins down today's behaviour, even if it looks wrong.
+
+For a bug: reproduce, shrink the case, state one hypothesis aloud, test it cheaply, fix, keep the test. In an interview, thinking aloud matters as much as the fix.
+@ fde/read-unknown-code-fast
+
+=== 30
+Say in one sentence what happened, without blaming anyone: "The connection to the test system is gone. I'll show you the recording of the same case." Finish the story, take the questions, and send the cause and the fix afterwards.
+
+Prepare for it: a short recording, a second logged-in user, data that does not depend on the live network, and a rehearsal in that room.
+
+If the AI gives a wrong answer, do not hide it. Show what a user does in that case. It is often the most convincing part of the demo.
+@ fde/a-demo-that-lands
+
+=== 31
+Structure it in about two minutes:
+
+1. **Context and your role**, in two sentences.
+2. **The decision that was wrong**, and that it was yours: "I built the full data layer first and met users in week nine."
+3. **The effect**, with a number: "two months of work, five users, none left after a week."
+4. **How you told people and repaired it.**
+5. **The habit you changed:** "Now a user tries something real by the second Friday. In the next project that was day eight."
+
+Avoid hidden boasts ("I work too hard") and stories where others are guilty. The interviewer checks whether you notice, admit and learn.
+@ fde/tell-your-project-story
+
+=== 32
+- Keep them in **different phases**: one in build, one in discovery, one in care. Two build phases at once do not work.
+- Give each **fixed days**, and tell them which.
+- End each day with three lines: state, next step, open question, in a place where a colleague can continue.
+- Use one weekly update format for all.
+- If two emergencies meet, show both effects to your manager and the account owners early, and let the business decide the order.
+- Agree on hours and an on-call plan before you become the only phone number.
+@ fde/several-customers-at-once

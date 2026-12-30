@@ -1,0 +1,387 @@
+# Practice for Papa FDE: small field jobs in plain Python (standard library only).
+
+=== fde messy-files-in-real-life
+title: Load the good rows, keep the bad ones
+level: Medium
+prompt: A customer export is a list of dicts with `id` and `weight` (text). Write `split_rows(rows)` that returns `(good, bad)`. A good row has a non-empty `id` after stripping spaces and a `weight` in the European format, such as `1.250,5` (that is 1250.5). Good rows are `(ID, weight)` with the id stripped and in upper case and the weight as a float. Bad rows are `(row_number, reason)`, counting from 1, with the reason `no id` or `bad weight`. Check the id first.
+starter:
+def split_rows(rows):
+    good, bad = [], []
+    # your code here
+    return good, bad
+
+print(split_rows([{"id": " shp-2 ", "weight": "1.250,5"}, {"id": "", "weight": "3"}]))
+solution:
+def split_rows(rows):
+    good, bad = [], []
+    for n, row in enumerate(rows, 1):
+        key = row["id"].strip().upper()
+        if not key:
+            bad.append((n, "no id"))
+            continue
+        try:
+            weight = float(row["weight"].strip().replace(".", "").replace(",", "."))
+        except ValueError:
+            bad.append((n, "bad weight"))
+            continue
+        good.append((key, weight))
+    return good, bad
+tests:
+split_rows([{"id": " shp-2 ", "weight": "1.250,5"}, {"id": "", "weight": "3"}])
+split_rows([{"id": "a", "weight": "N/A"}, {"id": "b", "weight": "980"}])
+split_rows([{"id": "  ", "weight": "x"}])
+split_rows([])
+hint: Remove the dots first, then turn the comma into a dot.
+hint: float() raises ValueError for text such as N/A. Catch it and note the reason.
+
+=== fde match-records-across-systems
+title: Clean names before you compare them
+level: Medium
+prompt: Write `match(left, right)` for two lists of company names. Normalise each name: lower case, remove dots, drop the words `pvt`, `ltd` and `limited`, and join what is left with single spaces. Return a list of `(left_name, right_name)` pairs with the original spellings, in the order of `left`. Use `None` when nothing on the right matches. If several on the right match, take the first.
+starter:
+def match(left, right):
+    # your code here
+    pass
+
+print(match(["Sharma Traders Pvt. Ltd."], ["SHARMA  TRADERS"]))
+solution:
+def match(left, right):
+    def norm(name):
+        words = name.lower().replace(".", "").split()
+        return " ".join(w for w in words if w not in ("pvt", "ltd", "limited"))
+    seen = {}
+    for r in right:
+        seen.setdefault(norm(r), r)
+    return [(l, seen.get(norm(l))) for l in left]
+tests:
+match(["Sharma Traders Pvt. Ltd."], ["SHARMA  TRADERS"])
+match(["Rao Steel", "Blue Cafe"], ["blue cafe limited", "Rao Steels"])
+match(["A Ltd"], ["a", "A."])
+match([], ["x"])
+hint: split() without arguments removes all extra spaces.
+hint: Build a dict from the cleaned right names once, then look each left name up.
+
+=== fde loads-you-can-repeat
+title: An upsert that only takes newer data
+level: Medium
+prompt: `table` is a dict `{id: (status, updated_at)}`. Write `load(table, rows)` that applies `(id, status, updated_at)` rows. Insert new ids, and change an existing id only if the row is newer than what is stored. Return the table. Loading the same rows twice must change nothing. The times are ISO text, so they compare correctly as strings.
+starter:
+def load(table, rows):
+    # your code here
+    return table
+
+print(load({}, [("S-1", "late", "2026-01-02T08:00")]))
+solution:
+def load(table, rows):
+    for key, status, at in rows:
+        if key not in table or at > table[key][1]:
+            table[key] = (status, at)
+    return table
+tests:
+load({}, [("S-1", "late", "2026-01-02T08:00")])
+load({"S-1": ("late", "2026-01-02T08:00")}, [("S-1", "on time", "2026-01-02T07:00")])
+load({"S-1": ("late", "2026-01-02T08:00")}, [("S-1", "arrived", "2026-01-02T09:30"), ("S-2", "new", "2026-01-02T09:00")])
+load(load({}, [("S-1", "a", "1"), ("S-1", "b", "2")]), [("S-1", "a", "1"), ("S-1", "b", "2")])
+hint: Two cases write to the table: the id is new, or the time is newer.
+
+=== fde sync-with-checkpoints
+title: Continue after a crash
+level: Medium
+prompt: Write `sync(pages, store, state)`. `pages` is a list of lists of `(id, value)` rows, and `state` is a dict that may hold `next_page` (default 0). For each remaining page, first save its rows into the dict `store`, then set `state["next_page"]` to the following page number. If a page is `None`, the connection broke: stop at once and return `"stopped"`. Return `"done"` when all pages are read.
+starter:
+def sync(pages, store, state):
+    # your code here
+    pass
+
+store, state = {}, {}
+print(sync([[("a", 1)], None], store, state), store, state)
+solution:
+def sync(pages, store, state):
+    for n in range(state.get("next_page", 0), len(pages)):
+        if pages[n] is None:
+            return "stopped"
+        for key, value in pages[n]:
+            store[key] = value
+        state["next_page"] = n + 1
+    return "done"
+tests:
+s, t = {}, {}; r = sync([[("a", 1)], None, [("c", 3)]], s, t); (r, s, t)
+s, t = {"a": 1}, {"next_page": 1}; r = sync([None, [("b", 2)], [("c", 3)]], s, t); (r, s, t)
+s, t = {}, {}; r = sync([], s, t); (r, s, t)
+s, t = {}, {"next_page": 2}; r = sync([[("a", 1)], [("b", 2)]], s, t); (r, s, t)
+hint: Start the loop at the saved page, not at 0.
+hint: Data first, checkpoint second. A crash in between then only repeats a page.
+
+=== fde reconcile-the-numbers
+title: Which rows are missing, and why?
+level: Easy
+prompt: Your tool and the customer's report show different totals. Write `reconcile(ours, theirs, status)` where `ours` and `theirs` are lists of ids and `status` maps an id to a reason. Return a dict that counts the reasons for ids that are in `theirs` but not in `ours`. Use `unknown` when an id has no reason.
+starter:
+def reconcile(ours, theirs, status):
+    # your code here
+    pass
+
+print(reconcile(["a"], ["a", "b", "c"], {"b": "cancelled"}))
+solution:
+def reconcile(ours, theirs, status):
+    out = {}
+    for key in set(theirs) - set(ours):
+        reason = status.get(key, "unknown")
+        out[reason] = out.get(reason, 0) + 1
+    return out
+tests:
+reconcile(["a"], ["a", "b", "c"], {"b": "cancelled"})
+reconcile(["a", "b"], ["b", "a"], {})
+sorted(reconcile([], ["a", "b", "c"], {"a": "midnight", "b": "midnight", "c": "cancelled"}).items())
+reconcile(["z"], ["a", "a"], {"a": "cancelled"})
+hint: A set difference gives the missing ids at once.
+
+=== fde protect-personal-data
+title: Mask names with a keyed code
+level: Medium
+prompt: Write `mask(rows, key)`. Each row is a dict with `name`, `phone` and `city`. Return new rows in which `name` becomes `person_` plus the first 6 hex characters of HMAC-SHA256 of the name with `key`, and `phone` keeps only its last 4 characters, with `*` for each one before. Leave `city` alone and do not change the input rows.
+starter:
+import hashlib, hmac
+
+def mask(rows, key):
+    # your code here
+    pass
+
+print(mask([{"name": "Ravi", "phone": "9845012345", "city": "Pune"}], "secret"))
+solution:
+import hashlib, hmac
+
+def mask(rows, key):
+    out = []
+    for r in rows:
+        code = hmac.new(key.encode(), r["name"].encode(), hashlib.sha256).hexdigest()[:6]
+        phone = "*" * max(0, len(r["phone"]) - 4) + r["phone"][-4:]
+        out.append({**r, "name": "person_" + code, "phone": phone})
+    return out
+tests:
+mask([{"name": "Ravi", "phone": "9845012345", "city": "Pune"}], "secret")
+mask([{"name": "Ravi", "phone": "1234", "city": "Pune"}], "other key")
+a = mask([{"name": "Asha", "phone": "55555", "city": "X"}] * 2, "k"); a[0]["name"] == a[1]["name"]
+row = {"name": "Asha", "phone": "55555", "city": "X"}; mask([row], "k"); row
+hint: hmac.new(key_bytes, message_bytes, hashlib.sha256).hexdigest() gives the code.
+hint: {**row, "name": ...} makes a copy with one field changed.
+
+=== fde retries-and-rate-limits-in-the-field
+title: Retry the right errors, with growing waits
+level: Medium
+prompt: Write `call(answers, tries=5)`, where `answers` is the list of status codes the server would give, one per try. Retry on 429 and 503. Stop on anything else. Return `(status, waits)` with the last status and the list of seconds waited between tries: 1, 2, 4, 8 and so on. Do not wait after the last allowed try.
+starter:
+def call(answers, tries=5):
+    # your code here
+    pass
+
+print(call([503, 503, 200]))
+solution:
+def call(answers, tries=5):
+    waits = []
+    for n in range(tries):
+        status = answers[n]
+        if status not in (429, 503) or n == tries - 1:
+            return status, waits
+        waits.append(2 ** n)
+tests:
+call([503, 503, 200])
+call([403, 200])
+call([429, 429, 429], tries=3)
+call([200])
+call([503, 503, 503, 503, 503])
+hint: The wait before try n+2 is 2 ** n seconds.
+hint: A 403 will not get better by asking again, so return it at once.
+
+=== fde write-back-safely
+title: Dry run and safe undo
+level: Hard
+prompt: Write two functions. `apply(record, changes, dry_run)` returns a log of `(field, old, new)` for each field whose value really changes, in the order of `changes`, and updates `record` only if `dry_run` is False. `undo(record, log)` goes through the log backwards and restores the old value only where the field still has the value we wrote. It returns the list of fields it had to skip.
+starter:
+def apply(record, changes, dry_run=True):
+    # your code here
+    pass
+
+def undo(record, log):
+    # your code here
+    pass
+
+r = {"eta": "10:00", "status": "late"}
+print(apply(r, {"eta": "14:00", "status": "late"}), r)
+solution:
+def apply(record, changes, dry_run=True):
+    log = [(f, record.get(f), new) for f, new in changes.items() if record.get(f) != new]
+    if not dry_run:
+        for f, _, new in log:
+            record[f] = new
+    return log
+
+def undo(record, log):
+    skipped = []
+    for f, old, new in reversed(log):
+        if record.get(f) == new:
+            record[f] = old
+        else:
+            skipped.append(f)
+    return skipped
+tests:
+r = {"eta": "10:00", "status": "late"}; (apply(r, {"eta": "14:00", "status": "late"}), r)
+r = {"eta": "10:00"}; (apply(r, {"eta": "14:00"}, dry_run=False), r)
+r = {"eta": "10:00", "city": "Pune"}; log = apply(r, {"eta": "14:00", "city": "Delhi"}, False); s = undo(r, log); (s, r)
+r = {"eta": "10:00"}; log = apply(r, {"eta": "14:00"}, False); r["eta"] = "16:00"; s = undo(r, log); (s, r)
+hint: Build the log first. The dry run stops there, so both modes use the same logic.
+hint: If the current value is not the one we wrote, a person changed it. Leave it.
+
+=== fde answers-only-you-may-see
+title: Filter by rights before you rank
+level: Medium
+prompt: Each document is a dict with `title`, `groups` (who may read it) and `score`. Write `search(docs, user_groups, k)` that returns the titles of the `k` best documents the user may read, best score first. Filter by rights before you take the top `k`, so a user never gets fewer results because of hidden files.
+starter:
+def search(docs, user_groups, k):
+    # your code here
+    pass
+
+docs = [{"title": "salaries", "groups": ["hr"], "score": 0.9}, {"title": "bonus rules", "groups": ["all"], "score": 0.7}]
+print(search(docs, ["planners", "all"], 1))
+solution:
+def search(docs, user_groups, k):
+    mine = set(user_groups)
+    allowed = [d for d in docs if mine & set(d["groups"])]
+    allowed.sort(key=lambda d: d["score"], reverse=True)
+    return [d["title"] for d in allowed[:k]]
+tests:
+search([{"title": "salaries", "groups": ["hr"], "score": 0.9}, {"title": "bonus rules", "groups": ["all"], "score": 0.7}], ["planners", "all"], 1)
+search([{"title": "a", "groups": ["x"], "score": 0.2}, {"title": "b", "groups": ["x", "y"], "score": 0.8}], ["x"], 5)
+search([{"title": "a", "groups": [], "score": 1.0}], ["all"], 3)
+search([{"title": "a", "groups": ["x"], "score": 0.5}], [], 3)
+hint: Two sets share a member when their & is not empty.
+
+=== fde build-the-eval-set-together
+title: What got better, and what broke?
+level: Easy
+prompt: `old` and `new` map a case id to True (passed) or False. Write `compare(old, new)` that returns `(old_total, new_total, fixed, broken)`: the number passed before and after, and sorted lists of the cases that were repaired and that broke.
+starter:
+def compare(old, new):
+    # your code here
+    pass
+
+print(compare({"a": True, "b": False}, {"a": False, "b": True}))
+solution:
+def compare(old, new):
+    fixed = sorted(k for k in old if not old[k] and new[k])
+    broken = sorted(k for k in old if old[k] and not new[k])
+    return sum(old.values()), sum(new.values()), fixed, broken
+tests:
+compare({"a": True, "b": False}, {"a": False, "b": True})
+compare({"a": True, "b": True}, {"a": True, "b": True})
+compare({"c": False, "b": False, "a": True}, {"c": True, "b": True, "a": True})
+hint: True counts as 1, so sum() over the values gives the number passed.
+
+=== fde guardrails-and-human-review
+title: Check the draft against the facts
+level: Medium
+prompt: Write `check(draft, shipment)` that returns a list of problems in a drafted reply. A shipment is a dict with `id` and `eta`. Find every id of the form `S-` plus digits and every time `HH:MM` in the draft. Add `wrong id` if any id differs from the shipment's, `no id` if there is none, and `wrong time` if any time differs from the `eta`. Return them in that order, each at most once.
+starter:
+import re
+
+def check(draft, shipment):
+    # your code here
+    pass
+
+print(check("S-4712 arrives at 14:00", {"id": "S-4711", "eta": "14:00"}))
+solution:
+import re
+
+def check(draft, shipment):
+    problems = []
+    ids = re.findall(r"S-\d+", draft)
+    if any(i != shipment["id"] for i in ids):
+        problems.append("wrong id")
+    if not ids:
+        problems.append("no id")
+    if any(t != shipment["eta"] for t in re.findall(r"\b\d\d:\d\d\b", draft)):
+        problems.append("wrong time")
+    return problems
+tests:
+check("S-4712 arrives at 14:00", {"id": "S-4711", "eta": "14:00"})
+check("S-4711 arrives at 14:00", {"id": "S-4711", "eta": "14:00"})
+check("Your truck arrives at 16:30", {"id": "S-4711", "eta": "14:00"})
+check("S-4711, not S-4712, comes at 15:00", {"id": "S-4711", "eta": "14:00"})
+hint: re.findall returns a list of all matches, which may be empty.
+
+=== fde cost-and-speed-budgets
+title: What does one day cost?
+level: Easy
+prompt: Write `daily_cost(calls, tokens_in, tokens_out, price_in, price_out, retries=0.0)`. Prices are dollars per million tokens, and `retries` is the share of calls that are made a second time (0.1 means 10% more calls). Return the cost of a day in dollars, rounded to 2 decimals.
+starter:
+def daily_cost(calls, tokens_in, tokens_out, price_in, price_out, retries=0.0):
+    # your code here
+    pass
+
+print(daily_cost(1200, 3000, 300, 2, 10))
+solution:
+def daily_cost(calls, tokens_in, tokens_out, price_in, price_out, retries=0.0):
+    one = (tokens_in * price_in + tokens_out * price_out) / 1_000_000
+    return round(one * calls * (1 + retries), 2)
+tests:
+daily_cost(1200, 3000, 300, 2, 10)
+daily_cost(1200, 3000, 300, 2, 10, retries=0.1)
+daily_cost(0, 3000, 300, 2, 10)
+daily_cost(50000, 800, 100, 0.5, 2)
+hint: Cost of one call = (tokens in x price in + tokens out x price out) / 1,000,000.
+
+=== fde case-insurance-claims
+title: Sort the claims, never refuse one
+level: Medium
+prompt: Write `route(claim)` for a dict with `amount`, `papers_ok` (True or False) and `days_since_contract`. Return `expert` if the amount is above 100000 or the damage happened before the contract (negative days). Otherwise return `pay` if the amount is at most 10000 and the papers are fine. In all other cases return `clerk`.
+starter:
+def route(claim):
+    # your code here
+    pass
+
+print(route({"amount": 4000, "papers_ok": True, "days_since_contract": 200}))
+solution:
+def route(claim):
+    if claim["amount"] > 100_000 or claim["days_since_contract"] < 0:
+        return "expert"
+    if claim["amount"] <= 10_000 and claim["papers_ok"]:
+        return "pay"
+    return "clerk"
+tests:
+route({"amount": 4000, "papers_ok": True, "days_since_contract": 200})
+route({"amount": 4000, "papers_ok": False, "days_since_contract": 200})
+route({"amount": 4000, "papers_ok": True, "days_since_contract": -3})
+route({"amount": 250000, "papers_ok": True, "days_since_contract": 20})
+route({"amount": 10000, "papers_ok": True, "days_since_contract": 0})
+route({"amount": 50000, "papers_ok": True, "days_since_contract": 5})
+hint: Check the dangerous cases first, then the simple one. Everything else goes to a person.
+
+=== fde the-practical-coding-round
+title: Interview task: late deliveries per city
+level: Medium
+prompt: `lines` holds text such as `S-1;Pune;late`. Write `late_by_city(lines)` that returns a list of `(city, late, total)` sorted by the number of late deliveries, highest first, then by city name. City names arrive with spaces and mixed case, so show them stripped and in title case. Skip lines that do not have exactly three parts, and count a shipment id only once (keep the last line for it).
+starter:
+def late_by_city(lines):
+    # your code here
+    pass
+
+print(late_by_city(["S-1;Pune;late", "S-2; pune ;ok", "broken line"]))
+solution:
+def late_by_city(lines):
+    last = {}
+    for line in lines:
+        parts = [p.strip() for p in line.split(";")]
+        if len(parts) == 3:
+            last[parts[0]] = (parts[1].title(), parts[2].lower())
+    out = {}
+    for city, status in last.values():
+        late, total = out.get(city, (0, 0))
+        out[city] = (late + (status == "late"), total + 1)
+    return sorted(((c, l, t) for c, (l, t) in out.items()), key=lambda r: (-r[1], r[0]))
+tests:
+late_by_city(["S-1;Pune;late", "S-2; pune ;ok", "broken line"])
+late_by_city(["S-1;Delhi;late", "S-1;Delhi;ok", "S-2;Agra;ok"])
+late_by_city(["1;b;late", "2;a;late", "3;c;late", "4;c;late"])
+late_by_city([])
+hint: A dict keyed by shipment id keeps only the last line for each one.
+hint: Sort with key=lambda r: (-late, city) to get the highest first and names in order.

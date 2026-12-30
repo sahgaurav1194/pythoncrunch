@@ -81,6 +81,12 @@ export const BOOKS: Record<string, Book[]> = {
     B('Lean Analytics', 'Alistair Croll and Benjamin Yoskovitz', 'Picking the metrics that matter for each business and stage.'),
     B('Data Analysis and Decision Making', 'S. Christian Albright and Wayne L. Winston', 'Excel-based statistics, forecasting, optimization and simulation.'),
   ],
+  fde: [
+    B('The Mom Test', 'Rob Fitzpatrick', 'How to ask questions so that customers tell you the truth.'),
+    B('The Trusted Advisor', 'David Maister, Charles Green and Robert Galford', 'How trust with clients is built, and lost.'),
+    B('Working Effectively with Legacy Code', 'Michael Feathers', 'Changing old systems safely when there are no tests.'),
+    aiEng,
+  ],
   'problem-framing': [
     B('Storytelling with Data', 'Cole Nussbaumer Knaflic', 'Communicating results so people act.'),
     B('Data Science for Business', 'Foster Provost and Tom Fawcett', 'Turning business problems into data problems.'),
