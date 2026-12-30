@@ -582,3 +582,73 @@ q = QuickShop(picker=lambda stores, km: max(stores, key=lambda s: s.km)); q.add_
 hint: Give each store its own small class with `has_all`, `reserve` and `release`. Check the whole cart before you take anything.
 hint: Remember each order's store and cart in a dict. `cancel` pops the order, so a second cancel finds nothing.
 hint: `QuickShop` should never compare distances itself. It asks `picker`, so a new rule needs no change to the class.
+
+=== iq api-developer-35
+title: A to-do REST API without a framework
+level: Medium
+prompt: Write `TodoAPI` with one method, `handle(method, path, body=None)`, that returns `(status, data)`. Tasks look like `{"id": 1, "title": "Buy milk", "done": False}`, with ids from 1 that are never reused. Support `POST /tasks` (201 and the task), `GET /tasks` (200 and a list in id order), `GET /tasks/<id>` (200), `PATCH /tasks/<id>` with `title` and/or `done` (200 and the task) and `DELETE /tasks/<id>` (204 and `None`). A title must be a non-empty string after `strip()`, and `done` must be `True` or `False`: otherwise return `(422, {"error": "invalid"})` and change nothing. An unknown task or path gives `(404, {"error": "not found"})`. A known path with another method gives `(405, {"error": "method not allowed"})`. For an unknown task, 404 comes before 422.
+starter:
+class TodoAPI:
+    def __init__(self):
+        self.tasks = {}
+        self.next_id = 1
+
+    def handle(self, method, path, body=None):
+        return 404, {"error": "not found"}
+solution:
+NOT_FOUND = (404, {"error": "not found"})
+NOT_ALLOWED = (405, {"error": "method not allowed"})
+INVALID = (422, {"error": "invalid"})
+
+def valid(body):
+    if "title" in body and not (isinstance(body["title"], str) and body["title"].strip()):
+        return False
+    return "done" not in body or isinstance(body["done"], bool)
+
+class TodoAPI:
+    def __init__(self):
+        self.tasks = {}
+        self.next_id = 1
+
+    def handle(self, method, path, body=None):
+        body = body or {}
+        parts = path.strip("/").split("/")
+        if parts == ["tasks"]:
+            if method == "GET":
+                return 200, [dict(t) for t in self.tasks.values()]
+            if method == "POST":
+                return self.create(body)
+            return NOT_ALLOWED
+        if len(parts) == 2 and parts[0] == "tasks" and parts[1].isdigit():
+            if method not in ("GET", "PATCH", "DELETE"):
+                return NOT_ALLOWED
+            task = self.tasks.get(int(parts[1]))
+            if task is None:
+                return NOT_FOUND
+            if method == "DELETE":
+                del self.tasks[task["id"]]
+                return 204, None
+            if method == "PATCH":
+                if not valid(body):
+                    return INVALID
+                task.update({k: body[k] for k in ("title", "done") if k in body})
+            return 200, dict(task)
+        return NOT_FOUND
+
+    def create(self, body):
+        if "title" not in body or not valid(body):
+            return INVALID
+        task = {"id": self.next_id, "title": body["title"], "done": False}
+        self.tasks[self.next_id] = task
+        self.next_id += 1
+        return 201, dict(task)
+tests:
+a = TodoAPI(); [a.handle("GET", "/tasks"), a.handle("POST", "/tasks", {"title": "Buy milk"}), a.handle("GET", "/tasks/1")]
+a = TodoAPI(); a.handle("POST", "/tasks", {"title": "A"}); a.handle("POST", "/tasks", {"title": "B"}); [a.handle("PATCH", "/tasks/1", {"done": True}), a.handle("GET", "/tasks")]
+a = TodoAPI(); a.handle("POST", "/tasks", {"title": "A"}); [a.handle("DELETE", "/tasks/1"), a.handle("GET", "/tasks/1"), a.handle("DELETE", "/tasks/1"), a.handle("POST", "/tasks", {"title": "B"})]
+a = TodoAPI(); [a.handle("POST", "/tasks", {}), a.handle("POST", "/tasks", {"title": "  "}), a.handle("POST", "/tasks", {"title": 5}), a.handle("GET", "/tasks")]
+a = TodoAPI(); a.handle("POST", "/tasks", {"title": "A"}); [a.handle("PATCH", "/tasks/1", {"title": "New", "done": "yes"}), a.handle("GET", "/tasks/1"), a.handle("PATCH", "/tasks/9", {"done": "yes"})]
+a = TodoAPI(); [a.handle("GET", "/users"), a.handle("PUT", "/tasks", {"title": "A"}), a.handle("GET", "/tasks/9")]
+hint: Split the path first: `path.strip("/").split("/")` gives `["tasks"]` or `["tasks", "7"]`. Each shape has its own allowed methods.
+hint: Order the checks: path, method, does the task exist, is the body valid, and only then change something.
+hint: Check the whole body before you update. Otherwise a good title is saved together with a bad `done`.

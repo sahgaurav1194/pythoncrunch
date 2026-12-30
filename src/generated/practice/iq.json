@@ -1,4 +1,44 @@
 {
+ "api-developer-35": {
+  "hints": [
+   "Split the path first: <code>path.strip(&quot;/&quot;).split(&quot;/&quot;)</code> gives <code>[&quot;tasks&quot;]</code> or <code>[&quot;tasks&quot;, &quot;7&quot;]</code>. Each shape has its own allowed methods.",
+   "Order the checks: path, method, does the task exist, is the body valid, and only then change something.",
+   "Check the whole body before you update. Otherwise a good title is saved together with a bad <code>done</code>."
+  ],
+  "id": "iq:api-developer-35",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>TodoAPI</code> with one method, <code>handle(method, path, body=None)</code>, that returns <code>(status, data)</code>. Tasks look like <code>{&quot;id&quot;: 1, &quot;title&quot;: &quot;Buy milk&quot;, &quot;done&quot;: False}</code>, with ids from 1 that are never reused. Support <code>POST /tasks</code> (201 and the task), <code>GET /tasks</code> (200 and a list in id order), <code>GET /tasks/&lt;id&gt;</code> (200), <code>PATCH /tasks/&lt;id&gt;</code> with <code>title</code> and/or <code>done</code> (200 and the task) and <code>DELETE /tasks/&lt;id&gt;</code> (204 and <code>None</code>). A title must be a non-empty string after <code>strip()</code>, and <code>done</code> must be <code>True</code> or <code>False</code>: otherwise return <code>(422, {&quot;error&quot;: &quot;invalid&quot;})</code> and change nothing. An unknown task or path gives <code>(404, {&quot;error&quot;: &quot;not found&quot;})</code>. A known path with another method gives <code>(405, {&quot;error&quot;: &quot;method not allowed&quot;})</code>. For an unknown task, 404 comes before 422.",
+  "solution": "NOT_FOUND = (404, {\"error\": \"not found\"})\nNOT_ALLOWED = (405, {\"error\": \"method not allowed\"})\nINVALID = (422, {\"error\": \"invalid\"})\n\ndef valid(body):\n    if \"title\" in body and not (isinstance(body[\"title\"], str) and body[\"title\"].strip()):\n        return False\n    return \"done\" not in body or isinstance(body[\"done\"], bool)\n\nclass TodoAPI:\n    def __init__(self):\n        self.tasks = {}\n        self.next_id = 1\n\n    def handle(self, method, path, body=None):\n        body = body or {}\n        parts = path.strip(\"/\").split(\"/\")\n        if parts == [\"tasks\"]:\n            if method == \"GET\":\n                return 200, [dict(t) for t in self.tasks.values()]\n            if method == \"POST\":\n                return self.create(body)\n            return NOT_ALLOWED\n        if len(parts) == 2 and parts[0] == \"tasks\" and parts[1].isdigit():\n            if method not in (\"GET\", \"PATCH\", \"DELETE\"):\n                return NOT_ALLOWED\n            task = self.tasks.get(int(parts[1]))\n            if task is None:\n                return NOT_FOUND\n            if method == \"DELETE\":\n                del self.tasks[task[\"id\"]]\n                return 204, None\n            if method == \"PATCH\":\n                if not valid(body):\n                    return INVALID\n                task.update({k: body[k] for k in (\"title\", \"done\") if k in body})\n            return 200, dict(task)\n        return NOT_FOUND\n\n    def create(self, body):\n        if \"title\" not in body or not valid(body):\n            return INVALID\n        task = {\"id\": self.next_id, \"title\": body[\"title\"], \"done\": False}\n        self.tasks[self.next_id] = task\n        self.next_id += 1\n        return 201, dict(task)",
+  "starter": "class TodoAPI:\n    def __init__(self):\n        self.tasks = {}\n        self.next_id = 1\n\n    def handle(self, method, path, body=None):\n        return 404, {\"error\": \"not found\"}",
+  "tests": [
+   {
+    "expect": "[[200, []], [201, {'id': 1, 'title': 'Buy milk', 'done': False}], [200, {'id': 1, 'title': 'Buy milk', 'done': False}]]",
+    "expr": "a = TodoAPI(); [a.handle(\"GET\", \"/tasks\"), a.handle(\"POST\", \"/tasks\", {\"title\": \"Buy milk\"}), a.handle(\"GET\", \"/tasks/1\")]"
+   },
+   {
+    "expect": "[[200, {'id': 1, 'title': 'A', 'done': True}], [200, [{'id': 1, 'title': 'A', 'done': True}, {'id': 2, 'title': 'B', 'done': False}]]]",
+    "expr": "a = TodoAPI(); a.handle(\"POST\", \"/tasks\", {\"title\": \"A\"}); a.handle(\"POST\", \"/tasks\", {\"title\": \"B\"}); [a.handle(\"PATCH\", \"/tasks/1\", {\"done\": True}), a.handle(\"GET\", \"/tasks\")]"
+   },
+   {
+    "expect": "[[204, None], [404, {'error': 'not found'}], [404, {'error': 'not found'}], [201, {'id': 2, 'title': 'B', 'done': False}]]",
+    "expr": "a = TodoAPI(); a.handle(\"POST\", \"/tasks\", {\"title\": \"A\"}); [a.handle(\"DELETE\", \"/tasks/1\"), a.handle(\"GET\", \"/tasks/1\"), a.handle(\"DELETE\", \"/tasks/1\"), a.handle(\"POST\", \"/tasks\", {\"title\": \"B\"})]"
+   },
+   {
+    "expect": "[[422, {'error': 'invalid'}], [422, {'error': 'invalid'}], [422, {'error': 'invalid'}], [200, []]]",
+    "expr": "a = TodoAPI(); [a.handle(\"POST\", \"/tasks\", {}), a.handle(\"POST\", \"/tasks\", {\"title\": \"  \"}), a.handle(\"POST\", \"/tasks\", {\"title\": 5}), a.handle(\"GET\", \"/tasks\")]"
+   },
+   {
+    "expect": "[[422, {'error': 'invalid'}], [200, {'id': 1, 'title': 'A', 'done': False}], [404, {'error': 'not found'}]]",
+    "expr": "a = TodoAPI(); a.handle(\"POST\", \"/tasks\", {\"title\": \"A\"}); [a.handle(\"PATCH\", \"/tasks/1\", {\"title\": \"New\", \"done\": \"yes\"}), a.handle(\"GET\", \"/tasks/1\"), a.handle(\"PATCH\", \"/tasks/9\", {\"done\": \"yes\"})]"
+   },
+   {
+    "expect": "[[404, {'error': 'not found'}], [405, {'error': 'method not allowed'}], [404, {'error': 'not found'}]]",
+    "expr": "a = TodoAPI(); [a.handle(\"GET\", \"/users\"), a.handle(\"PUT\", \"/tasks\", {\"title\": \"A\"}), a.handle(\"GET\", \"/tasks/9\")]"
+   }
+  ],
+  "title": "A to-do REST API without a framework"
+ },
  "applied-ml-engineer-21": {
   "hints": [
    "One small pipeline per column type: <code>make_pipeline(SimpleImputer(...), StandardScaler())</code> and <code>make_pipeline(SimpleImputer(strategy=&quot;constant&quot;, fill_value=&quot;unknown&quot;), OneHotEncoder(...))</code>.",
@@ -4194,6 +4234,54 @@
    }
   ],
   "title": "Upsert that never goes back in time"
+ },
+ "gen-ai-engineer-84": {
+  "hints": [
+   "The window moves by <code>size - overlap</code> words each time. Stop once <code>i + size</code> reaches the number of words.",
+   "Cosine similarity is the dot product divided by the product of the two lengths. Return 0 when a length is 0.",
+   "<code>sorted</code> keeps the original order for equal keys, so sorting by the negative score already handles ties."
+  ],
+  "id": "iq:gen-ai-engineer-84",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Build a tiny search for RAG with no libraries. <code>chunk(text, size, overlap)</code> splits the text into words and returns strings of <code>size</code> words, where neighbours share <code>overlap</code> words. Stop as soon as a chunk reaches the end of the text. <code>embed(text)</code> is given: it counts lower-case words, which stands in for a real embedding model. <code>retrieve(question, chunks, k)</code> returns the <code>k</code> chunks with the highest cosine similarity, best first; on a tie, the earlier chunk wins. An empty vector has similarity 0.",
+  "solution": "import math\nfrom collections import Counter\n\ndef embed(text):\n    return Counter(text.lower().split())\n\ndef chunk(text, size, overlap):\n    words = text.split()\n    out = []\n    for i in range(0, len(words), size - overlap):\n        out.append(\" \".join(words[i:i + size]))\n        if i + size >= len(words):\n            break\n    return out\n\ndef cosine(a, b):\n    dot = sum(n * b[w] for w, n in a.items())\n    length = math.sqrt(sum(n * n for n in a.values())) * math.sqrt(sum(n * n for n in b.values()))\n    return dot / length if length else 0.0\n\ndef retrieve(question, chunks, k):\n    q = embed(question)\n    return sorted(chunks, key=lambda c: -cosine(q, embed(c)))[:k]",
+  "starter": "import math\nfrom collections import Counter\n\ndef embed(text):\n    return Counter(text.lower().split())\n\ndef chunk(text, size, overlap):\n    return [text]\n\ndef retrieve(question, chunks, k):\n    return chunks[:k]",
+  "tests": [
+   {
+    "expect": "['a b c', 'c d e', 'e f g']",
+    "expr": "chunk(\"a b c d e f g\", 3, 1)"
+   },
+   {
+    "expect": "['a b c', 'c d e', 'e f g', 'g h']",
+    "expr": "chunk(\"a b c d e f g h\", 3, 1)"
+   },
+   {
+    "expect": "['a b']",
+    "expr": "chunk(\"a b\", 5, 2)"
+   },
+   {
+    "expect": "[]",
+    "expr": "chunk(\"\", 3, 1)"
+   },
+   {
+    "expect": "['a b', 'c d']",
+    "expr": "chunk(\"a b c d\", 2, 0)"
+   },
+   {
+    "expect": "['a refund takes five days', 'refund refund refund rules for shops']",
+    "expr": "retrieve(\"refund days\", [\"we ship every day\", \"a refund takes five days\", \"refund refund refund rules for shops\"], 2)"
+   },
+   {
+    "expect": "['late fee', 'late', 'a fee and a fee and a long list of other words here']",
+    "expr": "retrieve(\"late fee\", [\"a fee and a fee and a long list of other words here\", \"late fee\", \"late\"], 3)"
+   },
+   {
+    "expect": "['one', 'two']",
+    "expr": "retrieve(\"zebra\", [\"one\", \"two\", \"three\"], 2)"
+   }
+  ],
+  "title": "Chunk, embed and retrieve"
  },
  "machine-learning-engineer-89": {
   "hints": [

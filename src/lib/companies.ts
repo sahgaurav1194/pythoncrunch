@@ -2,7 +2,7 @@
 // Each page is "topics to prepare" for roles people commonly apply for there, built from our own interview bank and lessons.
 // Facts about a company stay at the level of "what the business does", which is public and stable. No logos (names only).
 
-export type Kind = 'services' | 'product' | 'global';
+export type Kind = 'services' | 'product' | 'global' | 'finance';
 export interface Company {
   slug: string;
   name: string;
@@ -60,6 +60,20 @@ export const KINDS: Record<Kind, { label: string; short: string; icon: string; r
       'Clarify requirements before designing; say your assumptions out loud.',
       'Write clean code with good names and test it on edge cases yourself.',
       'Have crisp stories about a hard bug, a disagreement and a project you led.',
+    ],
+  },
+  finance: {
+    label: 'Bank or financial services', short: 'Banking', icon: '🏦',
+    rounds: [
+      'An online assessment is common: a data structures problem, SQL, and sometimes a small API or service to build.',
+      'One or two technical rounds on your main language, your specialist area and a design problem with security in mind.',
+      'Managerial and HR rounds about your projects, a production problem you handled and how you work with other teams.',
+    ],
+    tips: [
+      'Bring up security, access rights and audit logs in every design before you are asked.',
+      'SQL matters in most roles: window functions, running balances and finding duplicates.',
+      'Explain how you test a change and how you roll it back. Banks care about safe releases.',
+      'Keep customer and employer details out of your stories. Doing so also shows good judgement.',
     ],
   },
 };
@@ -133,6 +147,20 @@ export const COMPANIES: Company[] = [
   { slug: 'microsoft', name: 'Microsoft', kind: 'global', color: '#1c7ed6', about: 'A global technology company behind Windows, Office, Azure cloud and developer tools.',
     roles: ['coding-interview', 'backend-engineer', 'gen-ai-engineer', 'data-scientist', 'machine-learning-engineer'],
     angles: [['Tree recursion is a frequent coding topic.', '/dsa/tree-recursion-patterns/', 'Tree recursion patterns'], ['Collaborative documents raise real-time editing design.', '/system-design/design-collaborative-editing/', 'Design collaborative editing'], ['Copilot-style features use LLM app design.', '/generative-ai/llm-app-system-design/', 'LLM app system design']] },
+  // Banks and financial services (India offices)
+  { slug: 'wells-fargo', name: 'Wells Fargo', kind: 'finance', color: '#c2255c', about: 'A US bank offering accounts, loans, cards and services for businesses, with technology teams in India.',
+    roles: ['gen-ai-engineer', 'agentic-ai-engineer', 'coding-interview', 'data-analyst', 'behavioral-and-product'],
+    angles: [['Answers from policy documents must show their source.', '/generative-ai/citations-and-grounding/', 'Citations and grounding'], ['Customer data must not leak through a model.', '/llmops/pii-and-data-leaks/', 'PII and data leaks'], ['Banks check and document every model they use.', '/responsible-ai/model-risk-management-in-banks/', 'Model risk management in banks']],
+    prep: {
+      title: 'A 4-round practice plan for GenAI engineer roles',
+      intro: 'For GenAI engineers with about three years of experience, bank interviews often mix these four kinds of round. Work through them in order.',
+      rounds: [
+        { name: 'Online coding assessment', focus: 'A medium to hard problem, a small REST API and a longer SQL query, all against the clock.', qs: ['coding-interview-37', 'coding-interview-23', 'api-developer-35', 'data-analyst-30', 'data-analyst-41'] },
+        { name: 'Python and generative AI', focus: 'RAG from the ground up, in words and in code, and when to use something else.', qs: ['gen-ai-engineer-83', 'gen-ai-engineer-32', 'gen-ai-engineer-84', 'gen-ai-engineer-18', 'gen-ai-engineer-31', 'agentic-ai-engineer-69', 'agentic-ai-engineer-33'] },
+        { name: 'Advanced GenAI and system design', focus: 'Design for a bank, then defend it: wrong answers, data leaks, speed and cost. Spend the most time on debugging a wrong answer.', qs: ['agentic-ai-engineer-70', 'forward-deployed-engineer-14', 'gen-ai-engineer-85', 'gen-ai-engineer-86', 'gen-ai-engineer-35', 'gen-ai-engineer-87', 'gen-ai-engineer-34'] },
+        { name: 'Managerial and HR', focus: 'Your project end to end, a hard problem and a live failure, told with your own part made clear.', qs: ['behavioral-and-product-31', 'behavioral-and-product-32', 'gen-ai-engineer-88', 'behavioral-and-product-33'] },
+      ],
+    } },
 ];
 
 export const companyHref = (c: Company) => `/companies/${c.slug}/`;

@@ -101,7 +101,7 @@ Hub of free "Papa ___" courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-
 - Body text uses the system sans-serif (`--sans`); code, headings and labels stay JetBrains Mono; the retro terminal theme stays all monospace.
 
 ## Company prep pages (/companies/)
-- `src/lib/companies.ts`: each company has an accent `color` (our palette, no logos; monogram = `initials()`), `KINDS` have `short` + `icon`. Styles `co-*` in `src/styles/tools.css` (tints via `color-mix` with `--panel`, so light/dark work; retro swaps `--acc` for phosphor). Progress ticks from `pc-progress` in `src/lib/companyPaint.ts`. Optional `prep` = round-by-round practice plan of our question ids (Meesho; an unknown id fails the build). Keep the "topics to prepare" framing: never claim a company asked a question.
+- `src/lib/companies.ts`: each company has an accent `color` (our palette, no logos; monogram = `initials()`), `KINDS` have `short` + `icon`. Styles `co-*` in `src/styles/tools.css` (tints via `color-mix` with `--panel`, so light/dark work; retro swaps `--acc` for phosphor). Progress ticks from `pc-progress` in `src/lib/companyPaint.ts`. Optional `prep` = round-by-round practice plan of our question ids (Meesho, Wells Fargo; an unknown id fails the build). Keep the "topics to prepare" framing: never claim a company asked a question.
 
 ## Promotion agent
 - `.github/workflows/promote.yml` (daily 18:47 IST) runs `scripts/ops/promote.py` (stdlib only; no arguments = dry run). Queue `content/promo/queue.json` (≤300 characters with tags, claims must be true), hand-posted drafts `content/promo/drafts/`. State lives in the "Promotion log" issue; tests `scripts/ops/test_promote.py`. Setup and site rules: `docs/promotion.md`.
