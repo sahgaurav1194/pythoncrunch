@@ -609,3 +609,56 @@ tests:
 add_features(df).fillna(-1)
 hint: Sort by time first, then shift WITHIN each store: `df.groupby("store")["sales"].shift(1)`.
 hint: Rolling must also be per store and shifted, so today's sales never feed today's feature: `transform(lambda s: s.shift(1).rolling(2).mean())`.
+
+=== iq gen-ai-engineer-84
+title: Chunk, embed and retrieve
+level: Medium
+prompt: Build a tiny search for RAG with no libraries. `chunk(text, size, overlap)` splits the text into words and returns strings of `size` words, where neighbours share `overlap` words. Stop as soon as a chunk reaches the end of the text. `embed(text)` is given: it counts lower-case words, which stands in for a real embedding model. `retrieve(question, chunks, k)` returns the `k` chunks with the highest cosine similarity, best first; on a tie, the earlier chunk wins. An empty vector has similarity 0.
+starter:
+import math
+from collections import Counter
+
+def embed(text):
+    return Counter(text.lower().split())
+
+def chunk(text, size, overlap):
+    return [text]
+
+def retrieve(question, chunks, k):
+    return chunks[:k]
+solution:
+import math
+from collections import Counter
+
+def embed(text):
+    return Counter(text.lower().split())
+
+def chunk(text, size, overlap):
+    words = text.split()
+    out = []
+    for i in range(0, len(words), size - overlap):
+        out.append(" ".join(words[i:i + size]))
+        if i + size >= len(words):
+            break
+    return out
+
+def cosine(a, b):
+    dot = sum(n * b[w] for w, n in a.items())
+    length = math.sqrt(sum(n * n for n in a.values())) * math.sqrt(sum(n * n for n in b.values()))
+    return dot / length if length else 0.0
+
+def retrieve(question, chunks, k):
+    q = embed(question)
+    return sorted(chunks, key=lambda c: -cosine(q, embed(c)))[:k]
+tests:
+chunk("a b c d e f g", 3, 1)
+chunk("a b c d e f g h", 3, 1)
+chunk("a b", 5, 2)
+chunk("", 3, 1)
+chunk("a b c d", 2, 0)
+retrieve("refund days", ["we ship every day", "a refund takes five days", "refund refund refund rules for shops"], 2)
+retrieve("late fee", ["a fee and a fee and a long list of other words here", "late fee", "late"], 3)
+retrieve("zebra", ["one", "two", "three"], 2)
+hint: The window moves by `size - overlap` words each time. Stop once `i + size` reaches the number of words.
+hint: Cosine similarity is the dot product divided by the product of the two lengths. Return 0 when a length is 0.
+hint: `sorted` keeps the original order for equal keys, so sorting by the negative score already handles ties.

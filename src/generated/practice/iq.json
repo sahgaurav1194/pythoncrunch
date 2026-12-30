@@ -1,4 +1,44 @@
 {
+ "api-developer-35": {
+  "hints": [
+   "Split the path first: <code>path.strip(&quot;/&quot;).split(&quot;/&quot;)</code> gives <code>[&quot;tasks&quot;]</code> or <code>[&quot;tasks&quot;, &quot;7&quot;]</code>. Each shape has its own allowed methods.",
+   "Order the checks: path, method, does the task exist, is the body valid, and only then change something.",
+   "Check the whole body before you update. Otherwise a good title is saved together with a bad <code>done</code>."
+  ],
+  "id": "iq:api-developer-35",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>TodoAPI</code> with one method, <code>handle(method, path, body=None)</code>, that returns <code>(status, data)</code>. Tasks look like <code>{&quot;id&quot;: 1, &quot;title&quot;: &quot;Buy milk&quot;, &quot;done&quot;: False}</code>, with ids from 1 that are never reused. Support <code>POST /tasks</code> (201 and the task), <code>GET /tasks</code> (200 and a list in id order), <code>GET /tasks/&lt;id&gt;</code> (200), <code>PATCH /tasks/&lt;id&gt;</code> with <code>title</code> and/or <code>done</code> (200 and the task) and <code>DELETE /tasks/&lt;id&gt;</code> (204 and <code>None</code>). A title must be a non-empty string after <code>strip()</code>, and <code>done</code> must be <code>True</code> or <code>False</code>: otherwise return <code>(422, {&quot;error&quot;: &quot;invalid&quot;})</code> and change nothing. An unknown task or path gives <code>(404, {&quot;error&quot;: &quot;not found&quot;})</code>. A known path with another method gives <code>(405, {&quot;error&quot;: &quot;method not allowed&quot;})</code>. For an unknown task, 404 comes before 422.",
+  "solution": "NOT_FOUND = (404, {\"error\": \"not found\"})\nNOT_ALLOWED = (405, {\"error\": \"method not allowed\"})\nINVALID = (422, {\"error\": \"invalid\"})\n\ndef valid(body):\n    if \"title\" in body and not (isinstance(body[\"title\"], str) and body[\"title\"].strip()):\n        return False\n    return \"done\" not in body or isinstance(body[\"done\"], bool)\n\nclass TodoAPI:\n    def __init__(self):\n        self.tasks = {}\n        self.next_id = 1\n\n    def handle(self, method, path, body=None):\n        body = body or {}\n        parts = path.strip(\"/\").split(\"/\")\n        if parts == [\"tasks\"]:\n            if method == \"GET\":\n                return 200, [dict(t) for t in self.tasks.values()]\n            if method == \"POST\":\n                return self.create(body)\n            return NOT_ALLOWED\n        if len(parts) == 2 and parts[0] == \"tasks\" and parts[1].isdigit():\n            if method not in (\"GET\", \"PATCH\", \"DELETE\"):\n                return NOT_ALLOWED\n            task = self.tasks.get(int(parts[1]))\n            if task is None:\n                return NOT_FOUND\n            if method == \"DELETE\":\n                del self.tasks[task[\"id\"]]\n                return 204, None\n            if method == \"PATCH\":\n                if not valid(body):\n                    return INVALID\n                task.update({k: body[k] for k in (\"title\", \"done\") if k in body})\n            return 200, dict(task)\n        return NOT_FOUND\n\n    def create(self, body):\n        if \"title\" not in body or not valid(body):\n            return INVALID\n        task = {\"id\": self.next_id, \"title\": body[\"title\"], \"done\": False}\n        self.tasks[self.next_id] = task\n        self.next_id += 1\n        return 201, dict(task)",
+  "starter": "class TodoAPI:\n    def __init__(self):\n        self.tasks = {}\n        self.next_id = 1\n\n    def handle(self, method, path, body=None):\n        return 404, {\"error\": \"not found\"}",
+  "tests": [
+   {
+    "expect": "[[200, []], [201, {'id': 1, 'title': 'Buy milk', 'done': False}], [200, {'id': 1, 'title': 'Buy milk', 'done': False}]]",
+    "expr": "a = TodoAPI(); [a.handle(\"GET\", \"/tasks\"), a.handle(\"POST\", \"/tasks\", {\"title\": \"Buy milk\"}), a.handle(\"GET\", \"/tasks/1\")]"
+   },
+   {
+    "expect": "[[200, {'id': 1, 'title': 'A', 'done': True}], [200, [{'id': 1, 'title': 'A', 'done': True}, {'id': 2, 'title': 'B', 'done': False}]]]",
+    "expr": "a = TodoAPI(); a.handle(\"POST\", \"/tasks\", {\"title\": \"A\"}); a.handle(\"POST\", \"/tasks\", {\"title\": \"B\"}); [a.handle(\"PATCH\", \"/tasks/1\", {\"done\": True}), a.handle(\"GET\", \"/tasks\")]"
+   },
+   {
+    "expect": "[[204, None], [404, {'error': 'not found'}], [404, {'error': 'not found'}], [201, {'id': 2, 'title': 'B', 'done': False}]]",
+    "expr": "a = TodoAPI(); a.handle(\"POST\", \"/tasks\", {\"title\": \"A\"}); [a.handle(\"DELETE\", \"/tasks/1\"), a.handle(\"GET\", \"/tasks/1\"), a.handle(\"DELETE\", \"/tasks/1\"), a.handle(\"POST\", \"/tasks\", {\"title\": \"B\"})]"
+   },
+   {
+    "expect": "[[422, {'error': 'invalid'}], [422, {'error': 'invalid'}], [422, {'error': 'invalid'}], [200, []]]",
+    "expr": "a = TodoAPI(); [a.handle(\"POST\", \"/tasks\", {}), a.handle(\"POST\", \"/tasks\", {\"title\": \"  \"}), a.handle(\"POST\", \"/tasks\", {\"title\": 5}), a.handle(\"GET\", \"/tasks\")]"
+   },
+   {
+    "expect": "[[422, {'error': 'invalid'}], [200, {'id': 1, 'title': 'A', 'done': False}], [404, {'error': 'not found'}]]",
+    "expr": "a = TodoAPI(); a.handle(\"POST\", \"/tasks\", {\"title\": \"A\"}); [a.handle(\"PATCH\", \"/tasks/1\", {\"title\": \"New\", \"done\": \"yes\"}), a.handle(\"GET\", \"/tasks/1\"), a.handle(\"PATCH\", \"/tasks/9\", {\"done\": \"yes\"})]"
+   },
+   {
+    "expect": "[[404, {'error': 'not found'}], [405, {'error': 'method not allowed'}], [404, {'error': 'not found'}]]",
+    "expr": "a = TodoAPI(); [a.handle(\"GET\", \"/users\"), a.handle(\"PUT\", \"/tasks\", {\"title\": \"A\"}), a.handle(\"GET\", \"/tasks/9\")]"
+   }
+  ],
+  "title": "A to-do REST API without a framework"
+ },
  "applied-ml-engineer-21": {
   "hints": [
    "One small pipeline per column type: <code>make_pipeline(SimpleImputer(...), StandardScaler())</code> and <code>make_pipeline(SimpleImputer(strategy=&quot;constant&quot;, fill_value=&quot;unknown&quot;), OneHotEncoder(...))</code>.",
@@ -426,6 +466,230 @@
    }
   ],
   "title": "A small quick-commerce backend"
+ },
+ "backend-engineer-91": {
+  "hints": [
+   "Keep the free quantity per sku, plus a dict from hold id to (cart, end time).",
+   "Write one private method that puts back every expired hold, and call it at the start of each public method.",
+   "Check the whole cart before you take anything, so a failed reserve changes nothing."
+  ],
+  "id": "iq:backend-engineer-91",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>Inventory(hold_seconds)</code>. <code>add(sku, qty)</code> adds stock. <code>reserve(cart, now)</code> takes a dict of sku to quantity: if everything is available, it holds all of it and returns a hold id (from 1), otherwise it returns <code>None</code> and holds nothing. <code>confirm(hold_id, now)</code> turns the hold into a sale, and <code>release(hold_id, now)</code> gives the stock back. Both return <code>True</code>, or <code>False</code> if the hold is unknown, finished or expired. A hold made at time <code>t</code> has expired once <code>now &gt;= t + hold_seconds</code>, and its stock is available again. <code>available(sku, now)</code> returns the free quantity. Time never goes backwards.",
+  "solution": "class Inventory:\n    def __init__(self, hold_seconds):\n        self.hold_seconds = hold_seconds\n        self.free = {}\n        self.holds = {}\n        self.next_id = 1\n\n    def add(self, sku, qty):\n        self.free[sku] = self.free.get(sku, 0) + qty\n\n    def _put_back(self, hold_id):\n        cart, _ = self.holds.pop(hold_id)\n        for sku, qty in cart.items():\n            self.free[sku] += qty\n\n    def _expire(self, now):\n        for hold_id in [h for h, (_, end) in self.holds.items() if now >= end]:\n            self._put_back(hold_id)\n\n    def reserve(self, cart, now):\n        self._expire(now)\n        if any(self.free.get(sku, 0) < qty for sku, qty in cart.items()):\n            return None\n        for sku, qty in cart.items():\n            self.free[sku] = self.free.get(sku, 0) - qty\n        hold_id = self.next_id\n        self.next_id += 1\n        self.holds[hold_id] = (dict(cart), now + self.hold_seconds)\n        return hold_id\n\n    def confirm(self, hold_id, now):\n        self._expire(now)\n        return self.holds.pop(hold_id, None) is not None\n\n    def release(self, hold_id, now):\n        self._expire(now)\n        if hold_id not in self.holds:\n            return False\n        self._put_back(hold_id)\n        return True\n\n    def available(self, sku, now):\n        self._expire(now)\n        return self.free.get(sku, 0)",
+  "starter": "class Inventory:\n    def __init__(self, hold_seconds):\n        self.hold_seconds = hold_seconds\n        self.free = {}\n\n    def add(self, sku, qty):\n        pass\n\n    def reserve(self, cart, now):\n        return None\n\n    def confirm(self, hold_id, now):\n        return False\n\n    def release(self, hold_id, now):\n        return False\n\n    def available(self, sku, now):\n        return 0",
+  "tests": [
+   {
+    "expect": "[1, 2, True, 2]",
+    "expr": "i = Inventory(10); i.add(\"pen\", 5); h = i.reserve({\"pen\": 3}, 0); [h, i.available(\"pen\", 1), i.confirm(h, 2), i.available(\"pen\", 50)]"
+   },
+   {
+    "expect": "[None, 5, 1]",
+    "expr": "i = Inventory(10); i.add(\"pen\", 5); i.add(\"cap\", 1); [i.reserve({\"pen\": 2, \"cap\": 2}, 0), i.available(\"pen\", 0), i.available(\"cap\", 0)]"
+   },
+   {
+    "expect": "[None, 2, False]",
+    "expr": "i = Inventory(10); i.add(\"pen\", 1); h = i.reserve({\"pen\": 1}, 0); [i.reserve({\"pen\": 1}, 9), i.reserve({\"pen\": 1}, 10), i.confirm(h, 10)]"
+   },
+   {
+    "expect": "[True, False, False, 2]",
+    "expr": "i = Inventory(10); i.add(\"pen\", 2); h = i.reserve({\"pen\": 2}, 0); [i.release(h, 1), i.release(h, 1), i.confirm(h, 1), i.available(\"pen\", 1)]"
+   },
+   {
+    "expect": "[5, 0, None, False]",
+    "expr": "i = Inventory(5); i.add(\"pen\", 2); i.add(\"pen\", 3); [i.available(\"pen\", 0), i.available(\"cup\", 0), i.reserve({\"cup\": 1}, 0), i.confirm(99, 0)]"
+   }
+  ],
+  "title": "Inventory with timed holds"
+ },
+ "backend-engineer-92": {
+  "hints": [
+   "The cart should not know any coupon rule. It asks each coupon for <code>discount(self)</code> and keeps the best one.",
+   "Give <code>Cart</code> a <code>total()</code> method that the coupons can use. A strict <code>&gt;</code> keeps the first coupon on a tie."
+  ],
+  "id": "iq:backend-engineer-92",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Prices are whole rupees. <code>Cart.add(sku, price, qty)</code> adds items (the same sku always has the same price). <code>Cart.checkout(coupons)</code> uses the ONE coupon that saves the most and returns <code>(total, coupon_name)</code>, with <code>None</code> as the name if no coupon saves anything. On a tie, the first coupon in the list wins. Write three rules, each with a <code>name</code> and a method <code>discount(cart)</code>: <code>PercentOff(name, percent, cap)</code> rounds down and never exceeds <code>cap</code>; <code>FlatOff(name, amount, min_total)</code> needs a cart total of at least <code>min_total</code> and never exceeds the total; <code>BuyTwoGetOne(name, sku)</code> makes every third unit of that sku free.",
+  "solution": "class PercentOff:\n    def __init__(self, name, percent, cap):\n        self.name, self.percent, self.cap = name, percent, cap\n\n    def discount(self, cart):\n        return min(cart.total() * self.percent // 100, self.cap)\n\nclass FlatOff:\n    def __init__(self, name, amount, min_total):\n        self.name, self.amount, self.min_total = name, amount, min_total\n\n    def discount(self, cart):\n        total = cart.total()\n        return min(self.amount, total) if total >= self.min_total else 0\n\nclass BuyTwoGetOne:\n    def __init__(self, name, sku):\n        self.name, self.sku = name, sku\n\n    def discount(self, cart):\n        price, qty = cart.items.get(self.sku, (0, 0))\n        return qty // 3 * price\n\nclass Cart:\n    def __init__(self):\n        self.items = {}\n\n    def add(self, sku, price, qty):\n        _, old = self.items.get(sku, (price, 0))\n        self.items[sku] = (price, old + qty)\n\n    def total(self):\n        return sum(price * qty for price, qty in self.items.values())\n\n    def checkout(self, coupons):\n        best, name = 0, None\n        for coupon in coupons:\n            saved = coupon.discount(self)\n            if saved > best:\n                best, name = saved, coupon.name\n        return self.total() - best, name",
+  "starter": "class PercentOff:\n    def __init__(self, name, percent, cap):\n        self.name, self.percent, self.cap = name, percent, cap\n\n    def discount(self, cart):\n        return 0\n\nclass FlatOff:\n    def __init__(self, name, amount, min_total):\n        self.name, self.amount, self.min_total = name, amount, min_total\n\n    def discount(self, cart):\n        return 0\n\nclass BuyTwoGetOne:\n    def __init__(self, name, sku):\n        self.name, self.sku = name, sku\n\n    def discount(self, cart):\n        return 0\n\nclass Cart:\n    def __init__(self):\n        self.items = {}\n\n    def add(self, sku, price, qty):\n        pass\n\n    def checkout(self, coupons):\n        return 0, None",
+  "tests": [
+   {
+    "expect": "[530, None]",
+    "expr": "c = Cart(); c.add(\"pen\", 10, 3); c.add(\"bag\", 500, 1); c.checkout([])"
+   },
+   {
+    "expect": "[[500, 'P10'], [455, 'P50']]",
+    "expr": "c = Cart(); c.add(\"bag\", 555, 1); [c.checkout([PercentOff(\"P10\", 10, 100)]), c.checkout([PercentOff(\"P50\", 50, 100)])]"
+   },
+   {
+    "expect": "[[400, 'F100'], [500, None], [0, 'F900']]",
+    "expr": "c = Cart(); c.add(\"bag\", 500, 1); [c.checkout([FlatOff(\"F100\", 100, 500)]), c.checkout([FlatOff(\"F100\", 100, 501)]), c.checkout([FlatOff(\"F900\", 900, 0)])]"
+   },
+   {
+    "expect": "[[200, 'B2G1'], [280, None]]",
+    "expr": "c = Cart(); c.add(\"soap\", 40, 2); c.add(\"soap\", 40, 5); [c.checkout([BuyTwoGetOne(\"B2G1\", \"soap\")]), c.checkout([BuyTwoGetOne(\"B2G1\", \"cup\")])]"
+   },
+   {
+    "expect": "[560, 'P10']",
+    "expr": "c = Cart(); c.add(\"soap\", 40, 3); c.add(\"bag\", 500, 1); c.checkout([BuyTwoGetOne(\"B2G1\", \"soap\"), PercentOff(\"P10\", 10, 60), FlatOff(\"F50\", 50, 100)])"
+   },
+   {
+    "expect": "[900, 'A']",
+    "expr": "c = Cart(); c.add(\"bag\", 1000, 1); c.checkout([FlatOff(\"A\", 100, 0), PercentOff(\"B\", 10, 100)])"
+   },
+   {
+    "expect": "[0, None]",
+    "expr": "Cart().checkout([FlatOff(\"A\", 100, 0)])"
+   }
+  ],
+  "title": "A cart with coupon rules"
+ },
+ "backend-engineer-93": {
+  "hints": [
+   "Refuse early: unknown code, then sold out, then not enough credit. Only the last lines change stock and credit.",
+   "With coins 20, 10, 5, 2 and 1, taking the largest coin first always gives the fewest coins. <code>divmod</code> helps."
+  ],
+  "id": "iq:backend-engineer-93",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>VendingMachine(slots)</code>, where <code>slots</code> maps a code to <code>(price, quantity)</code>. <code>insert(coin)</code> accepts 1, 2, 5, 10 and 20 and returns the credit; any other coin is refused and the credit stays the same. <code>select(code)</code> returns <code>(&quot;ok&quot;, change)</code> when the sale works, where <code>change</code> is a list of coins, largest first, with as few coins as possible, and the credit goes back to 0. Otherwise the credit stays and it returns <code>(&quot;unknown&quot;, [])</code>, <code>(&quot;sold out&quot;, [])</code> or <code>(&quot;need&quot;, missing_amount)</code>, checked in that order. <code>refund()</code> returns the credit as coins in the same way and sets it to 0. The machine never runs out of change.",
+  "solution": "class VendingMachine:\n    COINS = (20, 10, 5, 2, 1)\n\n    def __init__(self, slots):\n        self.price = {code: p for code, (p, _) in slots.items()}\n        self.stock = {code: q for code, (_, q) in slots.items()}\n        self.credit = 0\n\n    def insert(self, coin):\n        if coin in self.COINS:\n            self.credit += coin\n        return self.credit\n\n    def select(self, code):\n        if code not in self.price:\n            return \"unknown\", []\n        if self.stock[code] == 0:\n            return \"sold out\", []\n        if self.credit < self.price[code]:\n            return \"need\", self.price[code] - self.credit\n        self.stock[code] -= 1\n        self.credit -= self.price[code]\n        return \"ok\", self.refund()\n\n    def refund(self):\n        out = []\n        for coin in self.COINS:\n            n, self.credit = divmod(self.credit, coin)\n            out += [coin] * n\n        return out",
+  "starter": "class VendingMachine:\n    def __init__(self, slots):\n        self.slots = slots\n        self.credit = 0\n\n    def insert(self, coin):\n        return self.credit\n\n    def select(self, code):\n        return \"unknown\", []\n\n    def refund(self):\n        return []",
+  "tests": [
+   {
+    "expect": "[20, ['ok', [5]], 0, ['sold out', []]]",
+    "expr": "m = VendingMachine({\"A1\": (15, 1)}); [m.insert(20), m.select(\"A1\"), m.credit, m.select(\"A1\")]"
+   },
+   {
+    "expect": "[10, ['need', 5], 12, 12, ['need', 3], [10, 2], []]",
+    "expr": "m = VendingMachine({\"A1\": (15, 1)}); [m.insert(10), m.select(\"A1\"), m.insert(2), m.insert(3), m.select(\"A1\"), m.refund(), m.refund()]"
+   },
+   {
+    "expect": "[20, 40, ['ok', [20, 10, 5, 2, 1]], ['need', 2]]",
+    "expr": "m = VendingMachine({\"A1\": (2, 5)}); [m.insert(20), m.insert(20), m.select(\"A1\"), m.select(\"A1\")]"
+   },
+   {
+    "expect": "[5, ['unknown', []], ['sold out', []], ['ok', []], []]",
+    "expr": "m = VendingMachine({\"A1\": (5, 0), \"B1\": (5, 2)}); [m.insert(5), m.select(\"Z9\"), m.select(\"A1\"), m.select(\"B1\"), m.refund()]"
+   }
+  ],
+  "title": "A vending machine"
+ },
+ "backend-engineer-94": {
+  "hints": [
+   "Keep three dicts: free copies per title, loans per member (title to due day) and fines per member.",
+   "<code>borrow</code> is one long check that returns <code>False</code>, then two lines that change something."
+  ],
+  "id": "iq:backend-engineer-94",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>Library()</code>. <code>add_book(title, copies)</code> adds copies. <code>borrow(member, title, day)</code> returns <code>True</code> and lends one copy, or <code>False</code> if no copy is free, the member already has this title, the member has 3 loans, or the member owes a fine. A loan lasts 14 days. <code>give_back(member, title, day)</code> returns the new fine for this loan: 2 for each day after <code>borrow day + 14</code>, or <code>None</code> if the member does not have the book. Fines add up. <code>pay(member)</code> clears the fine and returns the amount paid. <code>free(title)</code> returns the free copies.",
+  "solution": "class Library:\n    MAX_LOANS, DAYS, FINE = 3, 14, 2\n\n    def __init__(self):\n        self.copies = {}\n        self.loans = {}\n        self.fines = {}\n\n    def add_book(self, title, copies):\n        self.copies[title] = self.copies.get(title, 0) + copies\n\n    def borrow(self, member, title, day):\n        mine = self.loans.setdefault(member, {})\n        if (self.free(title) == 0 or title in mine\n                or len(mine) >= self.MAX_LOANS or self.fines.get(member, 0)):\n            return False\n        self.copies[title] -= 1\n        mine[title] = day + self.DAYS\n        return True\n\n    def give_back(self, member, title, day):\n        due = self.loans.get(member, {}).pop(title, None)\n        if due is None:\n            return None\n        self.copies[title] += 1\n        fine = max(0, day - due) * self.FINE\n        self.fines[member] = self.fines.get(member, 0) + fine\n        return fine\n\n    def pay(self, member):\n        return self.fines.pop(member, 0)\n\n    def free(self, title):\n        return self.copies.get(title, 0)",
+  "starter": "class Library:\n    def add_book(self, title, copies):\n        pass\n\n    def borrow(self, member, title, day):\n        return False\n\n    def give_back(self, member, title, day):\n        return None\n\n    def pay(self, member):\n        return 0\n\n    def free(self, title):\n        return 0",
+  "tests": [
+   {
+    "expect": "[True, False, 0, 0, True]",
+    "expr": "l = Library(); l.add_book(\"Dune\", 1); [l.borrow(\"Asha\", \"Dune\", 0), l.borrow(\"Ravi\", \"Dune\", 1), l.free(\"Dune\"), l.give_back(\"Asha\", \"Dune\", 14), l.borrow(\"Ravi\", \"Dune\", 15)]"
+   },
+   {
+    "expect": "[True, False, 6, False, 6, 0, True]",
+    "expr": "l = Library(); l.add_book(\"Dune\", 2); [l.borrow(\"Asha\", \"Dune\", 0), l.borrow(\"Asha\", \"Dune\", 1), l.give_back(\"Asha\", \"Dune\", 17), l.borrow(\"Asha\", \"Dune\", 18), l.pay(\"Asha\"), l.pay(\"Asha\"), l.borrow(\"Asha\", \"Dune\", 18)]"
+   },
+   {
+    "expect": "[True, True, True, False, 0, True]",
+    "expr": "l = Library(); [l.add_book(t, 1) for t in \"abcd\"]; [l.borrow(\"Asha\", t, 0) for t in \"abcd\"] + [l.give_back(\"Asha\", \"a\", 3), l.borrow(\"Asha\", \"d\", 3)]"
+   },
+   {
+    "expect": "[None, False, 0, 1]",
+    "expr": "l = Library(); l.add_book(\"Dune\", 1); [l.give_back(\"Asha\", \"Dune\", 5), l.borrow(\"Asha\", \"Emma\", 0), l.free(\"Emma\"), l.free(\"Dune\")]"
+   },
+   {
+    "expect": "[2, 4, 6]",
+    "expr": "l = Library(); l.add_book(\"a\", 1); l.add_book(\"b\", 1); l.borrow(\"Asha\", \"a\", 0); l.borrow(\"Asha\", \"b\", 0); [l.give_back(\"Asha\", \"a\", 15), l.give_back(\"Asha\", \"b\", 16), l.pay(\"Asha\")]"
+   }
+  ],
+  "title": "Library loans and fines"
+ },
+ "backend-engineer-95": {
+  "hints": [
+   "Put the rules in one dict: <code>(state, event)</code> gives the next state. Then <code>send</code> needs no chain of <code>if</code> statements.",
+   "Remember the last event that worked. If an event is not allowed but equals it, return <code>True</code> without a change."
+  ],
+  "id": "iq:backend-engineer-95",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>Order()</code> with <code>state</code>, <code>history</code> and <code>send(event)</code>. It starts in <code>&quot;placed&quot;</code>. Allowed moves: <code>accept</code> placed → accepted, <code>cook</code> accepted → cooking, <code>ready</code> cooking → ready, <code>pick_up</code> ready → on_the_way, <code>deliver</code> on_the_way → delivered. <code>reject</code> moves placed → rejected. <code>cancel</code> moves placed or accepted → cancelled. <code>send</code> returns <code>True</code> after an allowed move. An event that is not allowed returns <code>False</code> and changes nothing, except that repeating the event that caused the last move returns <code>True</code> and changes nothing (a safe retry). <code>history</code> lists every state so far, in order.",
+  "solution": "class Order:\n    MOVES = {\n        (\"placed\", \"accept\"): \"accepted\",\n        (\"placed\", \"reject\"): \"rejected\",\n        (\"placed\", \"cancel\"): \"cancelled\",\n        (\"accepted\", \"cancel\"): \"cancelled\",\n        (\"accepted\", \"cook\"): \"cooking\",\n        (\"cooking\", \"ready\"): \"ready\",\n        (\"ready\", \"pick_up\"): \"on_the_way\",\n        (\"on_the_way\", \"deliver\"): \"delivered\",\n    }\n\n    def __init__(self):\n        self.state = \"placed\"\n        self.history = [\"placed\"]\n        self.last = None\n\n    def send(self, event):\n        new = self.MOVES.get((self.state, event))\n        if new is None:\n            return event == self.last\n        self.state, self.last = new, event\n        self.history.append(new)\n        return True",
+  "starter": "class Order:\n    def __init__(self):\n        self.state = \"placed\"\n        self.history = [\"placed\"]\n\n    def send(self, event):\n        self.state = event\n        return True",
+  "tests": [
+   {
+    "expect": "[[True, True, True, True, True], 'delivered', ['placed', 'accepted', 'cooking', 'ready', 'on_the_way', 'delivered']]",
+    "expr": "o = Order(); [[o.send(e) for e in (\"accept\", \"cook\", \"ready\", \"pick_up\", \"deliver\")], o.state, o.history]"
+   },
+   {
+    "expect": "[True, True, False, 'cancelled']",
+    "expr": "o = Order(); [o.send(\"accept\"), o.send(\"cancel\"), o.send(\"cook\"), o.state]"
+   },
+   {
+    "expect": "[True, True, False, 'cooking', ['placed', 'accepted', 'cooking']]",
+    "expr": "o = Order(); [o.send(\"accept\"), o.send(\"cook\"), o.send(\"cancel\"), o.state, o.history]"
+   },
+   {
+    "expect": "[True, True, ['placed', 'accepted'], False, 'accepted']",
+    "expr": "o = Order(); [o.send(\"accept\"), o.send(\"accept\"), o.history, o.send(\"deliver\"), o.state]"
+   },
+   {
+    "expect": "[True, False, True, ['placed', 'rejected']]",
+    "expr": "o = Order(); [o.send(\"reject\"), o.send(\"accept\"), o.send(\"reject\"), o.history]"
+   },
+   {
+    "expect": "[False, 'placed']",
+    "expr": "o = Order(); [o.send(\"dance\"), o.state]"
+   }
+  ],
+  "title": "Food order state machine"
+ },
+ "backend-engineer-96": {
+  "hints": [
+   "Store each sink as a tuple: where to write, its lowest level and its formatter.",
+   "First collect the sinks that will write. If there are none, stop before you build the message.",
+   "Put the <code>try</code> inside the loop, around one sink, so that one broken sink cannot stop the rest."
+  ],
+  "id": "iq:backend-engineer-96",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Levels are DEBUG &lt; INFO &lt; WARN &lt; ERROR. Write <code>Logger(name, level=&quot;INFO&quot;)</code> with <code>add_sink(write, level=&quot;DEBUG&quot;, fmt=None)</code> and <code>log(level, message)</code>. A message below the logger&#x27;s level is dropped. Otherwise each sink whose own level allows it gets <code>write(text)</code>, in the order they were added. <code>fmt(name, level, message)</code> builds the text; without it the text is <code>&quot;LEVEL name: message&quot;</code>. <code>message</code> may be a function without arguments: call it at most once, and only if at least one sink will write. If a sink raises an error, the others must still get the message. <code>log</code> returns how many sinks wrote it.",
+  "solution": "LEVELS = {\"DEBUG\": 10, \"INFO\": 20, \"WARN\": 30, \"ERROR\": 40}\n\ndef plain(name, level, message):\n    return f\"{level} {name}: {message}\"\n\nclass Logger:\n    def __init__(self, name, level=\"INFO\"):\n        self.name, self.level = name, level\n        self.sinks = []\n\n    def add_sink(self, write, level=\"DEBUG\", fmt=None):\n        self.sinks.append((write, level, fmt or plain))\n\n    def log(self, level, message):\n        rank = LEVELS[level]\n        if rank < LEVELS[self.level]:\n            return 0\n        targets = [(w, f) for w, low, f in self.sinks if rank >= LEVELS[low]]\n        if not targets:\n            return 0\n        if callable(message):\n            message = message()\n        done = 0\n        for write, fmt in targets:\n            try:\n                write(fmt(self.name, level, message))\n                done += 1\n            except Exception:\n                pass\n        return done",
+  "starter": "class Logger:\n    def __init__(self, name, level=\"INFO\"):\n        self.name, self.level = name, level\n\n    def add_sink(self, write, level=\"DEBUG\", fmt=None):\n        pass\n\n    def log(self, level, message):\n        return 0",
+  "tests": [
+   {
+    "expect": "[0, 1, 1, ['INFO pay: b', 'ERROR pay: c']]",
+    "expr": "out = []; g = Logger(\"pay\"); g.add_sink(out.append); [g.log(\"DEBUG\", \"a\"), g.log(\"INFO\", \"b\"), g.log(\"ERROR\", \"c\"), out]"
+   },
+   {
+    "expect": "[1, 2, ['WARN pay: slow', 'ERROR pay: down'], ['DOWN']]",
+    "expr": "a, b = [], []; g = Logger(\"pay\", \"DEBUG\"); g.add_sink(a.append); g.add_sink(b.append, \"ERROR\", lambda n, l, m: m.upper()); [g.log(\"WARN\", \"slow\"), g.log(\"ERROR\", \"down\"), a, b]"
+   },
+   {
+    "expect": "[0, 0, []]",
+    "expr": "calls = []; g = Logger(\"pay\"); g.add_sink(print, \"ERROR\"); [g.log(\"DEBUG\", lambda: calls.append(1)), g.log(\"INFO\", lambda: calls.append(1)), calls]"
+   },
+   {
+    "expect": "[2, [1], ['INFO x: hi', 'INFO x: hi']]",
+    "expr": "calls, out = [], []; g = Logger(\"x\"); g.add_sink(out.append); g.add_sink(out.append); [g.log(\"INFO\", lambda: calls.append(1) or \"hi\"), calls, out]"
+   },
+   {
+    "expect": "[1, ['INFO x: still here']]",
+    "expr": "out = []; g = Logger(\"x\"); g.add_sink(lambda t: 1 / 0); g.add_sink(out.append); [g.log(\"INFO\", \"still here\"), out]"
+   },
+   {
+    "expect": "0",
+    "expr": "Logger(\"x\").log(\"ERROR\", \"nobody listens\")"
+   }
+  ],
+  "title": "A small logging framework"
  },
  "coding-interview-10": {
   "hints": [
@@ -1113,6 +1377,49 @@
   ],
   "title": "Longest equal run after deletions"
  },
+ "coding-interview-39": {
+  "hints": [
+   "The water above a bar reaches the lower of the highest bar on its left and the highest bar on its right.",
+   "Start one pointer at each end. Always move the one at the lower bar: its water level is already certain."
+  ],
+  "id": "iq:coding-interview-39",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>trap(heights)</code>. Each number is the height of a bar of width 1. Return how many units of water stay between the bars after rain. Aim for O(n) time and O(1) extra space.",
+  "solution": "def trap(heights):\n    l, r = 0, len(heights) - 1\n    left = right = total = 0\n    while l < r:\n        if heights[l] < heights[r]:\n            left = max(left, heights[l])\n            total += left - heights[l]\n            l += 1\n        else:\n            right = max(right, heights[r])\n            total += right - heights[r]\n            r -= 1\n    return total",
+  "starter": "def trap(heights):\n    return 0",
+  "tests": [
+   {
+    "expect": "7",
+    "expr": "trap([3, 0, 2, 0, 4])"
+   },
+   {
+    "expect": "8",
+    "expr": "trap([0, 1, 0, 2, 1, 0, 3, 1, 0, 1, 2])"
+   },
+   {
+    "expect": "0",
+    "expr": "trap([1, 2, 3, 4])"
+   },
+   {
+    "expect": "0",
+    "expr": "trap([5, 5, 5])"
+   },
+   {
+    "expect": "8",
+    "expr": "trap([4, 1, 1, 0, 2, 3])"
+   },
+   {
+    "expect": "0",
+    "expr": "trap([])"
+   },
+   {
+    "expect": "1000000",
+    "expr": "trap([100] + [0] * 20000 + [50])"
+   }
+  ],
+  "title": "Trapped rain water"
+ },
  "coding-interview-4": {
   "hints": [
    "Grow the window to the right; while it already reaches <code>k</code>, record its size and shrink it from the left."
@@ -1142,6 +1449,248 @@
    }
   ],
   "title": "Shortest subarray with sum at least k"
+ },
+ "coding-interview-40": {
+  "hints": [
+   "You do not need the square root: <code>x*x + y*y</code> gives the same order.",
+   "A key of <code>(distance, point)</code> handles ties. <code>heapq.nsmallest</code> keeps only k items while it reads the list."
+  ],
+  "id": "iq:coding-interview-40",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>k_closest(points, k)</code>. Points are <code>(x, y)</code> tuples. Return the <code>k</code> points closest to <code>(0, 0)</code>, closest first. On a tie, the smaller tuple comes first and is preferred. If there are fewer than <code>k</code> points, return them all.",
+  "solution": "import heapq\n\ndef k_closest(points, k):\n    return heapq.nsmallest(k, points, key=lambda p: (p[0] ** 2 + p[1] ** 2, p))",
+  "starter": "def k_closest(points, k):\n    return points[:k]",
+  "tests": [
+   {
+    "expect": "[[3, 3], [-2, 4]]",
+    "expr": "k_closest([(3, 3), (5, -1), (-2, 4)], 2)"
+   },
+   {
+    "expect": "[[0, -1], [0, 1]]",
+    "expr": "k_closest([(0, 1), (1, 0), (0, -1)], 2)"
+   },
+   {
+    "expect": "[[1, 1]]",
+    "expr": "k_closest([(-5, 0), (1, 1), (4, 0)], 1)"
+   },
+   {
+    "expect": "[[2, 2]]",
+    "expr": "k_closest([(2, 2)], 5)"
+   },
+   {
+    "expect": "[]",
+    "expr": "k_closest([], 3)"
+   },
+   {
+    "expect": "[[1, -1], [2, -2], [3, -3]]",
+    "expr": "k_closest([(i, -i) for i in range(5000, 0, -1)], 3)"
+   }
+  ],
+  "title": "The k closest points"
+ },
+ "coding-interview-41": {
+  "hints": [
+   "Let <code>ok[i]</code> mean that the first <code>i</code> characters can be split. What is <code>ok[0]</code>?",
+   "<code>ok[i]</code> is true if some <code>j &lt; i</code> has <code>ok[j]</code> true and <code>s[j:i]</code> is a word."
+  ],
+  "id": "iq:coding-interview-41",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>word_break(s, words)</code>. Return <code>True</code> if <code>s</code> can be split into one or more words from the list, and words may be used again. An empty <code>s</code> returns <code>True</code>.",
+  "solution": "def word_break(s, words):\n    words = set(words)\n    longest = max(map(len, words), default=0)\n    ok = [True] + [False] * len(s)\n    for i in range(1, len(s) + 1):\n        for j in range(max(0, i - longest), i):\n            if ok[j] and s[j:i] in words:\n                ok[i] = True\n                break\n    return ok[-1]",
+  "starter": "def word_break(s, words):\n    return s in words",
+  "tests": [
+   {
+    "expect": "True",
+    "expr": "word_break(\"papacode\", [\"papa\", \"code\"])"
+   },
+   {
+    "expect": "True",
+    "expr": "word_break(\"cars\", [\"car\", \"ca\", \"rs\"])"
+   },
+   {
+    "expect": "True",
+    "expr": "word_break(\"applepenapple\", [\"apple\", \"pen\"])"
+   },
+   {
+    "expect": "False",
+    "expr": "word_break(\"catsandog\", [\"cats\", \"dog\", \"sand\", \"and\", \"cat\"])"
+   },
+   {
+    "expect": "True",
+    "expr": "word_break(\"\", [\"a\"])"
+   },
+   {
+    "expect": "False",
+    "expr": "word_break(\"a\", [])"
+   },
+   {
+    "expect": "False",
+    "expr": "word_break(\"a\" * 300 + \"b\", [\"a\", \"aa\", \"aaa\"])"
+   }
+  ],
+  "title": "Word break"
+ },
+ "coding-interview-42": {
+  "hints": [
+   "Move the right edge until the window has every letter. Then move the left edge while it still has them all.",
+   "Keep one count per letter and one number, <code>missing</code>. Change <code>missing</code> only when a letter&#x27;s count crosses zero."
+  ],
+  "id": "iq:coding-interview-42",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>min_window(s, t)</code>: the shortest part of <code>s</code> that contains every letter of <code>t</code>, with repeats counted. If there are several, return the first. If there is none, or <code>t</code> is empty, return <code>&quot;&quot;</code>. Aim for O(n).",
+  "solution": "from collections import Counter\n\ndef min_window(s, t):\n    if not t:\n        return \"\"\n    need, missing = Counter(t), len(t)\n    start, size, l = 0, 0, 0\n    for r, c in enumerate(s):\n        if need[c] > 0:\n            missing -= 1\n        need[c] -= 1\n        while missing == 0:\n            if size == 0 or r - l + 1 < size:\n                start, size = l, r - l + 1\n            need[s[l]] += 1\n            if need[s[l]] > 0:\n                missing += 1\n            l += 1\n    return s[start:start + size]",
+  "starter": "def min_window(s, t):\n    return s",
+  "tests": [
+   {
+    "expect": "'BANC'",
+    "expr": "min_window(\"ADOBECODEBANC\", \"ABC\")"
+   },
+   {
+    "expect": "''",
+    "expr": "min_window(\"a\", \"aa\")"
+   },
+   {
+    "expect": "'aaa'",
+    "expr": "min_window(\"aaflslflsldkalskaaa\", \"aaa\")"
+   },
+   {
+    "expect": "'bc'",
+    "expr": "min_window(\"abcabc\", \"cb\")"
+   },
+   {
+    "expect": "''",
+    "expr": "min_window(\"xyz\", \"\")"
+   },
+   {
+    "expect": "'b'",
+    "expr": "min_window(\"ab\", \"b\")"
+   },
+   {
+    "expect": "2",
+    "expr": "len(min_window(\"a\" * 10000 + \"b\" + \"a\" * 10000, \"ab\"))"
+   }
+  ],
+  "title": "Smallest window with all letters"
+ },
+ "coding-interview-43": {
+  "hints": [
+   "Keep a dict from each original node to its copy. If a node is already in the dict, use that copy.",
+   "Use the node object as the key. Two different nodes can hold the same value."
+  ],
+  "id": "iq:coding-interview-43",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>clone(node)</code>. Each <code>Node</code> has a <code>val</code> and a list <code>neighbors</code>. Return a full copy of everything that can be reached from <code>node</code>, with the same links in the same order and no original nodes in it. <code>clone(None)</code> returns <code>None</code>.",
+  "solution": "from collections import deque\n\nclass Node:\n    def __init__(self, val):\n        self.val = val\n        self.neighbors = []\n\ndef clone(node):\n    if node is None:\n        return None\n    copies = {node: Node(node.val)}\n    queue = deque([node])\n    while queue:\n        cur = queue.popleft()\n        for nb in cur.neighbors:\n            if nb not in copies:\n                copies[nb] = Node(nb.val)\n                queue.append(nb)\n            copies[cur].neighbors.append(copies[nb])\n    return copies[node]",
+  "starter": "class Node:\n    def __init__(self, val):\n        self.val = val\n        self.neighbors = []\n\ndef clone(node):\n    return node",
+  "tests": [
+   {
+    "expect": "[1, False, 2, False, True]",
+    "expr": "a, b = Node(1), Node(2); a.neighbors = [b]; b.neighbors = [a]; c = clone(a); [c.val, c is a, c.neighbors[0].val, c.neighbors[0] is b, c.neighbors[0].neighbors[0] is c]"
+   },
+   {
+    "expect": "[7, False, True, 1]",
+    "expr": "a = Node(7); a.neighbors = [a]; c = clone(a); [c.val, c is a, c.neighbors[0] is c, len(a.neighbors)]"
+   },
+   {
+    "expect": "[[1, 3], True, False]",
+    "expr": "a, b, d = Node(1), Node(1), Node(3); a.neighbors = [b, d]; b.neighbors = [d]; c = clone(a); [[n.val for n in c.neighbors], c.neighbors[0].neighbors[0] is c.neighbors[1], c.neighbors[1] is d]"
+   },
+   {
+    "expect": "None",
+    "expr": "clone(None)"
+   }
+  ],
+  "title": "Clone a graph"
+ },
+ "coding-interview-44": {
+  "hints": [
+   "A negative number turns the smallest product into the largest. Keep both.",
+   "At each number, the choices are the number alone, <code>hi * x</code> and <code>lo * x</code>. Work out both new values before you overwrite the old ones."
+  ],
+  "id": "iq:coding-interview-44",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Write <code>max_product(nums)</code>: the largest product of a non-empty contiguous part of <code>nums</code>. The numbers are integers and can be negative or zero. Aim for O(n).",
+  "solution": "def max_product(nums):\n    best = hi = lo = nums[0]\n    for x in nums[1:]:\n        options = (x, hi * x, lo * x)\n        hi, lo = max(options), min(options)\n        best = max(best, hi)\n    return best",
+  "starter": "def max_product(nums):\n    return max(nums)",
+  "tests": [
+   {
+    "expect": "48",
+    "expr": "max_product([2, 3, -2, 4, -1])"
+   },
+   {
+    "expect": "6",
+    "expr": "max_product([2, 3, -2, 4])"
+   },
+   {
+    "expect": "0",
+    "expr": "max_product([-2, 0, -1])"
+   },
+   {
+    "expect": "-2",
+    "expr": "max_product([-2])"
+   },
+   {
+    "expect": "20",
+    "expr": "max_product([-3, -4, -5])"
+   },
+   {
+    "expect": "30",
+    "expr": "max_product([0, 2, 0, -5, -6])"
+   },
+   {
+    "expect": "1",
+    "expr": "max_product([1, -1] * 10000)"
+   }
+  ],
+  "title": "Largest product of a subarray"
+ },
+ "coding-interview-45": {
+  "hints": [
+   "If the shorter list gives <code>i</code> numbers to the left half, the longer list must give <code>half - i</code>. Search for <code>i</code>.",
+   "The split is right when the largest number on the left of each list is not bigger than the smallest number on the right of the other. Use infinity where a side is empty."
+  ],
+  "id": "iq:coding-interview-45",
+  "lang": "python",
+  "level": "Hard",
+  "prompt": "Write <code>median_two(a, b)</code> for two sorted lists that are not both empty. For an odd total, return the middle number. For an even total, return the average of the two middle numbers as a float. The checker accepts any correct method, but aim for O(log(min(m, n))).",
+  "solution": "def median_two(a, b):\n    if len(a) > len(b):\n        a, b = b, a\n    total, half = len(a) + len(b), (len(a) + len(b) + 1) // 2\n    lo, hi = 0, len(a)\n    inf = float(\"inf\")\n    while lo <= hi:\n        i = (lo + hi) // 2\n        j = half - i\n        a_left = a[i - 1] if i else -inf\n        a_right = a[i] if i < len(a) else inf\n        b_left = b[j - 1] if j else -inf\n        b_right = b[j] if j < len(b) else inf\n        if a_left > b_right:\n            hi = i - 1\n        elif b_left > a_right:\n            lo = i + 1\n        elif total % 2:\n            return max(a_left, b_left)\n        else:\n            return (max(a_left, b_left) + min(a_right, b_right)) / 2",
+  "starter": "def median_two(a, b):\n    return a[len(a) // 2]",
+  "tests": [
+   {
+    "expect": "2",
+    "expr": "median_two([1, 3], [2])"
+   },
+   {
+    "expect": "2.5",
+    "expr": "median_two([1, 2], [3, 4])"
+   },
+   {
+    "expect": "1",
+    "expr": "median_two([], [1])"
+   },
+   {
+    "expect": "6",
+    "expr": "median_two([5, 6, 7], [])"
+   },
+   {
+    "expect": "1",
+    "expr": "median_two([1, 1, 1], [1, 1])"
+   },
+   {
+    "expect": "3.5",
+    "expr": "median_two([100], [1, 2, 3, 4, 5])"
+   },
+   {
+    "expect": "499.5",
+    "expr": "median_two(list(range(0, 1000, 2)), list(range(1, 1000, 2)))"
+   }
+  ],
+  "title": "Median of two sorted arrays"
  },
  "coding-interview-5": {
   "hints": [
@@ -4194,6 +4743,54 @@
    }
   ],
   "title": "Upsert that never goes back in time"
+ },
+ "gen-ai-engineer-84": {
+  "hints": [
+   "The window moves by <code>size - overlap</code> words each time. Stop once <code>i + size</code> reaches the number of words.",
+   "Cosine similarity is the dot product divided by the product of the two lengths. Return 0 when a length is 0.",
+   "<code>sorted</code> keeps the original order for equal keys, so sorting by the negative score already handles ties."
+  ],
+  "id": "iq:gen-ai-engineer-84",
+  "lang": "python",
+  "level": "Medium",
+  "prompt": "Build a tiny search for RAG with no libraries. <code>chunk(text, size, overlap)</code> splits the text into words and returns strings of <code>size</code> words, where neighbours share <code>overlap</code> words. Stop as soon as a chunk reaches the end of the text. <code>embed(text)</code> is given: it counts lower-case words, which stands in for a real embedding model. <code>retrieve(question, chunks, k)</code> returns the <code>k</code> chunks with the highest cosine similarity, best first; on a tie, the earlier chunk wins. An empty vector has similarity 0.",
+  "solution": "import math\nfrom collections import Counter\n\ndef embed(text):\n    return Counter(text.lower().split())\n\ndef chunk(text, size, overlap):\n    words = text.split()\n    out = []\n    for i in range(0, len(words), size - overlap):\n        out.append(\" \".join(words[i:i + size]))\n        if i + size >= len(words):\n            break\n    return out\n\ndef cosine(a, b):\n    dot = sum(n * b[w] for w, n in a.items())\n    length = math.sqrt(sum(n * n for n in a.values())) * math.sqrt(sum(n * n for n in b.values()))\n    return dot / length if length else 0.0\n\ndef retrieve(question, chunks, k):\n    q = embed(question)\n    return sorted(chunks, key=lambda c: -cosine(q, embed(c)))[:k]",
+  "starter": "import math\nfrom collections import Counter\n\ndef embed(text):\n    return Counter(text.lower().split())\n\ndef chunk(text, size, overlap):\n    return [text]\n\ndef retrieve(question, chunks, k):\n    return chunks[:k]",
+  "tests": [
+   {
+    "expect": "['a b c', 'c d e', 'e f g']",
+    "expr": "chunk(\"a b c d e f g\", 3, 1)"
+   },
+   {
+    "expect": "['a b c', 'c d e', 'e f g', 'g h']",
+    "expr": "chunk(\"a b c d e f g h\", 3, 1)"
+   },
+   {
+    "expect": "['a b']",
+    "expr": "chunk(\"a b\", 5, 2)"
+   },
+   {
+    "expect": "[]",
+    "expr": "chunk(\"\", 3, 1)"
+   },
+   {
+    "expect": "['a b', 'c d']",
+    "expr": "chunk(\"a b c d\", 2, 0)"
+   },
+   {
+    "expect": "['a refund takes five days', 'refund refund refund rules for shops']",
+    "expr": "retrieve(\"refund days\", [\"we ship every day\", \"a refund takes five days\", \"refund refund refund rules for shops\"], 2)"
+   },
+   {
+    "expect": "['late fee', 'late', 'a fee and a fee and a long list of other words here']",
+    "expr": "retrieve(\"late fee\", [\"a fee and a fee and a long list of other words here\", \"late fee\", \"late\"], 3)"
+   },
+   {
+    "expect": "['one', 'two']",
+    "expr": "retrieve(\"zebra\", [\"one\", \"two\", \"three\"], 2)"
+   }
+  ],
+  "title": "Chunk, embed and retrieve"
  },
  "machine-learning-engineer-89": {
   "hints": [

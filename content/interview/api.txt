@@ -277,3 +277,47 @@ Revoke or rotate the key at once. Bots find it within minutes, and copies remain
 
 Tell people early. Nobody should be punished for reporting it.
 @ github/case-a-secret-was-pushed
+
+=== 35
+Agree on the contract before you write code.
+
+| Request | Success | Errors |
+| --- | --- | --- |
+| `POST /tasks` | 201, the task and a `Location` header | 422 |
+| `GET /tasks?limit=20&after=40` | 200, a page | 422 |
+| `GET /tasks/7` | 200 | 404 |
+| `PATCH /tasks/7` | 200 | 404, 422 |
+| `DELETE /tasks/7` | 204, no body | 404 |
+
+Then the code. With FastAPI, a model checks the input for you:
+
+```
+from fastapi import FastAPI, HTTPException, Response
+from pydantic import BaseModel, Field
+
+app = FastAPI()
+tasks, next_id = {}, 1
+
+class NewTask(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+@app.post("/tasks", status_code=201)
+def create(body: NewTask, response: Response):
+    global next_id
+    task = {"id": next_id, "title": body.title, "done": False}
+    tasks[next_id] = task
+    response.headers["Location"] = f"/tasks/{next_id}"
+    next_id += 1
+    return task
+
+@app.get("/tasks/{task_id}")
+def read(task_id: int):
+    if task_id not in tasks:
+        raise HTTPException(404, "Task not found")
+    return tasks[task_id]
+```
+
+Get one path working from end to end, then add the others. A test for each error case earns more than a sixth endpoint.
+
+Say what you would change for real use: a database with ids made by the database, because a global counter breaks with several workers; sign-in, with each user seeing only their own tasks; an idempotency key on `POST`, so a retry does not create a second task; and rate limits, logs and an OpenAPI page, which FastAPI already gives you.
+@ api/build-your-first-api
