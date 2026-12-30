@@ -13,6 +13,7 @@
 //   pc-voice-vol) reads each step's explanation aloud; autoplay waits for the clip before the next step.
 //   Volume goes through a Web Audio gain node, because iPhones ignore <audio>.volume. A "Listen" button in the
 //   header turns it on from the first step; the choice is remembered (pc-voice-vol, last level in pc-voice-on).
+// - after a learner's first finished lesson, a card offers a free account (signed out only; that once, autoplay waits)
 // - no dead end: on the last frame Next becomes "Next lesson" (data from NextUp.astro), and autoplay counts down
 //   UP_SECS and opens it by itself. sessionStorage pc-flow carries autoplay and the focus view to that page.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
@@ -67,6 +68,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const [focus, setFocus] = useState(false);
   const [up, setUp] = useState<NextUp | null>(null);
   const [count, setCount] = useState<number | null>(null); // seconds until autoplay opens the next lesson
+  const [join, setJoin] = useState(false); // sign-up card after the very first finished lesson
   const root = useRef<HTMLDivElement>(null);
   const cheered = useRef(false);
   const stepList = useRef<HTMLOListElement>(null);
@@ -255,14 +257,20 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     if (bare || !atEnd || cheered.current) return;
     cheered.current = true;
     import('../lib/confetti').then((m) => m.confetti());
+    try { if (!signedIn() && !gateOff() && Object.keys(JSON.parse(localStorage.getItem('pc-progress') || '{}').done || {}).length === 1) setJoin(true); } catch {}
   }, [atEnd]);
+  useEffect(() => {
+    const off = () => { if (signedIn()) setJoin(false); };
+    window.addEventListener('pc-auth', off);
+    return () => window.removeEventListener('pc-auth', off);
+  }, []);
   // autoplay: wait on hidden output, then move to the next frame, then into the next step
   useEffect(() => {
     if (!playing || hidden) return;
     if (atEnd && !up) { setPlaying(false); return; }
     if (f === last && voice && !heard) return; // let Papa finish the step first
     const wait = (f < last ? delay : delay * 1.6) / speed;
-    const t = setTimeout(() => atEnd ? (setPlaying(false), !up!.last && setCount(UP_SECS)) : (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
+    const t = setTimeout(() => atEnd ? (setPlaying(false), !up!.last && !join && setCount(UP_SECS)) : (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
     return () => clearTimeout(t);
   }, [playing, hidden, stepIdx, f, last, delay, speed, atEnd, voice, heard, up]);
   // the countdown to the next lesson: off as soon as the learner goes back, scrolls away or does something else
@@ -464,6 +472,14 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           <a className="up-go" href={up.href} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); openNext(); }}>
             {up.last ? 'Back to the course' : 'Start'} →
           </a>
+        </div>}
+        {join && atEnd && !hidden && <div className="up-next first-join" role="region" aria-label="Save your progress">
+          <div>
+            <b>First lesson done. Save your progress?</b>
+            <p>A free account keeps your place on every device. No password.</p>
+          </div>
+          <button type="button" className="up-go" onClick={() => import('../lib/account').then((m) => m.openSignIn())}>Sign up free</button>
+          <button type="button" className="u" onClick={() => setJoin(false)}>Not now</button>
         </div>}
         {!bare && !gated && <div className={`cards${simple ? ' one' : ''}`}>
           <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={(mode === 'hinglish' && step.takeawayHi) || step.takeaway} /></p></div>

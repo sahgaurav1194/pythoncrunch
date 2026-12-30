@@ -1,304 +1,87 @@
 ---
-// The PapaCode hub: pick a course. Courses are grouped (src/courses.ts GROUPS), with a search box,
-// group filter chips and suggested learning paths. Filtering is a few lines of plain JS; with JS off every card shows.
+// The PapaCode home page (version A, "The brain", picked by Gaurav on 30 Dec 2026). Five parts and nothing else:
+// one promise + one button beside the live brain, job blocks, one demo, six courses, one line of numbers.
+// Everything else lives under the menu: /courses/, /interview-questions/, /practice/, /games/.
+import '../styles/home.css';
 import Base from '../layouts/Base.astro';
-import index from '../generated/index.json';
-import Signup from '../components/Signup.astro';
-import HubTabs from '../components/HubTabs.astro';
-import { COURSES, GROUPS, START_HERE, course, type Course } from '../courses';
-import WeekGoal from '../components/WeekGoal.astro';
-import { courseIndex } from '../lib/catalog';
-import { ROLES } from '../lib/interview';
-import { PATHS } from '../lib/paths';
-import DailyQuestion from '../components/DailyQuestion.astro';
-import { GAMES } from '../lib/games';
-import { SITE_NAME, SITE_DESCRIPTION, SITE_URL, abs } from '../site';
-const jsonLd = [
-  { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE_URL + '/', description: SITE_DESCRIPTION },
-  {
-    '@context': 'https://schema.org', '@type': 'ItemList', name: `${SITE_NAME} courses`,
-    itemListElement: COURSES.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: abs(`/${c.key}/`) })),
-  },
-];
-const count = (c: Course) => (c.key === 'python' ? index.length : courseIndex(c.key).length);
-const minutes = (c: Course) => (c.key === 'python' ? index : courseIndex(c.key)).reduce((n, l) => n + l.minutes, 0);
-const totalLessons = COURSES.reduce((n, c) => n + count(c), 0);
-const totalQs = ROLES.reduce((n, r) => n + r.questions.length, 0);
-const first = (c: Course) => (c.key === 'python' ? index[0].slug : courseIndex(c.key)[0]?.slug);
-const starters = START_HERE.slice(0, 3).map(course);
-const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outline.flatMap((p) => [p.title, ...p.topics])].join(' ').toLowerCase();
-
 import CareerBlocks from '../components/CareerBlocks.astro';
-import JoinCard from '../components/JoinCard.astro';
+import HomeDemo from '../components/HomeDemo.astro';
+import index from '../generated/index.json';
+import { COURSES, course } from '../courses';
+import { totalLessons } from '../lib/hubStats';
+import { ROLES } from '../lib/interview';
+import { GAMES } from '../lib/games';
+import { CERT_REGULAR, CERT_SALE, SALE_ENDS, SALE_ENDS_LABEL, rupees } from '../lib/certPrice';
+import { SITE_NAME, SITE_DESCRIPTION, SITE_URL } from '../site';
+const jsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE_URL + '/', description: SITE_DESCRIPTION };
+const totalQs = ROLES.reduce((n, r) => n + r.questions.length, 0);
+const six = ['python', 'sql', 'generative-ai', 'machine-learning', 'pandas', 'statistics'].map(course);
 const BRAIN_KEYS = ['python', 'sql', 'machine-learning', 'generative-ai', 'ai-agents', 'system-design', 'pandas', 'statistics', 'dsa', 'pytorch'];
 const BRAIN_COLS = ['#6edcff', '#be8cff', '#ff78c8', '#ffd65a'];
 const brainCourses = BRAIN_KEYS.map((k, i) => ({ p: course(k).pic ?? '', n: course(k).name.replace('Papa ', ''), c: BRAIN_COLS[i % 4], href: `/${k}/` }));
-const TOOLS = [
-  { href: '/errors/', icon: '🩺', title: 'Explain my error', blurb: 'Paste a Python or SQL error and get it in plain words, with the fix.', go: 'Try it →', color: 'var(--rose)' },
-  { href: '/resume-check/', icon: '🔍', title: 'Resume vs job', blurb: 'See the skills a posting wants that your resume is missing.', go: 'Check my resume →', color: 'var(--mint)' },
-  { href: '/companies/', icon: '🏢', title: 'Company-wise prep', blurb: 'TCS, Infosys, Flipkart, Amazon and more: rounds and topics.', go: 'Pick a company →', color: 'var(--sky)' },
-  { href: '/projects/', icon: '🛠', title: 'Portfolio projects', blurb: 'Guided builds that end with a GitHub-ready README.', go: 'Start a project →', color: 'var(--sage)' },
-  { href: '/compare/', icon: '⚖️', title: 'X vs Y', blurb: 'Side-by-side answers to comparisons interviewers love.', go: 'Compare →', color: 'var(--lav)' },
-  { href: '/cards/', icon: '🖼', title: 'Cheat-sheet cards', blurb: 'Key takeaways as cards for Instagram and LinkedIn.', go: 'Share one →', color: 'var(--yellow-soft)' },
-];
 ---
 <Base title={`${SITE_NAME}: Learn Python, SQL, ML and AI, one animated step at a time`} jsonLd={jsonLd}>
-  <section class="hub hub2">
-    <CareerBlocks />
-    <section class="nx" aria-labelledby="hx-h">
+  <script is:inline>
+    // Old links to the course list on this page (/#all-h, /#g-data) go to its new home.
+    if (/^#(all-h|g-)/.test(location.hash)) location.replace('/courses/' + (location.hash === '#all-h' ? '' : location.hash));
+  </script>
+  <div class="pg">
+    <section class="hero" aria-label="Welcome">
       <canvas id="brain" aria-hidden="true" data-courses={JSON.stringify(brainCourses)}></canvas>
       <div id="brain-labels" aria-hidden="true"></div>
-      <div class="nx-vign" aria-hidden="true"></div>
-      <div class="nx-in">
-        <HubTabs active="courses" />
-        <p class="nx-tag"><i></i>{COURSES.length} courses, all connected · 100% free</p>
-        <h1 id="hx-h">Wire up your <span class="nx-g">coding brain</span>, one neuron at a time.</h1>
-        <p class="nx-lead">Learn Python, SQL, ML and AI in short animated lessons. Watch every idea fire step by step, see how it connects to the next, all the way to your interview.</p>
-        <div class="nx-cta">
-          <a class="nx-go" href={`/python/${index[0].slug}/`}>⚡ Fire your first neuron</a>
-          <a class="nx-alt" href="#goal-q">🧭 Find my path</a>
+      <div class="hero-in">
+        <div id="pc-new">
+          <h1>Learn Python, SQL and AI with short animations.</h1>
+          <p>Free lessons, one small step at a time.</p>
+          <a class="go" href={`/python/${index[0].slug}/`}>Start free</a>
         </div>
-        <ul class="nx-stats" aria-label="What's inside">
-          <li><b>{COURSES.length}</b> courses</li>
-          <li><b>{totalLessons.toLocaleString('en-US')}</b> lessons</li>
-          <li><b>{totalQs}</b> interview Qs</li>
-          <li><b>{GAMES.length}</b> games</li>
-        </ul>
+        {/* Returning learners see this instead (filled in by window.pcPaint in Base.astro). */}
+        <div id="pc-continue" hidden>
+          <h2>Welcome back.</h2>
+          <p>Pick up where you stopped: <b></b></p>
+          <a class="go" href="/">Continue</a>
+          <div class="hero-meta"><span class="streak"></span><span class="total"></span></div>
+        </div>
+        <script is:inline>
+          try { if (JSON.parse(localStorage.getItem('pc-progress') || '{}').last) { document.getElementById('pc-new').hidden = true; document.getElementById('pc-continue').hidden = false; } } catch {}
+        </script>
       </div>
     </section>
 
-    <div id="pc-continue" class="continue" hidden>
-      <a href="/"><span>Continue where you left off</span><b></b><i>→</i></a>
-      <div class="continue-meta"><span class="pill streak"></span><span class="pill total"></span></div>
-    </div>
+    <CareerBlocks />
 
-    <div class="hub-hero hx-row">
-      <section class="goal" aria-labelledby="goal-q">
-        <noscript><style>.goal-panel[hidden] { display: block; } .goal-tabs { display: none; }</style></noscript>
-        <h2 id="goal-q">🎯 What is your goal?</h2>
-        <div class="goal-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="true" aria-controls="goal-new" data-goal="new">🌱 I'm new to coding</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="goal-job" data-goal="job">💼 I want a job role</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="goal-iq" data-goal="iq">🎯 Interview soon</button>
-        </div>
-        <div class="goal-panel" id="goal-new" role="tabpanel">
-          <p>Start with one of these. The whole first part of each is free, no account needed.</p>
-          <ul class="start-row">
-            {starters.map((c) => (
-              <li style={`--card:${c.color}`}>
-                <a href={`/${c.key}/${first(c)}/`}>
-                  <span class="start-pic" aria-hidden="true">{c.pic}</span>
-                  <span><b>{c.name}</b><small>{c.short}</small><em>{count(c)} lessons · Start →</em></span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div class="goal-panel" id="goal-job" role="tabpanel" hidden>
-          <p>Pick a role and follow its 30-day plan, or paste a job posting and get a week-by-week plan.</p>
-          <div class="goal-links">
-            <a class="goal-go" href="/plan/">📋 Paste a job posting →</a>
-            {['data-analyst', 'data-scientist', 'machine-learning-engineer', 'ai-ml-engineer', 'gen-ai-engineer', 'agentic-ai-engineer', 'forward-deployed-engineer', 'data-engineer', 'cloud-engineer', 'api-developer', 'business-analyst'].map((k) => PATHS.find((p) => p.slug === k)!).map((p) => <a href={`/paths/${p.slug}/`}>{p.title} →</a>)}
-          </div>
-        </div>
-        <div class="goal-panel" id="goal-iq" role="tabpanel" hidden>
-          <p>Drill questions for your role, take a timed mock, then fill gaps with the coding-round lessons.</p>
-          <div class="goal-links">
-            <a class="goal-go" href="/interview-questions/">💬 Interview questions by role →</a>
-            <a href="/interview-questions/mock/">Timed mock interview →</a>
-            <a href="/paths/coding-interview/">30-day path: Coding interview →</a>
-            <a href="/companies/">Company-wise prep →</a>
-            <a href="/resume-check/">Resume vs job checker →</a>
-          </div>
-        </div>
-      </section>
-      <JoinCard />
-    </div>
-
-    <section class="sx" aria-labelledby="all-h" style="contain-intrinsic-size:auto 1900px">
-      <div class="sx-head">
-        <h2 id="all-h" class="sx-h" style="--c:var(--yellow)">📚 All {COURSES.length} courses</h2>
-        <input id="hub-q" type="search" placeholder="Search, e.g. LSTM, joins, RAG" aria-label="Search courses and topics" />
+    <section class="sec two" aria-labelledby="see-h">
+      <div>
+        <h2 id="see-h">See it work</h2>
+        <p class="sub">Every lesson plays like this. You go one step at a time and watch what changes.</p>
       </div>
-      <div class="hub-chips" role="group" aria-label="Show">
-        <button type="button" data-g="all" aria-pressed="true">All</button>
-        {GROUPS.map((g) => <button type="button" data-g={g.key} aria-pressed="false" style={`--tone:${g.tone}`}>{g.title}</button>)}
-      </div>
-
-      {GROUPS.map((g) => (
-        <section class="hub-group cg" id={`g-${g.key}`} data-group={g.key} style={`--tone:${g.tone}`}>
-          <header class="cg-head"><h3>{g.title}</h3><p>{g.blurb}</p></header>
-          <ul class="cc-grid">
-            {COURSES.filter((c) => c.group === g.key).map((c) => (
-              <li data-search={search(c)}>
-                <a class="cc" href={`/${c.key}/`} data-key={c.key} style={`--card:${c.color}`}>
-                  <span class="cc-pic" aria-hidden="true">{c.pic ?? c.icon}</span>
-                  <span class="cc-body">
-                    <b>{c.name}</b>
-                    <small>{c.short ?? c.tagline}</small>
-                    <span class="cc-meta">
-                      <i class="cc-level" data-level={c.level}>{c.level}</i>
-                      <span>{c.status === 'live' ? `${count(c)} lessons · ${Math.round(minutes(c) / 60)} h` : 'Coming soon'}</span>
-                    </span>
-                  </span>
-                  {c.start && <span class="cc-star" title="Start here">★</span>}
-                </a>
-              </li>
-            ))}
-            {g.key === 'interview' && (
-              <li data-search="interview questions by role quiz python sql backend machine learning gen ai applied ml pytorch keras scikit-learn hugging face coding round answers">
-                <a class="cc" href="/interview-questions/" style="--card:var(--yellow-soft)">
-                  <span class="cc-pic" aria-hidden="true">💬</span>
-                  <span class="cc-body">
-                    <b>Interview Questions</b>
-                    <small>{ROLES.length} roles: answer, take the A–D quiz, compare with a model answer.</small>
-                    <span class="cc-meta"><span>{totalQs} questions</span></span>
-                  </span>
-                </a>
-              </li>
-            )}
-          </ul>
-        </section>
-      ))}
-      <p class="hub-empty" id="hub-empty" hidden>No course matches that. Try a shorter word.</p>
+      <HomeDemo />
     </section>
 
-    <section class="sx" aria-labelledby="today-h" style="contain-intrinsic-size:auto 560px">
-      <h2 id="today-h" class="sx-h" style="--c:var(--rose)">⚡ Today's challenge</h2>
-      <div class="hub-two">
-        <DailyQuestion />
-        <WeekGoal />
-      </div>
-    </section>
-
-    <section class="sx" aria-labelledby="games-h" style="contain-intrinsic-size:auto 280px">
-      <div class="sx-head">
-        <h2 id="games-h" class="sx-h" style="--c:var(--sage)">🎮 Learn by playing</h2>
-        <a class="sx-more" href="/games/">All {GAMES.length} games →</a>
-      </div>
-      <ul class="tiles">
-        {['pointer-chase', 'join-puzzle', 'big-o-race', 'bias-variance', 'sampler-slots', 'scale-the-system'].map((s) => GAMES.find((g) => g.slug === s)!).map((g) => (
-          <li style={`--card:${course(g.course).color}`}><a href={`/games/${g.slug}/`}><span class="tile-pic" aria-hidden="true">{g.icon}</span><b>{g.title}</b><span>{g.blurb}</span><em>{course(g.course).name.replace('Papa ', '')} · Play →</em></a></li>
-        ))}
+    <section class="sec" aria-labelledby="start-h">
+      <h2 id="start-h">Good places to start</h2>
+      <ul class="pl">
+        {six.map((c) => <li><a href={`/${c.key}/`}><i aria-hidden="true">{c.pic}</i><span><b>{c.name.replace('Papa ', '')}</b><small>{c.short}</small></span></a></li>)}
       </ul>
+      <a class="more" href="/courses/">See all {COURSES.length} courses</a>
     </section>
 
-    <section class="sx" aria-labelledby="tools-h" style="contain-intrinsic-size:auto 280px">
-      <h2 id="tools-h" class="sx-h" style="--c:var(--sky)">🧰 Free career tools</h2>
-      <ul class="tiles">
-        {TOOLS.map((t) => (
-          <li style={`--card:${t.color}`}><a href={t.href}><span class="tile-pic" aria-hidden="true">{t.icon}</span><b>{t.title}</b><span>{t.blurb}</span><em>{t.go}</em></a></li>
-        ))}
-      </ul>
-    </section>
-
-    <section class="sx" aria-labelledby="paths-h" style="contain-intrinsic-size:auto 440px">
-      <div class="sx-head">
-        <h2 id="paths-h" class="sx-h" style="--c:var(--lav)">🗺 30-day learning paths</h2>
-        <a class="sx-more" href="/paths/">All {PATHS.length} paths →</a>
-      </div>
-      <p class="sx-sub">Have a job in mind? <a class="u" href="/plan/">Paste the job posting</a> and Papa turns it into a week-by-week plan.</p>
-      <ul class="path-cards">
-        {PATHS.slice(0, 6).map((p) => (
-          <li><a href={`/paths/${p.slug}/`}>
-            <b>{p.title}</b>
-            <span class="path-dots">{p.items.map(({ key: k }) => <span style={`--card:${course(k).color}`}>{course(k).name.replace('Papa ', '')}</span>)}</span>
-            <em>Start the path →</em>
-          </a></li>
-        ))}
-      </ul>
-    </section>
-
-    <div class="install" id="pc-install" role="region" aria-label="Install the app" hidden>
-      <p class="install-text"><b>Get the PapaCode app.</b> Opens full screen, keeps your saved courses offline.</p>
-      <button type="button" class="iq-btn install-go">Install</button>
-      <button type="button" class="x" aria-label="Not now">×</button>
-    </div>
-    <Signup compact heading="GET NEW COURSES BY EMAIL" text="One short email when a new Papa course or new lessons land. No spam, unsubscribe any time." />
-  </section>
+    <p class="proof"><b>{totalLessons.toLocaleString('en-US')}</b> lessons, <b>{totalQs}</b> interview questions and <b>{GAMES.length}</b> games. Learning is free. A <a href="/certificates/">certificate</a> is <span id="sale-line" data-ends={SALE_ENDS}>{rupees(CERT_SALE)} until {SALE_ENDS_LABEL}, then </span>{rupees(CERT_REGULAR)}.</p>
+    <script is:inline>
+      (function () { var s = document.getElementById('sale-line'); if (Date.now() > +s.dataset.ends) s.remove(); })();
+    </script>
+  </div>
   <script>
     // Live neural brain in the hero (src/lib/brain.ts): fetched after the page has loaded and gone idle, so it never
     // delays the first paint. ?capture freezes it for screenshots (window.brainAdvance(ms) steps it).
     const brainEl = document.getElementById('brain') as HTMLCanvasElement | null;
     if (brainEl) {
       const go = () => import('../lib/brain').then(({ startBrain }) => {
-        const api = startBrain(brainEl, document.getElementById('brain-labels')!, JSON.parse(brainEl.dataset.courses!), { capture: /capture/.test(location.search) });
+        const api = startBrain(brainEl, document.getElementById('brain-labels')!, JSON.parse(brainEl.dataset.courses!), { capture: /capture/.test(location.search), ready: () => brainEl.classList.add('on') });
         (window as unknown as { brainAdvance: (ms: number) => void }).brainAdvance = api.advance;
-        brainEl.classList.add('on');
       });
       const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 2500 }) : setTimeout(go, 600));
       if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
-    }
-    // "What is your goal?" tabs. The second and third panels start hidden in the HTML (so nothing jumps after the
-    // page paints); with JS off, the <noscript> style shows all three.
-    const tabs = [...document.querySelectorAll<HTMLButtonElement>('.goal-tabs button')];
-    tabs.forEach((t) => t.addEventListener('click', () => {
-      tabs.forEach((b) => { const on = b === t; b.setAttribute('aria-selected', String(on)); document.getElementById(b.getAttribute('aria-controls')!)!.hidden = !on; });
-    }));
-    const q = document.getElementById('hub-q') as HTMLInputElement;
-    const chips = [...document.querySelectorAll<HTMLButtonElement>('.hub-chips button')];
-    const groups = [...document.querySelectorAll<HTMLElement>('.hub-group')];
-    const empty = document.getElementById('hub-empty')!;
-    let group = 'all';
-    function apply() {
-      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-      let shown = 0;
-      for (const g of groups) {
-        let n = 0;
-        for (const li of g.querySelectorAll<HTMLElement>('li[data-search]')) {
-          const ok = (group === 'all' || g.dataset.group === group) && words.every((w) => li.dataset.search!.includes(w));
-          li.hidden = !ok;
-          if (ok) n++;
-        }
-        g.hidden = n === 0;
-        shown += n;
-      }
-      empty.hidden = shown > 0;
-    }
-    chips.forEach((b) => b.addEventListener('click', () => {
-      group = b.dataset.g!;
-      chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
-      apply();
-    }));
-    q.addEventListener('input', apply);
-
-    // "Offline ready ✓" on courses saved with "Save for offline" (src/lib/offline.ts), if still cached.
-    let saved: Record<string, unknown> = {};
-    try { saved = JSON.parse(localStorage.getItem('pc-offline') || '{}'); } catch {}
-    for (const key of Object.keys(saved)) {
-      caches?.match(`/${key}/`).then((r) => {
-        const card = document.querySelector(`.cc[data-key="${key}"]`);
-        if (!r || !card) return;
-        const pill = Object.assign(document.createElement('span'), { className: 'pill offline-pill', textContent: 'Offline ready ✓' });
-        card.querySelector('.cc-meta')?.append(pill);
-      });
-    }
-
-    // Install banner: Chrome/Android gives us an install prompt; iPhone needs Share → Add to Home Screen.
-    const bar = document.getElementById('pc-install')!;
-    const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
-    let dismissed = false;
-    try { dismissed = !!localStorage.getItem('pc-install-no'); } catch {}
-    if (!standalone && !dismissed) {
-      const go = bar.querySelector<HTMLButtonElement>('.install-go')!;
-      let prompt: (Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }) | null = null;
-      addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e as typeof prompt; bar.hidden = false; });
-      addEventListener('appinstalled', () => { bar.hidden = true; });
-      go.addEventListener('click', async () => {
-        if (!prompt) return;
-        await prompt.prompt();
-        if ((await prompt.userChoice).outcome === 'accepted') bar.hidden = true;
-        prompt = null;
-      });
-      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS/.test(navigator.userAgent)) {
-        bar.querySelector('.install-text')!.innerHTML = '<b>Get the PapaCode app:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>.';
-        go.hidden = true;
-        bar.hidden = false;
-      }
-      bar.querySelector('.x')!.addEventListener('click', () => {
-        bar.hidden = true;
-        try { localStorage.setItem('pc-install-no', '1'); } catch {}
-      });
     }
   </script>
 </Base>

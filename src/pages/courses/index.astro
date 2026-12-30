@@ -1,0 +1,113 @@
+---
+// All courses, grouped (src/courses.ts GROUPS), with search and group chips. Filtering is a few lines of plain JS;
+// with JS off every course shows. Also the home of the install banner and the course email list.
+import '../../styles/home.css';
+import Base from '../../layouts/Base.astro';
+import Signup from '../../components/Signup.astro';
+import { COURSES, GROUPS, type Course } from '../../courses';
+import { lessonCount } from '../../lib/hubStats';
+import { PATHS } from '../../lib/paths';
+import { SITE_NAME, abs } from '../../site';
+const jsonLd = {
+  '@context': 'https://schema.org', '@type': 'ItemList', name: `${SITE_NAME} courses`,
+  itemListElement: COURSES.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: abs(`/${c.key}/`) })),
+};
+const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outline.flatMap((p) => [p.title, ...p.topics])].join(' ').toLowerCase();
+---
+<Base title={`All ${COURSES.length} free courses | ${SITE_NAME}`} description={`${COURSES.length} free animated courses: Python, SQL, machine learning, generative AI, cloud, data and interview prep. Search by topic and start with lesson one.`} jsonLd={jsonLd}>
+  <div class="pg">
+    <h1>Courses</h1>
+    <p class="sub">Not sure where to start? Follow one of {PATHS.length} <a class="u" href="/paths/">30-day paths</a>.</p>
+    <input class="find" id="find" type="search" placeholder="Search, for example joins or agents" aria-label="Search courses and topics" />
+    <div class="chips" role="group" aria-label="Show">
+      <button type="button" data-g="all" aria-pressed="true">All</button>
+      {GROUPS.map((g) => <button type="button" data-g={g.key} aria-pressed="false">{g.title}</button>)}
+    </div>
+    {GROUPS.map((g) => (
+      <section class="grp" id={`g-${g.key}`} data-group={g.key}>
+        <h2>{g.title}</h2>
+        <ul class="pl">
+          {COURSES.filter((c) => c.group === g.key).map((c) => (
+            <li data-search={search(c)}>
+              <a href={`/${c.key}/`} data-key={c.key}><i aria-hidden="true">{c.pic ?? c.icon}</i><span><b>{c.name.replace('Papa ', '')}</b><small>{c.status === 'live' ? `${c.level}, ${lessonCount(c)} lessons` : 'Coming soon'}</small></span></a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    <p class="sub" id="none" hidden>No course matches that. Try a shorter word.</p>
+    <div class="install" id="pc-install" role="region" aria-label="Install the app" hidden>
+      <p class="install-text"><b>Get the PapaCode app.</b> Opens full screen, keeps your saved courses offline.</p>
+      <button type="button" class="iq-btn install-go">Install</button>
+      <button type="button" class="x" aria-label="Not now">×</button>
+    </div>
+    <Signup compact heading="GET NEW COURSES BY EMAIL" text="One short email when a new Papa course or new lessons land. No spam, unsubscribe any time." />
+  </div>
+  <script>
+    const q = document.getElementById('find') as HTMLInputElement;
+    const chips = [...document.querySelectorAll<HTMLButtonElement>('.chips button')];
+    const groups = [...document.querySelectorAll<HTMLElement>('.grp')];
+    const empty = document.getElementById('none')!;
+    let group = 'all';
+    function apply() {
+      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      for (const g of groups) {
+        let n = 0;
+        for (const li of g.querySelectorAll<HTMLElement>('li[data-search]')) {
+          const ok = (group === 'all' || g.dataset.group === group) && words.every((w) => li.dataset.search!.includes(w));
+          li.hidden = !ok;
+          if (ok) n++;
+        }
+        g.hidden = n === 0;
+        shown += n;
+      }
+      empty.hidden = shown > 0;
+    }
+    chips.forEach((b) => b.addEventListener('click', () => {
+      group = b.dataset.g!;
+      chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+      apply();
+    }));
+    q.addEventListener('input', apply);
+
+    // "Offline ready ✓" on courses saved with "Save for offline" (src/lib/offline.ts), if still cached.
+    let saved: Record<string, unknown> = {};
+    try { saved = JSON.parse(localStorage.getItem('pc-offline') || '{}'); } catch {}
+    for (const key of Object.keys(saved)) {
+      caches?.match(`/${key}/`).then((r) => {
+        const card = document.querySelector(`.pl a[data-key="${key}"]`);
+        if (!r || !card) return;
+        const pill = Object.assign(document.createElement('span'), { className: 'pill offline-pill', textContent: 'Offline ready ✓' });
+        card.querySelector('small')?.append(' · ', pill);
+      });
+    }
+
+    // Install banner: Chrome/Android gives us an install prompt; iPhone needs Share → Add to Home Screen.
+    const bar = document.getElementById('pc-install')!;
+    const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
+    let dismissed = false;
+    try { dismissed = !!localStorage.getItem('pc-install-no'); } catch {}
+    if (!standalone && !dismissed) {
+      const go = bar.querySelector<HTMLButtonElement>('.install-go')!;
+      let prompt: (Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }) | null = null;
+      addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e as typeof prompt; bar.hidden = false; });
+      addEventListener('appinstalled', () => { bar.hidden = true; });
+      go.addEventListener('click', async () => {
+        if (!prompt) return;
+        await prompt.prompt();
+        if ((await prompt.userChoice).outcome === 'accepted') bar.hidden = true;
+        prompt = null;
+      });
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS/.test(navigator.userAgent)) {
+        bar.querySelector('.install-text')!.innerHTML = '<b>Get the PapaCode app:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>.';
+        go.hidden = true;
+        bar.hidden = false;
+      }
+      bar.querySelector('.x')!.addEventListener('click', () => {
+        bar.hidden = true;
+        try { localStorage.setItem('pc-install-no', '1'); } catch {}
+      });
+    }
+  </script>
+</Base>

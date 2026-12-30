@@ -112,8 +112,8 @@ def page_meta(path):
 
 
 def daily_question(day, used):
-    """The hub's question for this date, or the next one not used yet."""
-    hub = http(SITE + "/", raw=True).decode()
+    """The Practice page's question for this date, or the next one not used yet."""
+    hub = http(SITE + "/practice/", raw=True).decode()
     n = int(re.search(r'data-len="(\d+)"', hub).group(1))    # DailyQuestion.astro
     start = (day - dt.date(1970, 1, 1)).days
     for k in range(60):

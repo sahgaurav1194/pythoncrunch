@@ -7,6 +7,9 @@ module.exports = {
       numberOfRuns: 1,
       url: [
         '/',
+        '/courses/',
+        '/practice/',
+        '/interview-questions/',
         '/python/',
         '/python/names-are-labels/',
         '/sql/inner-join/',
