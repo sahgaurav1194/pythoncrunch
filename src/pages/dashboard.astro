@@ -1,0 +1,95 @@
+---
+// The learner's own page: continue, progress numbers, courses in progress, today's question. "Home" in the menu opens
+// it once a chapter has been started (Base.astro). Every number comes from this browser (window.pcDash, called by
+// window.pcPaint, so it redraws after an account sync). Noindex.
+import '../styles/home.css';
+import Base from '../layouts/Base.astro';
+import DailyQuestion from '../components/DailyQuestion.astro';
+import WeekGoal from '../components/WeekGoal.astro';
+import index from '../generated/index.json';
+import { COURSES } from '../courses';
+import { GAMES } from '../lib/games';
+import { lessonCount } from '../lib/hubStats';
+import { COURSE_LOOK, gl, ic, look, type Hue } from '../lib/icons';
+const STATS: [string, Hue, string, string, string][] = [
+  ['done', 'purple', 'book', 'chapters done', '/courses/'], ['week', 'orange', 'target', 'chapters this week', '#goal'],
+  ['ex', 'blue', 'code', 'exercises solved', '/practice/'], ['game', 'gold', 'trophy', 'Play your first game', '/games/'],
+];
+---
+<Base title="My dashboard · PapaCode" description="Continue your chapter, see your progress and answer today's question." noindex>
+  <div class="pg dash" data-games={JSON.stringify(Object.fromEntries(GAMES.map((g) => [g.slug, g.title])))}>
+    <div class="pg-top">
+      <div><h1 id="d-hi">Welcome 👋</h1><p class="sub" id="d-sub">Start your first chapter and your progress shows up here.</p></div>
+      <span class="tcard row t-orange d-streak" id="d-streak" hidden><Fragment set:html={gl('flame', 'orange', 26)} /><b></b></span>
+    </div>
+    <section class="tcard d-now" aria-labelledby="d-title">
+      <div>
+        <span class="tag" id="d-tag">Start here</span>
+        <h2 id="d-title">{index[0].title}</h2>
+        <p id="d-course">Python</p>
+        <span class="pbar" id="d-bar"><i></i></span>
+        <small id="d-count">0 of {index.length} chapters done</small>
+      </div>
+      <a class="btn" id="d-go" href={`/python/${index[0].slug}/`}><span>Start free</span> <Fragment set:html={ic('right', 18)} /></a>
+      <span class="d-art" id="d-art" aria-hidden="true" set:html={gl('py', 'blue', 84)} />
+    </section>
+    <section class="d-sec">
+      <h2>Your progress</h2>
+      <ul class="tgrid">
+        {STATS.map(([k, hue, icon, t, href]) => <li><a class={`tcard row t-${hue}`} href={href}><span class="ico" set:html={gl(icon, hue, 28)} /><span><b data-stat={k}>0</b><small>{t}</small></span></a></li>)}
+      </ul>
+    </section>
+    <div class="prac">
+      <div>
+        <section class="tcard" id="d-mine">
+          <h2>Your courses</h2>
+          <p class="sub" id="d-none">Courses you start are listed here. <a class="u" href="/courses/">See all courses</a></p>
+          <ul class="d-list">
+            {COURSES.map((c) => (
+              <li hidden data-c={c.key} data-name={c.name} data-n={lessonCount(c)}>
+                <a href={`/${c.key}/`}><span class={`ico t-${look(COURSE_LOOK, c.key)[1]}`} set:html={gl(...look(COURSE_LOOK, c.key), 28)} /><span><span class="d-row"><b>{c.name}</b><small></small></span><span class="pbar"><i></i></span></span></a>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <div id="goal"><WeekGoal /></div>
+      </div>
+      <DailyQuestion />
+    </div>
+  </div>
+  <script is:inline>
+    window.pcDash = (p, week, goal) => {
+      const $ = (id) => document.getElementById(id), read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+      const stat = (k, v) => { document.querySelector('[data-stat=' + k + ']').textContent = v; };
+      const keys = Object.keys(p.done || {}), per = {};
+      keys.forEach((k) => { const c = k.split('/')[0]; per[c] = (per[c] || 0) + 1; });
+      stat('done', keys.length); stat('week', week + ' of ' + goal);
+      let ex = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pc-practice:') && (read(k) || {}).solved) ex++; } } catch {}
+      stat('ex', ex);
+      const names = JSON.parse(document.querySelector('.dash').dataset.games);
+      const best = Object.entries(read('pc-games') || {}).filter(([s, g]) => names[s] && g.max).sort((a, b) => b[1].best / b[1].max - a[1].best / a[1].max)[0];
+      if (best) { stat('game', best[1].best + ' of ' + best[1].max); document.querySelector('[data-stat=game]').nextElementSibling.textContent = 'best at ' + names[best[0]]; }
+      const u = /(?:^|;\s*)pc_in=1/.test(document.cookie) && read('pc-user'), name = u && u.name ? u.name.trim().split(/\s+/)[0] : '';
+      const cur = p.last ? p.last.path.split('/')[1] : '';
+      const row = (c) => document.querySelector('[data-c="' + c + '"]');
+      if (p.last && row(cur)) {
+        $('d-hi').textContent = 'Welcome back' + (name ? ', ' + name : '') + ' 👋'; $('d-sub').textContent = 'Pick up where you stopped.';
+        const li = row(cur), n = +li.dataset.n, d = per[cur] || 0;
+        $('d-tag').textContent = 'Continue learning'; $('d-title').textContent = p.last.title; $('d-course').textContent = li.dataset.name;
+        $('d-go').href = p.last.path; $('d-go').firstElementChild.textContent = 'Resume chapter';
+        $('d-bar').style.setProperty('--done', 100 * d / n + '%'); $('d-count').textContent = d + ' of ' + n + ' chapters done';
+        const art = li.querySelector('.gl').cloneNode(true); art.setAttribute('width', 84); art.setAttribute('height', 84); $('d-art').replaceChildren(art);
+      } else if (name) $('d-hi').textContent = 'Welcome, ' + name + ' 👋';
+      const mine = [...new Set([cur, ...Object.keys(per).sort((a, b) => per[b] - per[a])])].filter((c) => c && row(c));
+      mine.forEach((c, i) => {
+        const li = row(c), n = +li.dataset.n, d = per[c] || 0;
+        li.hidden = false; li.style.order = i; li.querySelector('small').textContent = d + ' of ' + n; li.querySelector('.pbar').style.setProperty('--done', 100 * d / n + '%');
+      });
+      $('d-none').hidden = mine.length > 0;
+      const days = new Set(p.days || []), t = new Date(), iso = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+      if (!days.has(iso(t))) t.setDate(t.getDate() - 1);
+      let s = 0; while (days.has(iso(t))) { s++; t.setDate(t.getDate() - 1); }
+      if (s) { $('d-streak').hidden = false; $('d-streak').querySelector('b').textContent = s + '-day streak'; }
+    };
+  </script>
+</Base>
