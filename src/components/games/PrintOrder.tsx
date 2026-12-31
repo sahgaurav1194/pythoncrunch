@@ -69,7 +69,7 @@ export default function PrintOrder() {
           <div className={`game-verdict ${done ? 'ok' : 'bad'}`} role="status">
             <b>{done ? '✓ Exactly the real order!' : `✗ Real order: ${lv.order.join(' → ')}`}</b>
             <span>{lv.why}</span>
-            <a className="u" href={lv.lesson}>Watch the lesson →</a>
+            <a className="u" href={lv.lesson}>Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{i === LEVELS.length - 1 ? 'Finish' : 'Next level →'}</button></div>
         </>

@@ -7,7 +7,7 @@ export interface StepText {
   interview: { q: string; a: string };
 }
 
-// ---- Papa SQL ----
+// ---- SQL ----
 export type Cell = string | number | null;
 export interface Table { name: string; cols: string[]; rows: Cell[][] }
 export interface Result { cols: string[]; rows: Cell[][]; total: number }

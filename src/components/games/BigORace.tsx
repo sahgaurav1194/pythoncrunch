@@ -124,7 +124,7 @@ export default function BigORace() {
               <div className={`game-verdict ${bet === win ? 'ok' : 'bad'}`} role="status">
                 <b>{bet === win ? '✓ Good bet!' : '✗ The other one wins.'} {R[win].name} takes {fmt(Math.min(sa, sb))} {Math.min(sa, sb) === 1 ? 'step' : 'steps'} vs {fmt(Math.max(sa, sb))}{sa !== sb ? ` (${fmt(Math.max(sa, sb) / Math.min(sa, sb))}× fewer)` : ''}.</b>
                 <span>{R.why.replace(/`/g, '')}</span>
-                <a className="u" href={R.lesson}>Watch the lesson →</a>
+                <a className="u" href={R.lesson}>Watch the chapter →</a>
               </div>
               <div className="sqltable-scroll">
                 <table className="sqltable bo-table">

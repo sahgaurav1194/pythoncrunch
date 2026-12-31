@@ -1,4 +1,4 @@
-// "Papa says hello": once per visit Cardigan Papa pops up beside the round Ask Papa button, kicks it into the
+// "Papa says hello": once per visit Cardigan Papa pops up beside the round Ask PapaCode button, kicks it into the
 // corner, waves, and a bubble asks for your doubt. Loaded by Base.astro only after the page has loaded and the
 // browser is idle, so it never slows the page. Plain inline SVG + CSS keyframes (no animation library);
 // prefers-reduced-motion gets a still Papa (the global reduced-motion rule turns the keyframes off).
@@ -64,7 +64,7 @@ export function greet(fab: HTMLElement) {
   msg.type = 'button';
   msg.className = 'pp-msg';
   const b = document.createElement('b');
-  b.textContent = 'Ask Papa 👋';
+  b.textContent = 'Ask PapaCode 👋';
   const lesson = fab.dataset.lesson;
   msg.append(b, lesson ? `Any doubt about “${lesson}”?` : "What's your doubt?");
   const x = document.createElement('button');

@@ -25,7 +25,7 @@ export async function start(fromForm: boolean) {
   if (fromForm) {
     const text = $<HTMLTextAreaElement>('jp-text').value;
     const { picked, role } = match(text, d);
-    if (!picked.length) { out.innerHTML = '<p class="jp-note">Papa could not spot any skills in that text. Paste the whole posting, including the requirements, and try again.</p>'; return; }
+    if (!picked.length) { out.innerHTML = '<p class="jp-note">PapaCode could not spot any skills in that text. Paste the whole posting, including the requirements, and try again.</p>'; return; }
     const roleName = d.roles.find((r) => r.slug === role)?.name;
     const s: Saved = { t: $<HTMLInputElement>('jp-title').value.trim() || roleName || 'my next role', r: role, w: +$<HTMLSelectElement>('jp-weeks').value, h: +$<HTMLSelectElement>('jp-hours').value, s: picked, made: Date.now() };
     store(s);
@@ -55,7 +55,7 @@ function render(s: Saved, d: PlanData, shared: boolean) {
     <div class="iq-head jp-sum" style="--card:var(--yellow-soft)">
       ${shared ? '<p class="jp-note">This is a plan someone shared with you. <button type="button" class="iq-btn" id="jp-keep">Make it my plan</button></p>' : ''}
       <h2>Your ${s.w}-week plan for ${esc(s.t)}</h2>
-      <p>${plan.total} lessons, about ${s.h} hours a week. Skills from the posting, most asked first:</p>
+      <p>${plan.total} chapters, about ${s.h} hours a week. Skills from the posting, most asked first:</p>
       <p class="jp-chips">${main.map(chip).join('')}</p>
       ${extra.length ? `<p class="jp-fine">Added because they build on those: </p><p class="jp-chips">${extra.map(chip).join('')}</p>` : ''}
       <div class="pbar big"><i id="jp-bar"></i></div>
@@ -64,19 +64,19 @@ function render(s: Saved, d: PlanData, shared: boolean) {
         <button type="button" class="iq-btn" id="jp-share">📷 Share card</button>
         <button type="button" class="pill" id="jp-link">🔗 Copy link</button>
         <a class="pill" id="jp-email">✉️ Email it to me</a>
-        <button type="button" class="pill" id="jp-ask" hidden>Ask Papa to double-check</button>
+        <button type="button" class="pill" id="jp-ask" hidden>Ask PapaCode to double-check</button>
         <button type="button" class="pill" id="jp-new">New plan</button>
       </div>
       <p class="jp-fine" id="jp-msg" role="status"></p>
     </div>
     <ol class="path-days">${plan.weeks.map((w, i) => `
       <li class="path-day" data-keys="${w.groups.flatMap((g) => g.lessons.map((l) => l.key)).join(' ')}">
-        <div class="path-day-head"><b>Week ${w.n}</b><span class="pill">${w.minutes ? hm(w.minutes) + ' of lessons' : 'review'}</span><span class="path-tick" aria-hidden="true"></span></div>
+        <div class="path-day-head"><b>Week ${w.n}</b><span class="pill">${w.minutes ? hm(w.minutes) + ' of chapters' : 'review'}</span><span class="path-tick" aria-hidden="true"></span></div>
         ${w.groups.map((g) => `<h3 class="jp-skill">${esc(g.skill)}</h3><ul class="lesson-list">${g.lessons.map((l) => `<li><a href="/${l.key}/"><span class="n">${esc(l.course)}</span><span><strong>${esc(l.title)}</strong><em>${l.minutes} min</em></span></a></li>`).join('')}</ul>`).join('')}
         ${w.iq.length || w.games.length || i === last ? `<h3 class="jp-skill">Practice</h3><ul class="jp-prac">
           ${w.iq.map(([q, h]) => `<li><a href="${h}">❓ ${esc(q)}</a></li>`).join('')}
           ${w.games.map(([g, h]) => `<li><a href="${h}">🎮 Play ${esc(g)}</a></li>`).join('')}
-          ${i === last ? `${role ? `<li><a href="/interview-questions/${role.iq}/">📚 All ${esc(role.name)} interview questions</a></li>` : ''}<li><a href="/interview-questions/mock/">⏱ Take a timed mock interview</a></li>` : ''}
+          ${i === last ? `${role ? `<li><a href="/interview-questions/${role.iq}/">📚 All ${esc(role.name)} interview questions</a></li>` : ''}<li><a href="/interview-questions/mock/">⏱ Take a mock interview (timed)</a></li>` : ''}
         </ul>` : ''}
       </li>`).join('')}
     </ol>
@@ -87,8 +87,8 @@ function render(s: Saved, d: PlanData, shared: boolean) {
 
   const msg = (t: string) => { $('jp-msg').textContent = t; };
   const url = () => location.origin + '/plan/' + toHash(s);
-  const lines = plan.weeks.map((w) => `Week ${w.n}: ${[...new Set(w.groups.map((g) => g.skill))].join(', ') || 'review'} (${w.groups.reduce((a, g) => a + g.lessons.length, 0)} lessons)`);
-  ($('jp-email') as HTMLAnchorElement).href = `mailto:?subject=${encodeURIComponent(`My PapaCode study plan: ${s.t}`)}&body=${encodeURIComponent(`My ${s.w}-week plan for ${s.t}\n\n${lines.join('\n')}\n\nOpen it (progress ticks off as you finish lessons):\n${url()}\n`)}`;
+  const lines = plan.weeks.map((w) => `Week ${w.n}: ${[...new Set(w.groups.map((g) => g.skill))].join(', ') || 'review'} (${w.groups.reduce((a, g) => a + g.lessons.length, 0)} chapters)`);
+  ($('jp-email') as HTMLAnchorElement).href = `mailto:?subject=${encodeURIComponent(`My PapaCode study plan: ${s.t}`)}&body=${encodeURIComponent(`My ${s.w}-week plan for ${s.t}\n\n${lines.join('\n')}\n\nOpen it (progress ticks off as you finish chapters):\n${url()}\n`)}`;
 
   const rebuild = (n: Saved) => { if (!shared) store(n); render(n, d, shared); };
   document.querySelectorAll<HTMLElement>('.jp-chip').forEach((b) => b.addEventListener('click', () => {
@@ -106,18 +106,18 @@ function render(s: Saved, d: PlanData, shared: boolean) {
   const ask = $('jp-ask');
   ask.hidden = shared || text.length < 80;
   ask.addEventListener('click', async () => {
-    ask.setAttribute('disabled', ''); msg('Papa is reading the posting…');
+    ask.setAttribute('disabled', ''); msg('PapaCode is reading the posting…');
     try {
       const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'skills', posting: text.slice(0, 4000), ids: d.skills.map((x) => `${x.id}: ${x.name}`).join('\n') }) });
       const j = await r.json();
-      if (!r.ok) { msg(j.error || 'Papa could not answer just now.'); return; }
+      if (!r.ok) { msg(j.error || 'PapaCode could not answer just now.'); return; }
       const have = new Map(s.s), added: string[] = [];
       for (const id of String(j.reply).toLowerCase().match(/[a-z][a-z0-9-]*/g) ?? []) if (byId.has(id) && !(have.get(id)! >= 1)) { have.set(id, 1); added.push(byId.get(id)!.name); }
-      if (!added.length) { msg('Papa checked and found nothing new. Your plan already covers the posting.'); return; }
+      if (!added.length) { msg('PapaCode checked and found nothing new. Your plan already covers the posting.'); return; }
       addNeeds(have, d);
       rebuild({ ...s, s: [...have], made: Date.now() });
-      $('jp-msg').textContent = `Papa added: ${added.join(', ')}.`;
-    } catch { msg('Papa could not answer just now. Try again later.'); } finally { ask.removeAttribute('disabled'); }
+      $('jp-msg').textContent = `PapaCode added: ${added.join(', ')}.`;
+    } catch { msg('PapaCode could not answer just now. Try again later.'); } finally { ask.removeAttribute('disabled'); }
   });
 }
 
@@ -132,5 +132,5 @@ function paint() {
     w.querySelector('.path-tick')!.textContent = ks.length && k === ks.length ? '✓ done' : k ? `${k}/${ks.length}` : '';
   });
   $('jp-bar').style.width = `${all ? (got / all) * 100 : 0}%`;
-  $('jp-status').textContent = `${got} of ${all} lessons done`;
+  $('jp-status').textContent = `${got} of ${all} chapters done`;
 }

@@ -1,4 +1,4 @@
-// Small pieces shared by the Papa Games islands: the score bar, the end screen and a seeded shuffle.
+// Small pieces shared by the games islands: the score bar, the end screen and a seeded shuffle.
 import { useEffect, useState, type ReactNode } from 'react';
 import { bestScores, saveScore } from '../../lib/games';
 

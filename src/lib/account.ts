@@ -168,7 +168,7 @@ export async function openSignIn(opts: { gate?: boolean; focus?: 'email' } = {})
   sheet.innerHTML = `<div class="acct-card" role="dialog" aria-modal="true" aria-labelledby="acct-t">
     <button type="button" class="acct-x" aria-label="Close">×</button>
     <h2 id="acct-t">${opts.gate ? 'Save your progress' : 'Sign up or sign in'}</h2>
-    <p class="acct-lead">${opts.gate ? `You've finished the free lessons in this course. ` : ''}It's free. Your lesson progress, streak and scores are saved to your account and synced on every device.</p>
+    <p class="acct-lead">${opts.gate ? `You've finished the free chapters in this course. ` : ''}It's free. Your chapter progress, streak and scores are saved to your account and synced on every device.</p>
     <div class="acct-ways"><p class="acct-msg">Loading…</p></div>
     <p class="acct-small">New here? This creates your account. No password needed. <a href="/privacy/#accounts">Privacy</a></p>
   </div>`;
@@ -287,7 +287,7 @@ export async function renderAccountPage(root: HTMLElement, courses: Record<strin
   const err = new URL(location.href).searchParams.get('error');
   const signedOut = (note = '') => {
     root.innerHTML = `${note ? `<p class="acct-alert">${esc(note)}</p>` : ''}
-      <p>An account is free. It saves your lesson progress, streak, quiz and game scores, practice code and certificates, and syncs them across your phone, laptop and the PapaCode app.</p>
+      <p>An account is free. It saves your chapter progress, streak, quiz and game scores, practice code and certificates, and syncs them across your phone, laptop and the PapaCode app.</p>
       <p><button type="button" class="acct-cta">Sign up / Sign in</button></p>`;
     root.querySelector<HTMLButtonElement>('.acct-cta')!.onclick = () => openSignIn();
   };
@@ -305,7 +305,7 @@ export async function renderAccountPage(root: HTMLElement, courses: Record<strin
   const games = Object.keys(JSON.parse(get('pc-games') || '{}')).length;
   const total = Object.values(per).reduce((a, b) => a + b, 0);
   const rows = Object.entries(per).sort((a, b) => b[1] - a[1])
-    .map(([c, n]) => `<li><a href="/${esc(c)}/">${esc(courses[c] || c)}</a> <b>${n}</b> ${n === 1 ? 'lesson' : 'lessons'} done</li>`).join('');
+    .map(([c, n]) => `<li><a href="/${esc(c)}/">${esc(courses[c] || c)}</a> <b>${n}</b> ${n === 1 ? 'chapter' : 'chapters'} done</li>`).join('');
   const initial = esc((u.name || u.email || '?').trim()[0]?.toUpperCase() || '?');
 
   root.innerHTML = `<div class="acct-profile">
@@ -313,8 +313,8 @@ export async function renderAccountPage(root: HTMLElement, courses: Record<strin
       <div><b>${esc(u.name)}</b><span>${esc(u.email)}</span></div>
     </div>
     <h2>My progress</h2>
-    <p>${total} ${total === 1 ? 'lesson' : 'lessons'} finished · ${(p.days || []).length} learning ${(p.days || []).length === 1 ? 'day' : 'days'} · ${quiz} ${quiz === 1 ? 'quiz' : 'quizzes'} taken · ${games} ${games === 1 ? 'game' : 'games'} played</p>
-    ${rows ? `<ul class="acct-courses">${rows}</ul>` : '<p>No lessons finished yet. <a href="/">Pick a course</a> to start.</p>'}
+    <p>${total} ${total === 1 ? 'chapter' : 'chapters'} finished · ${(p.days || []).length} learning ${(p.days || []).length === 1 ? 'day' : 'days'} · ${quiz} ${quiz === 1 ? 'quiz' : 'quizzes'} taken · ${games} ${games === 1 ? 'game' : 'games'} played</p>
+    ${rows ? `<ul class="acct-courses">${rows}</ul>` : '<p>No chapters finished yet. <a href="/">Pick a course</a> to start.</p>'}
     <p class="acct-small">Saved to your account and synced on every device where you sign in.</p>
     <p><button type="button" class="acct-cta acct-out">Sign out</button></p>
     <h2>Delete account</h2>

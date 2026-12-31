@@ -64,7 +64,7 @@ export default function BiasVariance() {
           <div className={`game-verdict ${ok ? 'ok' : 'bad'}`} role="status">
             <b>{ok ? `✓ Good call. Degree ${d} generalises well.` : `✗ Degree ${d} ${d < c.best.d ? 'underfits (too simple: high bias)' : 'overfits (too wiggly: high variance)'}. Best here: degree ${c.best.d}.`}</b>
             <span>Grey dots are new data the model never saw; the dashed line is the true pattern. Training error always falls as degree rises. Error on new data falls, then climbs.</span>
-            <a className="u" href="/machine-learning/bias-vs-variance/">Watch the lesson →</a>
+            <a className="u" href="/machine-learning/bias-vs-variance/">Watch the chapter →</a>
           </div>
           <ErrorChart rows={c.rows} pick={d} best={c.best.d} />
           <p className="bv-key"><span className="l1">━ error on new data</span> <span className="l2">━ training error</span> <span className="l3">┆ your pick</span> <span className="l4">▮ best degree</span> (by degree, log scale)</p>

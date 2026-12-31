@@ -19,7 +19,7 @@ export interface SupportEnv extends CertEnv {
 }
 
 export const SUPPORT_ADDRESS = 'support@papacode.dev';
-const KINDS: Record<string, string> = { payment: 'Payment or certificate', lesson: 'Lesson problem', bug: 'Something is broken', idea: 'Idea or feedback', other: 'Question' };
+const KINDS: Record<string, string> = { payment: 'Payment or certificate', lesson: 'Chapter problem', bug: 'Something is broken', idea: 'Idea or feedback', other: 'Question' };
 const USER_DAILY = 8, SITE_DAILY = 150; // messages per visitor and for the whole site per UTC day
 
 const json = (body: unknown, status = 200) =>

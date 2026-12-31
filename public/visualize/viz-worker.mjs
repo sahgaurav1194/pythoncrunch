@@ -1,4 +1,4 @@
-// Papa Python visualizer: traces learner code in Pyodide (CPython compiled to WebAssembly), off the main thread.
+// Python visualizer: traces learner code in Pyodide (CPython compiled to WebAssembly), off the main thread.
 // tracer.py is the same tracer the lesson build uses. The page restarts this worker if a run takes too long.
 const BASE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const ready = (async () => {

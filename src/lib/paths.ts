@@ -8,7 +8,7 @@ import { courseIndex } from './catalog';
 export interface PathDef { slug: string; title: string; blurb: string; items: { key: string; parts?: number[] }[] }
 const PY_CORE = { key: 'python', parts: [0, 1, 2, 3, 5, 6] };
 export const PATHS: PathDef[] = [
-  { slug: 'python-developer', title: 'Python developer', blurb: 'All of Papa Python, then the SQL and system design every backend interview touches.', items: [{ key: 'python' }, { key: 'sql', parts: [0, 1, 2, 3, 4, 5] }, { key: 'system-design', parts: [0, 1, 2, 3] }] },
+  { slug: 'python-developer', title: 'Python developer', blurb: 'All of Python, then the SQL and system design every backend interview touches.', items: [{ key: 'python' }, { key: 'sql', parts: [0, 1, 2, 3, 4, 5] }, { key: 'system-design', parts: [0, 1, 2, 3] }] },
   { slug: 'machine-learning-engineer', title: 'Machine learning engineer', blurb: 'Python basics, how models learn, then scikit-learn, PyTorch and the ML coding round.', items: [PY_CORE, { key: 'machine-learning' }, { key: 'scikit-learn' }, { key: 'pytorch' }, { key: 'ml-coding' }] },
   { slug: 'gen-ai-engineer', title: 'Gen AI engineer', blurb: 'From Python to transformers, RAG and fine-tuning with Hugging Face.', items: [PY_CORE, { key: 'generative-ai' }, { key: 'pytorch' }, { key: 'hugging-face' }] },
   { slug: 'deep-learning-tensorflow', title: 'Deep learning with TensorFlow', blurb: 'Python basics, machine learning ideas, then Keras hands-on.', items: [PY_CORE, { key: 'machine-learning' }, { key: 'keras' }] },
@@ -22,7 +22,7 @@ export const PATHS: PathDef[] = [
   { slug: 'data-engineer', title: 'Data engineer', blurb: 'SQL, pipelines, warehouses and streams, Spark and the system design around them.', items: [PY_CORE, { key: 'sql' }, { key: 'data-engineering' }, { key: 'pyspark' }, { key: 'system-design', parts: [0, 2, 4] }] },
   { slug: 'cloud-engineer', title: 'Cloud engineer', blurb: 'AWS and Google Cloud side by side, plus the GitHub Actions, containers and Linux behind every deployment.', items: [{ key: 'dev-tools', parts: [4] }, { key: 'aws', parts: [0, 1, 2, 3, 5, 7, 9] }, { key: 'gcp', parts: [0, 1, 2, 5, 7] }, { key: 'github', parts: [5] }, { key: 'mlops', parts: [1] }] },
   { slug: 'api-developer', title: 'API developer', blurb: 'Python basics, API design from first request to payments, GitHub, and shipping it all on AWS.', items: [PY_CORE, { key: 'sql', parts: [0, 1, 2, 3] }, { key: 'api' }, { key: 'ai-apps', parts: [0] }, { key: 'github', parts: [0, 1, 2, 5] }, { key: 'aws', parts: [0, 1, 6] }] },
-  { slug: 'forward-deployed-engineer', title: 'Forward deployed engineer', blurb: 'The whole FDE job, plus the API, agent and evaluation lessons that customer projects lean on.', items: [{ key: 'fde' }, { key: 'api', parts: [0, 3, 4] }, { key: 'generative-ai', parts: [3, 4] }, { key: 'ai-agents', parts: [0, 1] }, { key: 'llmops', parts: [0] }] },
+  { slug: 'forward-deployed-engineer', title: 'Forward deployed engineer', blurb: 'The whole FDE job, plus the API, agent and evaluation chapters that customer projects lean on.', items: [{ key: 'fde' }, { key: 'api', parts: [0, 3, 4] }, { key: 'generative-ai', parts: [3, 4] }, { key: 'ai-agents', parts: [0, 1] }, { key: 'llmops', parts: [0] }] },
   { slug: 'ai-app-builder', title: 'AI app builder', blurb: 'Build and ship LLM apps: APIs, frameworks and doing it responsibly.', items: [PY_CORE, { key: 'ai-apps' }, { key: 'generative-ai' }, { key: 'llm-frameworks' }, { key: 'responsible-ai' }] },
   { slug: 'nlp-and-speech', title: 'NLP and speech', blurb: 'Text and audio models from tokenizers to transformers.', items: [PY_CORE, { key: 'nlp' }, { key: 'hugging-face' }, { key: 'generative-ai' }] },
   { slug: 'interview-soft-skills', title: 'Interview soft skills', blurb: 'Frame problems, talk about risk and fairness, and work like a senior engineer.', items: [{ key: 'problem-framing' }, { key: 'responsible-ai' }, { key: 'dev-tools' }] },
@@ -37,7 +37,7 @@ export function pathLessons(p: PathDef): PathLesson[] {
     const c = course(key);
     const idx = key === 'python' ? pyIndex : courseIndex(key);
     return idx.filter((l) => !parts || parts.includes(l.part))
-      .map((l) => ({ href: `/${key}/${l.slug}/`, key: `${key}/${l.slug}`, title: l.title, minutes: l.minutes, course: c.name.replace('Papa ', '') }));
+      .map((l) => ({ href: `/${key}/${l.slug}/`, key: `${key}/${l.slug}`, title: l.title, minutes: l.minutes, course: c.name }));
   });
 }
 

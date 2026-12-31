@@ -5,12 +5,12 @@ Usage (from repo root):
   python3 -I scripts/courses.py --check   # validate, fail if generated files are stale
 
 Two lesson kinds (see schema/sql-lesson.schema.json and schema/diagram-lesson.schema.json):
-  sql      Papa SQL. Every step's SQL really runs in an in-memory SQLite database. Frames hold
+  sql      SQL. Every step's SQL really runs in an in-memory SQLite database. Frames hold
            the tables after each statement and each result set, plus optional clause-by-clause
            "stages" (extra queries that show the rows at each clause).
-  diagram  Papa System Design, Machine Learning, Generative AI. Each step is a scene of
+  diagram  System Design, Machine Learning, Generative AI. Each step is a scene of
            elements (boxes, edges, chips, bars, plots, grids) and frames that patch it.
-  code     Papa Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding. Each step's Python code is
+  code     Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding. Each step's Python code is
            split into frames at `to` lines. The printed output and variable summaries come from
            content/_runs/<course>/<slug>.json, recorded by scripts/run_code.py (which needs the ML
            libraries); here we only check the recording matches the code, so no ML library is needed.

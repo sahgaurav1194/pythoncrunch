@@ -127,7 +127,7 @@ export default function DescentGolf() {
       {msg && !flying && (
         <div className={`game-verdict ${msg.kind}`} role="status">
           <b>{msg.t}</b>
-          {(holed || giveUp) && <a className="u" href={hole.lesson}>Watch the lesson →</a>}
+          {(holed || giveUp) && <a className="u" href={hole.lesson}>Watch the chapter →</a>}
         </div>
       )}
       <div className="game-actions">

@@ -57,7 +57,7 @@ export default function CollisionCourse() {
             <span>{isPut
               ? (res.path.length > 1 ? 'A collision: keys that hash near each other pile up into a cluster, and every later key in that area walks further.' : 'No collision: straight in, O(1).')
               : (res.at < 0 ? 'A miss has to walk the whole cluster to the first empty slot. That is why tables resize early (Python dicts grow at 2/3 full).' : 'A hit stops as soon as it finds the key.')}</span>
-            <a className="u" href="/python/dicts-are-hash-tables/">Watch the lesson →</a>
+            <a className="u" href="/python/dicts-are-hash-tables/">Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{k === OPS.length - 1 ? 'Finish' : 'Next move →'}</button></div>
         </>

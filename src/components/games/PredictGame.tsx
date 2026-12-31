@@ -78,7 +78,7 @@ export default function PredictGame({ slug, levels: LEVELS }: { slug: string; le
           <div className={`game-verdict ${right ? 'ok' : 'bad'}`} role="status">
             <b>{right ? '✓ Right!' : `✗ Not quite. It prints ${lv.choices[lv.answer]}`}</b>
             <span>{lv.why}</span>
-            <a className="u" href={lv.lesson}>Watch the lesson →</a>
+            <a className="u" href={lv.lesson}>Watch the chapter →</a>
           </div>
           <Panes step={step} f={f} guess={null} />
           <div className="game-actions">

@@ -6,14 +6,14 @@ const env = import.meta.env;
 /** Public base URL, no trailing slash. Set SITE_URL when the custom domain is live. */
 export const SITE_URL = (env.SITE_URL || 'https://pythoncrunch.sahgaurav1194.workers.dev').replace(/\/+$/, '');
 
-/** The umbrella brand (papacode.dev). Each course is "Papa ___"; see src/courses.ts. */
+/** The umbrella brand (papacode.dev). Courses go by their plain names; see src/courses.ts. */
 export const SITE_NAME = 'PapaCode';
 export const SITE_DESCRIPTION =
-  'Learn Python, SQL, ML and AI, one animated step at a time. Short animated lessons, interview questions and practice for beginners and job-seekers. Free.';
+  'Learn Python, SQL, ML and AI, one animated step at a time. Short animated chapters, interview questions and practice for beginners and job-seekers. Free.';
 
-export const PYTHON_NAME = 'Papa Python';
+export const PYTHON_NAME = 'Python';
 export const PYTHON_DESCRIPTION =
-  'Free, short, animated Python lessons that show what your code does in memory, line by line. For complete beginners and interview prep.';
+  'Free, short, animated Python chapters that show what your code does in memory, line by line. For complete beginners and interview prep.';
 
 /** Cloudflare Web Analytics token (empty = no analytics script). */
 export const CF_ANALYTICS_TOKEN = env.CF_ANALYTICS_TOKEN || '';

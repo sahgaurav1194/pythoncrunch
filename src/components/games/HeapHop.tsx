@@ -67,7 +67,7 @@ export default function HeapHop() {
           <div className={`game-verdict ${pick === res.at ? 'ok' : 'bad'}`} role="status">
             <b>{pick === res.at ? `✓ Right: ${res.moving} stops at [${res.at}].` : `✗ ${res.moving} stops at [${res.at}], not [${pick}].`}</b>
             <span>{isPush ? 'Sift up: compare with the parent at (i − 1) // 2 and swap while smaller. At most log₂ n swaps.' : 'Sift down: compare with the children at 2i + 1 and 2i + 2, swap with the smaller one while bigger. Also log₂ n.'}</span>
-            <a className="u" href="/dsa/heaps-and-top-k/">Watch the lesson →</a>
+            <a className="u" href="/dsa/heaps-and-top-k/">Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{k === OPS.length - 1 ? 'Finish' : 'Next move →'}</button></div>
         </>

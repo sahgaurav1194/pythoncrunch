@@ -1,6 +1,6 @@
 // Resume vs job checker (/resume-check/). Lazy: imported by the page only when the learner presses "Check".
 // Both texts stay in the browser: skills are matched with the same whole-word terms as /plan/ (src/lib/skills.ts).
-// Only the posting (never the resume) is sent to Ask Papa, and only when the learner presses that button.
+// Only the posting (never the resume) is sent to Ask PapaCode, and only when the learner presses that button.
 import type { PlanData, PlanSkill } from './plan';
 import { addNeeds, hits, match, norm, type Saved } from './planner';
 
@@ -50,7 +50,7 @@ export async function run(resume: string, posting: string) {
 function render(resume: string, posting: string, d: PlanData) {
   const out = $('rc-out');
   const r = compare(resume, posting, d, extraIds);
-  if (!r.rows.length) { out.innerHTML = '<p class="jp-note">Papa could not spot any skills in the job posting. Paste the whole posting, including the requirements, and try again.</p>'; return; }
+  if (!r.rows.length) { out.innerHTML = '<p class="jp-note">PapaCode could not spot any skills in the job posting. Paste the whole posting, including the requirements, and try again.</p>'; return; }
   const done = doneMap();
   const yes = r.rows.filter((x) => x.st === 'yes'), part = r.rows.filter((x) => x.st === 'part'), no = r.rows.filter((x) => x.st === 'no');
   const roleName = d.roles.find((x) => x.slug === r.role)?.name;
@@ -60,7 +60,7 @@ function render(resume: string, posting: string, d: PlanData) {
     const ls = x.s.lessons.map((i) => d.lessons[i]);
     const mins = ls.reduce((a, l) => a + (done[l.key] ? 0 : l.minutes), 0);
     return `<ul class="rc-les">${ls.slice(0, n).map((l) => `<li class="${done[l.key] ? 'done' : ''}"><a href="/${l.key}/">${done[l.key] ? '✓' : '▶'} ${esc(l.title)} <em>${esc(l.course)} · ${l.minutes} min</em></a></li>`).join('')}</ul>
-      ${ls.length > n ? `<p class="rc-more">${ls.length} lessons in all, about ${Math.max(1, Math.round(mins / 60))} h left · <a href="/${ls[0].key.split('/')[0]}/">Open the course →</a></p>` : ''}`;
+      ${ls.length > n ? `<p class="rc-more">${ls.length} chapters in all, about ${Math.max(1, Math.round(mins / 60))} h left · <a href="/${ls[0].key.split('/')[0]}/">Open the course →</a></p>` : ''}`;
   };
   const iq = (x: Row, n: number) => x.s.iq.slice(0, n).map(([q, h]) => `<li><a href="${h}">❓ ${esc(q)}</a></li>`).join('');
   out.innerHTML = `
@@ -68,11 +68,11 @@ function render(resume: string, posting: string, d: PlanData) {
       <div class="rc-ring" style="--p:${r.score}" role="img" aria-label="Match score ${r.score} percent"><b>${r.score}%</b><span>match</span></div>
       <div>
         <h2>${verdict}</h2>
-        <p>${roleName ? `This looks like a <b>${esc(roleName)}</b> posting. ` : ''}It asks for ${r.rows.length} skills Papa can teach. Most asked first below.</p>
+        <p>${roleName ? `This looks like a <b>${esc(roleName)}</b> posting. ` : ''}It asks for ${r.rows.length} skills PapaCode can teach. Most asked first below.</p>
         <p class="rc-counts"><span class="pill rc-yes">✅ ${yes.length} on your resume</span>${part.length ? `<span class="pill rc-part">🟡 ${part.length} implied</span>` : ''}<span class="pill rc-no">❌ ${no.length} missing</span></p>
         <div class="iq-bar">
           ${no.length + part.length ? '<button type="button" class="iq-btn" id="rc-plan">📋 Make a study plan for the gaps</button>' : ''}
-          <button type="button" class="pill" id="rc-ask">Ask Papa to double-check the posting</button>
+          <button type="button" class="pill" id="rc-ask">Ask PapaCode to double-check the posting</button>
         </div>
         <p class="jp-fine" id="rc-msg" role="status">${r.resumeWords < 25 ? 'Your resume text looks very short. If it is a scanned PDF, paste the text instead.' : ''}</p>
       </div>
@@ -84,7 +84,7 @@ function render(resume: string, posting: string, d: PlanData) {
     ${yes.length ? `<h2 class="rc-h">✅ Already on your resume <small>expect questions on these</small></h2>
     <ul class="rc-grid">${yes.map((x) => `<li class="rc-card yes"><h3>${esc(x.s.name)}</h3>${words(x)}${x.s.iq.length ? `<ul class="jp-prac">${iq(x, 2)}</ul>` : ''}</li>`).join('')}</ul>` : ''}
     ${r.bonus.length ? `<p class="jp-fine"><b>Also on your resume:</b> ${r.bonus.map(esc).join(' · ')}. Good to have, though this posting does not ask for them.</p>` : ''}
-    <p class="jp-fine">Papa matches skills by their usual names, so a skill written in other words may show as missing. Use the exact words from the posting where they are true for you: recruiters and screening software look for them.</p>`;
+    <p class="jp-fine">PapaCode matches skills by their usual names, so a skill written in other words may show as missing. Use the exact words from the posting where they are true for you: recruiters and screening software look for them.</p>`;
 
   const msg = (t: string) => { $('rc-msg').textContent = t; };
   $('rc-plan')?.addEventListener('click', () => {
@@ -100,17 +100,17 @@ function render(resume: string, posting: string, d: PlanData) {
   });
   const ask = $('rc-ask');
   ask.addEventListener('click', async () => {
-    ask.setAttribute('disabled', ''); msg('Papa is reading the posting (only the posting is sent, never your resume)…');
+    ask.setAttribute('disabled', ''); msg('PapaCode is reading the posting (only the posting is sent, never your resume)…');
     try {
       const res = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'skills', posting: posting.slice(0, 4000), ids: d.skills.map((x) => `${x.id}: ${x.name}`).join('\n') }) });
       const j = await res.json();
-      if (!res.ok) { msg(j.error || 'Papa could not answer just now.'); return; }
+      if (!res.ok) { msg(j.error || 'PapaCode could not answer just now.'); return; }
       const ids = new Set(d.skills.map((x) => x.id)), have = new Set(r.rows.map((x) => x.s.id));
       const added = [...new Set(String(j.reply).toLowerCase().match(/[a-z][a-z0-9-]*/g) ?? [])].filter((id) => ids.has(id) && !have.has(id));
-      if (!added.length) { msg('Papa checked the posting and found nothing new.'); return; }
+      if (!added.length) { msg('PapaCode checked the posting and found nothing new.'); return; }
       extraIds.push(...added);
       render(resume, posting, d);
-      msg(`Papa added from the posting: ${added.map((id) => d.skills.find((x) => x.id === id)!.name).join(', ')}.`);
-    } catch { msg('Papa could not answer just now. Try again later.'); } finally { ask.removeAttribute('disabled'); }
+      msg(`PapaCode added from the posting: ${added.map((id) => d.skills.find((x) => x.id === id)!.name).join(', ')}.`);
+    } catch { msg('PapaCode could not answer just now. Try again later.'); } finally { ask.removeAttribute('disabled'); }
   });
 }

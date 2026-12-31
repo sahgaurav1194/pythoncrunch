@@ -3,7 +3,7 @@
 import css from './support.css?inline';
 import { SUPPORT_EMAIL } from '../site';
 
-const KINDS: [string, string][] = [['payment', 'A payment or certificate'], ['lesson', 'A mistake in a lesson'], ['bug', 'Something isn\'t working'], ['idea', 'An idea or feedback'], ['other', 'Something else']];
+const KINDS: [string, string][] = [['payment', 'A payment or certificate'], ['lesson', 'A mistake in a chapter'], ['bug', 'Something isn\'t working'], ['idea', 'An idea or feedback'], ['other', 'Something else']];
 type Where = { page: string; step: string; level: string };
 type Opts = { kind?: string; ref?: string; where?: Where; lesson?: boolean };
 
@@ -45,7 +45,7 @@ export function mountForm(box: HTMLElement, o: Opts = {}) {
   else try { const ids = Object.values(JSON.parse(get('pc-certs') || '{}')); if (ids.length === 1) f.ref.value = String(ids[0]); } catch {}
   try { f.email.value = JSON.parse(get('pc-user') || 'null')?.email || ''; } catch {}
   form.querySelector('.sup-small')!.textContent = o.where?.step
-    ? `We also send the lesson, the step you are on (${o.where.step}) and your browser version.` : 'We also send your browser version, to help us find problems.';
+    ? `We also send the chapter, the step you are on (${o.where.step}) and your browser version.` : 'We also send your browser version, to help us find problems.';
   const paint = () => {
     const pay = f.kind.value === 'payment';
     form.querySelector<HTMLElement>('.sup-ref')!.hidden = !pay;
@@ -66,7 +66,7 @@ export function mountForm(box: HTMLElement, o: Opts = {}) {
     if (err) { msg.textContent = err; btn.disabled = false; btn.textContent = 'Send'; return; }
     const ok = document.createElement('p');
     ok.className = 'sup-ok'; ok.tabIndex = -1; ok.setAttribute('role', 'status');
-    ok.textContent = '✅ Sent. Thank you! ' + (body.email ? `We'll reply to ${body.email}.` : o.lesson ? 'We\'ll check this lesson.' : 'We read every message.');
+    ok.textContent = '✅ Sent. Thank you! ' + (body.email ? `We'll reply to ${body.email}.` : o.lesson ? 'We\'ll check this chapter.' : 'We read every message.');
     form.replaceWith(ok); ok.focus();
   });
   box.append(form);

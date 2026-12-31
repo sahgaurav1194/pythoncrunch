@@ -47,7 +47,7 @@ export default function SamplerSlots() {
           <div className={`game-verdict ${ok ? 'ok' : 'bad'}`} role="status">
             <b>{ok ? '✓ Exactly the tokens that survive!' : `✗ Survivors: ${TOKENS.filter((_, i) => res.after[i] > 0).map((t) => t[0]).join(', ')}.`}</b>
             <span>{R.why} The yellow bars show the final, renormalised chances.</span>
-            <a className="u" href="/generative-ai/sampling-and-temperature/">Watch the lesson →</a>
+            <a className="u" href="/generative-ai/sampling-and-temperature/">Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{r === ROUNDS.length - 1 ? 'Finish' : 'Next round →'}</button></div>
         </>
