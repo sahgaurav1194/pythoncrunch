@@ -1,0 +1,149 @@
+{
+ "slug": "bloom-filters",
+ "part": 7,
+ "order": 1,
+ "title": "Bloom filters: \"surely not\" or \"maybe\"",
+ "summary": "A Bloom filter remembers millions of items in a few bits each. It may say yes by mistake, but its no is always right.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A few bits per item",
+   "code": "from hashlib import sha256\nclass Bloom:\n    def __init__(self, bits, hashes):\n        self.bits, self.k = [0] * bits, hashes\n    def spots(self, item):\n        for i in range(self.k):\n            h = sha256(f\"{i}:{item}\".encode()).hexdigest()\n            yield int(h, 16) % len(self.bits)\n    def add(self, item):\n        for s in self.spots(item): self.bits[s] = 1\n    def __contains__(self, item):\n        return all(self.bits[s] for s in self.spots(item))\nb = Bloom(20, 2); b.add(\"asha@x.in\")\nprint(b.bits)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "say": "Two hash functions switch on two bits. The address isn't stored.",
+     "out": "[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]\n",
+     "vars": [
+      {
+       "n": "b",
+       "t": "Bloom",
+       "v": "<__main__.Bloom object>",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each item turns on a few switches in a row. To check an item, look at its switches: if one is off, it was never added.",
+    "interview": "Memory is fixed, whatever the length of the items. You can't list the items or read them back, which can be a plus for privacy."
+   },
+   "takeaway": "A Bloom filter stores a few switched-on bits per item, never the item itself.",
+   "interview": {
+    "q": "How does a Bloom filter work?",
+    "a": "A bit array and k hash functions. Adding sets k bits; checking asks whether all k are set. Any zero proves the item was never added."
+   }
+  },
+  {
+   "title": "No is certain, yes is a maybe",
+   "code": "b = Bloom(100, 3)\nfor i in range(15): b.add(f\"seen{i}\")\nprint(all(f\"seen{i}\" in b for i in range(15)))\nwrong = [i for i in range(1000) if f\"new{i}\" in b]\nprint(len(wrong), \"false alarms in 1000\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Added items are always found. A few strangers slip through.",
+     "out": "True\n49 false alarms in 1000\n",
+     "vars": [
+      {
+       "n": "b",
+       "t": "Bloom",
+       "v": "<__main__.Bloom object>",
+       "ch": true
+      },
+      {
+       "n": "i",
+       "t": "int",
+       "v": "14",
+       "ch": true
+      },
+      {
+       "n": "wrong",
+       "t": "list (49)",
+       "v": "[9, 47, 57, 68, 139, 171, 216, 309, 331, 352, 379, 406, 435, 471, 473, 478, 492, 497, 537, 552, 559, 590, 595, 638, 642…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A new item may find all its switches on, just because others turned them on. That's a false positive. A false negative can't happen, since nobody switches bits off.",
+    "interview": "So a plain Bloom filter has no delete: clearing a bit could erase others. Counting Bloom filters or cuckoo filters support it."
+   },
+   "takeaway": "Bloom filters give false positives but never false negatives.",
+   "interview": {
+    "q": "Can a Bloom filter return a false negative?",
+    "a": "No. All bits of an added item stay set. Only false positives are possible, when other items happened to set the same bits."
+   }
+  },
+  {
+   "title": "Choose the size",
+   "code": "from math import log, ceil\ndef size_for(n, rate):\n    bits = ceil(-n * log(rate) / log(2) ** 2)\n    return bits, round(bits / n * log(2))\nfor rate in (0.1, 0.01, 0.001):\n    bits, k = size_for(1_000_000, rate)\n    print(rate, f\"{bits / 1_000_000:.1f} bits each,\",\n          k, \"hashes,\", bits // 8 // 1024, \"KB\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "About 10 bits an item for 1% errors, whatever the items are.",
+     "out": "0.1 4.8 bits each, 3 hashes, 585 KB\n0.01 9.6 bits each, 7 hashes, 1170 KB\n0.001 14.4 bits each, 10 hashes, 1755 KB\n",
+     "vars": [
+      {
+       "n": "rate",
+       "t": "float",
+       "v": "0.001",
+       "ch": true
+      },
+      {
+       "n": "bits",
+       "t": "int",
+       "v": "14377588",
+       "ch": true
+      },
+      {
+       "n": "k",
+       "t": "int",
+       "v": "10",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A million web addresses would need perhaps 80 MB. The filter needs about 1 MB and is wrong once in a hundred.",
+    "interview": "Used in front of something slow: Cassandra and RocksDB skip files that surely don't hold a key, a crawler skips pages it has seen. A yes costs one real check, a no saves it."
+   },
+   "takeaway": "About 10 bits per item give 1% false positives; put it in front of a slow lookup.",
+   "interview": {
+    "q": "Where would you put a Bloom filter in a real system?",
+    "a": "In front of an expensive lookup where most answers are \"no\": before a disk read in an LSM database, before a cache miss reaches the database, or to skip URLs already crawled."
+   }
+  }
+ ],
+ "kind": "code"
+}

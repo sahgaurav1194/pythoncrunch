@@ -1,0 +1,56 @@
+{
+ "slug": "the-order-of-index-columns",
+ "part": 11,
+ "order": 1,
+ "title": "The order of columns in an index",
+ "summary": "An index on (city, name) is sorted by city first, then by name. That one fact decides which queries it can help.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Sorted like a phone book",
+   "sql": "SELECT city, name, id AS points_to_row\nFROM people\nORDER BY city, name;",
+   "explain": {
+    "beginner": "All of Goa is together, and inside Goa the names are in order. But the Ashas aren't together: one is under Goa, one under Pune.",
+    "interview": "It's one tree with a combined key, not two indexes. That's why column order matters more than most people expect."
+   },
+   "takeaway": "A multi-column index is sorted by the first column, then by the second inside it.",
+   "interview": {
+    "q": "Is an index on (a, b) the same as one index on a and one on b?",
+    "a": "No. It's one sorted structure on the pair. It serves filters on a, and on a and b together, but not on b alone."
+   }
+  },
+  {
+   "title": "First column: found. Second alone: not.",
+   "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM people WHERE name = 'Asha';",
+   "show": [
+    "people"
+   ],
+   "explain": {
+    "beginner": "The plan says SCAN: it has to look through everything. Finding all Ashas in a phone book sorted by city means opening every city.",
+    "interview": "It scans the index and not the table, because the index is smaller and holds all it needs, but it still reads every entry. Some databases can \"skip scan\" when the first column has very few values."
+   },
+   "takeaway": "An index on (city, name) can't jump to a name without knowing the city.",
+   "interview": {
+    "q": "Can an index on (country, city) help WHERE city = 'Pune'?",
+    "a": "Not with a direct lookup, because city isn't the leading column. At best the engine scans the whole index or does a skip scan. Add an index that starts with city."
+   }
+  },
+  {
+   "title": "Choose the order from your queries",
+   "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM people\nWHERE city = 'Pune' AND name = 'Asha';",
+   "show": [
+    "people"
+   ],
+   "explain": {
+    "beginner": "With both columns given, the database goes straight to the spot: SEARCH with city and name. The same index also serves queries on city alone, so you get two for one.",
+    "interview": "Put first the column that is used alone most often. \"Most selective first\" is a myth for equality filters: with both given, either order finds the same few entries. One index (city, name) makes a separate one on (city) unnecessary."
+   },
+   "takeaway": "Put the column that queries also use on its own first in the index.",
+   "interview": {
+    "q": "How do you choose the column order in a composite index?",
+    "a": "Start with the columns filtered by equality in the most queries, so the index serves as many queries as possible, then a range or sort column. Selectivity comes second."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, city TEXT, age INTEGER);\nINSERT INTO people VALUES (1,'Ravi','Goa',31),(2,'Asha','Pune',25),(3,'Zoya','Pune',40),(4,'Meena','Agra',33),(5,'Asha','Goa',52),(6,'Kiran','Pune',28);\nCREATE INDEX idx_city_name ON people(city, name);\n"
+}

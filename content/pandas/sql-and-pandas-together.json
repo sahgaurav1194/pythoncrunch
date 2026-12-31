@@ -1,0 +1,72 @@
+{
+ "slug": "sql-and-pandas-together",
+ "part": 3,
+ "order": 14,
+ "title": "SQL and pandas together",
+ "summary": "Let the database do the heavy filtering and pandas the rest. Read with parameters, write results back, and avoid three common mistakes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Filter in the database, not in pandas",
+   "code": "everything = pd.read_sql(\"SELECT * FROM sales\", con)\nprint(len(everything), \"rows loaded, then filtered in memory\")\nsql = \"\"\"SELECT city, SUM(amount) AS total\n         FROM sales GROUP BY city ORDER BY total DESC\"\"\"\nprint(pd.read_sql(sql, con))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Only three small rows travel over the network now."
+    }
+   ],
+   "explain": {
+    "beginner": "The database is good at going through millions of rows. Let it do the filtering and adding up, and fetch only the answer.",
+    "interview": "Push filters, joins and aggregates down to the database; use pandas for reshaping, statistics and plots. For a big result, `chunksize=50_000` returns pieces."
+   },
+   "takeaway": "Filter and aggregate in SQL, then load the small result in pandas.",
+   "interview": {
+    "q": "Your script loads a 50-million-row table and then filters it. How do you fix that?",
+    "a": "Move the filter and aggregation into the query, select only the columns you need, and stream with chunksize if the result is still large."
+   }
+  },
+  {
+   "title": "Values go in as parameters",
+   "code": "sql = \"SELECT * FROM sales WHERE city = ?\"\nprint(pd.read_sql(sql, con, params=(\"Pune\",)))\nnasty = \"x' OR '1'='1\"\nprint(len(pd.read_sql(sql, con, params=(nasty,))))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "The question mark is filled safely by the database driver."
+    },
+    {
+     "to": 4,
+     "say": "The attack text is only a city nobody lives in: 0 rows."
+    }
+   ],
+   "explain": {
+    "beginner": "Never build SQL with an f-string. Put a `?` and give the value separately, and no text can break out and become a command.",
+    "interview": "The placeholder depends on the driver: `?` for sqlite3, `%s` for psycopg, `:name` with SQLAlchemy's `text()`. Table names can't be parameters: check them against a fixed list."
+   },
+   "takeaway": "Use params= in read_sql; never put values in the query with an f-string.",
+   "interview": {
+    "q": "Why is f\"... WHERE city = '{city}'\" dangerous even in a notebook?",
+    "a": "Any quote in the value breaks the query, and a hostile value can change it. Parameters avoid both, and the habit carries over to production code."
+   }
+  },
+  {
+   "title": "Write back, with care",
+   "code": "summary = pd.read_sql(\"SELECT city, amount FROM sales\", con)\nsummary = summary.groupby(\"city\", as_index=False)[\"amount\"].sum()\nsummary.to_sql(\"city_totals\", con, index=False, if_exists=\"replace\")\nprint(pd.read_sql(\"SELECT * FROM city_totals\", con))\nsummary.to_sql(\"city_totals\", con, index=False, if_exists=\"append\")\nprint(pd.read_sql(\"SELECT COUNT(*) AS n FROM city_totals\", con)[\"n\"][0])\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Run \"append\" twice and all rows are in there twice."
+    }
+   ],
+   "explain": {
+    "beginner": "`to_sql` makes a table from a DataFrame. \"replace\" starts afresh, \"append\" adds to what's there, and adds it again if you run the script again.",
+    "interview": "\"replace\" drops the table, together with its types, indexes and rights. For real tables, load into a staging table and then upsert in one transaction. `method=\"multi\"` or the database's bulk load is faster."
+   },
+   "takeaway": "if_exists=\"replace\" drops the table, \"append\" may duplicate rows: use a staging table.",
+   "interview": {
+    "q": "How do you make a pandas-to-database job safe to run twice?",
+    "a": "Load into a staging table, then upsert into the target by key, or delete and insert the same date range, all in one transaction."
+   }
+  }
+ ],
+ "setup": "import pandas as pd, sqlite3\ncon = sqlite3.connect(\":memory:\")\npd.DataFrame({\"id\": [1, 2, 3, 4], \"city\": [\"Pune\", \"Goa\", \"Pune\", \"Agra\"], \"amount\": [250, 90, 400, 60]}).to_sql(\"sales\", con, index=False)\n"
+}

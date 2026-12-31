@@ -1,0 +1,318 @@
+{
+ "slug": "what-an-index-costs",
+ "part": 11,
+ "order": 9,
+ "title": "What every index costs you",
+ "summary": "Reads get faster with an index, writes get slower. See which statements pay, and how to decide which index can go.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One INSERT, four writes",
+   "sql": "INSERT INTO items VALUES (3, 'P-4', 10, 100);\nSELECT 'table' AS written, 1 AS entries\nUNION ALL\nSELECT name, 1 FROM sqlite_master\nWHERE type = 'index' AND tbl_name = 'items';",
+   "explain": {
+    "beginner": "You inserted one row. The database wrote it to the table, and then put an entry in the right place of each index. Three indexes, three more jobs.",
+    "interview": "INSERT is the only statement that can't gain anything from an index, it only pays. The first index hurts most, because a bare table just appends. That's why bulk loads often drop indexes and rebuild them afterwards."
+   },
+   "takeaway": "Each index adds a write to every INSERT and DELETE.",
+   "interview": {
+    "q": "Why drop indexes before a bulk load?",
+    "a": "Building an index once from sorted data is much cheaper than millions of single inserts at random places in the tree. Rebuild afterwards, and plan for the time without it."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "items",
+       "cols": [
+        "id",
+        "sku",
+        "price",
+        "stock"
+       ],
+       "rows": [
+        [
+         1,
+         "T-1",
+         20,
+         5
+        ],
+        [
+         2,
+         "L-9",
+         500,
+         2
+        ],
+        [
+         3,
+         "P-4",
+         10,
+         100
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "items": [
+       2
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "written",
+       "entries"
+      ],
+      "rows": [
+       [
+        "table",
+        1
+       ],
+       [
+        "idx_sku",
+        1
+       ],
+       [
+        "idx_price",
+        1
+       ],
+       [
+        "idx_stock",
+        1
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "items",
+       "cols": [
+        "id",
+        "sku",
+        "price",
+        "stock"
+       ],
+       "rows": [
+        [
+         1,
+         "T-1",
+         20,
+         5
+        ],
+        [
+         2,
+         "L-9",
+         500,
+         2
+        ],
+        [
+         3,
+         "P-4",
+         10,
+         100
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "UPDATE pays only for changed columns",
+   "sql": "UPDATE items SET stock = stock - 1 WHERE sku = 'T-1';\nSELECT 'idx_sku' AS index_name, 'finds the row' AS role\nUNION ALL SELECT 'idx_stock', 'old entry out, new entry in'\nUNION ALL SELECT 'idx_price', 'not touched';",
+   "explain": {
+    "beginner": "The index on sku helped to find the row. The index on stock had to be changed. The one on price had nothing to do.",
+    "interview": "Some ORMs write all columns on each save, which touches every index for no reason: switch on partial updates. In Postgres, an update that changes no indexed column can stay on the same page (HOT) and is cheaper still."
+   },
+   "takeaway": "An UPDATE maintains only the indexes on columns it changes, so update only those.",
+   "interview": {
+    "q": "Does an index slow down UPDATE and DELETE?",
+    "a": "Both must maintain the affected indexes, but an index also helps them find the rows. DELETE touches all indexes; UPDATE only those on changed columns."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "items",
+       "cols": [
+        "id",
+        "sku",
+        "price",
+        "stock"
+       ],
+       "rows": [
+        [
+         1,
+         "T-1",
+         20,
+         4
+        ],
+        [
+         2,
+         "L-9",
+         500,
+         2
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "items": [
+       0
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "index_name",
+       "role"
+      ],
+      "rows": [
+       [
+        "idx_sku",
+        "finds the row"
+       ],
+       [
+        "idx_stock",
+        "old entry out, new entry in"
+       ],
+       [
+        "idx_price",
+        "not touched"
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "items",
+       "cols": [
+        "id",
+        "sku",
+        "price",
+        "stock"
+       ],
+       "rows": [
+        [
+         1,
+         "T-1",
+         20,
+         4
+        ],
+        [
+         2,
+         "L-9",
+         500,
+         2
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Which index can go?",
+   "sql": "SELECT 'same first columns as another index' AS sign, 'drop the shorter one' AS action\nUNION ALL SELECT 'zero scans in the last months', 'drop it after checking monthly jobs'\nUNION ALL SELECT 'enforces UNIQUE or a key', 'keep it, even with zero scans'\nUNION ALL SELECT 'foreign key without an index', 'add one: deletes need it';",
+   "hideSetup": true,
+   "explain": {
+    "beginner": "Databases count how often each index is used. An index that nobody reads costs time on each write and gives nothing back.",
+    "interview": "Postgres: `pg_stat_user_indexes.idx_scan`. MySQL: `sys.schema_unused_indexes`. Look at replicas too, and make the index invisible first if your database can: that's easy to undo."
+   },
+   "takeaway": "Drop indexes that repeat others or are never read, but keep those that enforce rules.",
+   "interview": {
+    "q": "How do you find indexes to remove?",
+    "a": "Look at usage statistics over a full business cycle, find those with zero scans that enforce no constraint, and those that are a prefix of another. Hide or drop one at a time and watch."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "sign",
+       "action"
+      ],
+      "rows": [
+       [
+        "same first columns as another index",
+        "drop the shorter one"
+       ],
+       [
+        "zero scans in the last months",
+        "drop it after checking monthly jobs"
+       ],
+       [
+        "enforces UNIQUE or a key",
+        "keep it, even with zero scans"
+       ],
+       [
+        "foreign key without an index",
+        "add one: deletes need it"
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "items",
+       "cols": [
+        "id",
+        "sku",
+        "price",
+        "stock"
+       ],
+       "rows": [
+        [
+         1,
+         "T-1",
+         20,
+         5
+        ],
+        [
+         2,
+         "L-9",
+         500,
+         2
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

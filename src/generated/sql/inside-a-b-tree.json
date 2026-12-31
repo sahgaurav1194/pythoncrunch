@@ -1,0 +1,336 @@
+{
+ "slug": "inside-a-b-tree",
+ "part": 11,
+ "order": 0,
+ "title": "Inside an index: the B-tree",
+ "summary": "An index is a sorted list with a small search tree on top. Seeing both parts explains why lookups are fast, and why some indexed queries are still slow.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The bottom: a sorted list with pointers",
+   "sql": "SELECT name AS index_key, id AS points_to_row\nFROM people\nORDER BY name, id;",
+   "explain": {
+    "beginner": "This is what an index on `name` holds: every name in order, each with the number of its row. The table itself stays unsorted. Think of the index at the back of a book.",
+    "interview": "These entries sit in leaf pages, linked to their neighbours in both directions. So after finding the first Asha, the database just walks sideways for the next, without going back up."
+   },
+   "takeaway": "An index is a sorted copy of the key plus a pointer to the row.",
+   "interview": {
+    "q": "What is stored in the leaf nodes of a B-tree index?",
+    "a": "The indexed values in order, each with a row pointer (or the primary key in InnoDB), and links to the neighbouring leaves so ranges can be read in sequence."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "index_key",
+       "points_to_row"
+      ],
+      "rows": [
+       [
+        "Asha",
+        2
+       ],
+       [
+        "Asha",
+        5
+       ],
+       [
+        "Kiran",
+        6
+       ],
+       [
+        "Meena",
+        4
+       ],
+       [
+        "Ravi",
+        1
+       ],
+       [
+        "Zoya",
+        3
+       ]
+      ],
+      "total": 6
+     },
+     "tables": [
+      {
+       "name": "people",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         2,
+         "Asha",
+         "Pune"
+        ],
+        [
+         3,
+         "Zoya",
+         "Pune"
+        ],
+        [
+         4,
+         "Meena",
+         "Agra"
+        ],
+        [
+         5,
+         "Asha",
+         "Goa"
+        ],
+        [
+         6,
+         "Kiran",
+         "Pune"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "The top: a tree to find your place",
+   "sql": "WITH RECURSIVE depth(levels, rows_reached) AS (\n  SELECT 1, 200\n  UNION ALL\n  SELECT levels + 1, rows_reached * 200\n  FROM depth WHERE levels < 5\n)\nSELECT levels, rows_reached FROM depth;",
+   "hideSetup": true,
+   "explain": {
+    "beginner": "A tree sits above the sorted list. Each page of it points to about 200 pages below. So three steps reach 8 million entries, and one more step reaches over a billion.",
+    "interview": "Real fan-out is often some hundreds, depending on key size. All leaves are at the same depth, so every lookup costs the same. The upper levels stay in memory, which leaves one or two disk reads."
+   },
+   "takeaway": "Each level multiplies the reach by hundreds, so 3 or 4 levels cover billions of rows.",
+   "interview": {
+    "q": "Why does a lookup in 100 million rows need only a few page reads?",
+    "a": "Each B-tree page holds hundreds of keys, so the height is log base several hundred of n, about 4. The top levels are cached, so few reads hit the disk."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "result": {
+      "cols": [
+       "levels",
+       "rows_reached"
+      ],
+      "rows": [
+       [
+        1,
+        200
+       ],
+       [
+        2,
+        40000
+       ],
+       [
+        3,
+        8000000
+       ],
+       [
+        4,
+        1600000000
+       ],
+       [
+        5,
+        320000000000
+       ]
+      ],
+      "total": 5
+     },
+     "tables": [
+      {
+       "name": "people",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         2,
+         "Asha",
+         "Pune"
+        ],
+        [
+         3,
+         "Zoya",
+         "Pune"
+        ],
+        [
+         4,
+         "Meena",
+         "Agra"
+        ],
+        [
+         5,
+         "Asha",
+         "Goa"
+        ],
+        [
+         6,
+         "Kiran",
+         "Pune"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Why an index lookup can still be slow",
+   "sql": "CREATE INDEX idx_city ON people(city);\nEXPLAIN QUERY PLAN\nSELECT * FROM people WHERE city = 'Pune';",
+   "explain": {
+    "beginner": "A lookup has three parts: go down the tree, walk along the matching entries, and fetch each row from the table. The first is always quick. The other two grow with the number of matches.",
+    "interview": "Half our people live in Pune. In a table of a million rows, that's 500,000 separate fetches in random order, slower than reading the whole table once. \"It uses an index\" doesn't mean \"it's fast\": look at rows examined."
+   },
+   "takeaway": "Going down the tree is cheap; many matches and many row fetches are not.",
+   "interview": {
+    "q": "The plan shows an index scan, but the query is slow. Why?",
+    "a": "Many entries match, so it walks a long range of leaves and fetches each row from the table at random places. Narrow the range with a better index, or cover the query so no fetch is needed."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "people",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         2,
+         "Asha",
+         "Pune"
+        ],
+        [
+         3,
+         "Zoya",
+         "Pune"
+        ],
+        [
+         4,
+         "Meena",
+         "Agra"
+        ],
+        [
+         5,
+         "Asha",
+         "Goa"
+        ],
+        [
+         6,
+         "Kiran",
+         "Pune"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH people USING INDEX idx_city (city=?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "people",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         2,
+         "Asha",
+         "Pune"
+        ],
+        [
+         3,
+         "Zoya",
+         "Pune"
+        ],
+        [
+         4,
+         "Meena",
+         "Agra"
+        ],
+        [
+         5,
+         "Asha",
+         "Goa"
+        ],
+        [
+         6,
+         "Kiran",
+         "Pune"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

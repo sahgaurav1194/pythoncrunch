@@ -1,0 +1,402 @@
+{
+ "slug": "write-text-letter-by-letter",
+ "part": 5,
+ "order": 8,
+ "title": "Writing text letter by letter",
+ "summary": "Train a small LSTM to guess the next letter, then let it write by itself. That's the same principle a chatbot uses.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Letters in, next letters out",
+   "code": "chars = sorted(set(text))\nto_id = {c: i for i, c in enumerate(chars)}\ndata = torch.tensor([to_id[c] for c in text])\nprint(len(chars), \"different characters:\", \"\".join(chars))\nT = 24\nstarts = torch.arange(0, len(data) - T - 1, 7)\nX = torch.stack([data[s:s + T] for s in starts])\nY = torch.stack([data[s + 1:s + T + 1] for s in starts])\nprint(\"in: \", \"\".join(chars[i] for i in X[0]))\nprint(\"out:\", \"\".join(chars[i] for i in Y[0]))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Every character gets a number.",
+     "out": "14 different characters:  .acdeghlmnost\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the cat sat on the mat. the dog sat on the log. the cat sat on the mat. the dog sat on t…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (14)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'g', 'h', 'l', 'm', 'n', 'o', 's', 't']",
+       "ch": true
+      },
+      {
+       "n": "to_id",
+       "t": "dict (14)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'g': 6, 'h': 7, 'l': 8, 'm': 9, 'n': 10, 'o': 11, 's': 12, 't': 13}",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [1440]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "The answer is the same text, moved by one place.",
+     "out": "in:  the cat sat on the mat. \nout: he cat sat on the mat. t\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the cat sat on the mat. the dog sat on the log. the cat sat on the mat. the dog sat on t…",
+       "ch": false
+      },
+      {
+       "n": "chars",
+       "t": "list (14)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'g', 'h', 'l', 'm', 'n', 'o', 's', 't']",
+       "ch": false
+      },
+      {
+       "n": "to_id",
+       "t": "dict (14)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'g': 6, 'h': 7, 'l': 8, 'm': 9, 'n': 10, 'o': 11, 's': 12, 't': 13}",
+       "ch": false
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [1440]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": false
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "24",
+       "ch": true
+      },
+      {
+       "n": "starts",
+       "t": "Tensor int64 [203]",
+       "v": "[0, 7, 14, 21, 28, 35, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[7, 5, 0, 3, 2, 13, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Nobody has to write answers by hand. The text itself says which letter comes next.",
+    "interview": "This is self-supervised learning. Each window of T characters gives T training examples at once. Language models do the same with tokens instead of letters."
+   },
+   "takeaway": "For next-token training the target is the input shifted by one.",
+   "interview": {
+    "q": "Where do the labels for training a language model come from?",
+    "a": "From the text itself: the target at each position is the next token. No human labelling is needed."
+   }
+  },
+  {
+   "title": "Train it",
+   "code": "class Writer(nn.Module):\n    def __init__(self, n, d=48):\n        super().__init__()\n        self.emb, self.out = nn.Embedding(n, 16), nn.Linear(d, n)\n        self.rnn = nn.LSTM(16, d, batch_first=True)\n    def forward(self, x, state=None):\n        h, state = self.rnn(self.emb(x), state)\n        return self.out(h), state\nmodel = Writer(len(chars))\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\nprint(\"untrained loss is about\", torch.tensor(len(chars)).log().item())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+     ],
+     "say": "Number to vector, vector through the memory, memory to a score per letter.",
+     "out": "untrained loss is about 2.6390573978424072\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the cat sat on the mat. the dog sat on the log. the cat sat on the mat. the dog sat on t…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (14)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'g', 'h', 'l', 'm', 'n', 'o', 's', 't']",
+       "ch": true
+      },
+      {
+       "n": "to_id",
+       "t": "dict (14)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'g': 6, 'h': 7, 'l': 8, 'm': 9, 'n': 10, 'o': 11, 's': 12, 't': 13}",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [1440]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "T",
+       "t": "int",
+       "v": "24",
+       "ch": true
+      },
+      {
+       "n": "starts",
+       "t": "Tensor int64 [203]",
+       "v": "[0, 7, 14, 21, 28, 35, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[7, 5, 0, 3, 2, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Writer · 13,582 params",
+       "v": "Writer( (emb): Embedding(14, 16) (out): Linear(in_features=48, out_features=14, bias=True) (rnn): LSTM(16, 48, batch_fi…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Before training it knows nothing: every letter is equally likely. Its loss is then the logarithm of the number of letters.",
+    "interview": "That's a good sanity check: at the start, cross-entropy should be about ln(number of classes). If it's far higher, the initialisation or the labels are wrong."
+   },
+   "takeaway": "Untrained cross-entropy is about ln(number of classes). Check that first.",
+   "interview": {
+    "q": "What loss do you expect at step 0 of a 50,000-token language model?",
+    "a": "About ln(50,000) ≈ 10.8, because the untrained model spreads its probability evenly over all tokens."
+   }
+  },
+  {
+   "title": "Watch it learn, then let it write",
+   "code": "print(\"before:\", write(\"the \"))\nfor step in range(61):\n    logits, _ = model(X)\n    loss = nn.functional.cross_entropy(logits.transpose(1, 2), Y)\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step in (0, 20, 60):\n        print(step, \"loss\", round(loss.item(), 2))\nprint(\"after: \", write(\"the \"))\nprint(\"bold:  \", write(\"the \", temp=2.0))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "write() picks a letter, feeds it back in and picks the next.",
+     "out": "before: the olteadmacant oengteecn t dsen lahahm gga\n0 loss 2.63\n20 loss 0.64\n60 loss 0.15\n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the cat sat on the mat. the dog sat on the log. the cat sat on the mat. the dog sat on t…",
+       "ch": true
+      },
+      {
+       "n": "chars",
+       "t": "list (14)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'g', 'h', 'l', 'm', 'n', 'o', 's', 't']",
+       "ch": true
+      },
+      {
+       "n": "to_id",
+       "t": "dict (14)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'g': 6, 'h': 7, 'l': 8, 'm': 9, 'n': 10, 'o': 11, 's': 12, 't': 13}",
+       "ch": true
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [1440]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "starts",
+       "t": "Tensor int64 [203]",
+       "v": "[0, 7, 14, 21, 28, 35, …]",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": true
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[7, 5, 0, 3, 2, 13, …]",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Writer · 13,582 params",
+       "v": "Writer( (emb): Embedding(14, 16) (out): Linear(in_features=48, out_features=14, bias=True) (rnn): LSTM(16, 48, batch_fi…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "60",
+       "ch": true
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [203, 24, 14] grad",
+       "v": "[3.73, 2.816, -0.8138, -3.172, -3.112, 0.2563, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.1525",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9
+     ],
+     "say": "A low temperature plays safe, a high one takes risks.",
+     "out": "after:  the mat. the cat sat on the log. the dog sat\nbold:   the loh.. on the mat. the dont scat log sat \n",
+     "vars": [
+      {
+       "n": "text",
+       "t": "str",
+       "v": "'the cat sat on the mat. the dog sat on the log. the cat sat on the mat. the dog sat on t…",
+       "ch": false
+      },
+      {
+       "n": "chars",
+       "t": "list (14)",
+       "v": "[' ', '.', 'a', 'c', 'd', 'e', 'g', 'h', 'l', 'm', 'n', 'o', 's', 't']",
+       "ch": false
+      },
+      {
+       "n": "to_id",
+       "t": "dict (14)",
+       "v": "{' ': 0, '.': 1, 'a': 2, 'c': 3, 'd': 4, 'e': 5, 'g': 6, 'h': 7, 'l': 8, 'm': 9, 'n': 10, 'o': 11, 's': 12, 't': 13}",
+       "ch": false
+      },
+      {
+       "n": "data",
+       "t": "Tensor int64 [1440]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": false
+      },
+      {
+       "n": "starts",
+       "t": "Tensor int64 [203]",
+       "v": "[0, 7, 14, 21, 28, 35, …]",
+       "ch": false
+      },
+      {
+       "n": "X",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[13, 7, 5, 0, 3, 2, …]",
+       "ch": false
+      },
+      {
+       "n": "Y",
+       "t": "Tensor int64 [203, 24]",
+       "v": "[7, 5, 0, 3, 2, 13, …]",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Writer · 13,582 params",
+       "v": "Writer( (emb): Embedding(14, 16) (out): Linear(in_features=48, out_features=14, bias=True) (rnn): LSTM(16, 48, batch_fi…",
+       "ch": false
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": false
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "60",
+       "ch": false
+      },
+      {
+       "n": "logits",
+       "t": "Tensor float32 [203, 24, 14] grad",
+       "v": "[3.73, 2.816, -0.8138, -3.172, -3.112, 0.2563, …]",
+       "ch": false
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.1525",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "First letter salad, then real words. It writes one letter, reads it back and writes the next.",
+    "interview": "While writing, pass `state` along so it only reads one new letter each time: the RNN version of a KV cache. `cross_entropy` wants (batch, classes, time), hence the transpose. This text is tiny, so the model learns it by heart."
+   },
+   "takeaway": "Writing: sample a token, feed it back in, repeat. Temperature sets the risk.",
+   "interview": {
+    "q": "What does temperature do when sampling?",
+    "a": "Logits are divided by it before softmax. Below 1 the distribution gets sharper and safer, above 1 flatter and more varied. Near 0 it's greedy."
+   }
+  }
+ ],
+ "kind": "code"
+}

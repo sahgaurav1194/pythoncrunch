@@ -1,0 +1,73 @@
+{
+ "slug": "a-small-dqn",
+ "part": 5,
+ "order": 13,
+ "title": "Deep Q-learning on a tiny walk",
+ "summary": "A network learns which move pays off in the long run. All the parts of DQN on a corridor of six cells.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Play and remember",
+   "code": "q = nn.Sequential(nn.Linear(6, 32), nn.ReLU(), nn.Linear(32, 2))\nmemory = deque(maxlen=2000)\ndef play(eps):\n    s, done, steps = 0, False, 0\n    while not done and steps < 60:\n        a = (random.randrange(2) if random.random() < eps\n             else q(see(s)).argmax().item())\n        s2, r, done = move(s, a)\n        memory.append((s, a, r, s2, done))\n        s, steps = s2, steps + 1\n    return steps\nprint(\"steps when guessing:\", [play(1.0) for _ in range(5)])\nprint(\"remembered:\", len(memory), \"last:\", memory[-1])\n",
+   "frames": [
+    {
+     "to": 13,
+     "say": "0 is left, 1 is right. The treat is in cell 5."
+    }
+   ],
+   "explain": {
+    "beginner": "At first it stumbles about at random and writes everything down: where I was, what I did, what I got, where I ended up.",
+    "interview": "`eps` is the share of random moves (epsilon-greedy). The replay memory mixes old and new experience, because neighbouring steps resemble each other and SGD wants independent samples."
+   },
+   "takeaway": "Replay memory stores (state, action, reward, next state, done) and mixes them.",
+   "interview": {
+    "q": "Why does DQN use a replay buffer?",
+    "a": "It breaks the correlation between consecutive steps and reuses each experience several times, which makes training more stable and data-efficient."
+   }
+  },
+  {
+   "title": "What's a move worth?",
+   "code": "q = nn.Sequential(nn.Linear(6, 32), nn.ReLU(), nn.Linear(32, 2))\nbatch = [(4, 1, 1.0, 5, True), (3, 1, 0.0, 4, False)]\ns, a, r, s2, done = map(torch.tensor, zip(*batch))\nwith torch.no_grad():\n    best_next = q(see(s2)).max(dim=1).values\n    target = r + 0.9 * best_next * (~done)\nprint(\"best next:\", best_next.numpy().round(2))\nprint(\"target:   \", target.numpy().round(2))\nguess = q(see(s)).gather(1, a.unsqueeze(1)).squeeze(1)\nprint(\"guess:    \", guess.detach().numpy().round(2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "Reward now, plus 0.9 times the best that's still possible."
+    },
+    {
+     "to": 10,
+     "say": "Training moves the guess towards the target."
+    }
+   ],
+   "explain": {
+    "beginner": "The value of a move is what you get now plus what you can still get after it. After the last step there's nothing more to come.",
+    "interview": "The Bellman target. `~done` sets the future to 0 at the end: forgetting it is the most common DQN bug. `gather` picks the value of the move that was really made. `no_grad`: the target isn't trained."
+   },
+   "takeaway": "Target = reward + γ · best next value, and without the second part when it's over.",
+   "interview": {
+    "q": "Why multiply by (1 - done) in the target?",
+    "a": "After a terminal state there's no future reward. Without the mask, the network would add the made-up value of a state that doesn't exist."
+   }
+  },
+  {
+   "title": "Learn the way to the treat",
+   "setup": "q = nn.Sequential(nn.Linear(6, 32), nn.ReLU(), nn.Linear(32, 2))\nfrozen = nn.Sequential(nn.Linear(6, 32), nn.ReLU(), nn.Linear(32, 2))\nfrozen.load_state_dict(q.state_dict())\nopt = torch.optim.Adam(q.parameters(), lr=0.005)\nmemory = deque(maxlen=2000)\ndef play(eps):\n    s, done, steps = 0, False, 0\n    while not done and steps < 60:\n        a = (random.randrange(2) if random.random() < eps else q(see(s)).argmax().item())\n        s2, r, done = move(s, a)\n        memory.append((s, a, r, s2, done))\n        s, steps = s2, steps + 1\n    return steps\nfor _ in range(10): play(1.0)\n",
+   "code": "def learn():\n    batch = random.sample(memory, 64)\n    s, a, r, s2, done = map(torch.tensor, zip(*batch))\n    with torch.no_grad():\n        target = r + 0.9 * frozen(see(s2)).max(1).values * (~done)\n    guess = q(see(s)).gather(1, a.unsqueeze(1)).squeeze(1)\n    loss = nn.functional.smooth_l1_loss(guess, target)\n    opt.zero_grad(); loss.backward(); opt.step()\nfor game in range(60):\n    play(max(0.05, 1 - game / 30))\n    for _ in range(10): learn()\n    if game % 5 == 0: frozen.load_state_dict(q.state_dict())\nprint(\"steps now:\", play(0.0))\nprint(\"worth of right:\", q(see(range(5)))[:, 1].detach().numpy())\n",
+   "frames": [
+    {
+     "to": 14,
+     "say": "Five steps, the shortest way. The closer to the treat, the more it's worth."
+    }
+   ],
+   "explain": {
+    "beginner": "First it tries a lot, later it uses what it knows. In the end it walks straight to the treat.",
+    "interview": "The frozen copy (target network) keeps the goal still while q moves. The values approach 0.9^4, 0.9^3 and so on up to 1. Double DQN lets q pick the move and the frozen net rate it, which avoids values that are too high."
+   },
+   "takeaway": "DQN = Q-learning + replay memory + a frozen target network.",
+   "interview": {
+    "q": "What's the purpose of the target network in DQN?",
+    "a": "The training target would otherwise shift with every update of the same network, which causes oscillation. A copy updated only now and then keeps the target stable."
+   }
+  }
+ ],
+ "setup": "import random, torch\nfrom collections import deque\nfrom torch import nn\ntorch.manual_seed(0); random.seed(0)\ntorch.set_num_threads(1)\ndef move(s, a):\n    s = max(0, s - 1) if a == 0 else s + 1\n    return s, (1.0 if s == 5 else 0.0), s == 5\ndef see(s): return nn.functional.one_hot(torch.as_tensor(s), 6).float()\n"
+}

@@ -1,0 +1,147 @@
+{
+ "slug": "b-trees-and-disk",
+ "part": 2,
+ "order": 8,
+ "title": "B-trees: wide trees for slow disks",
+ "summary": "Databases don't use binary trees. A page of a B-tree holds hundreds of keys, because one disk read costs as much as thousands of comparisons.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Count the reads",
+   "code": "from math import ceil, log\nrows = 100_000_000\nfor keys_per_node in (1, 100, 500):\n    children = keys_per_node + 1\n    levels = ceil(log(rows + 1, children))\n    print(keys_per_node, \"keys per node ->\", levels, \"reads\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "A binary tree needs 27 reads. A wide one needs 3 or 4.",
+     "out": "1 keys per node -> 27 reads\n100 keys per node -> 4 reads\n500 keys per node -> 3 reads\n",
+     "vars": [
+      {
+       "n": "rows",
+       "t": "int",
+       "v": "100000000",
+       "ch": true
+      },
+      {
+       "n": "keys_per_node",
+       "t": "int",
+       "v": "500",
+       "ch": true
+      },
+      {
+       "n": "children",
+       "t": "int",
+       "v": "501",
+       "ch": true
+      },
+      {
+       "n": "levels",
+       "t": "int",
+       "v": "3",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Reading from disk is like a trip to a warehouse; comparing keys is like looking at a list in your hand. So bring back a whole page of keys on each trip.",
+    "interview": "One node is the size of a disk page, 8 or 16 KB. The top levels stay in memory, so usually only one or two real reads are left."
+   },
+   "takeaway": "A B-tree packs hundreds of keys in one node, so few disk reads are needed.",
+   "interview": {
+    "q": "Why do databases use B-trees and not binary trees?",
+    "a": "Disk and SSD reads come in pages. A node with hundreds of keys fills a page and makes the tree 3 to 4 levels high, so a lookup costs a few reads and not dozens."
+   }
+  },
+  {
+   "title": "Search inside a wide node",
+   "code": "from bisect import bisect_left\ntree = ([20, 40], [([5, 12], []), ([25, 31], []), ([47, 60], [])])\ndef find(node, key):\n    keys, kids = node\n    i = bisect_left(keys, key)\n    print(\"look at\", keys, \"-> position\", i)\n    if i < len(keys) and keys[i] == key: return True\n    return find(kids[i], key) if kids else False\nprint(find(tree, 31))\nprint(find(tree, 13))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "31 lies between 20 and 40, so go to the middle child.",
+     "out": "look at [20, 40] -> position 1\nlook at [25, 31] -> position 1\nTrue\n",
+     "vars": [
+      {
+       "n": "tree",
+       "t": "tuple (2)",
+       "v": "([20, 40], [([5, 12], []), ([25, 31], []), ([47, 60], [])])",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      10
+     ],
+     "say": "A leaf without the key means: not in the tree.",
+     "out": "look at [20, 40] -> position 0\nlook at [5, 12] -> position 2\nFalse\n",
+     "vars": [
+      {
+       "n": "tree",
+       "t": "tuple (2)",
+       "v": "([20, 40], [([5, 12], []), ([25, 31], []), ([47, 60], [])])",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The keys in a node are sorted and work like signposts: below 20 go left, between 20 and 40 take the middle, above 40 go right.",
+    "interview": "Binary search inside the node, then one jump to a child. In a B+ tree, which most databases use, all rows or row pointers are in the leaves, and the leaves are linked for range scans."
+   },
+   "takeaway": "The sorted keys of a node point to the one child that can hold your key.",
+   "interview": {
+    "q": "B-tree vs B+ tree?",
+    "a": "In a B+ tree only the leaves hold the data and they're linked, so range scans walk along the leaves, and inner nodes fit more keys. A classic B-tree has data in all nodes."
+   }
+  },
+  {
+   "title": "Full? Split and grow at the top",
+   "code": "def insert(leaf, key, limit=4):\n    leaf = sorted(leaf + [key])\n    if len(leaf) <= limit:\n        return leaf, None, None\n    mid = len(leaf) // 2\n    return leaf[:mid], leaf[mid], leaf[mid + 1:]\nprint(insert([5, 12, 17], 9))\nprint(insert([5, 9, 12, 17], 14))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "Five keys are too many: the middle one moves up to the parent.",
+     "out": "([5, 9, 12, 17], None, None)\n([5, 9], 12, [14, 17])\n",
+     "vars": []
+    }
+   ],
+   "explain": {
+    "beginner": "When a node is full, cut it in two and send the middle key up to the parent. If the parent is full too, it splits as well. Only when the top splits does the tree get higher.",
+    "interview": "So all leaves are always at the same depth: balance without rotations. Inserting at random places, such as random UUIDs, splits pages all over the tree; growing ids fill only the last page."
+   },
+   "takeaway": "B-trees grow from the top: a full node splits and its middle key moves up.",
+   "interview": {
+    "q": "Why are random UUIDs a poor primary key in InnoDB?",
+    "a": "The table is stored in key order, so inserts land on random pages, causing splits, half-empty pages and many cache misses. Use a sequential key or time-ordered UUIDv7."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -1,0 +1,223 @@
+{
+ "slug": "cleaning-odd-values",
+ "part": 1,
+ "order": 9,
+ "title": "Replace, map and tame odd values",
+ "summary": "Real columns are full of \"N/A\", -999 and \"pune \" next to \"Pune\". Fix them with rules you can read again next year.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Codes that mean \"missing\"",
+   "code": "print(df[\"age\"].mean())\ndf[\"age\"] = df[\"age\"].replace(-999, None).astype(\"float\")\ndf[\"city\"] = df[\"city\"].replace({\"N/A\": None, \"\": None})\nprint(df)\nprint(df[\"age\"].mean().round(1), df[\"city\"].isna().sum())\n",
+   "frames": [
+    {
+     "lines": [
+      1
+     ],
+     "say": "-999 is a code for \"not known\", and it ruins the average.",
+     "out": "-156.5\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 4×2",
+       "v": "    city  age\n0   Pune   34\n1  pune  -999\n2    GOA   29\n3    N/A  310",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Now they're real gaps, and pandas skips them. 310 is still in there.",
+     "out": "    city    age\n0   Pune   34.0\n1  pune     NaN\n2    GOA   29.0\n3   None  310.0\n124.3 1\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 4×2",
+       "v": "    city    age\n0   Pune   34.0\n1  pune     NaN\n2    GOA   29.0\n3   None  310.0",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Old systems write -999 or \"N/A\" when they don't know something. Turn those into real missing values first, before you calculate anything.",
+    "interview": "Better still at the door: `pd.read_csv(…, na_values=[\"N/A\", \"-999\"])`. Replace -999 per column and never in the whole table: in another column it may be a real number."
+   },
+   "takeaway": "Turn codes such as -999 and \"N/A\" into real missing values before any maths.",
+   "interview": {
+    "q": "What is a sentinel value and why is it dangerous?",
+    "a": "A special value such as -999 or 1900-01-01 that means \"missing\". It looks like data, so means, maxima and joins are silently wrong until it's converted to NaN."
+   }
+  },
+  {
+   "title": "One spelling for each thing",
+   "code": "print(df[\"city\"].unique().tolist())\nclean = df[\"city\"].str.strip().str.title()\nprint(clean.unique().tolist())\nregion = clean.map({\"Pune\": \"MH\", \"Goa\": \"GA\"})\nprint(region.tolist())\nprint(clean[region.isna()].unique().tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Spaces and capitals are gone: \"pune \" and \"Pune\" are one city.",
+     "out": "['Pune', 'pune ', 'GOA', 'N/A']\n['Pune', 'Goa', 'N/A']\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 4×2",
+       "v": "    city  age\n0   Pune   34\n1  pune  -999\n2    GOA   29\n3    N/A  310",
+       "ch": true
+      },
+      {
+       "n": "clean",
+       "t": "Series 4",
+       "v": "{0: 'Pune', 1: 'Pune', 2: 'Goa', 3: 'N/A'}",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "say": "map turns names into codes, and shows you what it didn't know.",
+     "out": "['MH', 'MH', 'GA', nan]\n['N/A']\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 4×2",
+       "v": "    city  age\n0   Pune   34\n1  pune  -999\n2    GOA   29\n3    N/A  310",
+       "ch": false
+      },
+      {
+       "n": "clean",
+       "t": "Series 4",
+       "v": "{0: 'Pune', 1: 'Pune', 2: 'Goa', 3: 'N/A'}",
+       "ch": false
+      },
+      {
+       "n": "region",
+       "t": "Series 4",
+       "v": "{0: 'MH', 1: 'MH', 2: 'GA', 3: nan}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "First tidy the text, then look it up in a dictionary. Whatever isn't in the dictionary becomes missing: a free list of the values you forgot.",
+    "interview": "`map` with a dict gives NaN for unknown keys, `replace` leaves unknown values as they are. Use map for lookups, replace for corrections."
+   },
+   "takeaway": "map(dict) makes unknown values NaN; replace(dict) leaves them unchanged.",
+   "interview": {
+    "q": "Series.map vs Series.replace with a dictionary?",
+    "a": "map translates every value, and those without an entry become NaN. replace changes only the listed values and keeps the rest."
+   }
+  },
+  {
+   "title": "Outliers: mark, don't delete",
+   "code": "age = pd.Series([34, 29, 41, 38, 27, 310])\nq1, q3 = age.quantile([0.25, 0.75])\nhigh = q3 + 1.5 * (q3 - q1)\nprint(round(high, 1), age[age > high].tolist())\nprint(age.where(age <= 120).tolist())\nprint(age.clip(upper=100).tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "say": "Far above the usual range: 310 years is a typing mistake.",
+     "out": "55.2 [310]\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 4×2",
+       "v": "    city  age\n0   Pune   34\n1  pune  -999\n2    GOA   29\n3    N/A  310",
+       "ch": true
+      },
+      {
+       "n": "age",
+       "t": "Series 6",
+       "v": "{0: 34, 1: 29, 2: 41, 3: 38, 4: 27}",
+       "ch": true
+      },
+      {
+       "n": "q1",
+       "t": "float",
+       "v": "30.25",
+       "ch": true
+      },
+      {
+       "n": "q3",
+       "t": "float",
+       "v": "40.25",
+       "ch": true
+      },
+      {
+       "n": "high",
+       "t": "float",
+       "v": "55.25",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      5,
+      6
+     ],
+     "say": "where turns it into a gap. clip would invent a 100-year-old.",
+     "out": "[34.0, 29.0, 41.0, 38.0, 27.0, nan]\n[34, 29, 41, 38, 27, 100]\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 4×2",
+       "v": "    city  age\n0   Pune   34\n1  pune  -999\n2    GOA   29\n3    N/A  310",
+       "ch": false
+      },
+      {
+       "n": "age",
+       "t": "Series 6",
+       "v": "{0: 34, 1: 29, 2: 41, 3: 38, 4: 27}",
+       "ch": false
+      },
+      {
+       "n": "q1",
+       "t": "float",
+       "v": "30.25",
+       "ch": false
+      },
+      {
+       "n": "q3",
+       "t": "float",
+       "v": "40.25",
+       "ch": false
+      },
+      {
+       "n": "high",
+       "t": "float",
+       "v": "55.25",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Nobody is 310. The quartile rule finds such values. Because it's impossible, make it missing; if it were just large, you'd keep it.",
+    "interview": "Ask whether a value is impossible (set to NaN), rare but real (keep, or use robust statistics), or a different population (split). Clipping suits model inputs, not reports. Keep a flag column, so that the decision can be seen."
+   },
+   "takeaway": "Impossible values become missing; rare but real ones stay in the data.",
+   "interview": {
+    "q": "How do you handle outliers in a dataset?",
+    "a": "Find them with quantiles or domain limits, and ask why they exist. Fix or blank errors, keep real extremes, and use medians, log scales or clipping for models. Report what you did."
+   }
+  }
+ ],
+ "kind": "code"
+}

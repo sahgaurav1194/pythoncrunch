@@ -1,0 +1,76 @@
+{
+ "slug": "learning-from-a-stream",
+ "part": 6,
+ "order": 7,
+ "title": "Too big for memory: learning in batches",
+ "summary": "A 100 GB file doesn't fit in memory. Some models learn from one batch, forget the rows and take the next.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "partial_fit: one bite at a time",
+   "code": "model = SGDClassifier(loss=\"log_loss\", random_state=0)\nX_test, y_test = next(batches(1, 2000))\nfor i, (X, y) in enumerate(batches(50), 1):\n    model.partial_fit(X, y, classes=[0, 1])\n    if i in (1, 5, 20, 50):\n        print(\"after\", i * 200, \"rows:\", model.score(X_test, y_test))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Only 200 rows are in memory at any time."
+    }
+   ],
+   "explain": {
+    "beginner": "You don't have to carry a whole library home. Read one book, keep what you've learned, give it back.",
+    "interview": "`fit` starts from zero, `partial_fit` goes on. The first call needs `classes`, because a batch may not contain every class. Also available in MultinomialNB, MiniBatchKMeans, IncrementalPCA and MLPClassifier. Random forests can't do it."
+   },
+   "takeaway": "partial_fit updates a model with one batch; name all classes in the first call.",
+   "interview": {
+    "q": "How do you train on data that doesn't fit in memory?",
+    "a": "Stream it in batches and use an incremental learner with partial_fit, such as SGDClassifier, or a library with external-memory support. Shuffle, and scale with statistics gathered along the way."
+   }
+  },
+  {
+   "title": "Text without a word list",
+   "code": "hv = HashingVectorizer(n_features=2**10, alternate_sign=False)\na = hv.transform([\"cheap loan now\"])\nprint(a.shape, \"used columns:\", a.indices.tolist())\nb = hv.transform([\"loan\"])\nprint(\"loan is always column\", b.indices.tolist())\nsmall = HashingVectorizer(n_features=8, alternate_sign=False)\ns = small.transform([\"one two three four five six seven eight nine\"])\nprint(\"nine words in\", s.nnz, \"of 8 columns\")\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "The word itself gives the column: no list to learn or store."
+    },
+    {
+     "to": 8,
+     "say": "With too few columns, words have to share one."
+    }
+   ],
+   "explain": {
+    "beginner": "Instead of a dictionary, a hash function says at once: this word goes in drawer 612. It says the same tomorrow and on another computer.",
+    "interview": "A CountVectorizer would need to see all texts first to build its word list. Hashing has no state, so it fits streams and parallel work. The price: collisions, and you can't get from a column back to the word. Use 2**18 columns or more."
+   },
+   "takeaway": "HashingVectorizer needs no fitting: the hash of a word is its column.",
+   "interview": {
+    "q": "What do you lose with the hashing trick?",
+    "a": "You can't map a column back to its word, there's no IDF without a second step, and different words can collide. With enough columns, collisions hardly hurt."
+   }
+  },
+  {
+   "title": "When the world changes",
+   "code": "old = SGDClassifier(loss=\"log_loss\", random_state=0)\nfor X, y in batches(20):\n    old.partial_fit(X, y, classes=[0, 1])\nfrozen = [old.coef_.copy(), old.intercept_.copy()]\ntrue_w = -true_w\nprint(\"next day:\", old.score(*next(batches(1, 2000))))\nfor X, y in batches(20):\n    old.partial_fit(X, y)\nprint(\"after 20 more batches:\", old.score(*next(batches(1, 2000))))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Overnight the rule turns round: what was good is now bad."
+    },
+    {
+     "to": 9,
+     "say": "The model that keeps learning recovers on its own."
+    }
+   ],
+   "explain": {
+    "beginner": "A model that keeps learning notices when tastes change. But it also learns nonsense if someone feeds it nonsense.",
+    "interview": "Test each batch before learning from it (prequential evaluation). That gives you an honest score all along and an alarm. Keep a frozen copy you can go back to, because a bad batch damages a model that learns live."
+   },
+   "takeaway": "Score each new batch first, then learn from it. And keep a copy to go back to.",
+   "interview": {
+    "q": "How do you evaluate a model that learns continuously?",
+    "a": "Test-then-train: predict on each new batch, record the metric, then update. A rolling window of that metric shows drift, and a frozen model gives a comparison."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.linear_model import SGDClassifier\nfrom sklearn.feature_extraction.text import HashingVectorizer\nrng = np.random.default_rng(0)\ntrue_w = rng.normal(size=20)\ndef batches(n, size=200):\n    for _ in range(n):\n        X = rng.normal(size=(size, 20))\n        yield X, (X @ true_w + rng.normal(0, 1, size) > 0).astype(int)\n"
+}

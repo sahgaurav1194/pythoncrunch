@@ -1,0 +1,50 @@
+{
+ "slug": "rows-into-one-list",
+ "part": 10,
+ "order": 11,
+ "title": "Many rows into one list",
+ "summary": "Sometimes a report needs \"Tea, Lamp, Pen\" in one cell. GROUP_CONCAT, called STRING_AGG elsewhere, joins the values of a group.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One cell per group",
+   "sql": "SELECT student, GROUP_CONCAT(course, ', ') AS courses\nFROM (SELECT * FROM enrolled ORDER BY student, day)\nGROUP BY student;",
+   "explain": {
+    "beginner": "SUM adds the numbers of a group, and GROUP_CONCAT glues its texts together with a comma. Meena has no course yet, and an empty group gives NULL.",
+    "interview": "Names differ: GROUP_CONCAT in MySQL and SQLite, STRING_AGG in Postgres and SQL Server, LISTAGG in Oracle and Snowflake. NULLs are skipped."
+   },
+   "takeaway": "GROUP_CONCAT / STRING_AGG joins the texts of a group into one value.",
+   "interview": {
+    "q": "How do you get a comma-separated list per group?",
+    "a": "STRING_AGG(col, ', ') in Postgres or SQL Server, GROUP_CONCAT in MySQL or SQLite, LISTAGG in Oracle, with GROUP BY on the group key."
+   }
+  },
+  {
+   "title": "No repeats, and in order",
+   "sql": "SELECT student, GROUP_CONCAT(course, ', ') AS courses\nFROM (SELECT DISTINCT student, course\n      FROM enrolled ORDER BY student, course)\nGROUP BY student;",
+   "explain": {
+    "beginner": "Asha took SQL twice. The inner query removes repeats and sorts first, so the list is short and always in the same order.",
+    "interview": "Without a stated order the list may change from run to run. In Postgres write `STRING_AGG(DISTINCT course, ', ' ORDER BY course)`. MySQL cuts the result at `group_concat_max_len`, 1024 bytes by default."
+   },
+   "takeaway": "State the order inside the aggregate, or the list may come out differently each time.",
+   "interview": {
+    "q": "Why might GROUP_CONCAT results be cut off in MySQL?",
+    "a": "The default limit group_concat_max_len is 1024 bytes and longer results are truncated with only a warning. Raise the setting for the session."
+   }
+  },
+  {
+   "title": "For showing, not for storing",
+   "sql": "SELECT student,\n       GROUP_CONCAT(course, ',') LIKE '%SQL%' AS looks_like_sql,\n       MAX(course = 'SQL')                    AS has_sql\nFROM (SELECT * FROM enrolled\n      UNION ALL SELECT 'Kiran', 'NoSQL', 6)\nGROUP BY student;",
+   "explain": {
+    "beginner": "Kiran took NoSQL, not SQL. Searching in the glued text says yes anyway. Asking the rows gives the right answer.",
+    "interview": "A list stored in a column breaks first normal form: no foreign keys, no useful index, and LIKE matches parts of words. Keep one row per value and glue only in the final output."
+   },
+   "takeaway": "Glue lists for display only; keep one row per value in the tables.",
+   "interview": {
+    "q": "Why is storing comma-separated ids in a column a bad idea?",
+    "a": "You can't join, index or enforce foreign keys on them, updates mean rewriting text, and pattern matching gives false hits. Use a junction table."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE enrolled (student TEXT, course TEXT, day INTEGER);\nINSERT INTO enrolled VALUES ('Asha','SQL',2),('Asha','Python',1),('Ravi','SQL',3),('Asha','SQL',5),('Meena',NULL,4);\n"
+}

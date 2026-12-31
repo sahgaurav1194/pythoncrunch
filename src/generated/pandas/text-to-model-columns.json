@@ -1,0 +1,182 @@
+{
+ "slug": "text-to-model-columns",
+ "part": 3,
+ "order": 16,
+ "title": "Categories to columns: dummies done right",
+ "summary": "Models want numbers. get_dummies turns a category into 0/1 columns, and the train/test mismatch it causes has a simple cure.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One column per category",
+   "code": "df = pd.DataFrame({\"fuel\": [\"cng\", \"petrol\", \"ev\"], \"km\": [40, 12, 7]})\nprint(pd.get_dummies(df, columns=[\"fuel\"], dtype=int))\nprint(pd.get_dummies(df[\"fuel\"], drop_first=True, dtype=int))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "Each category becomes a column with a 1 in its rows.",
+     "out": "   km  fuel_cng  fuel_ev  fuel_petrol\n0  40         1        0            0\n1  12         0        0            1\n2   7         0        1            0\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 3×2",
+       "v": "     fuel  km\n0     cng  40\n1  petrol  12\n2      ev   7",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "Two columns are enough: 0 and 0 means cng.",
+     "out": "   ev  petrol\n0   0       0\n1   0       1\n2   1       0\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 3×2",
+       "v": "     fuel  km\n0     cng  40\n1  petrol  12\n2      ev   7",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "\"petrol\" isn't a number, and 1, 2, 3 would claim an order that doesn't exist. So every kind gets its own yes/no column.",
+    "interview": "With all columns plus an intercept, one column can be worked out from the others: the dummy trap, bad for plain linear regression. Drop one there. Trees and regularised models don't mind."
+   },
+   "takeaway": "get_dummies makes one 0/1 column per category; drop_first removes the redundant one.",
+   "interview": {
+    "q": "What is the dummy variable trap?",
+    "a": "The dummies of one category always add up to 1, the same as the intercept, so the columns are perfectly collinear. Drop one, or use regularisation."
+   }
+  },
+  {
+   "title": "Train and test don't match",
+   "code": "train = pd.DataFrame({\"fuel\": [\"cng\", \"petrol\", \"ev\"]})\ntest = pd.DataFrame({\"fuel\": [\"petrol\", \"hydrogen\"]})\na = pd.get_dummies(train[\"fuel\"], dtype=int)\nb = pd.get_dummies(test[\"fuel\"], dtype=int)\nprint(a.columns.tolist(), b.columns.tolist())\nprint(b.reindex(columns=a.columns, fill_value=0))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Other categories, other columns: the model would fail or be wrong.",
+     "out": "['cng', 'ev', 'petrol'] ['hydrogen', 'petrol']\n",
+     "vars": [
+      {
+       "n": "train",
+       "t": "DataFrame 3×1",
+       "v": "     fuel\n0     cng\n1  petrol\n2      ev",
+       "ch": true
+      },
+      {
+       "n": "test",
+       "t": "DataFrame 2×1",
+       "v": "       fuel\n0    petrol\n1  hydrogen",
+       "ch": true
+      },
+      {
+       "n": "a",
+       "t": "DataFrame 3×3",
+       "v": "   cng  ev  petrol\n0    1   0       0\n1    0   0       1\n2    0   1       0",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "DataFrame 2×2",
+       "v": "   hydrogen  petrol\n0         0       1\n1         1       0",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "Force the training columns. The unknown fuel becomes all zeros.",
+     "out": "   cng  ev  petrol\n0    0   0       1\n1    0   0       0\n",
+     "vars": [
+      {
+       "n": "train",
+       "t": "DataFrame 3×1",
+       "v": "     fuel\n0     cng\n1  petrol\n2      ev",
+       "ch": false
+      },
+      {
+       "n": "test",
+       "t": "DataFrame 2×1",
+       "v": "       fuel\n0    petrol\n1  hydrogen",
+       "ch": false
+      },
+      {
+       "n": "a",
+       "t": "DataFrame 3×3",
+       "v": "   cng  ev  petrol\n0    1   0       0\n1    0   0       1\n2    0   1       0",
+       "ch": false
+      },
+      {
+       "n": "b",
+       "t": "DataFrame 2×2",
+       "v": "   hydrogen  petrol\n0         0       1\n1         1       0",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The test data has a new fuel and lacks two others. `reindex` puts the columns in the same order as in training and fills the rest with 0.",
+    "interview": "In a real pipeline use scikit-learn's `OneHotEncoder(handle_unknown=\"ignore\")`: it remembers the training categories and is saved with the model. get_dummies remembers nothing."
+   },
+   "takeaway": "Reindex test dummies to the training columns, or use OneHotEncoder.",
+   "interview": {
+    "q": "Why prefer OneHotEncoder over get_dummies in production?",
+    "a": "It learns the categories during fit and applies the same columns later, handles unknown values, and is stored in the pipeline. get_dummies builds its columns from whatever data it sees."
+   }
+  },
+  {
+   "title": "Several answers in one cell",
+   "code": "films = pd.DataFrame({\"title\": [\"Rang\", \"Safar\"],\n                      \"genres\": [\"drama|music\", \"drama\"]})\nflags = films[\"genres\"].str.get_dummies(\"|\")\nprint(films.join(flags))\nprint(flags.sum().to_dict())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Text with several labels becomes several flags.",
+     "out": "   title       genres  drama  music\n0   Rang  drama|music      1      1\n1  Safar        drama      1      0\n{'drama': 2, 'music': 1}\n",
+     "vars": [
+      {
+       "n": "films",
+       "t": "DataFrame 2×2",
+       "v": "   title       genres\n0   Rang  drama|music\n1  Safar        drama",
+       "ch": true
+      },
+      {
+       "n": "flags",
+       "t": "DataFrame 2×2",
+       "v": "   drama  music\n0      1      1\n1      1      0",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A film can be drama and music at once. `str.get_dummies` splits the text and sets a 1 for each label it finds.",
+    "interview": "That's multi-hot encoding; scikit-learn calls it MultiLabelBinarizer. With thousands of rare labels, keep the frequent ones and group the rest as \"other\", or use embeddings."
+   },
+   "takeaway": "Series.str.get_dummies(\"|\") turns \"a|b\" into one flag column per label.",
+   "interview": {
+    "q": "How do you encode a column with several tags per row?",
+    "a": "Multi-hot: str.get_dummies with the separator, or MultiLabelBinarizer. Limit it to frequent tags, or use embeddings if there are many."
+   }
+  }
+ ],
+ "kind": "code"
+}

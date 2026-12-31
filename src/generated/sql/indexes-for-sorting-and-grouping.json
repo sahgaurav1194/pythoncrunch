@@ -1,0 +1,355 @@
+{
+ "slug": "indexes-for-sorting-and-grouping",
+ "part": 11,
+ "order": 6,
+ "title": "Indexes that sort for you",
+ "summary": "An index is already in order. If that order is the one you ask for, the database can skip the sort and stop as soon as it has enough rows.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Without help: sort everything first",
+   "sql": "EXPLAIN QUERY PLAN\nSELECT id, day FROM orders\nWHERE shop = 1\nORDER BY day DESC\nLIMIT 2;",
+   "explain": {
+    "beginner": "To find the two latest orders, the database collects all orders of the shop, sorts them, and throws all but two away. TEMP B-TREE in the plan is that sort.",
+    "interview": "A sort must see its whole input before it can return the first row. With LIMIT 2 on a million rows, almost all the work is for nothing. If it doesn't fit in memory, it spills to disk."
+   },
+   "takeaway": "\"USE TEMP B-TREE FOR ORDER BY\" (or \"Sort\") means the rows are sorted at query time.",
+   "interview": {
+    "q": "Why can ORDER BY … LIMIT 10 be slow on a big table?",
+    "a": "Without a matching index the engine reads and sorts all candidate rows before it returns ten. An index in the right order lets it stop after ten."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN orders"
+       ],
+       [
+        "USE TEMP B-TREE FOR ORDER BY"
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "shop",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         "2026-11-03",
+         90
+        ],
+        [
+         2,
+         2,
+         "2026-11-01",
+         40
+        ],
+        [
+         3,
+         1,
+         "2026-11-01",
+         75
+        ],
+        [
+         4,
+         1,
+         "2026-11-09",
+         60
+        ],
+        [
+         5,
+         2,
+         "2026-11-05",
+         20
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "With the right index: just read and stop",
+   "sql": "CREATE INDEX idx_shop_day ON orders(shop, day);\nEXPLAIN QUERY PLAN\nSELECT id, day FROM orders\nWHERE shop = 1\nORDER BY day DESC\nLIMIT 2;",
+   "explain": {
+    "beginner": "The sort is gone. Inside shop 1 the days are already in order, so the database goes to the end, reads two entries backwards and stops.",
+    "interview": "Filter column first, sort column second. The time no longer depends on how many orders the shop has. Mixed directions, such as `ORDER BY a ASC, b DESC`, need the same mix in the index."
+   },
+   "takeaway": "Index (filter, sort column): the rows come out in order and LIMIT can stop early.",
+   "interview": {
+    "q": "Which index suits WHERE shop = ? ORDER BY day DESC LIMIT 10?",
+    "a": "(shop, day). A B-tree can be read backwards, so DESC needs no extra index. The engine reads ten entries and stops."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "shop",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         "2026-11-03",
+         90
+        ],
+        [
+         2,
+         2,
+         "2026-11-01",
+         40
+        ],
+        [
+         3,
+         1,
+         "2026-11-01",
+         75
+        ],
+        [
+         4,
+         1,
+         "2026-11-09",
+         60
+        ],
+        [
+         5,
+         2,
+         "2026-11-05",
+         20
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH orders USING COVERING INDEX idx_shop_day (shop=?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "shop",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         "2026-11-03",
+         90
+        ],
+        [
+         2,
+         2,
+         "2026-11-01",
+         40
+        ],
+        [
+         3,
+         1,
+         "2026-11-01",
+         75
+        ],
+        [
+         4,
+         1,
+         "2026-11-09",
+         60
+        ],
+        [
+         5,
+         2,
+         "2026-11-05",
+         20
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "GROUP BY profits too",
+   "sql": "CREATE INDEX idx_shop_amount ON orders(shop, amount);\nEXPLAIN QUERY PLAN\nSELECT shop, SUM(amount)\nFROM orders\nGROUP BY shop;",
+   "explain": {
+    "beginner": "In the index, all entries of one shop are next to each other. The database adds them up as it walks, and starts a new sum when the shop changes. No sorting, no temporary table.",
+    "interview": "That's a sort/group aggregate: little memory, and results flow out one by one. The alternative is a hash aggregate, which keeps one bucket per group in memory and needs no order."
+   },
+   "takeaway": "An index on the grouping column lets GROUP BY work in one pass without a sort.",
+   "interview": {
+    "q": "Hash aggregate vs sort (group) aggregate?",
+    "a": "Hash builds a table of groups in memory, for any input order. Sort aggregate needs input ordered by the key, for example from an index, uses little memory and can return groups as it goes."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "shop",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         "2026-11-03",
+         90
+        ],
+        [
+         2,
+         2,
+         "2026-11-01",
+         40
+        ],
+        [
+         3,
+         1,
+         "2026-11-01",
+         75
+        ],
+        [
+         4,
+         1,
+         "2026-11-09",
+         60
+        ],
+        [
+         5,
+         2,
+         "2026-11-05",
+         20
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN orders USING COVERING INDEX idx_shop_amount"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "shop",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         "2026-11-03",
+         90
+        ],
+        [
+         2,
+         2,
+         "2026-11-01",
+         40
+        ],
+        [
+         3,
+         1,
+         "2026-11-01",
+         75
+        ],
+        [
+         4,
+         1,
+         "2026-11-09",
+         60
+        ],
+        [
+         5,
+         2,
+         "2026-11-05",
+         20
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

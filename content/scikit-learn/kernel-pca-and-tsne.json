@@ -1,0 +1,80 @@
+{
+ "slug": "kernel-pca-and-tsne",
+ "part": 6,
+ "order": 3,
+ "title": "Unfolding data: kernel PCA and t-SNE",
+ "summary": "Some patterns lie on a curve that no straight projection can flatten. Two tools unfold them, each with its own trap.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A ring inside a ring",
+   "code": "lin = PCA(2).fit_transform(X)\nprint(\"after PCA:\", LogisticRegression().fit(lin, y).score(lin, y))\nrbf = KernelPCA(2, kernel=\"rbf\", gamma=10).fit_transform(X)\nafter = LogisticRegression().fit(rbf, y).score(rbf, y)\nprint(\"after kernel PCA:\", after)\nprint(\"inner\", rbf[y == 1, 0].mean().round(2),\n      \"outer\", rbf[y == 0, 0].mean().round(2))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "PCA only turns the picture. A ring stays a ring."
+    },
+    {
+     "to": 7,
+     "say": "After the kernel, one straight cut separates the rings."
+    }
+   ],
+   "explain": {
+    "beginner": "You can't separate a coin and the ring around it with a ruler on the table. Lift the coin up, and it's easy. The kernel does the lifting.",
+    "interview": "Kernel PCA runs PCA in a space given only by similarities. gamma decides how far a point's influence reaches: too small and it's like plain PCA, too large and every point is alone. It stores an n × n matrix."
+   },
+   "takeaway": "Kernel PCA does PCA in a curved space given by a similarity function.",
+   "interview": {
+    "q": "When does kernel PCA help where PCA fails?",
+    "a": "When the classes or the structure lie on curved shapes, such as rings or spirals, that no linear projection can flatten."
+   }
+  },
+  {
+   "title": "t-SNE: neighbours stay neighbours",
+   "code": "from sklearn.manifold import TSNE\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.model_selection import cross_val_score\nD, digit = load_digits(return_X_y=True)\nD, digit = D[:600], digit[:600]\nprint(\"each picture:\", D.shape[1], \"pixels\")\nfor name, m in ((\"PCA\", PCA(2)), (\"t-SNE\", TSNE(2, random_state=0))):\n    flat = m.fit_transform(D)\n    near = cross_val_score(KNeighborsClassifier(5), flat, digit, cv=5)\n    print(name, \"neighbours of the same digit:\", near.mean().round(2))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Handwritten digits, 8 × 8 pixels each."
+    },
+    {
+     "to": 10,
+     "say": "In t-SNE's flat map, equal digits lie together."
+    }
+   ],
+   "explain": {
+    "beginner": "t-SNE draws a map: pictures that look alike end up next to each other. Here the ten digits become separate islands.",
+    "interview": "It matches neighbour probabilities in the high and the low space. The heavy-tailed t distribution leaves room between groups. The check here is only a way to describe the picture, not a model."
+   },
+   "takeaway": "t-SNE keeps close neighbours together. Use it to look, not to train.",
+   "interview": {
+    "q": "What does t-SNE optimise?",
+    "a": "It minimises the KL divergence between neighbour similarities in the original space and in the map, so local neighbourhoods are kept while global distances aren't."
+   }
+  },
+  {
+   "title": "Three traps of the pretty map",
+   "code": "from sklearn.manifold import TSNE\nprint(\"can place new points:\", hasattr(TSNE(), \"transform\"))\nprint(\"PCA can:\", hasattr(PCA(), \"transform\"))\nnoise = np.random.default_rng(0).normal(size=(300, 20))\nfor perp in (5, 50):\n    m = TSNE(2, perplexity=perp, random_state=0).fit_transform(noise)\n    print(\"perplexity\", perp, \"width of map:\", np.ptp(m[:, 0]).round())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "t-SNE has no transform: a new point needs a completely new map."
+    },
+    {
+     "to": 7,
+     "say": "Same noise, two very different maps. The sizes mean nothing."
+    }
+   ],
+   "explain": {
+    "beginner": "The distance between two islands and their size say almost nothing. Even pure noise can look like little groups.",
+    "interview": "Try several perplexity values (5 to 50) and seeds, and only believe what stays. Reduce to about 50 dimensions with PCA first. UMAP is faster and can place new points, but the same caution applies."
+   },
+   "takeaway": "In a t-SNE map, don't read distances between groups, group sizes or density.",
+   "interview": {
+    "q": "Can you use t-SNE features as model input?",
+    "a": "It's a bad idea: there's no transform for new data, results change with seed and perplexity, and global structure is lost. Use PCA or a learned embedding instead."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.datasets import make_circles, load_digits\nfrom sklearn.decomposition import PCA, KernelPCA\nfrom sklearn.linear_model import LogisticRegression\nX, y = make_circles(300, factor=0.3, noise=0.05, random_state=0)\n"
+}

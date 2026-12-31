@@ -1,0 +1,337 @@
+{
+ "slug": "tables-with-embeddings",
+ "part": 5,
+ "order": 12,
+ "title": "Neural networks for tables",
+ "summary": "Tables mix numbers and categories. Give each category a small learned vector and join it with the numbers.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A small vector per category",
+   "code": "emb = nn.Embedding(num_embeddings=12, embedding_dim=2)\nprint(\"cities:\", city[:3].tolist())\nprint(emb(city[:3]).detach().numpy().round(2))\nonehot = nn.functional.one_hot(city[:3], 12).float()\nprint(torch.allclose(onehot @ emb.weight, emb(city[:3])))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Each city number fetches its own row of two numbers.",
+     "out": "cities: [8, 3, 5]\n[[ 0.93  1.26]\n [-0.32 -2.12]\n [ 1.44  0.27]]\n",
+     "vars": [
+      {
+       "n": "city",
+       "t": "Tensor int64 [1500]",
+       "v": "[8, 3, 5, 0, 7, 3, …]",
+       "ch": true
+      },
+      {
+       "n": "size",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[0.9033, 0.1092, 0.6721, 0.3117, 0.2896, 0.3957, …]",
+       "ch": true
+      },
+      {
+       "n": "level",
+       "t": "Tensor float32 [12]",
+       "v": "[1., 5., 3., 1., 5., 3., 1., 5., 3., 1., 5., 3.]",
+       "ch": true
+      },
+      {
+       "n": "rent",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[4.307, 0.5291, 3.544, 0.6179, 3.885, 0.9077, …]",
+       "ch": true
+      },
+      {
+       "n": "emb",
+       "t": "Embedding · 24 params",
+       "v": "Embedding(12, 2)",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5
+     ],
+     "say": "Same as one-hot times a matrix, only without the big zeros.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "city",
+       "t": "Tensor int64 [1500]",
+       "v": "[8, 3, 5, 0, 7, 3, …]",
+       "ch": false
+      },
+      {
+       "n": "size",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[0.9033, 0.1092, 0.6721, 0.3117, 0.2896, 0.3957, …]",
+       "ch": false
+      },
+      {
+       "n": "level",
+       "t": "Tensor float32 [12]",
+       "v": "[1., 5., 3., 1., 5., 3., 1., 5., 3., 1., 5., 3.]",
+       "ch": false
+      },
+      {
+       "n": "rent",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[4.307, 0.5291, 3.544, 0.6179, 3.885, 0.9077, …]",
+       "ch": false
+      },
+      {
+       "n": "emb",
+       "t": "Embedding · 24 params",
+       "v": "Embedding(12, 2)",
+       "ch": false
+      },
+      {
+       "n": "onehot",
+       "t": "Tensor float32 [3, 12]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "City number 7 isn't \"more\" than city number 3. So each city gets a small profile that the network fills in itself.",
+    "interview": "An embedding is a lookup table with learned rows. Rule of thumb for the size: about min(50, half the number of categories). Keep one row for \"unknown\", because new categories will come."
+   },
+   "takeaway": "nn.Embedding: one learned row per category. Never feed the raw number in.",
+   "interview": {
+    "q": "Why use embeddings instead of one-hot for a column with 10,000 categories?",
+    "a": "They're dense and small, train faster, and place similar categories close together. One-hot treats all categories as equally different and needs 10,000 inputs."
+   }
+  },
+  {
+   "title": "Join them with the numbers",
+   "code": "class Net(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.emb = nn.Embedding(12, 2)\n        self.mlp = nn.Sequential(nn.Linear(3, 32), nn.ReLU(),\n                                 nn.Linear(32, 1))\n    def forward(self, city, nums):\n        return self.mlp(torch.cat([self.emb(city), nums], dim=1))\nnet = Net()\nprint(net(city[:4], size[:4]).shape)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Two numbers for the city, one for the size: three inputs.",
+     "out": "torch.Size([4, 1])\n",
+     "vars": [
+      {
+       "n": "city",
+       "t": "Tensor int64 [1500]",
+       "v": "[8, 3, 5, 0, 7, 3, …]",
+       "ch": true
+      },
+      {
+       "n": "size",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[0.9033, 0.1092, 0.6721, 0.3117, 0.2896, 0.3957, …]",
+       "ch": true
+      },
+      {
+       "n": "level",
+       "t": "Tensor float32 [12]",
+       "v": "[1., 5., 3., 1., 5., 3., 1., 5., 3., 1., 5., 3.]",
+       "ch": true
+      },
+      {
+       "n": "rent",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[4.307, 0.5291, 3.544, 0.6179, 3.885, 0.9077, …]",
+       "ch": true
+      },
+      {
+       "n": "net",
+       "t": "Net · 185 params",
+       "v": "Net( (emb): Embedding(12, 2) (mlp): Sequential( (0): Linear(in_features=3, out_features=32, bias=True) (1): ReLU() (2):…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The profile of the city and the size of the flat are laid side by side. After that it's a normal network.",
+    "interview": "Scale the numeric columns with the statistics of the training part. With several category columns, use an `nn.ModuleList` of embeddings."
+   },
+   "takeaway": "Tabular net: embeddings for categories, scaled numbers, joined, then an MLP.",
+   "interview": {
+    "q": "How do you combine categorical and numeric features in a network?",
+    "a": "Look up an embedding per categorical column, scale the numeric columns, concatenate all and pass the result to an MLP."
+   }
+  },
+  {
+   "title": "What did it learn about the cities?",
+   "code": "opt = torch.optim.Adam(net.parameters(), lr=0.01)\nfor step in range(400):\n    loss = nn.functional.mse_loss(net(city[:1200], size[:1200]),\n                                  rent[:1200])\n    opt.zero_grad(); loss.backward(); opt.step()\nmiss = net(city[1200:], size[1200:]) - rent[1200:]\nprint(\"error on new flats:\", round((miss ** 2).mean().item(), 3))\nd = torch.cdist(net.emb.weight, net.emb.weight).detach()\nfor c in range(3):\n    print(\"city\", c, \"nearest:\", d[c].argsort()[1:4].tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "The noise alone is worth 0.01, so that's close to the best possible.",
+     "out": "error on new flats: 0.01\n",
+     "vars": [
+      {
+       "n": "city",
+       "t": "Tensor int64 [1500]",
+       "v": "[8, 3, 5, 0, 7, 3, …]",
+       "ch": true
+      },
+      {
+       "n": "size",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[0.9033, 0.1092, 0.6721, 0.3117, 0.2896, 0.3957, …]",
+       "ch": true
+      },
+      {
+       "n": "level",
+       "t": "Tensor float32 [12]",
+       "v": "[1., 5., 3., 1., 5., 3., 1., 5., 3., 1., 5., 3.]",
+       "ch": true
+      },
+      {
+       "n": "rent",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[4.307, 0.5291, 3.544, 0.6179, 3.885, 0.9077, …]",
+       "ch": true
+      },
+      {
+       "n": "net",
+       "t": "Net · 185 params",
+       "v": "Net( (emb): Embedding(12, 2) (mlp): Sequential( (0): Linear(in_features=3, out_features=32, bias=True) (1): ReLU() (2):…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "399",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.01009",
+       "ch": true
+      },
+      {
+       "n": "miss",
+       "t": "Tensor float32 [300, 1] grad",
+       "v": "[0.2684, -0.03177, -0.06782, 0.08065, 0.1345, -0.09039, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10
+     ],
+     "say": "Nobody told it which cities are equally expensive.",
+     "out": "city 0 nearest: [9, 6, 3]\ncity 1 nearest: [7, 10, 4]\ncity 2 nearest: [8, 11, 5]\n",
+     "vars": [
+      {
+       "n": "city",
+       "t": "Tensor int64 [1500]",
+       "v": "[8, 3, 5, 0, 7, 3, …]",
+       "ch": false
+      },
+      {
+       "n": "size",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[0.9033, 0.1092, 0.6721, 0.3117, 0.2896, 0.3957, …]",
+       "ch": false
+      },
+      {
+       "n": "level",
+       "t": "Tensor float32 [12]",
+       "v": "[1., 5., 3., 1., 5., 3., 1., 5., 3., 1., 5., 3.]",
+       "ch": false
+      },
+      {
+       "n": "rent",
+       "t": "Tensor float32 [1500, 1]",
+       "v": "[4.307, 0.5291, 3.544, 0.6179, 3.885, 0.9077, …]",
+       "ch": false
+      },
+      {
+       "n": "net",
+       "t": "Net · 185 params",
+       "v": "Net( (emb): Embedding(12, 2) (mlp): Sequential( (0): Linear(in_features=3, out_features=32, bias=True) (1): ReLU() (2):…",
+       "ch": false
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": false
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "399",
+       "ch": false
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.01009",
+       "ch": false
+      },
+      {
+       "n": "miss",
+       "t": "Tensor float32 [300, 1] grad",
+       "v": "[0.2684, -0.03177, -0.06782, 0.08065, 0.1345, -0.09039, …]",
+       "ch": false
+      },
+      {
+       "n": "d",
+       "t": "Tensor float32 [12, 12]",
+       "v": "[0., 1.313, 0.5235, 0.02147, 1.324, 0.5151, …]",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "int",
+       "v": "2",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Cities 0, 3, 6 and 9 are equally dear, and the network has put them side by side. It found that out from the rents alone.",
+    "interview": "The vectors start close to zero here, so that chance doesn't scatter them. Learned vectors can be reused in other models. Be honest though: on medium-sized tables, gradient-boosted trees are usually as good or better and need less tuning. Networks pay off with many categories, very much data, or text and images in the same model."
+   },
+   "takeaway": "Try boosted trees first on tables. Networks shine with many categories or mixed data.",
+   "interview": {
+    "q": "Neural net or gradient boosting for tabular data?",
+    "a": "Start with gradient boosting: strong, quick and robust. Consider a network for high-cardinality categories, very large data, multimodal inputs or when you need embeddings."
+   }
+  }
+ ],
+ "kind": "code"
+}

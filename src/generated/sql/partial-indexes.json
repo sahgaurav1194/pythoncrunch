@@ -1,0 +1,384 @@
+{
+ "slug": "partial-indexes",
+ "part": 11,
+ "order": 4,
+ "title": "Index only the rows you search",
+ "summary": "Most lookups go to a small part of a table: open tickets, unpaid bills. A partial index holds just those rows, and can even enforce a rule on them.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "An index with a WHERE",
+   "sql": "CREATE INDEX idx_open ON tickets(owner)\nWHERE status = 'open';\nEXPLAIN QUERY PLAN\nSELECT id FROM tickets\nWHERE owner = 'Asha' AND status = 'open';",
+   "explain": {
+    "beginner": "Closed tickets pile up for years, and nobody searches them. This index holds only the open ones, so it stays small however large the table grows.",
+    "interview": "Smaller index, cheaper writes: closing a ticket removes its entry. Available in Postgres, SQLite and SQL Server (\"filtered index\"). MySQL has none."
+   },
+   "takeaway": "CREATE INDEX … WHERE condition indexes only the rows that matter.",
+   "interview": {
+    "q": "When is a partial index a good idea?",
+    "a": "When queries keep asking for a small, fixed part of a large table, such as unprocessed jobs or rows that aren't deleted. It's smaller, stays in memory and costs less on writes."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "tickets",
+       "cols": [
+        "id",
+        "owner",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "done"
+        ],
+        [
+         2,
+         "Ravi",
+         "done"
+        ],
+        [
+         3,
+         "Asha",
+         "open"
+        ],
+        [
+         4,
+         "Meena",
+         "done"
+        ],
+        [
+         5,
+         "Ravi",
+         "done"
+        ],
+        [
+         6,
+         "Kiran",
+         "open"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH tickets USING COVERING INDEX idx_open (owner=?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "tickets",
+       "cols": [
+        "id",
+        "owner",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "done"
+        ],
+        [
+         2,
+         "Ravi",
+         "done"
+        ],
+        [
+         3,
+         "Asha",
+         "open"
+        ],
+        [
+         4,
+         "Meena",
+         "done"
+        ],
+        [
+         5,
+         "Ravi",
+         "done"
+        ],
+        [
+         6,
+         "Kiran",
+         "open"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "The query has to say it too",
+   "sql": "CREATE INDEX idx_open ON tickets(owner)\nWHERE status = 'open';\nEXPLAIN QUERY PLAN\nSELECT id FROM tickets\nWHERE owner = 'Asha';",
+   "explain": {
+    "beginner": "This query asks for all of Asha's tickets. The small index doesn't know the closed ones, so using it would give a wrong answer. The database reads the table.",
+    "interview": "The optimizer must be able to prove that the query's condition implies the index's condition. A bound parameter (`status = ?`) often prevents that proof, because the value isn't known at planning time."
+   },
+   "takeaway": "A partial index is used only if the query repeats its condition.",
+   "interview": {
+    "q": "A partial index WHERE status = 'open' is ignored by WHERE status = ?. Why?",
+    "a": "At planning time the parameter's value is unknown, so the database can't prove that only open rows are wanted. Write the constant in the query."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "tickets",
+       "cols": [
+        "id",
+        "owner",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "done"
+        ],
+        [
+         2,
+         "Ravi",
+         "done"
+        ],
+        [
+         3,
+         "Asha",
+         "open"
+        ],
+        [
+         4,
+         "Meena",
+         "done"
+        ],
+        [
+         5,
+         "Ravi",
+         "done"
+        ],
+        [
+         6,
+         "Kiran",
+         "open"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN tickets"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "tickets",
+       "cols": [
+        "id",
+        "owner",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "done"
+        ],
+        [
+         2,
+         "Ravi",
+         "done"
+        ],
+        [
+         3,
+         "Asha",
+         "open"
+        ],
+        [
+         4,
+         "Meena",
+         "done"
+        ],
+        [
+         5,
+         "Ravi",
+         "done"
+        ],
+        [
+         6,
+         "Kiran",
+         "open"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "A rule for some rows only",
+   "sql": "CREATE UNIQUE INDEX one_open ON tickets(owner)\nWHERE status = 'open';\nINSERT INTO tickets VALUES (7, 'Asha', 'open');",
+   "explain": {
+    "beginner": "The rule: each person may have many closed tickets, but only one open. The unique index covers only open ones, so the second open ticket is refused.",
+    "interview": "This also gives \"one active subscription per user\" and \"unique email among users who aren't deleted\". The database enforces it even when two requests come at the same moment, which a check in the application doesn't."
+   },
+   "takeaway": "A UNIQUE partial index enforces \"at most one active row per person\".",
+   "interview": {
+    "q": "How do you enforce one active subscription per user?",
+    "a": "A unique partial index on user_id WHERE status = 'active'. It's safe against races, unlike checking first in application code."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "tickets",
+       "cols": [
+        "id",
+        "owner",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "done"
+        ],
+        [
+         2,
+         "Ravi",
+         "done"
+        ],
+        [
+         3,
+         "Asha",
+         "open"
+        ],
+        [
+         4,
+         "Meena",
+         "done"
+        ],
+        [
+         5,
+         "Ravi",
+         "done"
+        ],
+        [
+         6,
+         "Kiran",
+         "open"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      3
+     ],
+     "result": null,
+     "error": "UNIQUE constraint failed: tickets.owner",
+     "tables": [
+      {
+       "name": "tickets",
+       "cols": [
+        "id",
+        "owner",
+        "status"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "done"
+        ],
+        [
+         2,
+         "Ravi",
+         "done"
+        ],
+        [
+         3,
+         "Asha",
+         "open"
+        ],
+        [
+         4,
+         "Meena",
+         "done"
+        ],
+        [
+         5,
+         "Ravi",
+         "done"
+        ],
+        [
+         6,
+         "Kiran",
+         "open"
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

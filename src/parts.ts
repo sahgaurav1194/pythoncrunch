@@ -12,4 +12,6 @@ export const PARTS: Record<number, string> = {
   9: 'Data structures and complexity',
   10: 'Idioms and interview patterns',
   11: 'Standard library in practice',
+  12: 'Objects that feel built in',
+  13: 'Fluent Python in depth',
 };

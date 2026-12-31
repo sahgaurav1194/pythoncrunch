@@ -1,0 +1,333 @@
+{
+ "slug": "ask-the-database-about-itself",
+ "part": 10,
+ "order": 12,
+ "title": "Ask the database about itself",
+ "summary": "The database keeps tables about your tables. Query them to list columns, find missing keys, or let SQL write SQL for you.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "List the tables",
+   "sql": "SELECT type, name\nFROM sqlite_master\nWHERE name NOT LIKE 'sqlite_%'\nORDER BY type DESC, name;",
+   "explain": {
+    "beginner": "`sqlite_master` is a table that describes the other tables and indexes. You can filter and sort it like anything else.",
+    "interview": "Postgres, MySQL, SQL Server and Snowflake offer the standard `information_schema.tables` and `.columns`. Postgres adds `pg_catalog` with sizes and index use."
+   },
+   "takeaway": "The system catalog is queryable: information_schema, or sqlite_master in SQLite.",
+   "interview": {
+    "q": "How do you list all tables with a certain column?",
+    "a": "SELECT table_name FROM information_schema.columns WHERE column_name = 'customer_id'. Works in most databases; SQLite uses pragma functions."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "type",
+       "name"
+      ],
+      "rows": [
+       [
+        "table",
+        "customers"
+       ],
+       [
+        "table",
+        "orders"
+       ],
+       [
+        "table",
+        "tmp_import"
+       ],
+       [
+        "index",
+        "idx_orders_customer"
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         250
+        ],
+        [
+         2,
+         1,
+         90
+        ],
+        [
+         3,
+         2,
+         400
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "List the columns",
+   "sql": "SELECT m.name AS table_name, c.name AS column_name, c.type,\n       c.\"notnull\" AS required, c.pk\nFROM sqlite_master m\nJOIN pragma_table_info(m.name) c\nWHERE m.type = 'table'\nORDER BY m.name, c.cid;",
+   "explain": {
+    "beginner": "Now one row per column: its type, whether it's required, and whether it's part of the key. That's a data dictionary, made in seconds and never out of date.",
+    "interview": "Use it for checks in CI: every table has a primary key, every `_id` column has an index, no column name contains a space. `tmp_import` clearly has no key."
+   },
+   "takeaway": "Query the column catalog to write documentation and to check naming rules.",
+   "interview": {
+    "q": "How would you find tables without a primary key?",
+    "a": "Left join information_schema.tables to table_constraints with constraint_type = 'PRIMARY KEY' and keep the rows without a match."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "result": {
+      "cols": [
+       "table_name",
+       "column_name",
+       "type",
+       "required",
+       "pk"
+      ],
+      "rows": [
+       [
+        "customers",
+        "id",
+        "INTEGER",
+        0,
+        1
+       ],
+       [
+        "customers",
+        "name",
+        "TEXT",
+        1,
+        0
+       ],
+       [
+        "customers",
+        "city",
+        "TEXT",
+        0,
+        0
+       ],
+       [
+        "orders",
+        "id",
+        "INTEGER",
+        0,
+        1
+       ],
+       [
+        "orders",
+        "customer_id",
+        "INTEGER",
+        0,
+        0
+       ],
+       [
+        "orders",
+        "amount",
+        "INTEGER",
+        0,
+        0
+       ],
+       [
+        "tmp_import",
+        "raw",
+        "TEXT",
+        0,
+        0
+       ]
+      ],
+      "total": 7
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         250
+        ],
+        [
+         2,
+         1,
+         90
+        ],
+        [
+         3,
+         2,
+         400
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "SQL that writes SQL",
+   "sql": "SELECT 'SELECT ''' || name || ''' AS t, COUNT(*) AS n FROM '\n       || name || ';' AS run_this\nFROM sqlite_master\nWHERE type = 'table'\nORDER BY name;",
+   "explain": {
+    "beginner": "The query builds one line of SQL for each table. Copy the lines, run them, and you have the row count of every table without typing the names.",
+    "interview": "Handy for grants, drops and checks across hundreds of tables. When a program does it, quote names with the database's own function (quote_ident, QUOTENAME) and never paste user input in."
+   },
+   "takeaway": "Generate repetitive SQL from the catalog instead of typing it.",
+   "interview": {
+    "q": "What is dynamic SQL and what is the risk?",
+    "a": "SQL text built at run time and then executed. The risk is injection and broken quoting. Pass values as parameters, and quote identifiers with a built-in function after checking them against a list."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "run_this"
+      ],
+      "rows": [
+       [
+        "SELECT 'customers' AS t, COUNT(*) AS n FROM customers;"
+       ],
+       [
+        "SELECT 'orders' AS t, COUNT(*) AS n FROM orders;"
+       ],
+       [
+        "SELECT 'tmp_import' AS t, COUNT(*) AS n FROM tmp_import;"
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         1,
+         250
+        ],
+        [
+         2,
+         1,
+         90
+        ],
+        [
+         3,
+         2,
+         400
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

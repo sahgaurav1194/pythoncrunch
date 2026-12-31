@@ -1,0 +1,397 @@
+{
+ "slug": "how-joins-really-run",
+ "part": 11,
+ "order": 7,
+ "title": "Nested loop, hash join, merge join",
+ "summary": "You write JOIN, and the database picks one of three ways to do it. Knowing them tells you which index helps and which doesn't.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Nested loop: look up one by one",
+   "sql": "CREATE INDEX idx_cust ON orders(customer_id);\nEXPLAIN QUERY PLAN\nSELECT c.name, o.amount\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nWHERE c.city = 'Pune';",
+   "explain": {
+    "beginner": "Read the plan from top to bottom: go through the customers, and for each one from Pune look up the orders in the index. A loop inside a loop.",
+    "interview": "Great when the outer side gives few rows and the inner side has an index on the join column. Without that index, the inner table is read again for each outer row. An ORM that runs one query per customer does the same by hand: the N+1 problem."
+   },
+   "takeaway": "Nested loop: for each row on one side, look up matches on the other; index the join column.",
+   "interview": {
+    "q": "What is the N+1 query problem?",
+    "a": "The program loads N rows and then runs one more query for each. It's a nested loop over the network. Load everything with one join or an IN query."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         3,
+         "Meena",
+         "Pune"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         10,
+         1,
+         250
+        ],
+        [
+         11,
+         2,
+         90
+        ],
+        [
+         12,
+         1,
+         400
+        ],
+        [
+         13,
+         3,
+         60
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    },
+    {
+     "label": null,
+     "lines": [
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN c"
+       ],
+       [
+        "SEARCH o USING INDEX idx_cust (customer_id=?)"
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         3,
+         "Meena",
+         "Pune"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         10,
+         1,
+         250
+        ],
+        [
+         11,
+         2,
+         90
+        ],
+        [
+         12,
+         1,
+         400
+        ],
+        [
+         13,
+         3,
+         60
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Hash join: build once, probe many",
+   "sql": "WITH buckets AS (\n  SELECT id AS hash_key, name FROM customers WHERE city = 'Pune'\n)\nSELECT o.id AS order_id, o.customer_id AS look_in_bucket,\n       COALESCE(b.name, '(no match)') AS found\nFROM orders o\nLEFT JOIN buckets b ON b.hash_key = o.customer_id\nORDER BY o.id;",
+   "explain": {
+    "beginner": "The database puts the smaller table in a hash table in memory, here the Pune customers. Then it reads the orders once and checks each against it. Nobody jumps around.",
+    "interview": "An index on the join column doesn't help here. An index on the filter (`city`) does, and so does selecting fewer columns, because the hash table gets smaller. Works only for equality joins. SQLite has no hash join; Postgres, Oracle and SQL Server use it all the time."
+   },
+   "takeaway": "Hash join: build a hash table from the small side, scan the big side once.",
+   "interview": {
+    "q": "Which index speeds up a hash join?",
+    "a": "Not one on the join key. Index the WHERE conditions of each table so that fewer rows are hashed and probed, and select fewer columns."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "result": {
+      "cols": [
+       "order_id",
+       "look_in_bucket",
+       "found"
+      ],
+      "rows": [
+       [
+        10,
+        1,
+        "Asha"
+       ],
+       [
+        11,
+        2,
+        "(no match)"
+       ],
+       [
+        12,
+        1,
+        "Asha"
+       ],
+       [
+        13,
+        3,
+        "Meena"
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         3,
+         "Meena",
+         "Pune"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         10,
+         1,
+         250
+        ],
+        [
+         11,
+         2,
+         90
+        ],
+        [
+         12,
+         1,
+         400
+        ],
+        [
+         13,
+         3,
+         60
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Merge join, and how to choose",
+   "sql": "SELECT 'nested loop' AS method, 'few rows outside, index inside' AS good_when,\n       'index the join column' AS tuning\nUNION ALL SELECT 'hash join', 'big tables, equality', 'index the filters, fewer columns'\nUNION ALL SELECT 'merge join', 'both sides already sorted', 'index both join columns';",
+   "hideSetup": true,
+   "explain": {
+    "beginner": "A merge join closes two sorted lists like a zip, walking down both at once. It's very fast if both are already in order, and sorting them just for this is expensive.",
+    "interview": "The optimizer chooses from its row estimates. If it expects 10 rows and gets 10 million, it may pick a nested loop that runs for hours. Then update the statistics before you rewrite the query."
+   },
+   "takeaway": "Nested loop for few rows, hash join for big equality joins, merge join for sorted inputs.",
+   "interview": {
+    "q": "A query that was fast became slow overnight, with the same SQL. What could have happened?",
+    "a": "The plan changed: data grew or statistics are stale, so the optimizer picked another join method. Compare estimated and actual rows, then refresh the statistics."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "method",
+       "good_when",
+       "tuning"
+      ],
+      "rows": [
+       [
+        "nested loop",
+        "few rows outside, index inside",
+        "index the join column"
+       ],
+       [
+        "hash join",
+        "big tables, equality",
+        "index the filters, fewer columns"
+       ],
+       [
+        "merge join",
+        "both sides already sorted",
+        "index both join columns"
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "customers",
+       "cols": [
+        "id",
+        "name",
+        "city"
+       ],
+       "rows": [
+        [
+         1,
+         "Asha",
+         "Pune"
+        ],
+        [
+         2,
+         "Ravi",
+         "Goa"
+        ],
+        [
+         3,
+         "Meena",
+         "Pune"
+        ]
+       ]
+      },
+      {
+       "name": "orders",
+       "cols": [
+        "id",
+        "customer_id",
+        "amount"
+       ],
+       "rows": [
+        [
+         10,
+         1,
+         250
+        ],
+        [
+         11,
+         2,
+         90
+        ],
+        [
+         12,
+         1,
+         400
+        ],
+        [
+         13,
+         3,
+         60
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

@@ -1,0 +1,76 @@
+{
+ "slug": "supervised-projection-lda",
+ "part": 6,
+ "order": 2,
+ "title": "Projection that knows the classes: LDA",
+ "summary": "PCA keeps the direction with the most spread, even if it mixes the classes. LDA looks for the direction that separates them.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "PCA picks the wrong direction",
+   "code": "pca = PCA(1).fit(X)\nprint(\"PCA direction:\", pca.components_[0].round(2))\nz = pca.transform(X)[:, 0]\nprint(\"class means:\", z[y == 0].mean().round(1),\n      z[y == 1].mean().round(1), \"spread:\", z.std().round(1))\nlda = LinearDiscriminantAnalysis(n_components=1).fit(X, y)\ns = lda.transform(X)[:, 0]\nprint(\"class means:\", s[y == 0].mean().round(1),\n      s[y == 1].mean().round(1), \"spread inside:\",\n      s[y == 0].std().round(1))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Along the longest direction the two classes lie on top of each other."
+    },
+    {
+     "to": 10,
+     "say": "LDA uses the labels and finds the short direction between them."
+    }
+   ],
+   "explain": {
+    "beginner": "Two long queues stand side by side. PCA looks along the queues and can't tell them apart. LDA looks across.",
+    "interview": "PCA is unsupervised: the largest variance needn't be the useful one. LDA maximises the distance between the class means relative to the spread within the classes."
+   },
+   "takeaway": "PCA: most spread. LDA: best separation of the classes.",
+   "interview": {
+    "q": "What's the difference between PCA and LDA?",
+    "a": "PCA ignores labels and keeps directions of largest variance. LDA uses labels and finds at most classes minus one directions that maximise between-class versus within-class scatter."
+   }
+  },
+  {
+   "title": "The formula behind it",
+   "code": "m0, m1 = X[y == 0].mean(axis=0), X[y == 1].mean(axis=0)\nS0 = np.cov(X[y == 0].T)\nS1 = np.cov(X[y == 1].T)\nwithin = S0 + S1\nprint(within.round(1))\nw = np.linalg.solve(within, m1 - m0)\nprint(\"direction:\", (w / np.linalg.norm(w)).round(2))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "How the points scatter inside the classes."
+    },
+    {
+     "to": 7,
+     "say": "The difference of the means, corrected for the scatter."
+    }
+   ],
+   "explain": {
+    "beginner": "Just joining the two centres would do if the clouds were round. They're stretched, so the formula turns the direction away from the long side.",
+    "interview": "With two classes: w = S_within⁻¹(m1 - m0). With more classes you take the top eigenvectors of S_within⁻¹ S_between. If there are more features than rows, S_within can't be inverted: use `shrinkage=\"auto\"` with solver \"lsqr\" or \"eigen\"."
+   },
+   "takeaway": "Two-class LDA: inverse within-class scatter times the difference of the means.",
+   "interview": {
+    "q": "Derive the LDA direction for two classes.",
+    "a": "Maximise (wᵀ(m1-m0))² / wᵀS_w w. Setting the derivative to zero gives w proportional to S_w⁻¹(m1-m0)."
+   }
+  },
+  {
+   "title": "As a step before the model",
+   "code": "from sklearn.datasets import load_wine\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.model_selection import cross_val_score\nA, t = load_wine(return_X_y=True)\nprint(A.shape, \"classes:\", len(set(t.tolist())))\nfor step in (PCA(2), LinearDiscriminantAnalysis(n_components=2)):\n    p = make_pipeline(StandardScaler(), step, KNeighborsClassifier(5))\n    acc = cross_val_score(p, A, t, cv=5).mean()\n    print(type(step).__name__, round(acc, 3))\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "13 features squeezed into two, once without and once with labels."
+    }
+   ],
+   "explain": {
+    "beginner": "Three wine types, 13 measurements. Squeezed into two numbers, LDA keeps more of what tells the wines apart.",
+    "interview": "LDA learns from y, so it must sit inside the pipeline: fitted before the split it leaks the labels. It also works as a classifier. It assumes roughly normal classes with equal covariance; QDA drops the last part."
+   },
+   "takeaway": "LDA gives at most classes minus one features, and belongs inside the pipeline.",
+   "interview": {
+    "q": "How many components can LDA produce for 3 classes and 50 features?",
+    "a": "At most two, the number of classes minus one, because the between-class scatter matrix has rank at most C - 1."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.decomposition import PCA\nfrom sklearn.discriminant_analysis import LinearDiscriminantAnalysis\nrng = np.random.default_rng(5)\nlong = rng.normal(0, 6, (200, 1)) * [1, 1]\nX = long + rng.normal(0, 0.7, (200, 2))\ny = np.repeat([0, 1], 100)\nX[y == 1] += [1.6, -1.6]\n"
+}

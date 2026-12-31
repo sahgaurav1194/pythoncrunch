@@ -1,0 +1,78 @@
+{
+ "slug": "write-text-letter-by-letter",
+ "part": 5,
+ "order": 8,
+ "title": "Writing text letter by letter",
+ "summary": "Train a small LSTM to guess the next letter, then let it write by itself. That's the same principle a chatbot uses.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Letters in, next letters out",
+   "code": "chars = sorted(set(text))\nto_id = {c: i for i, c in enumerate(chars)}\ndata = torch.tensor([to_id[c] for c in text])\nprint(len(chars), \"different characters:\", \"\".join(chars))\nT = 24\nstarts = torch.arange(0, len(data) - T - 1, 7)\nX = torch.stack([data[s:s + T] for s in starts])\nY = torch.stack([data[s + 1:s + T + 1] for s in starts])\nprint(\"in: \", \"\".join(chars[i] for i in X[0]))\nprint(\"out:\", \"\".join(chars[i] for i in Y[0]))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Every character gets a number."
+    },
+    {
+     "to": 10,
+     "say": "The answer is the same text, moved by one place."
+    }
+   ],
+   "explain": {
+    "beginner": "Nobody has to write answers by hand. The text itself says which letter comes next.",
+    "interview": "This is self-supervised learning. Each window of T characters gives T training examples at once. Language models do the same with tokens instead of letters."
+   },
+   "takeaway": "For next-token training the target is the input shifted by one.",
+   "interview": {
+    "q": "Where do the labels for training a language model come from?",
+    "a": "From the text itself: the target at each position is the next token. No human labelling is needed."
+   }
+  },
+  {
+   "title": "Train it",
+   "code": "class Writer(nn.Module):\n    def __init__(self, n, d=48):\n        super().__init__()\n        self.emb, self.out = nn.Embedding(n, 16), nn.Linear(d, n)\n        self.rnn = nn.LSTM(16, d, batch_first=True)\n    def forward(self, x, state=None):\n        h, state = self.rnn(self.emb(x), state)\n        return self.out(h), state\nmodel = Writer(len(chars))\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\nprint(\"untrained loss is about\", torch.tensor(len(chars)).log().item())\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Number to vector, vector through the memory, memory to a score per letter."
+    }
+   ],
+   "setup": "chars = sorted(set(text))\nto_id = {c: i for i, c in enumerate(chars)}\ndata = torch.tensor([to_id[c] for c in text])\nprint(len(chars), \"different characters:\", \"\".join(chars))\nT = 24\nstarts = torch.arange(0, len(data) - T - 1, 7)\nX = torch.stack([data[s:s + T] for s in starts])\nY = torch.stack([data[s + 1:s + T + 1] for s in starts])\nprint(\"in: \", \"\".join(chars[i] for i in X[0]))\nprint(\"out:\", \"\".join(chars[i] for i in Y[0]))\n",
+   "explain": {
+    "beginner": "Before training it knows nothing: every letter is equally likely. Its loss is then the logarithm of the number of letters.",
+    "interview": "That's a good sanity check: at the start, cross-entropy should be about ln(number of classes). If it's far higher, the initialisation or the labels are wrong."
+   },
+   "takeaway": "Untrained cross-entropy is about ln(number of classes). Check that first.",
+   "interview": {
+    "q": "What loss do you expect at step 0 of a 50,000-token language model?",
+    "a": "About ln(50,000) ≈ 10.8, because the untrained model spreads its probability evenly over all tokens."
+   }
+  },
+  {
+   "title": "Watch it learn, then let it write",
+   "setup": "chars = sorted(set(text))\nto_id = {c: i for i, c in enumerate(chars)}\ndata = torch.tensor([to_id[c] for c in text])\nstarts = torch.arange(0, len(data) - 25, 7)\nX = torch.stack([data[s:s + 24] for s in starts])\nY = torch.stack([data[s + 1:s + 25] for s in starts])\nclass Writer(nn.Module):\n    def __init__(self, n, d=48):\n        super().__init__()\n        self.emb, self.out = nn.Embedding(n, 16), nn.Linear(d, n)\n        self.rnn = nn.LSTM(16, d, batch_first=True)\n    def forward(self, x, state=None):\n        h, state = self.rnn(self.emb(x), state)\n        return self.out(h), state\nmodel = Writer(len(chars))\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\ndef write(start, n=40, temp=0.5):\n    ids, state, text = torch.tensor([[to_id[c] for c in start]]), None, start\n    for _ in range(n):\n        logits, state = model(ids, state)\n        p = torch.softmax(logits[0, -1] / temp, dim=0)\n        ids = torch.multinomial(p, 1).view(1, 1)\n        text += chars[ids.item()]\n    return text\n",
+   "code": "print(\"before:\", write(\"the \"))\nfor step in range(61):\n    logits, _ = model(X)\n    loss = nn.functional.cross_entropy(logits.transpose(1, 2), Y)\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step in (0, 20, 60):\n        print(step, \"loss\", round(loss.item(), 2))\nprint(\"after: \", write(\"the \"))\nprint(\"bold:  \", write(\"the \", temp=2.0))\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "write() picks a letter, feeds it back in and picks the next."
+    },
+    {
+     "to": 9,
+     "say": "A low temperature plays safe, a high one takes risks."
+    }
+   ],
+   "explain": {
+    "beginner": "First letter salad, then real words. It writes one letter, reads it back and writes the next.",
+    "interview": "While writing, pass `state` along so it only reads one new letter each time: the RNN version of a KV cache. `cross_entropy` wants (batch, classes, time), hence the transpose. This text is tiny, so the model learns it by heart."
+   },
+   "takeaway": "Writing: sample a token, feed it back in, repeat. Temperature sets the risk.",
+   "interview": {
+    "q": "What does temperature do when sampling?",
+    "a": "Logits are divided by it before softmax. Below 1 the distribution gets sharper and safer, above 1 flatter and more varied. Near 0 it's greedy."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(1)\ntorch.set_num_threads(1)\ntext = \"the cat sat on the mat. the dog sat on the log. \" * 30\n"
+}

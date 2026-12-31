@@ -1,0 +1,74 @@
+{
+ "slug": "case-dishes-that-divide-the-table",
+ "part": 5,
+ "order": 1,
+ "title": "Case: dishes that divide the table",
+ "summary": "Three small tables: guests, dishes, scores. Which dishes do children and adults disagree about most? Join, pivot, compare, and beware of tiny samples.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Join three tables into one",
+   "code": "data = (ratings.merge(guests, on=\"guest\", validate=\"many_to_one\")\n               .merge(dishes, on=\"dish\", validate=\"many_to_one\"))\nprint(len(ratings), len(data))\nprint(data.head(3))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Same number of rows before and after: no score was lost or doubled."
+    }
+   ],
+   "explain": {
+    "beginner": "The scores only hold numbers. The joins add who scored and which dish it was. Compare the row counts to be sure.",
+    "interview": "`validate=\"many_to_one\"` raises an error if a guest or dish appears twice in its table, before the damage is done. Checking `len` alone misses the case where losses and doubles cancel out."
+   },
+   "takeaway": "Use validate= in merge, and compare the row counts before and after.",
+   "interview": {
+    "q": "What does validate=\"many_to_one\" do in merge?",
+    "a": "It checks that the keys on the right side are unique and raises MergeError if not. It guards against accidental row multiplication."
+   }
+  },
+  {
+   "title": "One row per dish, one column per group",
+   "code": "mean = data.pivot_table(values=\"stars\", index=\"name\",\n                        columns=\"group\", aggfunc=\"mean\")\nmean[\"gap\"] = mean[\"kids\"] - mean[\"adults\"]\nprint(mean.sort_values(\"gap\").round(2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Beet Soup has the largest gap of all. Suspicious."
+    }
+   ],
+   "setup": "data = (ratings.merge(guests, on=\"guest\", validate=\"many_to_one\")\n               .merge(dishes, on=\"dish\", validate=\"many_to_one\"))\nprint(len(ratings), len(data))\nprint(data.head(3))\n",
+   "explain": {
+    "beginner": "The pivot puts both groups side by side, and the gap is just a subtraction. At the end stands a dish with a perfect 5 against a 1.",
+    "interview": "Sorting by a difference brings the noisiest rows to the top: few ratings give extreme averages. The next step has to be a look at the counts."
+   },
+   "takeaway": "The most extreme averages usually come from the smallest groups.",
+   "interview": {
+    "q": "Why do small groups dominate \"top 10\" lists of averages?",
+    "a": "An average of few values varies a lot, so by chance some land at the extremes. Filter by a minimum count, or shrink towards the overall mean."
+   }
+  },
+  {
+   "title": "Enough votes? Then compare",
+   "code": "n = data.groupby(\"name\").size()\nprint(n.to_dict())\npopular = n.index[n >= 30]\nprint(mean.loc[popular].sort_values(\"gap\").round(2))\nspread = data.groupby(\"name\")[\"stars\"].std().loc[popular]\nprint(spread.sort_values(ascending=False).round(2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "Only dishes with 30 scores or more. Beet Soup had two."
+    },
+    {
+     "to": 6,
+     "say": "Another view: where do all guests differ most, whatever their age?"
+    }
+   ],
+   "setup": "data = (ratings.merge(guests, on=\"guest\", validate=\"many_to_one\")\n               .merge(dishes, on=\"dish\", validate=\"many_to_one\"))\nprint(len(ratings), len(data))\nprint(data.head(3))\nmean = data.pivot_table(values=\"stars\", index=\"name\",\n                        columns=\"group\", aggfunc=\"mean\")\nmean[\"gap\"] = mean[\"kids\"] - mean[\"adults\"]\nprint(mean.sort_values(\"gap\").round(2))\n",
+   "explain": {
+    "beginner": "Two votes don't tell you anything. Among dishes with enough scores, Cheese Dosa wins with the children and Karela Fry with the adults.",
+    "interview": "The limit of 30 is a choice: say so and try 20 and 50. A standard deviation shows disagreement within everybody and needs no groups. For a decision, add a confidence interval for the gap."
+   },
+   "takeaway": "Set a minimum number of ratings before you compare averages.",
+   "interview": {
+    "q": "How would you rank products by average rating fairly?",
+    "a": "Use a minimum count or a Bayesian average, which pulls items with few votes towards the overall mean. The lower end of a confidence interval (Wilson score) works as well."
+   }
+  }
+ ],
+ "setup": "import pandas as pd\nimport numpy as np\npd.set_option(\"display.width\", 90)\nrng = np.random.default_rng(4)\nguests = pd.DataFrame({\"guest\": range(60), \"group\": [\"kids\"] * 30 + [\"adults\"] * 30})\ndishes = pd.DataFrame({\"dish\": [1, 2, 3, 4], \"name\": [\"Cheese Dosa\", \"Karela Fry\", \"Dal Rice\", \"Beet Soup\"]})\ntaste = {(\"kids\", 1): 4.4, (\"adults\", 1): 2.7, (\"kids\", 2): 2.9, (\"adults\", 2): 4.2, (\"kids\", 3): 3.8, (\"adults\", 3): 3.9, (\"kids\", 4): 5, (\"adults\", 4): 1}\nrows = []\nfor u, g in guests.itertuples(index=False):\n    for f in (1, 2, 3):\n        rows.append((u, f, int(np.clip(round(rng.normal(taste[g, f], 0.7)), 1, 5))))\nrows += [(0, 4, 5), (40, 4, 1)]\nratings = pd.DataFrame(rows, columns=[\"guest\", \"dish\", \"stars\"])\n"
+}

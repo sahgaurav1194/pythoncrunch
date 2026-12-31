@@ -1,0 +1,51 @@
+{
+ "slug": "coalesce-nullif-and-safe-division",
+ "part": 1,
+ "order": 6,
+ "title": "COALESCE, NULLIF and safe division",
+ "summary": "Two small functions handle most trouble with missing values: COALESCE fills a gap, NULLIF makes one on purpose, which is how you divide without errors.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "COALESCE takes the first real value",
+   "sql": "SELECT campaign,\n       COALESCE(mobile, email, 'no contact') AS contact,\n       COALESCE(sales, 0)                    AS sales\nFROM ads;",
+   "explain": {
+    "beginner": "It reads from left to right and returns the first value that isn't NULL. Diwali has a mobile number, Summer falls back to the email, New Year has neither.",
+    "interview": "All arguments should have compatible types. Careful: \"0 sales\" and \"we don't know\" are different facts, and COALESCE(sales, 0) hides the difference. It also changes averages, since AVG skips NULL but counts 0."
+   },
+   "takeaway": "COALESCE(a, b, c) returns the first argument that isn't NULL.",
+   "interview": {
+    "q": "Why can AVG(COALESCE(x, 0)) differ from AVG(x)?",
+    "a": "AVG(x) ignores NULL rows. With COALESCE they count as zeros and pull the average down. Which one is right depends on what NULL means."
+   }
+  },
+  {
+   "title": "NULLIF: divide without errors",
+   "sql": "SELECT campaign, clicks, sales,\n       ROUND(100.0 * sales / NULLIF(clicks, 0), 1) AS percent\nFROM ads;",
+   "explain": {
+    "beginner": "`NULLIF(clicks, 0)` gives NULL when clicks is 0. Dividing by NULL gives NULL and not an error, so one empty campaign can't break the whole report.",
+    "interview": "Postgres, SQL Server and Oracle raise an error on division by zero; SQLite and MySQL return NULL. `x / NULLIF(y, 0)` is safe everywhere and shorter than a CASE."
+   },
+   "takeaway": "`x / NULLIF(y, 0)` returns NULL where the divisor is zero, with no error.",
+   "interview": {
+    "q": "How do you avoid divide-by-zero errors in SQL?",
+    "a": "Wrap the divisor in NULLIF(divisor, 0). The result is NULL for those rows; add COALESCE around it if the report should show something else."
+   }
+  },
+  {
+   "title": "Clean up empty text",
+   "sql": "SELECT raw,\n       NULLIF(TRIM(raw), '')                      AS cleaned,\n       COALESCE(NULLIF(TRIM(raw), ''), 'unknown') AS shown\nFROM (SELECT 'Pune' AS raw UNION ALL SELECT '  ' UNION ALL SELECT '');",
+   "hideSetup": true,
+   "explain": {
+    "beginner": "Imported files are full of blanks that look empty but aren't NULL. Trim them, turn '' into NULL, and give the rest a name.",
+    "interview": "Do this once, when loading, so that every later query sees one kind of \"missing\". Oracle already treats '' as NULL, other databases don't."
+   },
+   "takeaway": "NULLIF(TRIM(x), '') turns blank text into a real NULL.",
+   "interview": {
+    "q": "What is the difference between '' and NULL?",
+    "a": "'' is a known, empty text; NULL means no value. '' = '' is true, NULL = NULL is unknown. Counting, joining and constraints treat them differently. Oracle is the exception and stores '' as NULL."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE ads (campaign TEXT, clicks INTEGER, sales INTEGER, mobile TEXT, email TEXT);\nINSERT INTO ads VALUES ('Diwali',200,30,'98200',NULL),('Summer',0,0,NULL,'s@x.in'),('New Year',50,NULL,NULL,NULL);\n"
+}

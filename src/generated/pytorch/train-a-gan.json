@@ -1,0 +1,372 @@
+{
+ "slug": "train-a-gan",
+ "part": 5,
+ "order": 10,
+ "title": "Training a GAN step by step",
+ "summary": "One network forges, the other checks. Both get better, if you keep them in balance. Here on simple numbers, so you see everything.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The checker's turn",
+   "code": "opt_d = torch.optim.Adam(D.parameters(), lr=0.01)\nfor step in range(100):\n    fake = G(torch.randn(128, 4)).detach()\n    loss = bce(D(real(128)), one) + bce(D(fake), zero)\n    opt_d.zero_grad(); loss.backward(); opt_d.step()\nprint(\"fake looks like:\", round(fake.mean().item(), 2))\nprint(\"says real for 4.0:\", torch.sigmoid(D(torch.tensor([[4.]])))\n      .item().__round__(2))\nprint(\"says real for a fake:\", torch.sigmoid(D(fake)).mean()\n      .item().__round__(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Real gets a 1, fake a 0. detach: the forger isn't trained now.",
+     "out": "fake looks like: -0.33\nsays real for 4.0: 1.0\nsays real for a fake: 0.02\n",
+     "vars": [
+      {
+       "n": "G",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "D",
+       "t": "Sequential · 49 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): LeakyReLU(negative_slope=0.2) (2): Linear(in_fe…",
+       "ch": true
+      },
+      {
+       "n": "bce",
+       "t": "BCEWithLogitsLoss · 0 params",
+       "v": "BCEWithLogitsLoss()",
+       "ch": true
+      },
+      {
+       "n": "one",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[1., 1., 1., 1., 1., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "zero",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "opt_d",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "99",
+       "ch": true
+      },
+      {
+       "n": "fake",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[0.03016, -0.02703, 0.07169, -0.1075, 0.04757, -0.4048, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.04313",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The checker sees real notes and forged ones and learns to tell them apart. At first the forgeries are so bad that it's easy.",
+    "interview": "`.detach()` cuts the graph, so no gradient flows into G and no time is wasted. Two optimisers, each with only the parameters of its own network."
+   },
+   "takeaway": "Training D: real → 1, fake.detach() → 0.",
+   "interview": {
+    "q": "Why call detach() on the generated batch when training the discriminator?",
+    "a": "The discriminator step must not update the generator. Detaching stops gradients at the fake samples and saves computing them."
+   }
+  },
+  {
+   "title": "The forger's turn, again and again",
+   "code": "opt_g = torch.optim.Adam(G.parameters(), lr=0.002)\nopt_d = torch.optim.Adam(D.parameters(), lr=0.002)\nfor step in range(3001):\n    fake = G(torch.randn(128, 4))\n    d_loss = bce(D(real(128)), one) + bce(D(fake.detach()), zero)\n    opt_d.zero_grad(); d_loss.backward(); opt_d.step()\n    g_loss = bce(D(fake), one)\n    opt_g.zero_grad(); g_loss.backward(); opt_g.step()\n    if step % 1000 == 0:\n        s = G(torch.randn(5000, 4))\n        print(step, \"mean\", round(s.mean().item(), 2),\n              \"spread\", round(s.std().item(), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Target: mean 4, spread 1.25. The centre fits, the spread is too small.",
+     "out": "0 mean -0.3 spread 0.32\n1000 mean 4.07 spread 0.96\n2000 mean 4.05 spread 1.42\n3000 mean 4.06 spread 1.46\n",
+     "vars": [
+      {
+       "n": "G",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "D",
+       "t": "Sequential · 49 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): LeakyReLU(negative_slope=0.2) (2): Linear(in_fe…",
+       "ch": true
+      },
+      {
+       "n": "bce",
+       "t": "BCEWithLogitsLoss · 0 params",
+       "v": "BCEWithLogitsLoss()",
+       "ch": true
+      },
+      {
+       "n": "one",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[1., 1., 1., 1., 1., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "zero",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "opt_g",
+       "t": "Adam",
+       "v": "lr=0.002",
+       "ch": true
+      },
+      {
+       "n": "opt_d",
+       "t": "Adam",
+       "v": "lr=0.002",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "3000",
+       "ch": true
+      },
+      {
+       "n": "fake",
+       "t": "Tensor float32 [128, 1] grad",
+       "v": "[3.924, 5.612, 1.316, 3.101, 4.727, 4.694, …]",
+       "ch": true
+      },
+      {
+       "n": "d_loss",
+       "t": "Tensor float32 [] grad",
+       "v": "1.386",
+       "ch": true
+      },
+      {
+       "n": "g_loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.7151",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "Tensor float32 [5000, 1] grad",
+       "v": "[4.458, 2.455, 4.548, 1.886, 2.678, 5.346, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The forger never sees a real note. They only hear from the checker: \"this one looked false\". Even so, the forgeries end up around the right value.",
+    "interview": "G is trained with the label 1: \"make D say real\". This non-saturating loss gives strong gradients at the start, when D wins easily. The losses don't tell you how good the samples are, so look at the samples. A spread that's too small is typical: G prefers the safe middle."
+   },
+   "takeaway": "Training G: put the fakes through D and aim for the answer \"real\".",
+   "interview": {
+    "q": "Why does the generator maximise log D(G(z)) instead of minimising log(1 − D(G(z)))?",
+    "a": "Early on, D rejects fakes confidently and the second form has almost no gradient. The non-saturating form gives strong gradients exactly then."
+   }
+  },
+  {
+   "title": "When the forger finds a trick",
+   "code": "two = torch.cat([torch.randn(500, 1) * 0.3 - 2,\n                 torch.randn(500, 1) * 0.3 + 2])\nlazy = torch.randn(1000, 1) * 0.3 + 2\nfor name, s in ((\"real\", two), (\"lazy\", lazy)):\n    left = (s < 0).float().mean().item()\n    print(name, \"left hill\", round(left, 2), \"spread\",\n          round(s.std().item(), 2))\nfar = torch.tensor([[-9.0], [0.0], [9.0]], requires_grad=True)\ntorch.log(1 - torch.sigmoid(far)).sum().backward()\nprint(\"signal for the forger:\", far.grad.flatten().numpy().round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "say": "The lazy forger only makes one kind of note, but that one well.",
+     "out": "real left hill 0.5 spread 2.02\nlazy left hill 0.0 spread 0.29\n",
+     "vars": [
+      {
+       "n": "G",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "D",
+       "t": "Sequential · 49 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): LeakyReLU(negative_slope=0.2) (2): Linear(in_fe…",
+       "ch": true
+      },
+      {
+       "n": "bce",
+       "t": "BCEWithLogitsLoss · 0 params",
+       "v": "BCEWithLogitsLoss()",
+       "ch": true
+      },
+      {
+       "n": "one",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[1., 1., 1., 1., 1., 1., …]",
+       "ch": true
+      },
+      {
+       "n": "zero",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": true
+      },
+      {
+       "n": "two",
+       "t": "Tensor float32 [1000, 1]",
+       "v": "[-2.338, -2.346, -2.075, -2.13, -1.745, -1.792, …]",
+       "ch": true
+      },
+      {
+       "n": "lazy",
+       "t": "Tensor float32 [1000, 1]",
+       "v": "[2.139, 2.264, 1.765, 2.091, 1.991, 1.738, …]",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'lazy'",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "Tensor float32 [1000, 1]",
+       "v": "[2.139, 2.264, 1.765, 2.091, 1.991, 1.738, …]",
+       "ch": true
+      },
+      {
+       "n": "left",
+       "t": "float",
+       "v": "0.",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      8,
+      9,
+      10
+     ],
+     "say": "If the checker is sure it's fake (-9), nothing comes back.",
+     "out": "signal for the forger: [-0.  -0.5 -1. ]\n",
+     "vars": [
+      {
+       "n": "G",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": false
+      },
+      {
+       "n": "D",
+       "t": "Sequential · 49 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): LeakyReLU(negative_slope=0.2) (2): Linear(in_fe…",
+       "ch": false
+      },
+      {
+       "n": "bce",
+       "t": "BCEWithLogitsLoss · 0 params",
+       "v": "BCEWithLogitsLoss()",
+       "ch": false
+      },
+      {
+       "n": "one",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[1., 1., 1., 1., 1., 1., …]",
+       "ch": false
+      },
+      {
+       "n": "zero",
+       "t": "Tensor float32 [128, 1]",
+       "v": "[0., 0., 0., 0., 0., 0., …]",
+       "ch": false
+      },
+      {
+       "n": "two",
+       "t": "Tensor float32 [1000, 1]",
+       "v": "[-2.338, -2.346, -2.075, -2.13, -1.745, -1.792, …]",
+       "ch": false
+      },
+      {
+       "n": "lazy",
+       "t": "Tensor float32 [1000, 1]",
+       "v": "[2.139, 2.264, 1.765, 2.091, 1.991, 1.738, …]",
+       "ch": false
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'lazy'",
+       "ch": false
+      },
+      {
+       "n": "s",
+       "t": "Tensor float32 [1000, 1]",
+       "v": "[2.139, 2.264, 1.765, 2.091, 1.991, 1.738, …]",
+       "ch": false
+      },
+      {
+       "n": "left",
+       "t": "float",
+       "v": "0.",
+       "ch": false
+      },
+      {
+       "n": "far",
+       "t": "Tensor float32 [3, 1] grad",
+       "v": "[[-9.], [0.], [9.]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If one forged note always gets through, why learn a second one? That's called mode collapse: good, but always the same.",
+    "interview": "Remedies: WGAN with gradient penalty (a distance instead of right or wrong), spectral normalisation, a lower learning rate for G. For most image tasks, diffusion models have replaced GANs: more stable, but slower to generate."
+   },
+   "takeaway": "Mode collapse: the generator covers only part of the data. Check variety, not only quality.",
+   "interview": {
+    "q": "What is mode collapse and how do you notice it?",
+    "a": "The generator produces few kinds of output that fool D while ignoring the rest of the data. You see it in low diversity between samples, or in recall-type metrics, not in the loss."
+   }
+  }
+ ],
+ "kind": "code"
+}

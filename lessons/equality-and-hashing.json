@@ -1,0 +1,49 @@
+{
+  "slug": "equality-and-hashing",
+  "part": 12,
+  "order": 2,
+  "title": "Equal objects need equal hashes",
+  "summary": "Two objects that are equal must have the same hash, or sets and dictionaries lose them. See the rule break, then fix it.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "Equality alone breaks hashing",
+      "code": "class Seat:\n    def __init__(self, row, no):\n        self.row, self.no = row, no\n    def __eq__(self, other):\n        return (self.row, self.no) == (other.row, other.no)\n\nprint(Seat('A', 1) == Seat('A', 1))\ntry:\n    {Seat('A', 1)}\nexcept TypeError as e:\n    print(e)",
+      "explain": {
+        "beginner": "We told Python when two seats are equal. From that moment it refuses to put seats in a set, because it no longer knows how to file them.",
+        "interview": "Defining `__eq__` without `__hash__` sets `__hash__` to None. That's on purpose: the default hash comes from identity, and two equal objects would land in different places."
+      },
+      "takeaway": "A class that defines `__eq__` alone becomes unhashable.",
+      "interview": {
+        "q": "Why do instances become unhashable when you define __eq__?",
+        "a": "Python sets __hash__ to None, because the inherited identity-based hash would give equal objects different hashes and break dicts and sets."
+      }
+    },
+    {
+      "title": "Hash the same fields you compare",
+      "code": "class Seat:\n    def __init__(self, row, no):\n        self.row, self.no = row, no\n    def __eq__(self, other):\n        return isinstance(other, Seat) and self._key() == other._key()\n    def __hash__(self):\n        return hash(self._key())\n    def _key(self):\n        return (self.row, self.no)\n\nbooked = {Seat('A', 1), Seat('A', 1), Seat('B', 4)}\nprint(len(booked), Seat('B', 4) in booked)",
+      "explain": {
+        "beginner": "One small method lists the fields that matter. Both the comparison and the hash use it, so they can't disagree. The double booking counts once.",
+        "interview": "Hashing a tuple of the fields mixes them well. The reverse isn't required: unequal objects may share a hash, that's a collision and only costs time."
+      },
+      "takeaway": "Build `__eq__` and `__hash__` from the same tuple of fields.",
+      "interview": {
+        "q": "State the contract between __eq__ and __hash__.",
+        "a": "If a == b then hash(a) == hash(b), and the hash must not change while the object is in a set or used as a dict key. Unequal objects may collide."
+      }
+    },
+    {
+      "title": "Never change a key",
+      "code": "class Tag:\n    def __init__(self, text): self.text = text\n    def __eq__(self, other): return self.text == other.text\n    def __hash__(self): return len(self.text)\n\nt = Tag('new')\nshelf = {t}\nprint(t in shelf)\nt.text = 'reduced'\nprint(t in shelf, len(shelf))",
+      "explain": {
+        "beginner": "The set filed the tag under its old hash. After the text changes, Python looks in a different place and says \"not here\", although the tag is still inside.",
+        "interview": "Use only fields that never change for hashing. `@dataclass(frozen=True)` writes both methods and blocks changes: the easiest correct answer for value objects."
+      },
+      "takeaway": "Objects used as keys must not change; a frozen dataclass does it all for you.",
+      "interview": {
+        "q": "What goes wrong if you mutate an object that is a dict key?",
+        "a": "Its hash no longer matches the slot where it was stored, so lookups miss it even though it's still in the dict. Use immutable objects as keys."
+      }
+    }
+  ]
+}
