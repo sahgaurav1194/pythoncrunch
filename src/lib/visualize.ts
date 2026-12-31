@@ -1,4 +1,4 @@
-// Papa Python visualizer (/python/visualize/): share links and the in-browser tracer.
+// Python visualizer (/python/visualize/): share links and the in-browser tracer.
 // The tracer is public/visualize/tracer.py (the same one the lesson build uses), run in Pyodide inside
 // public/visualize/viz-worker.mjs. Pyodide loads from the jsDelivr CDN on the first Visualize only.
 import type { Frame } from '../components/types';

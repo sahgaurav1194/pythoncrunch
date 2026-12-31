@@ -33,7 +33,7 @@ export async function start(root: HTMLElement) {
   const list = courses.filter((c) => !have[c.key]).sort((a, b) => Number(finished(b.key)) - Number(finished(a.key)));
   $('cp-list').innerHTML = list.map((c) => {
     const left = c.total - (done[c.key] || 0);
-    const state = finished(c.key) ? '<span class="cp-ok">finished ✓</span>' : `<span class="cp-left">${left} of ${c.total} lessons to go</span>`;
+    const state = finished(c.key) ? '<span class="cp-ok">finished ✓</span>' : `<span class="cp-left">${left} of ${c.total} chapters to go</span>`;
     const on = c.key === add || (!add && finished(c.key));
     return `<label class="cp-row"><input type="checkbox" value="${esc(c.key)}"${on ? ' checked' : ''}> <b>${esc(c.name)}</b> ${state}</label>`;
   }).join('') || '<p>You have a certificate for every course. 🎉</p>';
@@ -113,7 +113,7 @@ async function showMine(box: HTMLElement, byKey: Map<string, C>, finished: (k: s
       if (!(await open(out, id))) row.append('Could not open it just now. Refresh to try again.');
     } else {
       const left = (c?.total || 0) - (done[course] || 0);
-      row.innerHTML = `<p><b>${esc(s.courseName)}</b>: paid ✓. Finish the last ${left} lesson${left === 1 ? '' : 's'} and your certificate appears here and on <a href="/${esc(course)}/#certificate">the course page</a>.</p>`;
+      row.innerHTML = `<p><b>${esc(s.courseName)}</b>: paid ✓. Finish the last ${left} chapter${left === 1 ? '' : 's'} and your certificate appears here and on <a href="/${esc(course)}/#certificate">the course page</a>.</p>`;
     }
   }
 }

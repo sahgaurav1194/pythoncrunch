@@ -1,6 +1,6 @@
-// "Interview with Papa": the AI mock interview on /interview-questions/mock/ (loaded only when it starts).
-// Papa asks open questions from the role's bank (/mock/<role>.json), you answer by typing or by voice
-// (browser speech recognition where it exists), Papa grades each answer through /api/ask (mode 'interview',
+// "AI mock interview": the AI mock interview on /interview-questions/mock/ (loaded only when it starts).
+// The AI asks open questions from the role's bank (/mock/<role>.json), you answer by typing or by voice
+// (browser speech recognition where it exists), the AI grades each answer through /api/ask (mode 'interview',
 // free Workers AI, same daily allowance as the chat: one per answer) and asks one follow-up per question.
 // Questions can be read aloud with the browser's own speech synthesis (free, no download).
 // Best score per role goes in localStorage 'pc-mock' as 'ai-<role>' (synced like the timed mock).
@@ -113,9 +113,9 @@ export async function start(box: HTMLElement, role: string, roleName: string, n:
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ mode: 'interview', role: roleName, question: plain(cur.q), notes, answer, followup: cur.follow }),
     });
-    const d = await r.json().catch(() => ({ error: 'Papa could not answer just now.' }));
-    if (!r.ok || !d.reply) throw new Error(d.error || 'Papa could not answer just now.');
-    if (typeof d.left === 'number' && d.left <= 3) { $('left').hidden = false; $('left').textContent = `${d.left} Papa answers left today`; }
+    const d = await r.json().catch(() => ({ error: 'PapaCode could not answer just now.' }));
+    if (!r.ok || !d.reply) throw new Error(d.error || 'PapaCode could not answer just now.');
+    if (typeof d.left === 'number' && d.left <= 3) { $('left').hidden = false; $('left').textContent = `${d.left} answers left today`; }
     return parse(d.reply);
   };
 
@@ -126,7 +126,7 @@ export async function start(box: HTMLElement, role: string, roleName: string, n:
     if (!answer) { ta.focus(); return; }
     cur.answer = answer;
     bubble('you', esc(answer));
-    send.disabled = true; send.textContent = 'Papa is thinking…';
+    send.disabled = true; send.textContent = 'Reading your answer…';
     try {
       const g = await grade(answer);
       cur.score = g.score; cur.feedback = g.feedback;
@@ -157,17 +157,17 @@ export async function start(box: HTMLElement, role: string, roleName: string, n:
       if (pct > (b[k] ? parseInt(b[k]) : -1)) { b[k] = `${pct}% (AI interview)`; store.set('pc-mock', b); }
     }
     box.innerHTML = `
-      <div class="quiz-end"><p class="quiz-big">Papa's score: ${pct}% <small>(${graded.length} answer${graded.length === 1 ? '' : 's'} graded)</small></p>
+      <div class="quiz-end"><p class="quiz-big">Your score: ${pct}% <small>(${graded.length} answer${graded.length === 1 ? '' : 's'} graded)</small></p>
       <p>${verdict}</p><button type="button" class="iq-btn" data-again>Another interview</button></div>
       <h2>Your interview</h2>
       <ol class="mock-review">${turns.map((t) => `<li class="${(t.score ?? 0) >= 6 ? 'ok' : 'no'}"><b>${t.score ?? '?'}/10</b> ${t.follow ? '<i>Follow-up:</i> ' + esc(t.q) : `<a href="${t.href}">${t.q}</a>`}<br>
         <span>${esc(t.feedback)}</span></li>`).join('') || '<li>No answers yet.</li>'}</ol>
-      <p class="aim-note">Every question links to its model answer. Papa is an AI: treat the score as practice feedback, not a verdict.</p>`;
+      <p class="aim-note">Every question links to its model answer. Your interviewer is an AI: treat the score as practice feedback, not a verdict.</p>`;
     box.querySelector('[data-again]')!.addEventListener('click', () => { box.hidden = true; document.getElementById('aim-setup')?.scrollIntoView(); });
     if (pct >= 75) cheer();
     box.scrollIntoView();
   }
 
-  bubble('papa', `Hi, I'm Papa. I'll be your interviewer for this ${esc(roleName)} round: ${qs.length} questions, and I may ask a follow-up. Answer out loud or type. Take your time. Let's begin.`);
+  bubble('papa', `Hi, I'll be your interviewer for this ${esc(roleName)} round: ${qs.length} questions, and I may ask a follow-up. Answer out loud or type. Take your time. Let's begin.`);
   nextMain();
 }

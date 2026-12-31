@@ -1,8 +1,8 @@
 # PapaCode
 
-**Free, animated coding and interview-prep courses at [papacode.dev](https://papacode.dev).** 32 "Papa ___" courses (Python, SQL, System Design, APIs, AWS, Google Cloud, GitHub, Machine Learning, Generative AI, AI Agents, PyTorch, pandas, DSA and more), 1,354 short lessons and 858 interview questions. Every step shows the code, what happens in memory and the output, then a **Takeaway** and an **Interview angle**.
+**Free, animated coding and interview-prep courses at [papacode.dev](https://papacode.dev).** 32 courses (Python, SQL, System Design, APIs, AWS, Google Cloud, GitHub, Machine Learning, Generative AI, AI Agents, PyTorch, pandas, DSA and more), 1,354 short lessons and 858 interview questions. Every step shows the code, what happens in memory and the output, then a **Takeaway** and an **Interview angle**.
 
-<p align="center"><img src="docs/img/lesson-player.gif" width="800" alt="A Papa Python lesson stepping through code: the memory view shows two names pointing at list objects"></p>
+<p align="center"><img src="docs/img/lesson-player.gif" width="800" alt="A Python lesson stepping through code: the memory view shows two names pointing at list objects"></p>
 
 | | |
 | --- | --- |
@@ -39,7 +39,7 @@ Set these in Cloudflare: Workers & Pages → pythoncrunch → Settings → Build
 
 Social share images (`/og/<slug>.png`, 1200×630) are drawn at build time by `src/lib/og.ts`, so new lessons get one automatically.
 
-## Ask Papa (AI tutor)
+## Ask PapaCode (AI tutor)
 
 A chat bubble on every page (`src/lib/ask.ts`, loaded only when tapped) sends the question, the chat so far and the page's visible text to `POST /api/ask`, served by the Worker in `worker/index.ts`. The Worker calls Cloudflare Workers AI (free 10,000 Neurons a day, no API key) and enforces the limits: 20 questions per visitor per day, 300 for the whole site, 6 a minute, coding topics only, hints before full answers. Bindings and limits are in `wrangler.jsonc`; daily counts live in a SQLite Durable Object (`AskQuota`), chats are never stored. `astro dev` has no API; to try the chat locally, build and run `npx wrangler dev` (the AI binding needs a Cloudflare login, or set `ASK_FAKE=1` in a copy of the config without the `ai` binding for canned replies).
 

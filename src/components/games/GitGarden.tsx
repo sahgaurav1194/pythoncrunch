@@ -90,7 +90,7 @@ export default function GitGarden() {
           <div className={`game-verdict ${o[pick] === 0 ? 'ok' : 'bad'}`} role="status">
             <b>{o[pick] === 0 ? '✓ Right!' : `✗ It's picture ${'ABC'[o.indexOf(0)]}.`} The other pictures are what the look-alike commands do.</b>
             <span>{R.why}</span>
-            <a className="u" href={R.lesson}>Watch the lesson →</a>
+            <a className="u" href={R.lesson}>Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{i === ROUNDS.length - 1 ? 'Finish' : 'Next round →'}</button></div>
         </>

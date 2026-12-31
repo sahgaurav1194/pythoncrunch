@@ -268,7 +268,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   useEffect(() => {
     if (!playing || hidden) return;
     if (atEnd && !up) { setPlaying(false); return; }
-    if (f === last && voice && !heard) return; // let Papa finish the step first
+    if (f === last && voice && !heard) return; // let the voice finish the step first
     const wait = (f < last ? delay : delay * 1.6) / speed;
     const t = setTimeout(() => atEnd ? (setPlaying(false), !up!.last && !join && setCount(UP_SECS)) : (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
     return () => clearTimeout(t);
@@ -369,7 +369,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   return (
     <div ref={root} className={`player${focus ? ' focus' : ''}${bare ? ' bare' : ''}`}>
       {!bare && <nav className="steps" aria-label="Steps">
-        <div className="steps-title">IN THIS LESSON</div>
+        <div className="steps-title">IN THIS CHAPTER</div>
         <ol ref={stepList}>
           {steps.map((s, i) => (
             <li key={i}>
@@ -395,7 +395,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
               ))}
             </div>}
             {(voiceBase || hold) && <button type="button" style={hold} className={`listen-btn${voice ? ' on' : ''}`} aria-pressed={voice} onClick={listen}
-              title={voice ? 'Stop reading the steps aloud' : 'Papa reads each step aloud'}>
+              title={voice ? 'Stop reading the steps aloud' : 'Read each step aloud'}>
               {voice ? '🔊 Listening' : '🔈 Listen'}
             </button>}
             {!bare && <button type="button" className="share-btn" onClick={shareStep} disabled={sharing} title="Save or share an image of this step">
@@ -410,7 +410,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           <div className="gate-card" role="region" aria-label="Sign in to continue">
             <div className="gate-icon" aria-hidden="true">🎓</div>
             <h3>Save your progress to keep going</h3>
-            <p>You've finished the free lessons in this course. A free account (no password) opens every lesson and keeps your progress, streak and scores on all your devices.</p>
+            <p>You've finished the free chapters in this course. A free account (no password) opens every chapter and keeps your progress, streak and scores on all your devices.</p>
             <button type="button" className="gate-btn" onClick={() => import('../lib/account').then((m) => m.openSignIn({ gate: true }))}>Save my progress</button>
             <p className="gate-note">Already have an account? The same button signs you in.</p>
           </div>
@@ -423,11 +423,11 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
         <div className="controls">
           <div className="ctl-row">
             <button onClick={prev} disabled={pos === 0} aria-label="Back">◀<span className="lbl"> Back</span></button>
-            <button className="play" onClick={togglePlay} aria-label={counting ? 'Stay on this lesson' : playing ? 'Pause' : atEnd ? 'Replay lesson' : 'Play'}>
+            <button className="play" onClick={togglePlay} aria-label={counting ? 'Stay on this chapter' : playing ? 'Pause' : atEnd ? 'Replay chapter' : 'Play'}>
               {playing || counting ? '❚❚' : atEnd ? '↻' : '▶'}<span className="lbl">{counting ? ' Stay' : playing ? ' Pause' : atEnd ? ' Replay' : ' Play'}</span>
             </button>
             <button className={`next${atEnd && up ? ' go' : ''}`} onClick={next} disabled={gated || (atEnd && !hidden && !up)}>
-              {hidden ? 'Reveal' : atEnd && up ? <>{up.last ? 'Finish' : counting ? `Next (${count})` : 'Next lesson'}<span className="lbl"> ▶</span></> : <>Next<span className="lbl"> ▶</span></>}
+              {hidden ? 'Reveal' : atEnd && up ? <>{up.last ? 'Finish' : counting ? `Next (${count})` : 'Next chapter'}<span className="lbl"> ▶</span></> : <>Next<span className="lbl"> ▶</span></>}
             </button>
             <label className="speed" title="Playback speed">
               <span className="sr">Speed</span>
@@ -452,7 +452,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             )}
           </div>
           <div className="ctl-row scrub">
-            <input type="range" min={0} max={total - 1} value={pos} aria-label="Lesson progress" list="pc-step-ticks"
+            <input type="range" min={0} max={total - 1} value={pos} aria-label="Chapter progress" list="pc-step-ticks"
               style={{ '--p': `${(pos / Math.max(1, total - 1)) * 100}%` } as CSSProperties}
               onChange={(e) => seek(+e.target.value)} />
             <datalist id="pc-step-ticks">{starts.map((s) => <option key={s} value={s} />)}</datalist>
@@ -464,7 +464,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <div className="kicker">{up.last ? 'COURSE COMPLETE' : up.part ? `UP NEXT · NEW PART: ${up.part}` : 'UP NEXT'}</div>
             <b>{up.title}</b>
             {(up.practice || up.quiz) && <p>
-              Or first: {up.practice && <a href="#practice" onClick={() => { setCount(null); setFocus(false); }}>practise this lesson</a>}
+              Or first: {up.practice && <a href="#practice" onClick={() => { setCount(null); setFocus(false); }}>practise this chapter</a>}
               {up.practice && up.quiz && ' · '}
               {up.quiz && <a href={up.quiz}>quiz on this part</a>}
             </p>}
@@ -475,7 +475,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
         </div>}
         {join && atEnd && !hidden && <div className="up-next first-join" role="region" aria-label="Save your progress">
           <div>
-            <b>First lesson done. Save your progress?</b>
+            <b>First chapter done. Save your progress?</b>
             <p>A free account keeps your place on every device. No password.</p>
           </div>
           <button type="button" className="up-go" onClick={() => import('../lib/account').then((m) => m.openSignIn())}>Sign up free</button>

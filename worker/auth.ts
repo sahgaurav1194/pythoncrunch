@@ -1,5 +1,5 @@
 // Optional PapaCode accounts: "Continue with Google" and an emailed sign-in link (no passwords).
-// Everything lives in one SQLite Durable Object (Accounts), like the Ask Papa counters, so a deploy
+// Everything lives in one SQLite Durable Object (Accounts), like the Ask PapaCode counters, so a deploy
 // needs no database to be created first. Routes (all under /api, see worker/index.ts):
 //   GET  /api/me                      who is signed in + which sign-in methods are set up
 //   GET  /api/auth/google?next=/path  start Google sign-in (OAuth code flow with PKCE)
@@ -188,7 +188,7 @@ const clearCookies = (request: Request) => [
 export function safeNext(next: unknown): string {
   const s = typeof next === 'string' ? next.trim() : '';
   if (!s.startsWith('/') || s.startsWith('//') || s.startsWith('/\\') || s.length > 300 || /[\u0000-\u001f]/.test(s)) return '/';
-  // Server routes only: /api/<lesson>/ pages belong to the Papa API course.
+  // Server routes only: /api/<lesson>/ pages belong to the API course.
   return /^\/api\/(ask|me|sync|challenge|auth|account|cert|support)(\/|\?|#|$)/.test(s) ? '/' : s;
 }
 

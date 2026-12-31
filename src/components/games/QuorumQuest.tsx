@@ -65,7 +65,7 @@ export default function QuorumQuest() {
             {bad.length > 0 && <ul>{bad.map((x) => <li key={x}>{x}</li>)}</ul>}
             {!bad.length && !ok && <span>Your choice follows the rules, but it isn't the cheapest for what this round says matters most ({R.best === 'both' ? 'reads and writes' : R.best}).</span>}
             <span>{R.why}</span>
-            <a className="u" href="/system-design/quorums-and-gossip/">Watch the lesson →</a>
+            <a className="u" href="/system-design/quorums-and-gossip/">Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{i === ROUNDS.length - 1 ? 'Finish' : 'Next round →'}</button></div>
         </>

@@ -28,10 +28,10 @@ export function draw(name: string, course: string, date: Date, id: string, verif
   g.fillText('This certifies that', W / 2, 430);
   g.fillStyle = INK; fit(g, name, 800, 84, W - 260); g.fillText(name, W / 2, 540);
   g.fillStyle = YELLOW; g.fillRect(W / 2 - 300, 568, 600, 10);
-  g.fillStyle = MUTED; g.font = `600 30px ${FONT}`; g.fillText('completed every lesson of', W / 2, 650);
+  g.fillStyle = MUTED; g.font = `600 30px ${FONT}`; g.fillText('completed every chapter of the course', W / 2, 650);
   g.fillStyle = BLUE; fit(g, course, 800, 64, W - 260); g.fillText(course, W / 2, 740);
   g.fillStyle = MUTED; g.font = `500 26px ${FONT}`;
-  g.fillText('short animated lessons with a takeaway and an interview angle in every step', W / 2, 800);
+  g.fillText('short animated chapters with a takeaway and an interview angle in every step', W / 2, 800);
   const when = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   g.font = `700 28px ${FONT}`; g.fillStyle = INK;
   g.textAlign = 'left'; g.fillText(when, 140, 960);

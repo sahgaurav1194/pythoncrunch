@@ -35,7 +35,7 @@ export function drawPlan(s: Saved, plan: Plan, skills: string[]): HTMLCanvasElem
     x += w + 12;
   }
   g.fillStyle = MUTED; g.font = `600 20px ${MONO}`;
-  g.fillText(`${plan.total} short animated lessons · ${s.h} h a week`, PAD + 32, H - PAD - 34);
+  g.fillText(`${plan.total} short animated chapters · ${s.h} h a week`, PAD + 32, H - PAD - 34);
   g.fillStyle = BLUE; g.font = `800 20px ${MONO}`; g.textAlign = 'right';
   g.fillText('papacode.dev/plan', W - PAD - 32, H - PAD - 34);
   return c;

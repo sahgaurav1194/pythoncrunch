@@ -120,7 +120,7 @@ export default function JoinPuzzle() {
           <div className={`game-verdict ${done.ok ? 'ok' : 'bad'}`} role="status">
             <b>{done.ok ? '✓ Exactly what SQLite returns!' : done.late ? '⏰ Time is up.' : `✗ Not quite. The join returns ${R.pairs.length} rows.`}</b>
             <span>{R.why}</span>
-            <a className="u" href={R.lesson}>Watch the lesson →</a>
+            <a className="u" href={R.lesson}>Watch the chapter →</a>
           </div>
           <div className="pane-title">REAL RESULT FROM SQLITE</div>
           <div className="sqltable-scroll">

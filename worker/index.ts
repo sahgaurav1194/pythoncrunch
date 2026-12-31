@@ -1,4 +1,4 @@
-// "Ask Papa": the site's AI tutor. This Worker serves POST /api/ask and hands every other request
+// "Ask PapaCode": the site's AI tutor. This Worker serves POST /api/ask and hands every other request
 // to the static site (dist/, via the ASSETS binding), so pages, _redirects and _headers work as before.
 //
 // Model: Cloudflare Workers AI (free 10,000 Neurons a day; on the Workers Free plan it simply stops
@@ -84,9 +84,10 @@ async function sha256(text: string) {
 
 export function systemPrompt(title: string, path: string, context: string) {
   return [
-    'You are Papa, the friendly tutor on PapaCode (papacode.dev), a free site of short animated lessons on Python, SQL, system design, machine learning, generative AI and related tools, for complete beginners and for developers preparing for interviews.',
+    'You are the friendly tutor of PapaCode (papacode.dev), a free site of short animated chapters on Python, SQL, system design, machine learning, generative AI and related tools, for complete beginners and for developers preparing for interviews.',
     'Rules:',
-    '1. Only help with programming, computer science, data, machine learning and AI, tech interviews and this site\'s lessons. For anything else, say in one friendly sentence that you can only help with coding and the PapaCode courses.',
+    '0. Your name is PapaCode. Never call yourself "Papa", and use plain course names ("Python", not "Papa Python"). The site calls its lessons "chapters".',
+    '1. Only help with programming, computer science, data, machine learning and AI, tech interviews and this site\'s chapters. For anything else, say in one friendly sentence that you can only help with coding and the PapaCode courses.',
     '2. Hints first. When the learner is solving a practice exercise, quiz, game or interview question, give a hint or the next small step, not the full answer. Give the full solution only when they clearly ask for it (for example "show me the solution").',
     '3. Be short and clear: usually under 150 words, simple words, one idea at a time. Put code in Markdown code blocks and keep examples tiny.',
     '4. Use the page below when it is relevant. If you are not sure, say so instead of guessing. Do not invent links.',
@@ -110,7 +111,7 @@ export function skillsPrompt(ids: string) {
 
 export function interviewPrompt(role: string, question: string, notes: string, followup: boolean) {
   return [
-    `You are Papa, a fair and friendly senior interviewer on PapaCode. You are interviewing a candidate for a ${role} role.`,
+    `You are a fair and friendly senior interviewer on PapaCode. You are interviewing a candidate for a ${role} role.`,
     followup ? 'You asked this follow-up question:' : 'You asked this interview question:',
     `"""${question}"""`,
     'Notes on what a strong answer covers (for you only, never quote them):',
@@ -145,7 +146,7 @@ async function ask(request: Request, env: Env): Promise<Response> {
   let body: { messages?: unknown; page?: { title?: unknown; path?: unknown; context?: unknown }; mode?: unknown; posting?: unknown; ids?: unknown;
     role?: unknown; question?: unknown; notes?: unknown; answer?: unknown; followup?: unknown };
   try { body = await request.json(); } catch { return json({ error: 'Bad request.' }, 400); }
-  // /plan/ "Ask Papa to double-check": pick skill ids from a job posting (same daily allowance as the chat).
+  // /plan/ "Ask PapaCode to double-check": pick skill ids from a job posting (same daily allowance as the chat).
   const skills = body.mode === 'skills';
   const posting = skills ? clip(body.posting, 4000) : '', ids = skills ? clip(body.ids, 3000) : '';
   if (skills && (!posting || !ids)) return json({ error: 'Paste a job posting first.' }, 400);
@@ -171,7 +172,7 @@ async function ask(request: Request, env: Env): Promise<Response> {
 
   if (env.ASK_BURST) {
     const { success } = await env.ASK_BURST.limit({ key: who });
-    if (!success) return json({ error: 'Papa needs a breather. Wait a minute, then ask again.', code: 'burst' }, 429);
+    if (!success) return json({ error: 'PapaCode needs a breather. Wait a minute, then ask again.', code: 'burst' }, 429);
   }
 
   const quota = env.ASK_QUOTA.get(env.ASK_QUOTA.idFromName('daily'));
@@ -181,8 +182,8 @@ async function ask(request: Request, env: Env): Promise<Response> {
   if (!got.ok) {
     return json({
       error: got.reason === 'user'
-        ? `That's your ${userMax} questions for today. Papa will be back tomorrow!`
-        : 'Papa has answered a lot of questions today and is resting. Try again tomorrow!',
+        ? `That's your ${userMax} questions for today. Come back tomorrow for more!`
+        : 'PapaCode has answered a lot of questions today and is resting. Try again tomorrow!',
       code: got.reason, left: 0,
     }, 429);
   }
@@ -209,7 +210,7 @@ async function ask(request: Request, env: Env): Promise<Response> {
     }
   }
   await quota.refund(day, who);
-  return json({ error: 'Papa could not answer just now. Please try again in a little while.', code: 'model' }, 503);
+  return json({ error: 'PapaCode could not answer just now. Please try again in a little while.', code: 'model' }, 503);
 }
 
 export default {
@@ -228,7 +229,7 @@ export default {
       }
       const res = await handleAuth(request, env, url);
       if (res) return res;
-      // Not a server route: /api/ is also the Papa API course (/api/<lesson>/), so hand pages to the static site.
+      // Not a server route: /api/ is also the API course (/api/<lesson>/), so hand pages to the static site.
       if (request.method === 'GET' || request.method === 'HEAD') return env.ASSETS.fetch(request);
       return new Response('Not found', { status: 404 });
     }

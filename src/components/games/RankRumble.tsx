@@ -49,7 +49,7 @@ export default function RankRumble() {
             <b>{o[pick] === 0 ? '✓ Right!' : `✗ It's column ${L[o.indexOf(0)]}.`}</b>
             <span>{R.why}</span>
             <ul>{o.map((c, s) => <li key={s}><b>{L[s]}</b> = <code>{exprs[c]}</code>{c === 0 ? ' ✓' : ''}</li>)}</ul>
-            <a className="u" href={R.lesson}>Watch the lesson →</a>
+            <a className="u" href={R.lesson}>Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{r === ROUNDS.length - 1 ? 'Finish' : 'Next round →'}</button></div>
         </>

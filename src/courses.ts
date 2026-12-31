@@ -1,9 +1,9 @@
-// The PapaCode course catalogue shown on the hub (/). One entry per "Papa ___" course.
+// The PapaCode course catalogue shown on the hub (/). One entry per course.
 // status 'live' links to the course; 'soon' gets its own page at /<key>/ with the planned outline.
 export interface Course {
   key: string;            // URL path segment, e.g. 'sql' -> /sql/
-  name: string;           // shown everywhere, e.g. 'Papa SQL'
-  subject: string;        // the word after "Papa", used in the logo
+  name: string;           // shown everywhere, e.g. 'SQL' (no "Papa" in front: only the brand is PapaCode)
+  subject: string;        // used in the logo and running text
   tagline: string;
   blurb: string;
   color: string;          // card background CSS variable
@@ -35,13 +35,13 @@ export const GROUPS: { key: Group; title: string; blurb: string; tone?: string }
 
 export const COURSES: Course[] = [
   {
-    key: 'python', group: 'foundations', icon: 'Py', name: 'Papa Python', subject: 'Python', color: 'var(--blue-soft)', status: 'live',
+    key: 'python', group: 'foundations', icon: 'Py', name: 'Python', subject: 'Python', color: 'var(--blue-soft)', status: 'live',
     tagline: 'Python, one animated step at a time.',
     blurb: 'Watch what your code does in memory, line by line, from your first variable to the questions interviewers love.',
     outline: [],
   },
   {
-    key: 'sql', group: 'foundations', icon: 'SQL', name: 'Papa SQL', subject: 'SQL', color: 'var(--sage)', status: 'live',
+    key: 'sql', group: 'foundations', icon: 'SQL', name: 'SQL', subject: 'SQL', color: 'var(--sage)', status: 'live',
     tagline: 'SQL, one query at a time.',
     blurb: 'See every query run against a small table: which rows survive each clause, how joins match, how window functions slide, plus views, JSON, dates, pivots and triggers.',
     outline: [
@@ -59,7 +59,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'system-design', group: 'foundations', icon: 'SD', name: 'Papa System Design', subject: 'System Design', color: 'var(--lav)', status: 'live',
+    key: 'system-design', group: 'foundations', icon: 'SD', name: 'System Design', subject: 'System Design', color: 'var(--lav)', status: 'live',
     tagline: 'System design, one box and arrow at a time.',
     blurb: 'Watch a request travel through load balancers, caches, queues and databases: building blocks, 16 classic case studies, ML system design, database internals, transactions, consensus and the trade-offs interviewers ask about.',
     outline: [
@@ -82,7 +82,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'api', group: 'foundations', icon: 'API', name: 'Papa API', subject: 'API', color: 'var(--lav)', status: 'live',
+    key: 'api', group: 'foundations', icon: 'API', name: 'API', subject: 'API', color: 'var(--lav)', status: 'live',
     needs: 'Nothing for part 1; basic Python helps later',
     tagline: 'How programs talk to each other, one request at a time.',
     blurb: 'Watch requests, status codes and tokens travel between client and server. Then design REST APIs that last, handle retries and payments safely, and compare GraphQL, gRPC and webhooks.',
@@ -99,8 +99,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'statistics', group: 'data', icon: 'σ', name: 'Papa Statistics', subject: 'Statistics', color: 'var(--sky)', status: 'live',
-    needs: 'Python basics, Papa pandas helps',
+    key: 'statistics', group: 'data', icon: 'σ', name: 'Statistics', subject: 'Statistics', color: 'var(--sky)', status: 'live',
+    needs: 'Python basics, pandas helps',
     tagline: 'Statistics and experiments, one sample at a time.',
     blurb: 'Real NumPy, SciPy and statsmodels code: distributions, the bootstrap, p-values, power, A/B tests, CUPED, bandits, causal inference, MLE and Bayesian inference, GLMs, time series, survival analysis and the stats interview round.',
     outline: [
@@ -114,8 +114,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'data-viz', group: 'data', icon: '▟', name: 'Papa Data Visualization', subject: 'Data Visualization', color: 'var(--peach)', status: 'live',
-    needs: 'Python basics, Papa pandas helps',
+    key: 'data-viz', group: 'data', icon: '▟', name: 'Data Visualization', subject: 'Data Visualization', color: 'var(--peach)', status: 'live',
+    needs: 'Python basics, pandas helps',
     tagline: 'matplotlib and seaborn, one chart at a time.',
     blurb: 'Real matplotlib and seaborn code with every chart drawn on screen as it is built: figures and axes, distributions, relationships, heatmaps, facets, and charts that tell a story.',
     outline: [
@@ -124,8 +124,8 @@ export const COURSES: Course[] = [
       { title: 'Charts that work', topics: ['Picking the right chart', 'Decluttering a chart', 'Plots every ML engineer draws', 'Telling a story with data', 'Showing uncertainty', 'Colour and accessibility', 'Interactive charts with Plotly'] },
     ],
   },  {
-    key: 'business-analyst', group: 'data', icon: 'BA', name: 'Papa Business Analyst', subject: 'Business Analyst', color: 'var(--sky)', status: 'live',
-    needs: 'Nothing; Papa SQL helps for the data parts',
+    key: 'business-analyst', group: 'data', icon: 'BA', name: 'Business Analyst', subject: 'Business Analyst', color: 'var(--sky)', status: 'live',
+    needs: 'Nothing; SQL helps for the data parts',
     tagline: 'Requirements, KPIs, Excel and Power BI, one diagram at a time.',
     blurb: 'The core business analyst job, drawn step by step: stakeholders and elicitation, BRDs and user stories, process maps, KPIs and metric trees, Excel, Power BI and DAX, decision analysis and BA case interviews.',
     outline: [
@@ -142,8 +142,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'data-engineering', group: 'data', icon: 'DE', name: 'Papa Data Engineering', subject: 'Data Engineering', color: 'var(--sage)', status: 'live',
-    needs: 'SQL basics, Papa System Design helps',
+    key: 'data-engineering', group: 'data', icon: 'DE', name: 'Data Engineering', subject: 'Data Engineering', color: 'var(--sage)', status: 'live',
+    needs: 'SQL basics, System Design helps',
     tagline: 'Data engineering, one pipeline at a time.',
     blurb: 'Watch data flow from sources to warehouses: Hadoop (HDFS, MapReduce, YARN, Hive), ingestion and CDC, Parquet and Iceberg, star schemas and Data Vault, dbt, Kafka and Flink, Airflow, data mesh, shuffle joins, stream joins and data quality.',
     outline: [
@@ -162,7 +162,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'machine-learning', group: 'ai', icon: 'ML', name: 'Papa Machine Learning', subject: 'Machine Learning', color: 'var(--peach)', status: 'live',
+    key: 'machine-learning', group: 'ai', icon: 'ML', name: 'Machine Learning', subject: 'Machine Learning', color: 'var(--peach)', status: 'live',
     tagline: 'Machine learning, one update at a time.',
     blurb: 'See models learn step by step: weights moving, loss falling, trees splitting, and why a model overfits.',
     outline: [
@@ -179,7 +179,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'generative-ai', group: 'ai', icon: 'AI', name: 'Papa Generative AI', subject: 'Generative AI', color: 'var(--yellow-soft)', status: 'live',
+    key: 'generative-ai', group: 'ai', icon: 'AI', name: 'Generative AI', subject: 'Generative AI', color: 'var(--yellow-soft)', status: 'live',
     tagline: 'Generative AI, one token at a time.',
     blurb: 'Watch text become tokens, tokens become vectors, and attention pick what matters, then build real apps with RAG and agents.',
     outline: [
@@ -197,8 +197,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'ai-agents', group: 'production', icon: 'Ag', name: 'Papa AI Agents', subject: 'AI Agents', color: 'var(--lav)', status: 'live',
-    needs: 'Papa Generative AI basics',
+    key: 'ai-agents', group: 'production', icon: 'Ag', name: 'AI Agents', subject: 'AI Agents', color: 'var(--lav)', status: 'live',
+    needs: 'Generative AI basics',
     tagline: 'AI agents, one tool call at a time.',
     blurb: 'Watch agents think, call tools and hand off work: workflow patterns, ReAct, planning, multi-agent teams, MCP and secure tool calling, agents that learn, evals, safe releases and red teaming.',
     outline: [
@@ -216,8 +216,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'llmops', group: 'production', icon: 'Ops', name: 'Papa LLMOps', subject: 'LLMOps', color: 'var(--mint)', status: 'live',
-    needs: 'Papa Generative AI basics',
+    key: 'llmops', group: 'production', icon: 'Ops', name: 'LLMOps', subject: 'LLMOps', color: 'var(--mint)', status: 'live',
+    needs: 'Generative AI basics',
     tagline: 'Evals, guardrails and LLM serving, one request at a time.',
     blurb: 'Measure LLM apps and agents, trace every call, add guardrails, then see how vLLM, the KV cache, batching and speculative decoding make serving fast.',
     outline: [
@@ -230,8 +230,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'mlops', group: 'production', icon: 'MO', name: 'Papa MLOps', subject: 'MLOps', color: 'var(--sky)', status: 'live',
-    needs: 'Papa Machine Learning basics',
+    key: 'mlops', group: 'production', icon: 'MO', name: 'MLOps', subject: 'MLOps', color: 'var(--sky)', status: 'live',
+    needs: 'Machine Learning basics',
     tagline: 'MLOps and cloud ML, one deploy at a time.',
     blurb: 'Follow a model from notebook to production: Docker, Kubernetes, MLflow, CI/CD, drift and retraining, plus SageMaker, Bedrock, Azure, Vertex AI and Databricks.',
     outline: [
@@ -246,10 +246,10 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'aws', group: 'production', icon: 'AWS', name: 'Papa AWS', subject: 'AWS', color: 'var(--yellow-soft)', status: 'live',
-    needs: 'Nothing; Papa API helps with serverless',
+    key: 'aws', group: 'production', icon: 'AWS', name: 'AWS', subject: 'AWS', color: 'var(--yellow-soft)', status: 'live',
+    needs: 'Nothing; the API course helps with serverless',
     tagline: 'The AWS services teams really use, drawn box by box.',
-    blurb: 'From regions and IAM to EC2, Lambda, S3, databases, networks and events. Each lesson shows how the pieces connect, what they cost and what interviews and the SAA-C03 exam ask.',
+    blurb: 'From regions and IAM to EC2, Lambda, S3, databases, networks and events. Each chapter shows how the pieces connect, what they cost and what interviews and the SAA-C03 exam ask.',
     outline: [
       { title: 'Cloud and AWS from zero', topics: ['From your laptop to someone else\'s computer', 'What the cloud is', 'Regions and Availability Zones', 'Your account, the Free plan and budgets', 'Console, CLI and SDK', 'Your first website on AWS', 'The shared responsibility model', 'Reading prices and getting help', 'The Well-Architected Framework'] },
       { title: 'IAM and accounts', topics: ['Users, groups and roles', 'Reading an IAM policy', 'How AWS decides: allow or deny', 'Assuming roles and many accounts', 'Identity Center for staff, Cognito for customers', 'Company directories and shared resources', 'Guardrails: boundaries, SCPs and RCPs'] },
@@ -265,8 +265,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'gcp', group: 'production', icon: 'GCP', name: 'Papa GCP', subject: 'GCP', color: 'var(--sky)', status: 'live',
-    needs: 'Nothing; Papa AWS helps you compare',
+    key: 'gcp', group: 'production', icon: 'GCP', name: 'GCP', subject: 'GCP', color: 'var(--sky)', status: 'live',
+    needs: 'Nothing; the AWS course helps you compare',
     tagline: 'Google Cloud, from your first project to BigQuery and Cloud Run.',
     blurb: 'See projects and IAM, Compute Engine, Cloud Run and GKE, storage and databases, BigQuery costs, Pub/Sub and global networks as moving pictures, with AWS comparisons and exam tips.',
     outline: [
@@ -283,8 +283,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'ai-apps', group: 'production', icon: 'API', name: 'Papa AI Apps', subject: 'AI Apps', color: 'var(--yellow-soft)', status: 'live',
-    needs: 'Python basics, Papa LangGraph Pydantic part helps',
+    key: 'ai-apps', group: 'production', icon: 'API', name: 'AI Apps', subject: 'AI Apps', color: 'var(--yellow-soft)', status: 'live',
+    needs: 'Python basics, LangGraph Pydantic part helps',
     tagline: 'FastAPI, Streamlit and cloud SDKs, one request at a time.',
     blurb: 'Real FastAPI, Streamlit, boto3 and httpx code, run offline: APIs that serve models, chat UIs, Amazon Bedrock and SageMaker calls, and safe calls into company systems.',
     outline: [
@@ -296,7 +296,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'scikit-learn', group: 'frameworks', icon: 'sk', name: 'Papa Scikit-learn', subject: 'Scikit-learn', color: 'var(--sand)', status: 'live',
+    key: 'scikit-learn', group: 'frameworks', icon: 'sk', name: 'Scikit-learn', subject: 'Scikit-learn', color: 'var(--sand)', status: 'live',
     needs: 'Python basics',
     tagline: 'Scikit-learn, one fit at a time.',
     blurb: 'Real scikit-learn code, run line by line: preprocessing, pipelines that stop leakage, model selection, and shipping a model behind an API.',
@@ -310,7 +310,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'pytorch', group: 'frameworks', icon: 'Pt', name: 'Papa PyTorch', subject: 'PyTorch', color: 'var(--rose)', status: 'live',
+    key: 'pytorch', group: 'frameworks', icon: 'Pt', name: 'PyTorch', subject: 'PyTorch', color: 'var(--rose)', status: 'live',
     needs: 'Python basics, ML basics help',
     tagline: 'PyTorch, one tensor at a time.',
     blurb: 'Real PyTorch code with every tensor shape on screen: autograd, nn.Module, the training loop, DataLoaders, CNNs, Transformers, export and distributed training.',
@@ -325,7 +325,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'keras', group: 'frameworks', icon: 'K', name: 'Papa Keras', subject: 'Keras', color: 'var(--sky)', status: 'live',
+    key: 'keras', group: 'frameworks', icon: 'K', name: 'Keras', subject: 'Keras', color: 'var(--sky)', status: 'live',
     needs: 'Python basics, ML basics help',
     tagline: 'Keras and TensorFlow, one layer at a time.',
     blurb: 'Real Keras and TensorFlow code, run line by line: three ways to build a model, fit and callbacks, tf.data pipelines, U-Nets, a mini GPT, a VAE and a diffusion model, and deploying with SavedModel and TF Lite.',
@@ -339,7 +339,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'hugging-face', group: 'frameworks', icon: 'HF', name: 'Papa Hugging Face', subject: 'Hugging Face', color: 'var(--mint)', status: 'live',
+    key: 'hugging-face', group: 'frameworks', icon: 'HF', name: 'Hugging Face', subject: 'Hugging Face', color: 'var(--mint)', status: 'live',
     needs: 'Python and PyTorch basics',
     tagline: 'Hugging Face Transformers, one token at a time.',
     blurb: 'Real Transformers, Tokenizers, Datasets and PEFT code: tokenize, run models, fine-tune with Trainer and LoRA, generate text, shrink models with distillation and ONNX, and pretrain a tiny GPT.',
@@ -355,8 +355,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'langgraph', group: 'frameworks', icon: 'LG', name: 'Papa LangGraph', subject: 'LangGraph', color: 'var(--lav)', status: 'live',
-    needs: 'Python basics, Papa AI Agents helps',
+    key: 'langgraph', group: 'frameworks', icon: 'LG', name: 'LangGraph', subject: 'LangGraph', color: 'var(--lav)', status: 'live',
+    needs: 'Python basics, AI Agents helps',
     tagline: 'LangChain, LangGraph, Pydantic and MCP, one node at a time.',
     blurb: 'Real Pydantic, LangChain, LangGraph and MCP code, run line by line: validated outputs, tools, a tool-calling agent, checkpoints, human approval, multi-agent graphs, planning, reflexion and graph memory.',
     outline: [
@@ -369,7 +369,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'pandas', group: 'frameworks', icon: 'pd', name: 'Papa pandas', subject: 'pandas', color: 'var(--sage)', status: 'live',
+    key: 'pandas', group: 'frameworks', icon: 'pd', name: 'pandas', subject: 'pandas', color: 'var(--sage)', status: 'live',
     needs: 'Python basics',
     tagline: 'NumPy and pandas, one table at a time.',
     blurb: 'Real NumPy and pandas code with every array and table on screen: masks, broadcasting, groupby, merges, pivots, time series and the data-wrangling questions interviewers ask.',
@@ -382,7 +382,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'pyspark', group: 'frameworks', icon: 'Sp', name: 'Papa PySpark', subject: 'PySpark', color: 'var(--peach)', status: 'live',
+    key: 'pyspark', group: 'frameworks', icon: 'Sp', name: 'PySpark', subject: 'PySpark', color: 'var(--peach)', status: 'live',
     needs: 'Python and SQL basics',
     tagline: 'PySpark, one partition at a time.',
     blurb: 'Real PySpark code on a local cluster: DataFrames, lazy plans, joins, windows, partitions and shuffles, skew, caching, Spark ML pipelines and Structured Streaming.',
@@ -395,8 +395,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'nlp', group: 'frameworks', icon: 'NLP', name: 'Papa NLP & Audio', subject: 'NLP & Audio', color: 'var(--rose)', status: 'live',
-    needs: 'Python basics, Papa scikit-learn helps',
+    key: 'nlp', group: 'frameworks', icon: 'NLP', name: 'NLP & Audio', subject: 'NLP & Audio', color: 'var(--rose)', status: 'live',
+    needs: 'Python basics, scikit-learn helps',
     tagline: 'spaCy, NLTK, embeddings and audio, one token at a time.',
     blurb: 'Real NLTK, spaCy, scikit-learn, Transformers and librosa code: lemmas, entities, TF-IDF classifiers, sentence embeddings, BERT fine-tuning, question answering, search, translation scores, spectrograms, MFCCs and CTC speech decoding.',
     outline: [
@@ -408,8 +408,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'llm-frameworks', group: 'frameworks', icon: 'Fx', name: 'Papa LLM Frameworks', subject: 'LLM Frameworks', color: 'var(--stone)', status: 'live',
-    needs: 'Python basics, Papa AI Agents helps',
+    key: 'llm-frameworks', group: 'frameworks', icon: 'Fx', name: 'LLM Frameworks', subject: 'LLM Frameworks', color: 'var(--stone)', status: 'live',
+    needs: 'Python basics, AI Agents helps',
     tagline: 'DSPy, LlamaIndex and Google ADK, one call at a time.',
     blurb: 'Real DSPy, LlamaIndex and Google ADK code, run offline with stand-in models: signatures and optimizers, indexes and query engines, and ADK agents with tools, sessions and sub-agents.',
     outline: [
@@ -419,8 +419,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'fde', group: 'craft', icon: 'FDE', name: 'Papa FDE', subject: 'Forward Deployed Engineer', color: 'var(--peach)', status: 'live',
-    needs: 'Python and SQL basics; Papa API and Generative AI help',
+    key: 'fde', group: 'craft', icon: 'FDE', name: 'Forward Deployed Engineer', subject: 'Forward Deployed Engineer', color: 'var(--peach)', status: 'live',
+    needs: 'Python and SQL basics; API and Generative AI help',
     tagline: 'Forward deployed engineering, from the first meeting to the handover.',
     blurb: 'The whole forward deployed engineer job, drawn step by step through one customer project: discovery, breaking down vague problems, messy data, legacy integrations, deploying in a customer cloud, LLM apps and agents with evals, pilots, go-live and the FDE interview.',
     outline: [
@@ -439,7 +439,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'problem-framing', group: 'craft', icon: '?!', name: 'Papa Problem Framing', subject: 'Problem Framing', color: 'var(--yellow-soft)', status: 'live',
+    key: 'problem-framing', group: 'craft', icon: '?!', name: 'Problem Framing', subject: 'Problem Framing', color: 'var(--yellow-soft)', status: 'live',
     tagline: 'Framing, communication and behavioral rounds, one question at a time.',
     blurb: 'Turn a vague business ask into an ML problem, pick metrics and baselines, write the design doc, present to leaders, and answer behavioral and case questions with STAR.',
     outline: [
@@ -451,8 +451,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'responsible-ai', group: 'craft', icon: 'RAI', name: 'Papa Responsible AI', subject: 'Responsible AI', color: 'var(--mint)', status: 'live',
-    needs: 'Papa Machine Learning basics',
+    key: 'responsible-ai', group: 'craft', icon: 'RAI', name: 'Responsible AI', subject: 'Responsible AI', color: 'var(--mint)', status: 'live',
+    needs: 'Machine Learning basics',
     tagline: 'Fairness, transparency and governance, one check at a time.',
     blurb: 'Where bias comes from and how to measure it, model cards and datasheets, SHAP and LIME, the NIST AI RMF, the EU AI Act, model risk management, audit trails, privacy and red teaming.',
     outline: [
@@ -465,8 +465,8 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'github', group: 'craft', icon: 'GH', name: 'Papa GitHub', subject: 'GitHub', color: 'var(--peach)', status: 'live',
-    needs: 'A little Git (Papa Dev Tools part 1)',
+    key: 'github', group: 'craft', icon: 'GH', name: 'GitHub', subject: 'GitHub', color: 'var(--peach)', status: 'live',
+    needs: 'A little Git (Dev Tools part 1)',
     tagline: 'GitHub, from your first repository to safe automatic deployments.',
     blurb: 'Follow a change from issue to pull request to release, protect the main branch, automate tests and deployments with GitHub Actions, and keep secrets and dependencies safe.',
     outline: [
@@ -484,7 +484,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'dev-tools', group: 'craft', icon: 'git', name: 'Papa Dev Tools', subject: 'Dev Tools', color: 'var(--lav)', status: 'live',
+    key: 'dev-tools', group: 'craft', icon: 'git', name: 'Dev Tools', subject: 'Dev Tools', color: 'var(--lav)', status: 'live',
     needs: 'Python basics',
     tagline: 'Git, packaging, code review and OS basics, one command at a time.',
     blurb: 'Watch Git move branches and commits, set up Python projects with venv, uv and pyproject.toml, review code, run CI, work with AI coding agents, and learn the OS ideas interviews ask about.',
@@ -498,7 +498,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'dsa', group: 'interview', icon: 'DS', name: 'Papa DSA', subject: 'DSA', color: 'var(--yellow-soft)', status: 'live',
+    key: 'dsa', group: 'interview', icon: 'DS', name: 'DSA', subject: 'DSA', color: 'var(--yellow-soft)', status: 'live',
     needs: 'Python basics',
     tagline: 'Data structures and algorithms, one pointer at a time.',
     blurb: 'The coding-round patterns in real Python, run line by line: hashing, two pointers, windows, trees, heaps, graphs, dynamic programming and backtracking.',
@@ -513,7 +513,7 @@ export const COURSES: Course[] = [
     ],
   },
   {
-    key: 'ml-coding', group: 'interview', icon: '{ }', name: 'Papa ML Coding Round', subject: 'ML Coding', color: 'var(--stone)', status: 'live',
+    key: 'ml-coding', group: 'interview', icon: '{ }', name: 'ML Coding Round', subject: 'ML Coding', color: 'var(--stone)', status: 'live',
     needs: 'Python and NumPy basics',
     tagline: 'The ML coding round, one function at a time.',
     blurb: 'Implement the models interviewers ask you to write from scratch in NumPy: regressions, k-means, trees, backprop, attention, metrics and recommenders.',
@@ -578,54 +578,54 @@ const SHORT: Record<string, string> = {
 const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = {
   'generative-ai': {
     4: { key: 'ai-agents', note: 'Agents get a whole course: patterns, MCP and secure tool calling.' },
-    6: { key: 'llmops', note: 'Evals and guardrails go deeper in Papa LLMOps.' },
-    7: { key: 'llmops', note: 'Serving, batching and caching go deeper in Papa LLMOps.' },
+    6: { key: 'llmops', note: 'Evals and guardrails go deeper in the LLMOps course.' },
+    7: { key: 'llmops', note: 'Serving, batching and caching go deeper in the LLMOps course.' },
   },
-  'ai-agents': { 0: { key: 'generative-ai', note: 'New to LLMs? The first parts of Papa Generative AI come first.' } },
+  'ai-agents': { 0: { key: 'generative-ai', note: 'New to LLMs? The first parts of the Generative AI course come first.' } },
   'business-analyst': {
-    3: { key: 'sql', note: 'Turn the data model into queries: Papa SQL animates joins and GROUP BY.' },
-    4: { key: 'statistics', note: 'Test whether a metric really moved: A/B tests in Papa Statistics.' },
-    5: { key: 'pandas', note: 'Outgrowing Excel? The same lookups, pivots and cleaning in Papa pandas.' },
-    6: { key: 'data-viz', note: 'Chart choice and colour go deeper in Papa Data Visualization.' },
-    8: { key: 'problem-framing', note: 'Data storytelling and presenting to leaders: Papa Problem Framing.' },
+    3: { key: 'sql', note: 'Turn the data model into queries: the SQL course animates joins and GROUP BY.' },
+    4: { key: 'statistics', note: 'Test whether a metric really moved: A/B tests in the Statistics course.' },
+    5: { key: 'pandas', note: 'Outgrowing Excel? The same lookups, pivots and cleaning in the pandas course.' },
+    6: { key: 'data-viz', note: 'Chart choice and colour go deeper in the Data Visualization course.' },
+    8: { key: 'problem-framing', note: 'Data storytelling and presenting to leaders: the Problem Framing course.' },
   },
   'dev-tools': {
-    0: { key: 'github', note: 'Git from zero to its insides, then pull requests and branch rules: Papa GitHub.' },
-    2: { key: 'github', note: 'GitHub Actions gets two whole parts in Papa GitHub.' },
+    0: { key: 'github', note: 'Git from zero to its insides, then pull requests and branch rules: the GitHub course.' },
+    2: { key: 'github', note: 'GitHub Actions gets two whole parts in the GitHub course.' },
   },
   github: {
-    0: { key: 'dev-tools', note: 'The terminal, testing and debugging around Git: Papa Dev Tools.' },
-    5: { key: 'mlops', note: 'Pipelines that also test data and models: Papa MLOps.' },
+    0: { key: 'dev-tools', note: 'The terminal, testing and debugging around Git: the Dev Tools course.' },
+    5: { key: 'mlops', note: 'Pipelines that also test data and models: the MLOps course.' },
   },
   api: {
-    1: { key: 'ai-apps', note: 'Write a real API in FastAPI, line by line, in Papa AI Apps.' },
-    4: { key: 'system-design', note: 'Caches, queues and rate limiters at scale: Papa System Design.' },
-    6: { key: 'aws', note: 'API Gateway with Lambda, drawn in Papa AWS.' },
+    1: { key: 'ai-apps', note: 'Write a real API in FastAPI, line by line, in the AI Apps course.' },
+    4: { key: 'system-design', note: 'Caches, queues and rate limiters at scale: the System Design course.' },
+    6: { key: 'aws', note: 'API Gateway with Lambda, drawn in the AWS course.' },
   },
   aws: {
-    2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: Papa MLOps.' },
-    4: { key: 'sql', note: 'The SQL to use on those databases: Papa SQL.' },
-    6: { key: 'api', note: 'What a good API looks like: Papa API.' },
-    8: { key: 'data-engineering', note: 'Lakes, warehouses and streams in depth: Papa Data Engineering.' },
-    10: { key: 'system-design', note: 'More design cases without a vendor: Papa System Design.' },
+    2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: the MLOps course.' },
+    4: { key: 'sql', note: 'The SQL to use on those databases: the SQL course.' },
+    6: { key: 'api', note: 'What a good API looks like: the API course.' },
+    8: { key: 'data-engineering', note: 'Lakes, warehouses and streams in depth: the Data Engineering course.' },
+    10: { key: 'system-design', note: 'More design cases without a vendor: the System Design course.' },
   },
   gcp: {
-    0: { key: 'aws', note: 'Compare with the same ideas in Papa AWS.' },
-    2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: Papa MLOps.' },
-    4: { key: 'data-engineering', note: 'Warehouses, streams and pipelines in depth: Papa Data Engineering.' },
-    8: { key: 'mlops', note: 'Training and serving models on Vertex AI (now Agent Platform): Papa MLOps.' },
+    0: { key: 'aws', note: 'Compare with the same ideas in the AWS course.' },
+    2: { key: 'mlops', note: 'Docker and Kubernetes from the inside: the MLOps course.' },
+    4: { key: 'data-engineering', note: 'Warehouses, streams and pipelines in depth: the Data Engineering course.' },
+    8: { key: 'mlops', note: 'Training and serving models on Vertex AI (now Agent Platform): the MLOps course.' },
   },
   fde: {
-    1: { key: 'business-analyst', note: 'Interviews, process maps and requirements in depth: Papa Business Analyst.' },
-    2: { key: 'problem-framing', note: 'Turning a business ask into an ML problem: Papa Problem Framing.' },
-    3: { key: 'data-engineering', note: 'Pipelines, CDC and data quality in depth: Papa Data Engineering.' },
-    4: { key: 'api', note: 'Tokens, OAuth, webhooks and idempotency in depth: Papa API.' },
-    5: { key: 'aws', note: 'IAM, VPC and Terraform on a real cloud: Papa AWS (or Papa GCP).' },
-    6: { key: 'ai-agents', note: 'Agent patterns, MCP and secure tools in depth: Papa AI Agents.' },
-    7: { key: 'llmops', note: 'Evals, tracing, guardrails and serving in depth: Papa LLMOps.' },
-    11: { key: 'system-design', note: 'More design cases to practise: Papa System Design.' },
+    1: { key: 'business-analyst', note: 'Interviews, process maps and requirements in depth: the Business Analyst course.' },
+    2: { key: 'problem-framing', note: 'Turning a business ask into an ML problem: the Problem Framing course.' },
+    3: { key: 'data-engineering', note: 'Pipelines, CDC and data quality in depth: the Data Engineering course.' },
+    4: { key: 'api', note: 'Tokens, OAuth, webhooks and idempotency in depth: the API course.' },
+    5: { key: 'aws', note: 'IAM, VPC and Terraform on a real cloud: the AWS course (or the GCP course).' },
+    6: { key: 'ai-agents', note: 'Agent patterns, MCP and secure tools in depth: the AI Agents course.' },
+    7: { key: 'llmops', note: 'Evals, tracing, guardrails and serving in depth: the LLMOps course.' },
+    11: { key: 'system-design', note: 'More design cases to practise: the System Design course.' },
   },
-  llmops: { 0: { key: 'generative-ai', note: 'Papa Generative AI part 6 is the short intro to evals and guardrails.' } },
+  llmops: { 0: { key: 'generative-ai', note: 'Part 6 of the Generative AI course is the short intro to evals and guardrails.' } },
 };
 const TONES: Partial<Record<Group, string>> = {
   foundations: 'var(--blue-soft)', data: 'var(--sky)', ai: 'var(--yellow-soft)', production: 'var(--lav)',

@@ -61,7 +61,7 @@ export default function ThresholdTuner() {
           <div className={`game-verdict ${ok ? 'ok' : 'bad'}`} role="status">
             <b>{ok ? '✓ Best possible threshold for this goal!' : '✗ A better threshold exists for this goal.'} Precision {pct(precision(c))} · recall {pct(recall(c))} · F1 {f1(c).toFixed(2)} · accuracy {c.tp + c.tn}/24</b>
             <span>{goal.why}</span>
-            <a className="u" href={goal.lesson}>Watch the lesson →</a>
+            <a className="u" href={goal.lesson}>Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{r === GOALS.length - 1 ? 'Finish' : 'Next goal →'}</button></div>
         </>

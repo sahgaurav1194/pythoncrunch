@@ -114,7 +114,7 @@ export default function ScaleSystem() {
         <div className={`game-verdict ${launch.ok ? 'ok' : 'bad'}`} role="status">
           <b>{launch.ok ? `✓ It held! $${bill} a month, within the $${L.budget} budget.` : '💥 Something broke:'}</b>
           {launch.ok ? <span>{L.learn}</span> : <ul>{launch.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          {launch.ok && <a className="u" href={L.lesson}>Watch the lesson →</a>}
+          {launch.ok && <a className="u" href={L.lesson}>Watch the chapter →</a>}
         </div>
       )}
       <div className="game-actions">

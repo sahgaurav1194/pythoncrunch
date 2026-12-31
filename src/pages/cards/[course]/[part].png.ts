@@ -13,6 +13,6 @@ export function getStaticPaths() {
 
 export const GET: APIRoute = async ({ props }) => {
   const { x, w } = props as { x: ShareCard; w: number };
-  const png = await cardPng({ subject: x.course.subject, kicker: `Cheat sheet · Part ${x.part}`, title: x.title, points: x.points, link: `papacode.dev/${x.course.key}/cheat-sheet/`, foot: `${x.lessons} short lessons in this part, each one animated step by step.` }, w);
+  const png = await cardPng({ subject: x.course.subject, kicker: `Cheat sheet · Part ${x.part}`, title: x.title, points: x.points, link: `papacode.dev/${x.course.key}/cheat-sheet/`, foot: `${x.lessons} short chapters in this part, each one animated step by step.` }, w);
   return new Response(png, { headers: { 'Content-Type': 'image/png' } });
 };

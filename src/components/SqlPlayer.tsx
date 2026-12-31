@@ -1,4 +1,4 @@
-// Papa SQL lesson player: the query on the left with its result set, the database tables on the right.
+// SQL lesson player: the query on the left with its result set, the database tables on the right.
 import type { ReactNode } from 'react';
 import PlayerShell from './PlayerShell';
 import type { Cell, CourseLesson, Result, SqlFrame, SqlStep, Table } from './course-types';

@@ -88,7 +88,7 @@ export default function AttentionSpotlight() {
           <div className={`game-verdict ${pick === answer ? 'ok' : 'bad'}`} role="status">
             <b>{pick === answer ? '✓ Right!' : typeof R.ask === 'object' ? `✗ It's: ${R.ask.choices[answer]}` : `✗ It's "${R.tokens[answer]}".`}</b>
             <span>{R.why}</span>
-            <a className="u" href="/generative-ai/attention-animated/">Watch the lesson →</a>
+            <a className="u" href="/generative-ai/attention-animated/">Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{i === ROUNDS.length - 1 ? 'Finish' : 'Next round →'}</button></div>
         </>

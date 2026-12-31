@@ -1,4 +1,4 @@
-"""Run the code lessons (Papa Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding) and record what they print.
+"""Run the code lessons (Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding) and record what they print.
 
 Usage (from repo root, in a Python environment with scripts/requirements-code.txt installed):
   python scripts/run_code.py                 # run lessons whose code changed since the last recording

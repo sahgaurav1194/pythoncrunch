@@ -1,6 +1,6 @@
 """Python tracer shared by the lesson build and the in-browser visualizer.
 
-scripts/trace.py imports it to record Papa Python lesson frames at build time.
+scripts/trace.py imports it to record Python lesson frames at build time.
 public/visualize/viz-worker.mjs runs it in Pyodide on code a learner types in
 (/python/visualize/), via visualize(), with step, output and size limits.
 Only the standard library: it must run in both CPython and Pyodide.

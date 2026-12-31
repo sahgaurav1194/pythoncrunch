@@ -1,4 +1,4 @@
-// "Ask Papa" chat panel. Loaded on the first tap of the bubble in Base.astro, so pages stay light.
+// "Ask PapaCode" chat panel. Loaded on the first tap of the bubble in Base.astro, so pages stay light.
 // Talks to POST /api/ask (worker/index.ts), sending the chat so far plus what the page shows right now.
 import css from './ask.css?inline'; // injected below (a plain CSS import from a lazy chunk gets dropped)
 
@@ -65,7 +65,7 @@ function bubble(role: Msg['role'] | 'note', html: string) {
 
 function drawAll() {
   log.innerHTML = '';
-  bubble('assistant', render("Hi, I'm Papa! Ask me anything about this page or coding in general. I'll give hints first, so you still get to solve things yourself."));
+  bubble('assistant', render("Hi, I'm your PapaCode tutor! Ask me anything about this page or coding in general. I'll give hints first, so you still get to solve things yourself."));
   for (const m of chat) bubble(m.role, m.role === 'user' ? `<p>${esc(m.content)}</p>` : render(m.content));
   const chips = document.createElement('div');
   chips.className = 'ask-chips';
@@ -87,7 +87,7 @@ async function ask(text: string) {
   chat.push({ role: 'user', content: text.slice(0, 600) });
   bubble('user', `<p>${esc(text)}</p>`);
   input.value = '';
-  const wait = bubble('assistant', '<p class="ask-typing" aria-label="Papa is typing"><span></span><span></span><span></span></p>');
+  const wait = bubble('assistant', '<p class="ask-typing" aria-label="PapaCode is typing"><span></span><span></span><span></span></p>');
   try {
     const res = await fetch('/api/ask', {
       method: 'POST',
@@ -101,13 +101,13 @@ async function ask(text: string) {
     } else {
       chat.pop();
       wait.className = 'ask-msg note';
-      wait.innerHTML = `<p>${esc(data.error || (res.status === 404 ? 'Ask Papa works on the live site (papacode.dev).' : 'Papa could not answer just now. Please try again.'))}</p>`;
+      wait.innerHTML = `<p>${esc(data.error || (res.status === 404 ? 'Ask PapaCode works on the live site (papacode.dev).' : 'PapaCode could not answer just now. Please try again.'))}</p>`;
     }
     if (typeof data.left === 'number') left.textContent = `${data.left} question${data.left === 1 ? '' : 's'} left today`;
   } catch {
     chat.pop();
     wait.className = 'ask-msg note';
-    wait.innerHTML = '<p>You seem to be offline. Ask Papa needs the internet.</p>';
+    wait.innerHTML = '<p>You seem to be offline. Ask PapaCode needs the internet.</p>';
   }
   save();
   log.scrollTop = log.scrollHeight;
@@ -129,10 +129,10 @@ function build() {
   panel = document.createElement('section');
   panel.className = 'ask';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Ask Papa, the AI tutor');
+  panel.setAttribute('aria-label', 'Ask PapaCode, the AI tutor');
   const logo = fab?.querySelector('svg')?.outerHTML || '';
   panel.innerHTML = `
-    <header class="ask-head">${logo}<b>Ask Papa</b><span class="ask-beta">beta</span>
+    <header class="ask-head">${logo}<b>Ask PapaCode</b><span class="ask-beta">beta</span>
       <button type="button" class="ask-new" title="Start a new chat">New</button>
       <button type="button" class="ask-close" aria-label="Close chat">×</button></header>
     <div class="ask-log" aria-live="polite"></div>

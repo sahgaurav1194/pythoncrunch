@@ -62,7 +62,7 @@ export default function CoinCourt() {
           <div className={`game-verdict ${pick === truth ? 'ok' : 'bad'}`} role="status">
             <b>{pick === truth ? '✓ Right call.' : '✗ Wrong call.'} p = {fmtP(p)} {p < R.alpha ? '<' : '≥'} α = {fmtA(R.alpha)}, so {truth === 'rigged' ? 'reject "fair".' : 'you can\u2019t reject "fair".'}</b>
             <span>The p-value is the chance a fair coin gives a result at least this lopsided (the shaded bars, both sides). {R.why}</span>
-            <a className="u" href={R.lesson}>Watch the lesson →</a>
+            <a className="u" href={R.lesson}>Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{r === ROUNDS.length - 1 ? 'Finish' : 'Next case →'}</button></div>
         </>

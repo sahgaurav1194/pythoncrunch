@@ -1,4 +1,4 @@
-// Papa Games: short browser games for the topics people find hardest. Pages /games/ and /games/<slug>/.
+// Games: short browser games for the topics people find hardest. Pages /games/ and /games/<slug>/.
 // Games whose answers come from real code (Python, SQL, pandas) read src/generated/games/*.json, built by
 // scripts/games.py; the rest are plain TypeScript in src/lib/. Best scores live in localStorage 'pc-games'.
 export interface Game {

@@ -1,4 +1,4 @@
-// Papa Python lesson player: code on the left with what it printed, names -> objects on the right.
+// Python lesson player: code on the left with what it printed, names -> objects on the right.
 // Controls, autoplay, predict-the-output and cards come from PlayerShell.
 import { useMemo, type ReactNode } from 'react';
 import PlayerShell from './PlayerShell';

@@ -7,8 +7,8 @@
 Input: content/practice/*.txt, blocks of
 
   === iq <role-slug>-<n>      (an interview question, e.g. iq data-analyst-30)
-  === python <lesson-slug>    (a Papa Python lesson)
-  === sql <lesson-slug>       (a Papa SQL lesson)
+  === python <lesson-slug>    (a Python lesson)
+  === sql <lesson-slug>       (a SQL lesson)
   === <course> <lesson-slug>  (a lesson of a code course, e.g. `=== pandas boolean-masks`, `=== dsa two-pointers`;
                                written to src/generated/practice/lessons.json as { course: { slug: exercise } })
   title: Short name
@@ -20,7 +20,7 @@ Input: content/practice/*.txt, blocks of
                               `stdout` checks the printed output.
                               Expected values come from running the solution (recorded with --record).
   setup:                      (SQL) CREATE/INSERT block, or `@<sql-lesson-slug>` to reuse that lesson's tables
-                              (a Papa SQL lesson's exercise uses its own lesson's tables by default).
+                              (a SQL lesson's exercise uses its own lesson's tables by default).
   check:                      (SQL, optional) a query run after the learner's SQL (for INSERT/UPDATE tasks).
   order: any                  (SQL, optional) compare rows in any order (default: in order when the solution has ORDER BY).
   hint: One hint per line (repeat the key).

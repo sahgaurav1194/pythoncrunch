@@ -11,7 +11,7 @@ export interface PlanLesson { key: string; title: string; minutes: number; cours
 export interface PlanSkill { id: string; name: string; level: number; terms: string[]; needs: string[]; lessons: number[]; iq: [string, string][]; games: [string, string][] }
 export interface PlanData { lessons: PlanLesson[]; skills: PlanSkill[]; roles: { slug: string; name: string; terms: string[]; iq: string }[] }
 
-const short = (key: string) => course(key).name.replace('Papa ', '');
+const short = (key: string) => course(key).name;
 
 /** Lessons of one skill, in course order. */
 export function skillLessons(s: Skill): PlanLesson[] {

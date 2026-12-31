@@ -77,7 +77,7 @@ export default function Evict() {
           <div className={`game-verdict ${last?.ok !== false ? 'ok' : 'info'}`} role="status">
             <b>{last?.text} Hit rate this round: {hits} of {reqs.length}.</b>
             <span>{R.why}</span>
-            <a className="u" href="/system-design/cache-eviction-lru-lfu/">Watch the lesson →</a>
+            <a className="u" href="/system-design/cache-eviction-lru-lfu/">Watch the chapter →</a>
           </div>
           <div className="game-actions"><button type="button" className="game-btn primary" onClick={next} autoFocus>{r === ROUNDS.length - 1 ? 'Finish' : 'Next round →'}</button></div>
         </>

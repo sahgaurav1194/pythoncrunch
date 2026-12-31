@@ -1,4 +1,4 @@
-// Papa Python visualizer: type any Python, then step through it in the same code / memory / output view
+// Python visualizer: type any Python, then step through it in the same code / memory / output view
 // the lessons use. Python (Pyodide) loads only when the learner presses Visualize.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import PlayerShell from './PlayerShell';
