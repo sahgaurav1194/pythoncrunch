@@ -334,7 +334,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     try {
       const m = await import('../lib/shareStep');
       const parts = location.pathname.split('/').filter(Boolean);
-      const course = document.querySelector('.brand b')?.textContent?.trim() || 'PapaCode';
+      const course = document.querySelector<HTMLElement>('main')?.dataset.course || 'PapaCode';
       await m.share(canvasRef.current, {
         course, lesson: document.querySelector('h1')?.textContent?.trim() || document.title, step: step.title, n: String(stepIdx + 1),
         takeaway: (mode === 'hinglish' && step.takeawayHi) || step.takeaway, url: `https://papacode.dev/${parts.slice(0, 2).join('/')}/`,

@@ -6,7 +6,7 @@ const SVG = `<svg class="pp" viewBox="0 0 160 220" width="160" height="220" xmln
 
 // --kick: how far left of its corner the button starts before Papa kicks it home.
 const CSS = `
-.pp-stage { --kick: 134px; position: fixed; z-index: 41; right: calc(16px + 60px + var(--kick) - 6px); bottom: 10px; pointer-events: none; }
+.pp-stage { --kick: 134px; position: fixed; z-index: 41; right: calc(16px + 60px + var(--kick) - 6px); bottom: calc(10px + var(--tab-h)); pointer-events: none; }
 .pp-stage .pp { display: block; width: 112px; height: 154px; overflow: visible; pointer-events: auto; cursor: pointer; animation: pp-rise .6s cubic-bezier(.2, 1.3, .4, 1) both; }
 .pp-stage.bye .pp { animation: pp-sink .45s ease-in both; }
 .pp-stage .pp-leg-f { animation: pp-kick 1s ease-in-out .9s both; }
@@ -14,15 +14,15 @@ const CSS = `
 .pp-stage .pp-arm-f { animation: pp-wave .45s ease-in-out 1.9s 3 alternate; }
 .pp-stage .pp-head { animation: pp-tilt .5s ease-in-out 1s 2 alternate; }
 .ask-fab.pp-roll { animation: pp-roll .65s cubic-bezier(.2, .7, .3, 1) 1.15s both, pp-bounce .3s ease-out 1.8s 2 alternate; }
-.pp-say { position: fixed; z-index: 41; right: 12px; bottom: 86px; display: flex; align-items: flex-start; max-width: min(270px, calc(100vw - 24px)); background: var(--panel); color: var(--ink); border: 2px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); transform-origin: 88% 100%; animation: pp-pop .35s cubic-bezier(.2, 1.5, .4, 1) 3.2s both; }
+.pp-say { position: fixed; z-index: 41; right: 12px; bottom: calc(86px + var(--tab-h)); display: flex; align-items: flex-start; max-width: min(270px, calc(100vw - 24px)); background: var(--panel); color: var(--ink); border: 2px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); transform-origin: 88% 100%; animation: pp-pop .35s cubic-bezier(.2, 1.5, .4, 1) 3.2s both; }
 .pp-say.bye { animation: pp-out .25s ease both; }
 .pp-say::after { content: ''; position: absolute; right: 28px; bottom: -9px; width: 13px; height: 13px; background: var(--panel); border: solid var(--line); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pp-msg { flex: 1; min-width: 0; text-align: left; padding: 9px 2px 10px 13px; background: none; border: 0; color: inherit; font: 500 13px/1.4 var(--mono); cursor: pointer; overflow-wrap: anywhere; }
 .pp-msg b { display: block; font-size: 14px; margin-bottom: 1px; }
 .pp-x { flex: none; margin: 3px 3px 0 0; width: 26px; height: 26px; background: none; border: 0; border-radius: 50%; color: var(--muted); font-size: 13px; cursor: pointer; }
 .pp-x:hover, .pp-x:focus-visible { background: var(--bg); color: var(--ink); }
-body:has(#pc-install:not([hidden])) .pp-stage { bottom: 80px; }
-body:has(#pc-install:not([hidden])) .pp-say { bottom: 156px; }
+body:has(#pc-install:not([hidden])) .pp-stage { bottom: calc(80px + var(--tab-h)); }
+body:has(#pc-install:not([hidden])) .pp-say { bottom: calc(156px + var(--tab-h)); }
 @keyframes pp-rise { from { transform: translateY(170px); } }
 @keyframes pp-sink { to { transform: translateY(170px); } }
 @keyframes pp-kick { 0%, 100% { transform: none; } 35% { transform: rotate(22deg); } 50%, 62% { transform: rotate(-62deg); } }
@@ -34,12 +34,12 @@ body:has(#pc-install:not([hidden])) .pp-say { bottom: 156px; }
 @keyframes pp-pop { from { opacity: 0; transform: scale(.5); } }
 @keyframes pp-out { to { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 560px) {
-  .pp-stage { --kick: 104px; right: calc(12px + 52px + var(--kick) - 4px); bottom: 8px; }
+  .pp-stage { --kick: 104px; right: calc(12px + 52px + var(--kick) - 4px); bottom: calc(8px + var(--tab-h)); }
   .pp-stage .pp { width: 86px; height: 118px; }
-  .pp-say { bottom: 74px; max-width: calc(100vw - 24px); }
+  .pp-say { bottom: calc(74px + var(--tab-h)); max-width: calc(100vw - 24px); }
   .pp-msg { font-size: 12px; padding: 7px 0 8px 10px; }
   .pp-msg b { font-size: 13px; }
-  body:has(#pc-install:not([hidden])) .pp-say { bottom: 144px; }
+  body:has(#pc-install:not([hidden])) .pp-say { bottom: calc(144px + var(--tab-h)); }
 }
 @media print { .pp-stage, .pp-say { display: none !important; } }
 `;

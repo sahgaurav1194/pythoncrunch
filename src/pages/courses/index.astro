@@ -1,11 +1,12 @@
 ---
-// All courses, grouped (src/courses.ts GROUPS), with search and group chips. Filtering is a few lines of plain JS;
+// All courses, as cards, with search and group chips (src/courses.ts GROUPS; /courses/#g-data opens a group). Filtering is a few lines of plain JS;
 // with JS off every course shows. Also the home of the install banner and the course email list.
 import '../../styles/home.css';
 import Base from '../../layouts/Base.astro';
 import Signup from '../../components/Signup.astro';
 import { COURSES, GROUPS, type Course } from '../../courses';
-import { lessonCount } from '../../lib/hubStats';
+import { lessonCount, totalLessons } from '../../lib/hubStats';
+import { COURSE_LOOK, gl, ic, look } from '../../lib/icons';
 import { PATHS } from '../../lib/paths';
 import { SITE_NAME, abs } from '../../site';
 const jsonLd = {
@@ -13,28 +14,33 @@ const jsonLd = {
   itemListElement: COURSES.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: abs(`/${c.key}/`) })),
 };
 const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outline.flatMap((p) => [p.title, ...p.topics])].join(' ').toLowerCase();
+const SHORT: Record<string, string> = { foundations: 'Foundations', data: 'Data', ai: 'AI and ML', production: 'Production and cloud', frameworks: 'Frameworks', craft: 'Craft and career', interview: 'Interview' };
 ---
 <Base title={`All ${COURSES.length} free courses | ${SITE_NAME}`} description={`${COURSES.length} free animated courses: Python, SQL, machine learning, generative AI, cloud, data and interview prep. Search by topic and start with chapter one.`} jsonLd={jsonLd}>
   <div class="pg">
-    <h1>Courses</h1>
-    <p class="sub">Not sure where to start? Follow one of {PATHS.length} <a class="u" href="/paths/">30-day paths</a>.</p>
-    <input class="find" id="find" type="search" placeholder="Search, for example joins or agents" aria-label="Search courses and topics" />
+    <div class="pg-top">
+      <div>
+        <h1>Courses</h1>
+        <p class="sub">{COURSES.length} free courses, {totalLessons.toLocaleString('en-US')} animated chapters. Not sure where to start? Follow one of {PATHS.length} <a class="u" href="/paths/">30-day paths</a>.</p>
+      </div>
+      <label class="find-box"><Fragment set:html={ic('search')} /><input class="find" id="find" type="search" placeholder="Search courses" aria-label="Search courses and topics" /></label>
+    </div>
     <div class="chips" role="group" aria-label="Show">
       <button type="button" data-g="all" aria-pressed="true">All</button>
-      {GROUPS.map((g) => <button type="button" data-g={g.key} aria-pressed="false">{g.title}</button>)}
+      {GROUPS.map((g) => <button type="button" id={`g-${g.key}`} data-g={g.key} aria-pressed="false">{SHORT[g.key] ?? g.title}</button>)}
     </div>
-    {GROUPS.map((g) => (
-      <section class="grp" id={`g-${g.key}`} data-group={g.key}>
-        <h2>{g.title}</h2>
-        <ul class="pl">
-          {COURSES.filter((c) => c.group === g.key).map((c) => (
-            <li data-search={search(c)}>
-              <a href={`/${c.key}/`} data-key={c.key}><i aria-hidden="true">{c.pic ?? c.icon}</i><span><b>{c.name}</b><small>{c.status === 'live' ? `${c.level}, ${lessonCount(c)} chapters` : 'Coming soon'}</small></span></a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ))}
+    <p class="note" id="count" aria-live="polite">Showing {COURSES.length} courses</p>
+    <ul class="tgrid cards-c">
+      {COURSES.map((c) => (
+        <li data-search={search(c)} data-group={c.group}>
+          <a class={`tcard up t-${look(COURSE_LOOK, c.key)[1]}`} href={`/${c.key}/`} data-key={c.key}>
+            <span class="tc-top"><Fragment set:html={gl(...look(COURSE_LOOK, c.key), 50)} />{c.key === 'python' && <span class="tag lilac">Start here</span>}</span>
+            <b>{c.name}</b><small>{c.short ?? c.tagline}</small>
+            <span class="tc-foot"><span>{c.status === 'live' ? `${lessonCount(c)} chapters` : 'Coming soon'}</span><span>{c.level}</span></span>
+          </a>
+        </li>
+      ))}
+    </ul>
     <p class="sub" id="none" hidden>No course matches that. Try a shorter word.</p>
     <div class="install" id="pc-install" role="region" aria-label="Install the app" hidden>
       <p class="install-text"><b>Get the PapaCode app.</b> Opens full screen, keeps your saved courses offline.</p>
@@ -46,23 +52,19 @@ const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outli
   <script>
     const q = document.getElementById('find') as HTMLInputElement;
     const chips = [...document.querySelectorAll<HTMLButtonElement>('.chips button')];
-    const groups = [...document.querySelectorAll<HTMLElement>('.grp')];
-    const empty = document.getElementById('none')!;
+    const cards = [...document.querySelectorAll<HTMLElement>('li[data-search]')];
+    const empty = document.getElementById('none')!, count = document.getElementById('count')!;
     let group = 'all';
     function apply() {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
       let shown = 0;
-      for (const g of groups) {
-        let n = 0;
-        for (const li of g.querySelectorAll<HTMLElement>('li[data-search]')) {
-          const ok = (group === 'all' || g.dataset.group === group) && words.every((w) => li.dataset.search!.includes(w));
-          li.hidden = !ok;
-          if (ok) n++;
-        }
-        g.hidden = n === 0;
-        shown += n;
+      for (const li of cards) {
+        const ok = (group === 'all' || li.dataset.group === group) && words.every((w) => li.dataset.search!.includes(w));
+        li.hidden = !ok;
+        if (ok) shown++;
       }
       empty.hidden = shown > 0;
+      count.textContent = shown ? `Showing ${shown} ${shown === 1 ? 'course' : 'courses'}` : '';
     }
     chips.forEach((b) => b.addEventListener('click', () => {
       group = b.dataset.g!;
@@ -70,16 +72,22 @@ const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outli
       apply();
     }));
     q.addEventListener('input', apply);
+    const fromHash = () => { // #g-data (footer Topics links) picks a group, #find (search button in the header) the search box
+      const h = location.hash.slice(1);
+      if (h === 'find') q.focus(); else chips.find((c) => c.id === h)?.click();
+    };
+    fromHash();
+    addEventListener('hashchange', fromHash);
 
     // "Offline ready ✓" on courses saved with "Save for offline" (src/lib/offline.ts), if still cached.
     let saved: Record<string, unknown> = {};
     try { saved = JSON.parse(localStorage.getItem('pc-offline') || '{}'); } catch {}
     for (const key of Object.keys(saved)) {
       caches?.match(`/${key}/`).then((r) => {
-        const card = document.querySelector(`.pl a[data-key="${key}"]`);
+        const card = document.querySelector(`.cards-c a[data-key="${key}"]`);
         if (!r || !card) return;
         const pill = Object.assign(document.createElement('span'), { className: 'pill offline-pill', textContent: 'Offline ready ✓' });
-        card.querySelector('small')?.append(' · ', pill);
+        card.querySelector('.tc-foot')?.append(pill);
       });
     }
 
