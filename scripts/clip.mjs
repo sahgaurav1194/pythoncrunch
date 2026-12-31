@@ -1,4 +1,4 @@
-// Records the home page clip (src/components/ChapterClip.astro) from the real chapter player: step 2 of "Names are labels",
+// Records the home page clip (src/components/ChapterClip.astro) from the real chapter player: step 2 of "Lists" (a free chapter: the link must open without signing in),
 // frame by frame, so it always shows what the site shows. Writes public/clips/chapter{,-phone}.{mp4,webp}.
 // Usage: npm run build, serve dist/ (npx astro preview --port 4399), then node scripts/clip.mjs [http://localhost:4399]
 // Needs Playwright with Chromium, and ffmpeg.
@@ -15,7 +15,7 @@ const browser = await chromium.launch();
 async function record(name, width, height, scale, paneH) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   await page.addInitScript(() => { sessionStorage.setItem('pc-hello', '1'); localStorage.setItem('pc-sale-x', '9e15'); });
-  await page.goto(`${BASE}/python/names-are-labels/#step-2`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/python/lists/#step-2`, { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: `body * { visibility: hidden } .stage, .stage *:not(.sr) { visibility: visible }
     .stage { position: fixed !important; inset: 0; z-index: 999; border: 0 !important; border-radius: 0 !important; overflow: hidden; margin: 0 !important }
     .stage-tools, .controls, .cards, .up-next, .step-anim .explain { display: none !important }
@@ -35,12 +35,12 @@ async function record(name, width, height, scale, paneH) {
   };
   await settle();
   for (let i = 0; i < 20; i++) {
-    const right = page.locator('.guess-choices button', { hasText: '[1, 2, 3, 4]' }).first();
+    const right = page.locator('.guess-choices button', { hasText: '[75, 85, 92, 60]' }).first();
     const next = page.locator('.controls .next');
     if (await right.count()) { await shot(FPS); await right.evaluate((b) => b.click()); await page.waitForTimeout(100); await shot(FPS / 2); await page.waitForTimeout(800); }
     else {
       const [at, all] = (await page.locator('.count').textContent()).split('/').map(Number);
-      if (at >= 9 || at === all) break; // the last frame of step 2
+      if (at >= 10 || at === all) break; // the last frame of step 2
       await next.evaluate((b) => b.click()); await page.waitForTimeout(60);
     }
     await settle();
