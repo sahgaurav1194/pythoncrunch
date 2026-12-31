@@ -1,0 +1,189 @@
+{
+ "slug": "counting-unique-with-hyperloglog",
+ "part": 7,
+ "order": 2,
+ "title": "Counting unique visitors in 12 KB",
+ "summary": "How many different users came today? A set of a billion ids needs gigabytes. HyperLogLog estimates the number from the luck in the hashes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Rare patterns mean many tries",
+   "code": "from hashlib import sha256\ndef h(item):\n    return int(sha256(str(item).encode()).hexdigest()[:16], 16)\ndef zeros(x):\n    return 64 - x.bit_length()\nfor n in (10, 1000, 100_000):\n    most = max(zeros(h(i)) for i in range(n))\n    print(n, \"items, most leading zeros:\", most)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "2 to the power of that number is roughly how many items we saw.",
+     "out": "10 items, most leading zeros: 3\n1000 items, most leading zeros: 12\n100000 items, most leading zeros: 16\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": true
+      },
+      {
+       "n": "most",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If somebody says \"I threw ten heads in a row\", they've probably thrown a coin very often. In the same way, a hash that starts with many zeros suggests that many different items went by.",
+    "interview": "A good hash looks like random bits, so k leading zeros come about once in 2ᵏ items. Duplicates give the same hash and can't change the maximum: it counts distinct items."
+   },
+   "takeaway": "The more distinct items, the longer the longest run of leading zeros in their hashes.",
+   "interview": {
+    "q": "Why don't duplicates change a HyperLogLog estimate?",
+    "a": "The same item always has the same hash, so it can't raise the stored maximum a second time."
+   }
+  },
+  {
+   "title": "Many buckets smooth out the luck",
+   "code": "def hll(items, p=10):\n    m = 2 ** p\n    best = [0] * m\n    for it in items:\n        x = h(it)\n        bucket, rest = x >> (64 - p), x & (2 ** (64 - p) - 1)\n        rank = (64 - p) - rest.bit_length() + 1\n        best[bucket] = max(best[bucket], rank)\n    a = 0.7213 / (1 + 1.079 / m)\n    return best, a * m * m / sum(2.0 ** -b for b in best)\nbest, guess = hll(range(50_000))\nprint(len(best), \"buckets, estimate\", round(guess, -2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "1,024 small numbers, and we're within a few percent of 50,000.",
+     "out": "1024 buckets, estimate 48100.0\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": true
+      },
+      {
+       "n": "most",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "list (1024)",
+       "v": "[5, 6, 5, 7, 9, 6, 4, 6, 8, 4, 7, 15, 11, 6, 6, 8, 9, 6, 7, 7, 9, 5, 4, 4, 5, 7, 7, 8, 8, 7, 7, 6, 4, 8, 5, 8, 9, 6, 5,…",
+       "ch": true
+      },
+      {
+       "n": "guess",
+       "t": "float",
+       "v": "4.812e+04",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One lucky hash would ruin a single guess. So the items are spread over 1,024 buckets, each keeps its own record, and we average.",
+    "interview": "The error is about 1.04/√m: 3% for 1,024 buckets, 0.8% for 16,384. It takes the harmonic mean, which a few extreme buckets can't pull up. Small counts need a correction."
+   },
+   "takeaway": "HyperLogLog's error is about 1.04/√buckets, whatever the number of items.",
+   "interview": {
+    "q": "How accurate is HyperLogLog and what does it cost?",
+    "a": "With 16,384 registers of 6 bits, about 12 KB, the standard error is 0.81% for up to billions of distinct items."
+   }
+  },
+  {
+   "title": "Two days can be added",
+   "code": "mon, _ = hll(range(0, 30_000))\ntue, _ = hll(range(20_000, 50_000))\nboth = [max(a, b) for a, b in zip(mon, tue)]\nwhole, _ = hll(range(50_000))\nprint(both == whole)\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Take the larger record of each bucket: exactly as if counted together.",
+     "out": "True\n",
+     "vars": [
+      {
+       "n": "n",
+       "t": "int",
+       "v": "100000",
+       "ch": true
+      },
+      {
+       "n": "most",
+       "t": "int",
+       "v": "16",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "list (1024)",
+       "v": "[5, 6, 5, 7, 9, 6, 4, 6, 8, 4, 7, 15, 11, 6, 6, 8, 9, 6, 7, 7, 9, 5, 4, 4, 5, 7, 7, 8, 8, 7, 7, 6, 4, 8, 5, 8, 9, 6, 5,…",
+       "ch": true
+      },
+      {
+       "n": "guess",
+       "t": "float",
+       "v": "4.812e+04",
+       "ch": true
+      },
+      {
+       "n": "mon",
+       "t": "list (1024)",
+       "v": "[5, 6, 5, 7, 6, 6, 4, 6, 8, 4, 7, 15, 11, 6, 4, 8, 9, 6, 5, 6, 9, 5, 4, 4, 5, 7, 7, 8, 8, 7, 7, 5, 3, 8, 5, 8, 5, 6, 5,…",
+       "ch": true
+      },
+      {
+       "n": "tue",
+       "t": "list (1024)",
+       "v": "[5, 5, 4, 6, 9, 6, 3, 6, 5, 4, 7, 7, 8, 5, 6, 8, 9, 5, 7, 7, 9, 5, 4, 4, 5, 7, 7, 5, 5, 7, 5, 6, 4, 7, 5, 5, 9, 4, 5, 5…",
+       "ch": true
+      },
+      {
+       "n": "both",
+       "t": "list (1024)",
+       "v": "[5, 6, 5, 7, 9, 6, 4, 6, 8, 4, 7, 15, 11, 6, 6, 8, 9, 6, 7, 7, 9, 5, 4, 4, 5, 7, 7, 8, 8, 7, 7, 6, 4, 8, 5, 8, 9, 6, 5,…",
+       "ch": true
+      },
+      {
+       "n": "whole",
+       "t": "list (1024)",
+       "v": "[5, 6, 5, 7, 9, 6, 4, 6, 8, 4, 7, 15, 11, 6, 6, 8, 9, 6, 7, 7, 9, 5, 4, 4, 5, 7, 7, 8, 8, 7, 7, 6, 4, 8, 5, 8, 9, 6, 5,…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "30,000 visitors on Monday and 30,000 on Tuesday aren't 60,000 different people. Adding the numbers would be wrong, merging the sketches is right.",
+    "interview": "That's why `APPROX_COUNT_DISTINCT` works so well in parallel, and why warehouses store sketches per day and merge them for the month. Redis offers PFADD, PFCOUNT and PFMERGE."
+   },
+   "takeaway": "Merge sketches by taking the maximum per bucket; never add up daily unique counts.",
+   "interview": {
+    "q": "Why can't you add daily unique users to get monthly unique users?",
+    "a": "The same person may come on several days and would count more than once. Merge HyperLogLog sketches, or count distinct ids over the whole month."
+   }
+  }
+ ],
+ "kind": "code"
+}

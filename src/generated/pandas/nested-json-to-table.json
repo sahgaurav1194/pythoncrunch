@@ -1,0 +1,181 @@
+{
+ "slug": "nested-json-to-table",
+ "part": 3,
+ "order": 13,
+ "title": "From nested JSON to a flat table",
+ "summary": "APIs return lists inside dictionaries inside lists. json_normalize and explode turn them into rows and columns.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Dictionaries become columns",
+   "code": "flat = pd.json_normalize(orders, sep=\"_\")\nprint(flat.columns.tolist())\nprint(flat[[\"id\", \"customer_name\", \"customer_city\"]])\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Inner keys are joined with an underscore. Ravi has no city: NaN.",
+     "out": "['id', 'items', 'customer_name', 'customer_city']\n   id customer_name customer_city\n0   1          Asha          Pune\n1   2          Ravi           NaN\n2   3         Meena           Goa\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "list (3)",
+       "v": "[{'id': 1, 'customer': {'name': 'Asha', 'city': 'Pune'}, 'items': [{'sku': 'tea', 'qty': 2}, {'sku': 'bun', 'qty': 1}]}…",
+       "ch": true
+      },
+      {
+       "n": "flat",
+       "t": "DataFrame 3×4",
+       "v": "   id        items customer_name customer_city\n0   1  [{'sku':...         Asha          Pune \n1   2  [{'sku':...         Ravi           NaN \n2   3           []        Meena           Goa ",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "`customer` was a dictionary inside each order. Now it's two normal columns. Keys that are missing in some orders are filled with NaN.",
+    "interview": "`pd.DataFrame(orders)` would leave the dictionary in one cell. `max_level=1` stops the flattening early when an API goes very deep."
+   },
+   "takeaway": "pd.json_normalize turns nested dictionaries into columns such as customer_city.",
+   "interview": {
+    "q": "How do you load a nested JSON API response into pandas?",
+    "a": "json_normalize for nested dicts, with record_path for lists of records and meta for fields of the parent. Validate the payload first if you don't control the API."
+   }
+  },
+  {
+   "title": "One row per item",
+   "code": "items = pd.json_normalize(orders, record_path=\"items\",\n                          meta=[\"id\", [\"customer\", \"name\"]])\nprint(items)\nprint(items[\"id\"].nunique(), \"orders of\", len(orders))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "record_path makes the rows, meta repeats facts from the order.",
+     "out": "   sku  qty id customer.name\n0  tea    2  1          Asha\n1  bun    1  1          Asha\n2  tea    5  2          Ravi\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "list (3)",
+       "v": "[{'id': 1, 'customer': {'name': 'Asha', 'city': 'Pune'}, 'items': [{'sku': 'tea', 'qty': 2}, {'sku': 'bun', 'qty': 1}]}…",
+       "ch": true
+      },
+      {
+       "n": "items",
+       "t": "DataFrame 3×4",
+       "v": "   sku  qty id customer.name\n0  tea    2  1         Asha \n1  bun    1  1         Asha \n2  tea    5  2         Ravi ",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4
+     ],
+     "say": "Order 3 has no items, so it's gone!",
+     "out": "2 orders of 3\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "list (3)",
+       "v": "[{'id': 1, 'customer': {'name': 'Asha', 'city': 'Pune'}, 'items': [{'sku': 'tea', 'qty': 2}, {'sku': 'bun', 'qty': 1}]}…",
+       "ch": false
+      },
+      {
+       "n": "items",
+       "t": "DataFrame 3×4",
+       "v": "   sku  qty id customer.name\n0  tea    2  1         Asha \n1  bun    1  1         Asha \n2  tea    5  2         Ravi ",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each item becomes a row and carries the order number and the name along. An order with an empty list has no item, and so no row.",
+    "interview": "Compare the number of ids before and after: silent loss of empty parents is the usual bug. Keep an orders table and an items table, linked by id, as in a database."
+   },
+   "takeaway": "record_path makes one row per list entry; parents with an empty list vanish.",
+   "interview": {
+    "q": "After flattening order items, the number of orders dropped. Why?",
+    "a": "Orders with an empty items list produce no rows. Keep a separate orders table, or use explode, which keeps them with NaN."
+   }
+  },
+  {
+   "title": "explode keeps the empty ones",
+   "code": "df = pd.DataFrame({\"id\": [1, 2, 3],\n                   \"tags\": [[\"new\", \"gift\"], [\"new\"], []]})\nlong = df.explode(\"tags\")\nprint(long)\nprint(long[\"tags\"].value_counts())\nprint(long.groupby(\"id\")[\"tags\"].count().tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Each tag gets its own row. Post 3 stays, with NaN.",
+     "out": "   id  tags\n0   1   new\n0   1  gift\n1   2   new\n2   3   NaN\ntags\nnew     2\ngift    1\nName: count, dtype: int64\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "list (3)",
+       "v": "[{'id': 1, 'customer': {'name': 'Asha', 'city': 'Pune'}, 'items': [{'sku': 'tea', 'qty': 2}, {'sku': 'bun', 'qty': 1}]}…",
+       "ch": true
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 3×2",
+       "v": "   id         tags\n0   1  [new, gift]\n1   2        [new]\n2   3           []",
+       "ch": true
+      },
+      {
+       "n": "long",
+       "t": "DataFrame 4×2",
+       "v": "   id  tags\n0   1   new\n0   1  gift\n1   2   new\n2   3   NaN",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6
+     ],
+     "say": "And back to one number per post.",
+     "out": "[2, 1, 0]\n",
+     "vars": [
+      {
+       "n": "orders",
+       "t": "list (3)",
+       "v": "[{'id': 1, 'customer': {'name': 'Asha', 'city': 'Pune'}, 'items': [{'sku': 'tea', 'qty': 2}, {'sku': 'bun', 'qty': 1}]}…",
+       "ch": false
+      },
+      {
+       "n": "df",
+       "t": "DataFrame 3×2",
+       "v": "   id         tags\n0   1  [new, gift]\n1   2        [new]\n2   3           []",
+       "ch": false
+      },
+      {
+       "n": "long",
+       "t": "DataFrame 4×2",
+       "v": "   id  tags\n0   1   new\n0   1  gift\n1   2   new\n2   3   NaN",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A list in a cell is hard to count. `explode` gives every entry its own row and repeats the rest. Now `value_counts` works.",
+    "interview": "The index repeats too, so call `reset_index(drop=True)` before you assign by index. For text such as \"a,b\", split first: `df[\"tags\"].str.split(\",\")`."
+   },
+   "takeaway": "df.explode(\"col\") gives each list entry a row and keeps empty lists as NaN.",
+   "interview": {
+    "q": "How do you count tags stored as lists in a column?",
+    "a": "df[\"tags\"].explode().value_counts(). For comma-separated text, use str.split first."
+   }
+  }
+ ],
+ "kind": "code"
+}

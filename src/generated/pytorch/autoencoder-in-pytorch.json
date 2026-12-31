@@ -1,0 +1,329 @@
+{
+ "slug": "autoencoder-in-pytorch",
+ "part": 5,
+ "order": 9,
+ "title": "An autoencoder that spots oddities",
+ "summary": "Squeeze the data through a narrow gate and rebuild it. Whatever can't be rebuilt well is unusual.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Squeeze and rebuild",
+   "code": "enc = nn.Sequential(nn.Linear(4, 16), nn.ReLU(), nn.Linear(16, 1))\ndec = nn.Sequential(nn.Linear(1, 16), nn.ReLU(), nn.Linear(16, 4))\nmodel = nn.Sequential(enc, dec)\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\nfor step in range(1501):\n    loss = nn.functional.mse_loss(model(normal), normal)\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 500 == 0:\n        print(step, round(loss.item(), 4))\nprint(\"4 numbers ->\", enc(normal[:1]).shape[1], \"-> 4 numbers\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Input and target are the same. In between, there's only one number.",
+     "out": "0 0.6125\n500 0.0017\n1000 0.0012\n1500 0.0008\n4 numbers -> 1 -> 4 numbers\n",
+     "vars": [
+      {
+       "n": "t",
+       "t": "Tensor float32 [500, 1]",
+       "v": "[2.978, 4.609, 0.5309, 0.7922, 1.845, 3.804, …]",
+       "ch": true
+      },
+      {
+       "n": "normal",
+       "t": "Tensor float32 [500, 4]",
+       "v": "[0.16, -1.006, 0.4756, 0.5167, -1.024, -0.1085, …]",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "dec",
+       "t": "Sequential · 100 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 197 params",
+       "v": "Sequential( (0): Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "1500",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.0008393",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Four sensors, but really they all follow one dial. The network finds that dial by itself, because it only gets one number to pass on.",
+    "interview": "The bottleneck forces it to learn structure. With a linear encoder and decoder and squared error you'd get the PCA subspace. The non-linearity also catches curves."
+   },
+   "takeaway": "Autoencoder: the target is the input, and a narrow middle forces a summary.",
+   "interview": {
+    "q": "How does an autoencoder relate to PCA?",
+    "a": "With linear layers and MSE it learns the same subspace as PCA. Nonlinear layers let it follow curved manifolds."
+   }
+  },
+  {
+   "title": "What can't be rebuilt is odd",
+   "code": "def error(x):\n    with torch.no_grad():\n        return ((model(x) - x) ** 2).mean(dim=1)\nlimit = error(normal).quantile(0.99)\nprint(\"limit:\", round(limit.item(), 4))\nodd = normal[:3].clone()\nodd[:, 0] = -odd[:, 0] + 1\nprint(\"same rows, one sensor broken:\", error(odd).numpy().round(3))\nprint(\"alarm:\", (error(odd) > limit).tolist())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "99% of the normal rows stay below this line.",
+     "out": "limit: 0.0031\n",
+     "vars": [
+      {
+       "n": "t",
+       "t": "Tensor float32 [500, 1]",
+       "v": "[2.978, 4.609, 0.5309, 0.7922, 1.845, 3.804, …]",
+       "ch": true
+      },
+      {
+       "n": "normal",
+       "t": "Tensor float32 [500, 4]",
+       "v": "[0.16, -1.006, 0.4756, 0.5167, -1.024, -0.1085, …]",
+       "ch": true
+      },
+      {
+       "n": "enc",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "dec",
+       "t": "Sequential · 100 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": true
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 197 params",
+       "v": "Sequential( (0): Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "1500",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.0006891",
+       "ch": true
+      },
+      {
+       "n": "limit",
+       "t": "Tensor float32 []",
+       "v": "0.003145",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Two alarms. In the third row the wrong value happens to fit.",
+     "out": "same rows, one sensor broken: [0.031 0.696 0.003]\nalarm: [True, True, False]\n",
+     "vars": [
+      {
+       "n": "t",
+       "t": "Tensor float32 [500, 1]",
+       "v": "[2.978, 4.609, 0.5309, 0.7922, 1.845, 3.804, …]",
+       "ch": false
+      },
+      {
+       "n": "normal",
+       "t": "Tensor float32 [500, 4]",
+       "v": "[0.16, -1.006, 0.4756, 0.5167, -1.024, -0.1085, …]",
+       "ch": false
+      },
+      {
+       "n": "enc",
+       "t": "Sequential · 97 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": false
+      },
+      {
+       "n": "dec",
+       "t": "Sequential · 100 params",
+       "v": "Sequential( (0): Linear(in_features=1, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features=16, out_features…",
+       "ch": false
+      },
+      {
+       "n": "model",
+       "t": "Sequential · 197 params",
+       "v": "Sequential( (0): Sequential( (0): Linear(in_features=4, out_features=16, bias=True) (1): ReLU() (2): Linear(in_features…",
+       "ch": false
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": false
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "1500",
+       "ch": false
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.0006891",
+       "ch": false
+      },
+      {
+       "n": "limit",
+       "t": "Tensor float32 []",
+       "v": "0.003145",
+       "ch": false
+      },
+      {
+       "n": "odd",
+       "t": "Tensor float32 [3, 4]",
+       "v": "[[0.84, -1.006, 0.4756, 0.5167], [2.024, -0.1085, 0.7476, 0.218], [0.4893, 0.8284, 0.1147, 0.8783]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The network knows how the four sensors belong together. If one is off, it can't rebuild the row, and the error shoots up.",
+    "interview": "Train on normal data only and choose the limit on held-out normal data by how many false alarms you can stand. A network that's too large rebuilds the odd cases too, so keep the middle narrow."
+   },
+   "takeaway": "A high rebuild error means the row doesn't fit the normal pattern.",
+   "interview": {
+    "q": "How do you use an autoencoder for anomaly detection?",
+    "a": "Train it on normal data, compute the reconstruction error on held-out normal data, set a threshold at a high quantile, and flag rows above it."
+   }
+  },
+  {
+   "title": "Cleaning noise",
+   "code": "def fresh(): return nn.Sequential(\n    nn.Linear(4, 32), nn.ReLU(), nn.Linear(32, 2),\n    nn.Linear(2, 32), nn.ReLU(), nn.Linear(32, 4))\nnet = fresh()\nopt = torch.optim.Adam(net.parameters(), lr=0.01)\nfor step in range(1000):\n    noisy = normal + 0.2 * torch.randn_like(normal)\n    loss = nn.functional.mse_loss(net(noisy), normal)\n    opt.zero_grad(); loss.backward(); opt.step()\ntest = normal + 0.2 * torch.randn_like(normal)\nprint(\"error before:\", ((test - normal) ** 2).mean().item())\nprint(\"error after: \", ((net(test) - normal) ** 2).mean().item())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Noisy goes in, the clean version is the target.",
+     "out": "error before: 0.03931388631463051\nerror after:  0.010591325350105762\n",
+     "vars": [
+      {
+       "n": "t",
+       "t": "Tensor float32 [500, 1]",
+       "v": "[2.978, 4.609, 0.5309, 0.7922, 1.845, 3.804, …]",
+       "ch": true
+      },
+      {
+       "n": "normal",
+       "t": "Tensor float32 [500, 4]",
+       "v": "[0.16, -1.006, 0.4756, 0.5167, -1.024, -0.1085, …]",
+       "ch": true
+      },
+      {
+       "n": "net",
+       "t": "Sequential · 454 params",
+       "v": "Sequential( (0): Linear(in_features=4, out_features=32, bias=True) (1): ReLU() (2): Linear(in_features=32, out_features…",
+       "ch": true
+      },
+      {
+       "n": "opt",
+       "t": "Adam",
+       "v": "lr=0.01",
+       "ch": true
+      },
+      {
+       "n": "step",
+       "t": "int",
+       "v": "999",
+       "ch": true
+      },
+      {
+       "n": "noisy",
+       "t": "Tensor float32 [500, 4]",
+       "v": "[-0.1437, -0.6794, 0.3632, 0.3441, -1.1, -0.06474, …]",
+       "ch": true
+      },
+      {
+       "n": "loss",
+       "t": "Tensor float32 [] grad",
+       "v": "0.01038",
+       "ch": true
+      },
+      {
+       "n": "test",
+       "t": "Tensor float32 [500, 4]",
+       "v": "[0.1624, -1.098, 0.372, 0.6027, -0.9247, 0.1757, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You show the network a scratched photo and the clean one next to it. After many examples it can remove scratches by itself.",
+    "interview": "A denoising autoencoder gets new noise in every step, so it can't just copy. Diffusion models are built on the same idea: learn to remove a bit of noise, then repeat many times."
+   },
+   "takeaway": "Denoising: noise goes into the input, never into the target.",
+   "interview": {
+    "q": "Why add noise to an autoencoder's input?",
+    "a": "It prevents learning the identity function and forces the model to use relations between features, which gives more robust representations."
+   }
+  }
+ ],
+ "kind": "code"
+}

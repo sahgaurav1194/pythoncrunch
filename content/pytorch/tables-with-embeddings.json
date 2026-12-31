@@ -1,0 +1,77 @@
+{
+ "slug": "tables-with-embeddings",
+ "part": 5,
+ "order": 12,
+ "title": "Neural networks for tables",
+ "summary": "Tables mix numbers and categories. Give each category a small learned vector and join it with the numbers.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A small vector per category",
+   "code": "emb = nn.Embedding(num_embeddings=12, embedding_dim=2)\nprint(\"cities:\", city[:3].tolist())\nprint(emb(city[:3]).detach().numpy().round(2))\nonehot = nn.functional.one_hot(city[:3], 12).float()\nprint(torch.allclose(onehot @ emb.weight, emb(city[:3])))\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Each city number fetches its own row of two numbers."
+    },
+    {
+     "to": 5,
+     "say": "Same as one-hot times a matrix, only without the big zeros."
+    }
+   ],
+   "explain": {
+    "beginner": "City number 7 isn't \"more\" than city number 3. So each city gets a small profile that the network fills in itself.",
+    "interview": "An embedding is a lookup table with learned rows. Rule of thumb for the size: about min(50, half the number of categories). Keep one row for \"unknown\", because new categories will come."
+   },
+   "takeaway": "nn.Embedding: one learned row per category. Never feed the raw number in.",
+   "interview": {
+    "q": "Why use embeddings instead of one-hot for a column with 10,000 categories?",
+    "a": "They're dense and small, train faster, and place similar categories close together. One-hot treats all categories as equally different and needs 10,000 inputs."
+   }
+  },
+  {
+   "title": "Join them with the numbers",
+   "code": "class Net(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.emb = nn.Embedding(12, 2)\n        self.mlp = nn.Sequential(nn.Linear(3, 32), nn.ReLU(),\n                                 nn.Linear(32, 1))\n    def forward(self, city, nums):\n        return self.mlp(torch.cat([self.emb(city), nums], dim=1))\nnet = Net()\nprint(net(city[:4], size[:4]).shape)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Two numbers for the city, one for the size: three inputs."
+    }
+   ],
+   "explain": {
+    "beginner": "The profile of the city and the size of the flat are laid side by side. After that it's a normal network.",
+    "interview": "Scale the numeric columns with the statistics of the training part. With several category columns, use an `nn.ModuleList` of embeddings."
+   },
+   "takeaway": "Tabular net: embeddings for categories, scaled numbers, joined, then an MLP.",
+   "interview": {
+    "q": "How do you combine categorical and numeric features in a network?",
+    "a": "Look up an embedding per categorical column, scale the numeric columns, concatenate all and pass the result to an MLP."
+   }
+  },
+  {
+   "title": "What did it learn about the cities?",
+   "setup": "class Net(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.emb = nn.Embedding(12, 2)\n        self.mlp = nn.Sequential(nn.Linear(3, 32), nn.ReLU(), nn.Linear(32, 1))\n    def forward(self, city, nums):\n        return self.mlp(torch.cat([self.emb(city), nums], dim=1))\nnet = Net()\nnn.init.normal_(net.emb.weight, std=0.01)\n",
+   "code": "opt = torch.optim.Adam(net.parameters(), lr=0.01)\nfor step in range(400):\n    loss = nn.functional.mse_loss(net(city[:1200], size[:1200]),\n                                  rent[:1200])\n    opt.zero_grad(); loss.backward(); opt.step()\nmiss = net(city[1200:], size[1200:]) - rent[1200:]\nprint(\"error on new flats:\", round((miss ** 2).mean().item(), 3))\nd = torch.cdist(net.emb.weight, net.emb.weight).detach()\nfor c in range(3):\n    print(\"city\", c, \"nearest:\", d[c].argsort()[1:4].tolist())\n",
+   "frames": [
+    {
+     "to": 7,
+     "say": "The noise alone is worth 0.01, so that's close to the best possible."
+    },
+    {
+     "to": 10,
+     "say": "Nobody told it which cities are equally expensive."
+    }
+   ],
+   "explain": {
+    "beginner": "Cities 0, 3, 6 and 9 are equally dear, and the network has put them side by side. It found that out from the rents alone.",
+    "interview": "The vectors start close to zero here, so that chance doesn't scatter them. Learned vectors can be reused in other models. Be honest though: on medium-sized tables, gradient-boosted trees are usually as good or better and need less tuning. Networks pay off with many categories, very much data, or text and images in the same model."
+   },
+   "takeaway": "Try boosted trees first on tables. Networks shine with many categories or mixed data.",
+   "interview": {
+    "q": "Neural net or gradient boosting for tabular data?",
+    "a": "Start with gradient boosting: strong, quick and robust. Consider a network for high-cardinality categories, very large data, multimodal inputs or when you need embeddings."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(0)\ntorch.set_num_threads(1)\ncity = torch.randint(0, 12, (1500,))\nsize = torch.rand(1500, 1)\nlevel = torch.tensor([1., 5, 3, 1, 5, 3, 1, 5, 3, 1, 5, 3])\nrent = (level[city] * (0.5 + size[:, 0])\n        + 0.1 * torch.randn(1500)).unsqueeze(1)\n"
+}

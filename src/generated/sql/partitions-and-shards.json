@@ -1,0 +1,274 @@
+{
+ "slug": "partitions-and-shards",
+ "part": 11,
+ "order": 12,
+ "title": "Partitions and shards",
+ "summary": "When one table gets too big, split it. Partitions divide it inside one database, shards spread it over several machines.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One table on paper, several inside",
+   "sql": "SELECT part, COUNT(*) AS rows_in_part, SUM(amount) AS total\nFROM sales\nGROUP BY part\nORDER BY part;",
+   "explain": {
+    "beginner": "Everybody queries `sales`. Behind it, each year has its own smaller table. SQLite has no partitions, so a view plays the part here; bigger databases do it for you.",
+    "interview": "In Postgres: `PARTITION BY RANGE (day)`. There's also LIST (by region) and HASH (evenly by id). Every unique key must contain the partition column, which is a common surprise."
+   },
+   "takeaway": "Partitioning splits one logical table into pieces by range, list or hash.",
+   "interview": {
+    "q": "When is partitioning worth it?",
+    "a": "For very large tables where most queries filter on the partition key, such as time, or where you delete old data in blocks. Below some tens of millions of rows a good index is usually enough."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "part",
+       "rows_in_part",
+       "total"
+      ],
+      "rows": [
+       [
+        2025,
+        2,
+        110
+       ],
+       [
+        2026,
+        2,
+        120
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "sales_2025",
+       "cols": [
+        "id",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         "2025-03-01",
+         40
+        ],
+        [
+         2,
+         "2025-11-20",
+         70
+        ]
+       ]
+      },
+      {
+       "name": "sales_2026",
+       "cols": [
+        "id",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         3,
+         "2026-02-14",
+         90
+        ],
+        [
+         4,
+         "2026-07-01",
+         30
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Read only the pieces you need",
+   "sql": "SELECT SUM(amount) AS sales_2026\nFROM sales_2026\nWHERE day >= '2026-01-01';",
+   "explain": {
+    "beginner": "Ask for 2026, and the database opens only that piece. The other years might as well not exist. That's called pruning.",
+    "interview": "Pruning works only if the query filters on the partition key. Without that filter, all the pieces are read, and it's slower than before. Deleting a year means dropping its partition: instant, and no index work."
+   },
+   "takeaway": "Partition pruning skips pieces, but only if the query filters on the partition key.",
+   "interview": {
+    "q": "How do you delete two years of old rows from a huge table?",
+    "a": "If it's partitioned by time, detach and drop the old partitions, which takes a moment. A DELETE over millions of rows writes lots of log, holds locks and leaves bloat."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "sales_2026"
+      ],
+      "rows": [
+       [
+        120
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "sales_2025",
+       "cols": [
+        "id",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         "2025-03-01",
+         40
+        ],
+        [
+         2,
+         "2025-11-20",
+         70
+        ]
+       ]
+      },
+      {
+       "name": "sales_2026",
+       "cols": [
+        "id",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         3,
+         "2026-02-14",
+         90
+        ],
+        [
+         4,
+         "2026-07-01",
+         30
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Shards: more than one machine",
+   "sql": "SELECT customer_id,\n       customer_id % 3          AS shard,\n       'server ' || (customer_id % 3) AS lives_on\nFROM (SELECT 7 AS customer_id UNION ALL SELECT 8\n      UNION ALL SELECT 9 UNION ALL SELECT 10);",
+   "hideSetup": true,
+   "explain": {
+    "beginner": "If one server isn't enough, each gets some of the customers. A simple rule on the customer number says where a customer lives, and all their data goes there.",
+    "interview": "Queries for one customer go to one shard and stay fast. Questions about all customers must ask every shard, and transactions across shards are hard. With `% 3`, adding a fourth server moves most customers: consistent hashing or a lookup table avoids that."
+   },
+   "takeaway": "Sharding spreads rows over servers by a key; choose one that most queries contain.",
+   "interview": {
+    "q": "Partitioning vs sharding?",
+    "a": "Partitioning splits a table inside one database server, which still handles joins and transactions. Sharding spreads the data over several servers, scales writes and storage, and makes cross-shard queries and transactions hard."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "result": {
+      "cols": [
+       "customer_id",
+       "shard",
+       "lives_on"
+      ],
+      "rows": [
+       [
+        7,
+        1,
+        "server 1"
+       ],
+       [
+        8,
+        2,
+        "server 2"
+       ],
+       [
+        9,
+        0,
+        "server 0"
+       ],
+       [
+        10,
+        1,
+        "server 1"
+       ]
+      ],
+      "total": 4
+     },
+     "tables": [
+      {
+       "name": "sales_2025",
+       "cols": [
+        "id",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         "2025-03-01",
+         40
+        ],
+        [
+         2,
+         "2025-11-20",
+         70
+        ]
+       ]
+      },
+      {
+       "name": "sales_2026",
+       "cols": [
+        "id",
+        "day",
+        "amount"
+       ],
+       "rows": [
+        [
+         3,
+         "2026-02-14",
+         90
+        ],
+        [
+         4,
+         "2026-07-01",
+         30
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

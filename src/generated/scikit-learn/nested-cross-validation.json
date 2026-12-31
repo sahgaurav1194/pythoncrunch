@@ -1,0 +1,233 @@
+{
+ "slug": "nested-cross-validation",
+ "part": 6,
+ "order": 5,
+ "title": "Nested cross-validation: an honest score",
+ "summary": "If you pick the best of many settings, its score is partly luck. An inner loop picks, an outer loop grades.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The winner was also lucky",
+   "code": "rng = np.random.default_rng(0)\nright = 0.5\nfor tries in (1, 10, 100, 1000):\n    scores = rng.binomial(100, right, tries) / 100\n    print(tries, \"models, best score:\", scores.max())\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "All only guess. The best of 1,000 still looks like 68%.",
+     "out": "1 models, best score: 0.51\n10 models, best score: 0.62\n100 models, best score: 0.67\n1000 models, best score: 0.68\n",
+     "vars": [
+      {
+       "n": "inner",
+       "t": "KFold",
+       "v": "KFold(n_splits=4, random_state=0, shuffle=True)",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "right",
+       "t": "float",
+       "v": "0.5",
+       "ch": true
+      },
+      {
+       "n": "tries",
+       "t": "int",
+       "v": "1000",
+       "ch": true
+      },
+      {
+       "n": "scores",
+       "t": "ndarray float64 [1000]",
+       "v": "[0.48, 0.5, 0.49, 0.5, 0.54, 0.43, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Let 1,000 people toss a coin 100 times. Someone gets 68 heads. That's no talent, and they won't repeat it.",
+    "interview": "That's selection bias, or the winner's curse. The more settings you compare on the same data, the more the best score overstates. Small data sets suffer most."
+   },
+   "takeaway": "The best score of many tries is too optimistic, even if every try was honest.",
+   "interview": {
+    "q": "Why is GridSearchCV's best_score_ optimistic?",
+    "a": "It's the maximum of many noisy estimates on the same folds. Part of that maximum is luck, so the true performance is usually lower."
+   }
+  },
+  {
+   "title": "Pure noise, graded two ways",
+   "code": "grid = {\"C\": [0.1, 1, 10, 100], \"gamma\": [0.001, 0.01, 0.1, 1]}\nrng = np.random.default_rng(3)\nbest, honest = [], []\nfor _ in range(15):\n    X, y = rng.normal(size=(60, 5)), rng.permutation([0, 1] * 30)\n    gs = GridSearchCV(SVC(), grid, cv=inner)\n    best.append(gs.fit(X, y).best_score_)\n    honest.append(cross_val_score(gs, X, y, cv=5).mean())\nprint(\"best_score_:\", np.mean(best).round(3))\nprint(\"nested:     \", np.mean(honest).round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "There's nothing to learn here. The truth is 0.5.",
+     "out": "best_score_: 0.578\nnested:      0.531\n",
+     "vars": [
+      {
+       "n": "inner",
+       "t": "KFold",
+       "v": "KFold(n_splits=4, random_state=0, shuffle=True)",
+       "ch": true
+      },
+      {
+       "n": "grid",
+       "t": "dict (2)",
+       "v": "{'C': [0.1, 1, 10, 100], 'gamma': [0.001, 0.01, 0.1, 1]}",
+       "ch": true
+      },
+      {
+       "n": "rng",
+       "t": "Generator",
+       "v": "Generator(PCG64)",
+       "ch": true
+      },
+      {
+       "n": "best",
+       "t": "list (15)",
+       "v": "[np.float64(0.6666666666666666), np.float64(0.5166666666666667), np.float64(0.5833333333333333), np.float64(0.583333333…",
+       "ch": true
+      },
+      {
+       "n": "honest",
+       "t": "list (15)",
+       "v": "[np.float64(0.6833333333333332), np.float64(0.41666666666666663), np.float64(0.5), np.float64(0.5833333333333334), np.f…",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [60, 5]",
+       "v": "[1.471, -0.8518, 2.352, 2.308, -2.382, 0.7025, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [60]",
+       "v": "[0, 0, 0, 0, 1, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "gs",
+       "t": "GridSearchCV",
+       "v": "GridSearchCV(cv=KFold(n_splits=4, random_state=0, shuffle=True), estimator=SVC(), param_grid={'C': [0.1, 1, 10, 100], 'gamma': [0.001, 0.01…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The data is dice. The ordinary search says \"better than chance\", the nested one says \"nothing here\". The second is right.",
+    "interview": "`cross_val_score(gs, ...)` runs the whole search again in each outer fold. The outer test fold never took part in choosing. Cost: outer folds × inner folds × settings."
+   },
+   "takeaway": "Nested: cross_val_score around GridSearchCV. The outer folds grade the whole search.",
+   "interview": {
+    "q": "How do you do nested cross-validation in scikit-learn?",
+    "a": "Wrap the search object: cross_val_score(GridSearchCV(model, grid, cv=inner), X, y, cv=outer). Each outer fold repeats the search on its training part and scores on data it never saw."
+   }
+  },
+  {
+   "title": "What it's for, and what it's not",
+   "code": "from sklearn.datasets import load_breast_cancer\nfrom sklearn.tree import DecisionTreeClassifier\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nX, y = load_breast_cancer(return_X_y=True)\nsvm = GridSearchCV(make_pipeline(StandardScaler(), SVC()),\n                   {\"svc__C\": [0.1, 1, 10]}, cv=3)\ntree = GridSearchCV(DecisionTreeClassifier(random_state=0),\n                    {\"max_depth\": [2, 4, 6]}, cv=3)\nfor name, m in ((\"svm\", svm), (\"tree\", tree)):\n    s = cross_val_score(m, X, y, cv=5)\n    print(name, s.mean().round(3), \"+-\", s.std().round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "say": "Compare whole methods, each with its own search.",
+     "out": "svm 0.974 +- 0.01\ntree 0.921 +- 0.02\n",
+     "vars": [
+      {
+       "n": "inner",
+       "t": "KFold",
+       "v": "KFold(n_splits=4, random_state=0, shuffle=True)",
+       "ch": true
+      },
+      {
+       "n": "X",
+       "t": "ndarray float64 [569, 30]",
+       "v": "[17.99, 10.38, 122.8, 1001., 0.1184, 0.2776, …]",
+       "ch": true
+      },
+      {
+       "n": "y",
+       "t": "ndarray int64 [569]",
+       "v": "[0, 0, 0, 0, 0, 0, …]",
+       "ch": true
+      },
+      {
+       "n": "svm",
+       "t": "GridSearchCV",
+       "v": "GridSearchCV(cv=3, estimator=Pipeline(steps=[('standardscaler', StandardScaler()), ('svc', SVC())]), param_grid={'svc__C': [0.1, 1, 10]})",
+       "ch": true
+      },
+      {
+       "n": "tree",
+       "t": "GridSearchCV",
+       "v": "GridSearchCV(cv=3, estimator=DecisionTreeClassifier(random_state=0), param_grid={'max_depth': [2, 4, 6]})",
+       "ch": true
+      },
+      {
+       "n": "name",
+       "t": "str",
+       "v": "'tree'",
+       "ch": true
+      },
+      {
+       "n": "m",
+       "t": "GridSearchCV",
+       "v": "GridSearchCV(cv=3, estimator=DecisionTreeClassifier(random_state=0), param_grid={'max_depth': [2, 4, 6]})",
+       "ch": true
+      },
+      {
+       "n": "s",
+       "t": "ndarray float64 [5]",
+       "v": "[0.9123, 0.886, 0.9386, 0.9298, 0.9381]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The outer loop doesn't give you a finished model. It tells you how well this way of working does. Afterwards you search once on all data and use that.",
+    "interview": "Each outer fold may choose other settings. If they differ wildly, the search is unstable. With plenty of data a plain train/validation/test split does the same job more cheaply."
+   },
+   "takeaway": "Nested CV grades a method. For the final model, run the search once on all training data.",
+   "interview": {
+    "q": "Which hyperparameters do you deploy after nested cross-validation?",
+    "a": "None of the outer folds' picks. Run the same search once more on all training data and deploy that model; the nested score estimates how it'll do."
+   }
+  }
+ ],
+ "kind": "code"
+}

@@ -503,3 +503,41 @@ Indexes follow the questions: `(customer_id, created_at)` for "my orders", and `
 
 When it grows, split old orders by month into partitions, and send reports to a separate database.
 @ keys-and-constraints
+
+=== 63
+**Columns compared with `=` first, then the one with a range** (`>`, `<`, `BETWEEN`), and after that sorting columns if they fit.
+
+For `WHERE city = 'Pune' AND age > 30`, an index on `(city, age)` reads one connected piece. With `(age, city)` the database has to go through all ages over 30 and check the city each time. Also, an index on `(a, b)` helps a search for `a` alone, but hardly one for `b` alone.
+@ sql/equality-before-range
+
+=== 64
+The index is sorted by **`name`, not by `UPPER(name)`**. The database can't know where the changed values stand, so it reads the whole table.
+
+Ways out: an **index on the expression** `UPPER(name)`, or rewrite the condition so the column stands alone. The same goes for `date(created_at) = ...`: write it as a range from the day's start to the next day's start.
+@ sql/conditions-that-hide-an-index
+
+=== 65
+The database still has to **read and throw away** the first 100,000 rows. And if new rows arrive meanwhile, pages shift.
+
+**Keyset paging** remembers the last row seen: `WHERE (day, id) < (:day, :id) ORDER BY day DESC, id DESC LIMIT 20`. With an index on `(day, id)` every page is equally fast. The price: you can't jump to page 57.
+@ sql/paging-with-the-last-row
+
+=== 66
+- **Nested loop**: for each row on one side, look up the other. Good if one side is small and the other has an index.
+- **Hash join**: build a hash table from the smaller table and pass the larger one by. Good for large, unsorted tables and `=` conditions.
+- **Merge join**: walk through both sides in order. Good if both are already sorted, for example by an index.
+
+The planner decides from its statistics. If its guess at the row count is far off, it picks the wrong one, so look at estimated against real rows in the plan.
+@ sql/how-joins-really-run
+
+=== 67
+`sales * 1.0 / NULLIF(clicks, 0)`. **`NULLIF` turns 0 into NULL**, and dividing by NULL gives NULL instead of an error.
+
+The `1.0` avoids whole-number division. Only add `COALESCE(..., 0)` if a rate of 0 is really what you mean: "no clicks" isn't the same as "0% success".
+@ sql/coalesce-nullif-and-safe-division
+
+=== 68
+**Every write gets slower**, because each INSERT, and each UPDATE or DELETE that touches its columns, also has to change the index. It also takes up disk space and memory.
+
+So don't index each column. Build indexes for the queries that really run, put columns together in one index, and remove those that aren't used (the database counts their use).
+@ sql/what-an-index-costs

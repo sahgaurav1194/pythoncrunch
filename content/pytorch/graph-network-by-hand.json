@@ -1,0 +1,76 @@
+{
+ "slug": "graph-network-by-hand",
+ "part": 5,
+ "order": 11,
+ "title": "A graph network by hand",
+ "summary": "In a graph, neighbours say something about you. A graph layer lets every node collect news from its neighbours.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Collect from the neighbours",
+   "code": "print(A.int())\nx = torch.tensor([[1.], [0], [0], [0], [0], [0]])\nhear = A + torch.eye(6)\nhear = hear / hear.sum(dim=1, keepdim=True)\nfor step in range(1, 4):\n    x = hear @ x\n    print(\"after\", step, \"rounds:\", x.flatten().numpy().round(2))\n",
+   "frames": [
+    {
+     "to": 1,
+     "say": "1 means: these two are connected. Two triangles, joined by 2 and 3."
+    },
+    {
+     "to": 7,
+     "say": "Node 0 has news. After three rounds it has reached node 5."
+    }
+   ],
+   "explain": {
+    "beginner": "Each round, everybody averages what they and their friends know. News travels one handshake further each time.",
+    "interview": "`A @ x` adds up the neighbours, `eye` includes the node itself, dividing by the degree gives the mean. GCN uses D^(-1/2) A D^(-1/2) instead. k layers see k handshakes far."
+   },
+   "takeaway": "One graph layer = average over the neighbours, then the usual linear layer.",
+   "interview": {
+    "q": "What does stacking k graph convolution layers do?",
+    "a": "Each node's representation then depends on its k-hop neighbourhood. More layers reach further, but too many make all nodes look alike."
+   }
+  },
+  {
+   "title": "Learn from two labelled nodes",
+   "code": "hear = A + torch.eye(6)\nhear = hear / hear.sum(dim=1, keepdim=True)\nx = torch.eye(6)\nW1, W2 = nn.Linear(6, 8), nn.Linear(8, 2)\ndef net(): return W2(hear @ torch.relu(W1(hear @ x)))\nopt = torch.optim.Adam([*W1.parameters(), *W2.parameters()], lr=0.05)\nfor step in range(100):\n    loss = nn.functional.cross_entropy(net()[[0, 5]],\n                                       torch.tensor([0, 1]))\n    opt.zero_grad(); loss.backward(); opt.step()\nprint(\"groups:\", net().argmax(dim=1).tolist())\n",
+   "frames": [
+    {
+     "to": 11,
+     "say": "Only nodes 0 and 5 have a label."
+    }
+   ],
+   "explain": {
+    "beginner": "We only know two people: one is in the chess club, one in the football club. The rest follows from who knows whom.",
+    "interview": "This is semi-supervised node classification: all nodes take part in passing messages, but only the labelled ones count in the loss. `torch.eye` as features just gives each node its own name tag."
+   },
+   "takeaway": "Message passing spreads a few labels over the graph.",
+   "interview": {
+    "q": "How can a GNN classify nodes that have no labels?",
+    "a": "Representations are computed over the whole graph, so unlabelled nodes share information with labelled ones. The loss only uses labelled nodes, but the learned weights apply to all."
+   }
+  },
+  {
+   "title": "Too many rounds make everyone equal",
+   "code": "torch.manual_seed(1)\nx = torch.randn(6, 4)\nhear = A + torch.eye(6)\nhear = hear / hear.sum(dim=1, keepdim=True)\nfor k in range(1, 41):\n    x = hear @ x\n    if k in (1, 5, 40):\n        print(k, \"rounds, spread:\", round(x.std(0).mean().item(), 4))\ngraph = x.mean(dim=0)\nprint(\"one vector for the whole graph:\", tuple(graph.shape))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "In the end every node says the same: nothing left to tell apart."
+    },
+    {
+     "to": 10,
+     "say": "The mean over all nodes describes a molecule or a network."
+    }
+   ],
+   "explain": {
+    "beginner": "If everybody averages with everybody long enough, all have the same opinion. That's why graph networks stay shallow.",
+    "interview": "It's called over-smoothing. Usual depth: 2 to 4 layers, with residual connections if deeper. In practice use PyTorch Geometric: it stores a list of edges instead of an n × n matrix. GraphSAGE samples neighbours, GAT weighs them with attention."
+   },
+   "takeaway": "Graph networks need few layers: too many make all nodes alike.",
+   "interview": {
+    "q": "What is over-smoothing in GNNs?",
+    "a": "Repeated neighbourhood averaging makes node representations converge, so they can't be told apart. Use few layers, residual or jumping connections, or normalisation."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(0)\ntorch.set_num_threads(1)\nedges = [(0, 1), (0, 2), (1, 2), (2, 3), (3, 4), (3, 5), (4, 5)]\nA = torch.zeros(6, 6)\nfor a, b in edges:\n    A[a, b] = A[b, a] = 1\n"
+}

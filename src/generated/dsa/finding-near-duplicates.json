@@ -1,0 +1,244 @@
+{
+ "slug": "finding-near-duplicates",
+ "part": 7,
+ "order": 4,
+ "title": "Near-duplicates with MinHash",
+ "summary": "Two articles that are almost the same have nothing in common for a normal hash. MinHash makes a small fingerprint that stays similar when the text does.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Similar text, similar sets",
+   "code": "def shingles(text, n=2):\n    w = text.split()\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\na = shingles(\"the last train to goa leaves at nine tonight\")\nb = shingles(\"the last train to pune leaves at nine tonight\")\nc = shingles(\"green tea is good for you they say\")\ndef jaccard(x, y):\n    return round(len(x & y) / len(x | y), 2)\nprint(jaccard(a, b), jaccard(a, c))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "say": "Shared pairs of words, divided by all pairs of words.",
+     "out": "0.6 0.0\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "set (8)",
+       "v": "{'to goa', 'nine tonight', 'train to', 'the last', 'goa leaves', 'leaves at', 'at nine', 'last train'}",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "set (8)",
+       "v": "{'nine tonight', 'train to', 'the last', 'leaves at', 'at nine', 'to pune', 'last train', 'pune leaves'}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "set (7)",
+       "v": "{'tea is', 'green tea', 'is good', 'you they', 'good for', 'they say', 'for you'}",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Cut each text into overlapping pairs of words. Texts that say nearly the same thing share most pairs. The share of common pairs is the similarity, from 0 to 1.",
+    "interview": "That's Jaccard similarity. One changed word destroys n shingles, so a longer n makes the test stricter. A normal hash is designed so that one changed letter changes everything: useless here."
+   },
+   "takeaway": "Jaccard similarity = shared pieces / all pieces of two texts.",
+   "interview": {
+    "q": "Why can't you find near-duplicates with SHA-256?",
+    "a": "A tiny change gives a completely different hash. It finds only exact copies. You need a locality-sensitive hash such as MinHash or SimHash."
+   }
+  },
+  {
+   "title": "A fingerprint of minimums",
+   "code": "from hashlib import md5\ndef minhash(items, k=200):\n    return [min(int(md5(f\"{i}|{s}\".encode()).hexdigest()[:8], 16)\n                for s in items) for i in range(k)]\nma, mb, mc = minhash(a), minhash(b), minhash(c)\ndef same(x, y):\n    return sum(p == q for p, q in zip(x, y)) / len(x)\nprint(round(same(ma, mb), 2), round(same(ma, mc), 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "say": "The share of equal minimums is close to the true similarity.",
+     "out": "0.61 0.0\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "set (8)",
+       "v": "{'to goa', 'nine tonight', 'train to', 'the last', 'goa leaves', 'leaves at', 'at nine', 'last train'}",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "set (8)",
+       "v": "{'nine tonight', 'train to', 'the last', 'leaves at', 'at nine', 'to pune', 'last train', 'pune leaves'}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "set (7)",
+       "v": "{'tea is', 'green tea', 'is good', 'you they', 'good for', 'they say', 'for you'}",
+       "ch": true
+      },
+      {
+       "n": "ma",
+       "t": "list (200)",
+       "v": "[481981689, 23514746, 781406020, 310519150, 524441230, 366755723, 537698, 890287707, 604638306, 281388654, 400061748, 1…",
+       "ch": true
+      },
+      {
+       "n": "mb",
+       "t": "list (200)",
+       "v": "[750779600, 1443666891, 1924051028, 310519150, 524441230, 366755723, 537698, 424851805, 604638306, 281388654, 400061748…",
+       "ch": true
+      },
+      {
+       "n": "mc",
+       "t": "list (200)",
+       "v": "[77519198, 411151013, 624124355, 618495214, 983731348, 1207420502, 870142651, 440316362, 134823921, 395595937, 38975748…",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Put all pieces in a random order and note which comes first. Do it 200 times. The more two texts share, the more often the same piece comes first.",
+    "interview": "The chance that the minimum of two sets is the same is exactly their Jaccard similarity. So k numbers replace a whole document, with an error of about 1/√k."
+   },
+   "takeaway": "The chance of an equal minimum hash equals the Jaccard similarity.",
+   "interview": {
+    "q": "What property makes MinHash work?",
+    "a": "For a random hash function, P(min h(A) = min h(B)) equals |A ∩ B| / |A ∪ B|. Averaging over many hash functions estimates it."
+   }
+  },
+  {
+   "title": "Compare only likely pairs",
+   "code": "def bands(sig, rows=5):\n    return {(i, tuple(sig[i:i + rows]))\n            for i in range(0, len(sig), rows)}\nprint(\"a and b share a band:\", bool(bands(ma) & bands(mb)))\nprint(\"a and c share a band:\", bool(bands(ma) & bands(mc)))\nfor s in (0.3, 0.5, 0.8):\n    print(s, round(1 - (1 - s ** 5) ** 40, 2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "say": "Same band, same bucket. Only documents in one bucket get compared.",
+     "out": "a and b share a band: True\na and c share a band: False\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "set (8)",
+       "v": "{'to goa', 'nine tonight', 'train to', 'the last', 'goa leaves', 'leaves at', 'at nine', 'last train'}",
+       "ch": true
+      },
+      {
+       "n": "b",
+       "t": "set (8)",
+       "v": "{'nine tonight', 'train to', 'the last', 'leaves at', 'at nine', 'to pune', 'last train', 'pune leaves'}",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "set (7)",
+       "v": "{'tea is', 'green tea', 'is good', 'you they', 'good for', 'they say', 'for you'}",
+       "ch": true
+      },
+      {
+       "n": "ma",
+       "t": "list (200)",
+       "v": "[481981689, 23514746, 781406020, 310519150, 524441230, 366755723, 537698, 890287707, 604638306, 281388654, 400061748, 1…",
+       "ch": true
+      },
+      {
+       "n": "mb",
+       "t": "list (200)",
+       "v": "[750779600, 1443666891, 1924051028, 310519150, 524441230, 366755723, 537698, 424851805, 604638306, 281388654, 400061748…",
+       "ch": true
+      },
+      {
+       "n": "mc",
+       "t": "list (200)",
+       "v": "[77519198, 411151013, 624124355, 618495214, 983731348, 1207420502, 870142651, 440316362, 134823921, 395595937, 38975748…",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      6,
+      7
+     ],
+     "say": "Chance of meeting, by similarity: low, then suddenly near 1.",
+     "out": "0.3 0.09\n0.5 0.72\n0.8 1.0\n",
+     "vars": [
+      {
+       "n": "a",
+       "t": "set (8)",
+       "v": "{'to goa', 'nine tonight', 'train to', 'the last', 'goa leaves', 'leaves at', 'at nine', 'last train'}",
+       "ch": false
+      },
+      {
+       "n": "b",
+       "t": "set (8)",
+       "v": "{'nine tonight', 'train to', 'the last', 'leaves at', 'at nine', 'to pune', 'last train', 'pune leaves'}",
+       "ch": false
+      },
+      {
+       "n": "c",
+       "t": "set (7)",
+       "v": "{'tea is', 'green tea', 'is good', 'you they', 'good for', 'they say', 'for you'}",
+       "ch": false
+      },
+      {
+       "n": "ma",
+       "t": "list (200)",
+       "v": "[481981689, 23514746, 781406020, 310519150, 524441230, 366755723, 537698, 890287707, 604638306, 281388654, 400061748, 1…",
+       "ch": false
+      },
+      {
+       "n": "mb",
+       "t": "list (200)",
+       "v": "[750779600, 1443666891, 1924051028, 310519150, 524441230, 366755723, 537698, 424851805, 604638306, 281388654, 400061748…",
+       "ch": false
+      },
+      {
+       "n": "mc",
+       "t": "list (200)",
+       "v": "[77519198, 411151013, 624124355, 618495214, 983731348, 1207420502, 870142651, 440316362, 134823921, 395595937, 38975748…",
+       "ch": false
+      },
+      {
+       "n": "s",
+       "t": "float",
+       "v": "0.8",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Comparing a million documents with each other means half a trillion pairs. Instead, cut each fingerprint in bands and sort by band. Only documents that share a whole band meet.",
+    "interview": "This is locality-sensitive hashing. With b bands of r rows the chance is 1 − (1 − sʳ)ᵇ, an S-curve whose steep part you place with b and r. Used to clean LLM training data, find copied text and group news."
+   },
+   "takeaway": "LSH puts similar items in the same bucket, so you compare few pairs and not all.",
+   "interview": {
+    "q": "How would you deduplicate a billion web pages?",
+    "a": "Shingle, MinHash, band the signatures (LSH), and compare only pages that share a bucket. Then join the matching pairs into groups with union-find and keep one per group."
+   }
+  }
+ ],
+ "kind": "code"
+}

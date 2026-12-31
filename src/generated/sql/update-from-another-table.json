@@ -1,0 +1,405 @@
+{
+ "slug": "update-from-another-table",
+ "part": 6,
+ "order": 5,
+ "title": "Change rows using another table",
+ "summary": "Apply a price list, archive old rows, delete orphans: UPDATE and DELETE can look into other tables. Check with a SELECT first.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Look before you change",
+   "sql": "SELECT p.id, p.title, p.price AS old, n.price AS new\nFROM products p\nJOIN new_prices n ON n.product_id = p.id\nORDER BY p.id;",
+   "explain": {
+    "beginner": "Write the change as a SELECT first. You see exactly which rows will change and what they'll become. Two rows, as expected.",
+    "interview": "In production, run the UPDATE in a transaction, compare the affected row count with this SELECT, and commit only if they match."
+   },
+   "takeaway": "Write a SELECT with the same join first, and check the rows before you update.",
+   "interview": {
+    "q": "How do you make a risky UPDATE safe?",
+    "a": "Run the matching SELECT, open a transaction, update, compare the row count, check a sample, then commit or roll back. Have a backup of the affected rows."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "title",
+       "old",
+       "new"
+      ],
+      "rows": [
+       [
+        1,
+        "Tea",
+        20,
+        25
+       ],
+       [
+        3,
+        "Pen",
+        10,
+        12
+       ]
+      ],
+      "total": 2
+     },
+     "tables": [
+      {
+       "name": "products",
+       "cols": [
+        "id",
+        "title",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         "Tea",
+         20
+        ],
+        [
+         2,
+         "Lamp",
+         500
+        ],
+        [
+         3,
+         "Pen",
+         10
+        ]
+       ]
+      },
+      {
+       "name": "new_prices",
+       "cols": [
+        "product_id",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         25
+        ],
+        [
+         3,
+         12
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "UPDATE ... FROM",
+   "sql": "UPDATE products\nSET price = n.price\nFROM new_prices n\nWHERE n.product_id = products.id;\nSELECT * FROM products ORDER BY id;",
+   "explain": {
+    "beginner": "The database finds the matching line in the price list for each product and copies the price. The lamp isn't on the list, so it keeps 500.",
+    "interview": "`UPDATE … FROM` works in Postgres, SQL Server and SQLite; MySQL writes `UPDATE p JOIN n … SET`. If two rows match one product, which one wins is undefined, so make the key unique."
+   },
+   "takeaway": "UPDATE … SET … FROM other WHERE keys match copies values between tables.",
+   "interview": {
+    "q": "What goes wrong with UPDATE … FROM when the source has duplicate keys?",
+    "a": "One target row matches several source rows, and the database picks one without telling you. Deduplicate the source first, or use MERGE, which raises an error in that case."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "products",
+       "cols": [
+        "id",
+        "title",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         "Tea",
+         25
+        ],
+        [
+         2,
+         "Lamp",
+         500
+        ],
+        [
+         3,
+         "Pen",
+         12
+        ]
+       ]
+      },
+      {
+       "name": "new_prices",
+       "cols": [
+        "product_id",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         25
+        ],
+        [
+         3,
+         12
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "products": [
+       0,
+       2
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      5
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        1,
+        "Tea",
+        25
+       ],
+       [
+        2,
+        "Lamp",
+        500
+       ],
+       [
+        3,
+        "Pen",
+        12
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "products",
+       "cols": [
+        "id",
+        "title",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         "Tea",
+         25
+        ],
+        [
+         2,
+         "Lamp",
+         500
+        ],
+        [
+         3,
+         "Pen",
+         12
+        ]
+       ]
+      },
+      {
+       "name": "new_prices",
+       "cols": [
+        "product_id",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         25
+        ],
+        [
+         3,
+         12
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "The trap: a subquery without WHERE",
+   "sql": "UPDATE products\nSET price = (SELECT n.price FROM new_prices n\n             WHERE n.product_id = products.id);\nSELECT * FROM products ORDER BY id;",
+   "explain": {
+    "beginner": "The lamp's price is gone! It isn't on the price list, so the subquery found nothing and returned NULL, and that was written. Every product gets updated, because there's no WHERE on the outside.",
+    "interview": "Add `WHERE EXISTS (SELECT 1 FROM new_prices n WHERE n.product_id = products.id)`, or use COALESCE(subquery, price). For deletes, the same EXISTS pattern removes only rows with a match."
+   },
+   "takeaway": "A correlated UPDATE needs WHERE EXISTS, or rows with no match become NULL.",
+   "interview": {
+    "q": "Why did a correlated UPDATE set some prices to NULL?",
+    "a": "The outer UPDATE had no WHERE, so it touched all rows, and for rows without a match the subquery returned NULL. Limit it with WHERE EXISTS."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": null,
+     "tables": [
+      {
+       "name": "products",
+       "cols": [
+        "id",
+        "title",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         "Tea",
+         25
+        ],
+        [
+         2,
+         "Lamp",
+         null
+        ],
+        [
+         3,
+         "Pen",
+         12
+        ]
+       ]
+      },
+      {
+       "name": "new_prices",
+       "cols": [
+        "product_id",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         25
+        ],
+        [
+         3,
+         12
+        ]
+       ]
+      }
+     ],
+     "changed": {
+      "products": [
+       0,
+       1,
+       2
+      ]
+     }
+    },
+    {
+     "label": null,
+     "lines": [
+      4
+     ],
+     "result": {
+      "cols": [
+       "id",
+       "title",
+       "price"
+      ],
+      "rows": [
+       [
+        1,
+        "Tea",
+        25
+       ],
+       [
+        2,
+        "Lamp",
+        null
+       ],
+       [
+        3,
+        "Pen",
+        12
+       ]
+      ],
+      "total": 3
+     },
+     "tables": [
+      {
+       "name": "products",
+       "cols": [
+        "id",
+        "title",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         "Tea",
+         25
+        ],
+        [
+         2,
+         "Lamp",
+         null
+        ],
+        [
+         3,
+         "Pen",
+         12
+        ]
+       ]
+      },
+      {
+       "name": "new_prices",
+       "cols": [
+        "product_id",
+        "price"
+       ],
+       "rows": [
+        [
+         1,
+         25
+        ],
+        [
+         3,
+         12
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}

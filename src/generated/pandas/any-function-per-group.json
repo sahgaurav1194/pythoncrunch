@@ -1,0 +1,191 @@
+{
+ "slug": "any-function-per-group",
+ "part": 2,
+ "order": 8,
+ "title": "Your own function for each group",
+ "summary": "Named aggregations cover the usual sums. When you need more, loop over groups, write your own aggregate, or run apply on each piece.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A group is just a small DataFrame",
+   "code": "for shop, part in df.groupby(\"shop\"):\n    print(shop, part[\"price\"].tolist(), \"rows:\", len(part))\nprint(df.groupby(\"shop\").get_group(\"B\"))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2
+     ],
+     "say": "The loop shows you what groupby really makes: a name and a piece.",
+     "out": "A [10, 20, 60] rows: 3\nB [5, 15] rows: 2\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 5×3",
+       "v": "  shop  price  qty\n0    A     10    5\n1    A     20    3\n2    A     60    1\n3    B      5   10",
+       "ch": true
+      },
+      {
+       "n": "shop",
+       "t": "str",
+       "v": "'B'",
+       "ch": true
+      },
+      {
+       "n": "part",
+       "t": "DataFrame 2×3",
+       "v": "  shop  price  qty\n3    B      5   10\n4    B     15    2",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      3
+     ],
+     "say": "Take out one piece to try your code on.",
+     "out": "  shop  price  qty\n3    B      5   10\n4    B     15    2\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 5×3",
+       "v": "  shop  price  qty\n0    A     10    5\n1    A     20    3\n2    A     60    1\n3    B      5   10",
+       "ch": false
+      },
+      {
+       "n": "shop",
+       "t": "str",
+       "v": "'B'",
+       "ch": false
+      },
+      {
+       "n": "part",
+       "t": "DataFrame 2×3",
+       "v": "  shop  price  qty\n3    B      5   10\n4    B     15    2",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "groupby cuts the table into pieces. Look at one piece with your own eyes before you write a function for all of them.",
+    "interview": "Great for debugging and for writing one file per group. For calculations it's slow, since each step runs in Python: use the built-in aggregations first."
+   },
+   "takeaway": "Looping over a groupby gives (name, DataFrame) pairs: handy for checking.",
+   "interview": {
+    "q": "How do you debug a groupby that gives odd results?",
+    "a": "Pull out one group with get_group or by iterating, run the logic on it by hand, and compare it with the grouped result for that key."
+   }
+  },
+  {
+   "title": "Your own aggregate",
+   "code": "def spread(s):\n    return s.max() - s.min()\nprint(df.groupby(\"shop\")[\"price\"].agg([\"median\", spread]))\nprint(df.groupby(\"shop\").agg(\n    cheapest=(\"price\", \"min\"),\n    top_share=(\"price\", lambda s: (s.max() / s.sum()).round(2))))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Built-in names and your own function side by side.",
+     "out": "      median  spread\nshop                \nA       20.0      50\nB       10.0      10\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 5×3",
+       "v": "  shop  price  qty\n0    A     10    5\n1    A     20    3\n2    A     60    1\n3    B      5   10",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "say": "The keyword is the name of the new column.",
+     "out": "      cheapest  top_share\nshop                     \nA           10       0.67\nB            5       0.75\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 5×3",
+       "v": "  shop  price  qty\n0    A     10    5\n1    A     20    3\n2    A     60    1\n3    B      5   10",
+       "ch": false
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Your function gets the prices of one shop and returns one number. pandas calls it once for each shop.",
+    "interview": "Strings such as \"median\" run in fast compiled code. A Python function runs once per group: fine for a hundred groups, slow for a million. Often you can combine two built-in results: `g.max() - g.min()`."
+   },
+   "takeaway": "agg accepts names, functions, or new_name=(column, function).",
+   "interview": {
+    "q": "Why is agg(\"mean\") faster than agg(lambda s: s.mean())?",
+    "a": "The string uses pandas' compiled groupby code for all groups at once. The lambda is called in Python once per group."
+   }
+  },
+  {
+   "title": "apply: several columns at once",
+   "code": "def weighted(part):\n    return (part[\"price\"] * part[\"qty\"]).sum() / part[\"qty\"].sum()\nprint(df.groupby(\"shop\")[[\"price\", \"qty\"]].apply(weighted).round(2))\ntotal = df[\"price\"] * df[\"qty\"]\ng = df.assign(total=total).groupby(\"shop\")[[\"total\", \"qty\"]].sum()\nprint((g[\"total\"] / g[\"qty\"]).round(2))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "Average price per piece sold: needs two columns together.",
+     "out": "shop\nA    18.89\nB     6.67\ndtype: float64\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 5×3",
+       "v": "  shop  price  qty\n0    A     10    5\n1    A     20    3\n2    A     60    1\n3    B      5   10",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6
+     ],
+     "say": "The same without apply: prepare a column, then use fast sums.",
+     "out": "shop\nA    18.89\nB     6.67\ndtype: float64\n",
+     "vars": [
+      {
+       "n": "df",
+       "t": "DataFrame 5×3",
+       "v": "  shop  price  qty\n0    A     10    5\n1    A     20    3\n2    A     60    1\n3    B      5   10",
+       "ch": false
+      },
+      {
+       "n": "total",
+       "t": "Series 5",
+       "v": "{0: 50, 1: 60, 2: 60, 3: 50, 4: 30}",
+       "ch": true
+      },
+      {
+       "n": "g",
+       "t": "DataFrame 2×2",
+       "v": "      total  qty\nshop            \nA       170    9\nB        80   12",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "`agg` sees one column at a time. `apply` gets the whole piece, so your function can use price and quantity together.",
+    "interview": "apply is the most flexible and the slowest. Many such formulas are ratios of sums, so make a helper column first and divide after the groupby. Choose agg, then transform, and apply last."
+   },
+   "takeaway": "Use apply for formulas over several columns, or rewrite them as a ratio of sums.",
+   "interview": {
+    "q": "How do you compute a weighted average per group efficiently?",
+    "a": "Create value * weight as a column, sum it and the weights per group, and divide. No apply, so it stays vectorised."
+   }
+  }
+ ],
+ "kind": "code"
+}

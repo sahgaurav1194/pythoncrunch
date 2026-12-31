@@ -1,0 +1,358 @@
+{
+ "slug": "getting-data-in-and-out",
+ "part": 3,
+ "order": 7,
+ "title": "Getting databases in and out",
+ "summary": "Move a dump, hand over a table, take a copy: almost everything goes through a bucket. Look at the way and the typical stumbling blocks.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The way goes through a bucket",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Cloud SQL",
+      "sub": "shop",
+      "x": 108,
+      "y": 90.0,
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Bucket",
+      "sub": "shop.sql.gz",
+      "x": 360,
+      "y": 90.0,
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "Other place",
+      "sub": "test, other project",
+      "x": 612,
+      "y": 90.0,
+      "tone": "sage",
+      "w": 200
+     },
+     {
+      "type": "edge",
+      "from": "d",
+      "to": "b",
+      "id": "d>b"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "e",
+      "id": "b>e"
+     },
+     {
+      "id": "k1",
+      "type": "text",
+      "x": 40,
+      "y": 190,
+      "text": "gcloud sql export sql shop-db gs://shop-dumps/shop.sql.gz \\",
+      "anchor": "start"
+     },
+     {
+      "id": "k2",
+      "type": "text",
+      "x": 40,
+      "y": 224,
+      "text": "  --database=shop --offload",
+      "anchor": "start"
+     },
+     {
+      "id": "k3",
+      "type": "text",
+      "x": 40,
+      "y": 258,
+      "text": "gcloud sql import sql test-db gs://shop-dumps/shop.sql.gz \\",
+      "anchor": "start"
+     },
+     {
+      "id": "k4",
+      "type": "text",
+      "x": 40,
+      "y": 292,
+      "text": "  --database=shop",
+      "anchor": "start"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The database writes into a bucket, not onto your laptop.",
+     "hot": [
+      "d",
+      "b",
+      "d>b",
+      "k1"
+     ]
+    },
+    {
+     "say": "--offload lets a helper machine do it, so the shop stays fast.",
+     "hot": [
+      "k2"
+     ]
+    },
+    {
+     "say": "Then the other database reads the file.",
+     "hot": [
+      "e",
+      "b>e",
+      "k3",
+      "k4"
+     ]
+    },
+    {
+     "say": "Only one import or export can run at a time.",
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You don't carry furniture through the window straight into the neighbour's flat. It first goes into the van.",
+    "interview": "SQL dumps take a whole database, CSV a query. The helper (serverless export) costs extra and takes at least five minutes. For moving with hardly any downtime, use Database Migration Service instead of dumps."
+   },
+   "takeaway": "Export to a bucket, import from it. --offload spares the live database.",
+   "interview": {
+    "q": "How do you copy a Cloud SQL database into a test project?",
+    "a": "Export to a bucket with offload, give the test instance's service account read access to it, then import. For one-off copies within a project, cloning is quicker."
+   }
+  },
+  {
+   "title": "Why does it say \"no permission\"?",
+   "scene": {
+    "els": [
+     {
+      "id": "y",
+      "type": "box",
+      "label": "You",
+      "sub": "Owner of the project",
+      "x": 178,
+      "y": 80.0,
+      "tone": "sage",
+      "w": 300
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "The database's",
+      "sub": "service account",
+      "x": 542,
+      "y": 80.0,
+      "tone": "red",
+      "w": 300
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 360,
+      "y": 210,
+      "label": "Bucket",
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Give the database's account the right to write to the bucket",
+      "x": 360,
+      "y": 330.0,
+      "tone": "sage",
+      "w": 560
+     },
+     {
+      "type": "edge",
+      "from": "y",
+      "to": "b",
+      "id": "y>b",
+      "dash": true
+     },
+     {
+      "type": "edge",
+      "from": "s",
+      "to": "b",
+      "id": "s>b"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "You may do everything. The export still fails.",
+     "hot": [
+      "y",
+      "y>b"
+     ]
+    },
+    {
+     "say": "Because it isn't you who writes, but the database's own account.",
+     "hot": [
+      "s",
+      "s>b"
+     ]
+    },
+    {
+     "say": "Look it up and give it a role on the bucket.",
+     "hot": [
+      "t",
+      "b"
+     ]
+    },
+    {
+     "say": "To write: Storage Object Creator. To read for an import: Storage Object Viewer.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You have the key to the storeroom. But you sent the courier, and they haven't got one.",
+    "interview": "`gcloud sql instances describe` shows `serviceAccountEmailAddress`. It's always the same pattern on Google Cloud: ask which identity does the work."
+   },
+   "takeaway": "The service's own account does the work, so it needs the rights.",
+   "interview": {
+    "q": "Cloud SQL export fails with a 403 though you're the owner. What's going on?",
+    "a": "The instance's service account writes to the bucket, not you. Grant it Storage Object Creator on that bucket."
+   }
+  },
+  {
+   "title": "Each service has its own way",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "BigQuery",
+      "x": 169,
+      "y": 70.0,
+      "tone": "blue",
+      "w": 322
+     },
+     {
+      "id": "a2",
+      "type": "box",
+      "label": "bq extract / bq load: CSV, Parquet, Avro",
+      "x": 551,
+      "y": 70.0,
+      "tone": "sage",
+      "w": 322
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Firestore",
+      "x": 169,
+      "y": 150.0,
+      "tone": "blue",
+      "w": 322
+     },
+     {
+      "id": "b2",
+      "type": "box",
+      "label": "gcloud firestore export / import",
+      "x": 551,
+      "y": 150.0,
+      "tone": "sage",
+      "w": 322
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Spanner, Bigtable",
+      "x": 169,
+      "y": 230.0,
+      "tone": "blue",
+      "w": 322
+     },
+     {
+      "id": "c2",
+      "type": "box",
+      "label": "Dataflow templates",
+      "x": 551,
+      "y": 230.0,
+      "tone": "sage",
+      "w": 322
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "An export isn't a backup. For that, use the built-in backups.",
+      "x": 360,
+      "y": 320.0,
+      "tone": "red",
+      "w": 560
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "a2",
+      "id": "a>a2"
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "b2",
+      "id": "b>b2"
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "c2",
+      "id": "c>c2"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "BigQuery writes tables to files. Large ones become several, so use a star.",
+     "hot": [
+      "a",
+      "a2",
+      "a>a2"
+     ]
+    },
+    {
+     "say": "Firestore exports whole collections.",
+     "hot": [
+      "b",
+      "b2",
+      "b>b2"
+     ]
+    },
+    {
+     "say": "For Spanner and Bigtable, Dataflow does the job.",
+     "hot": [
+      "c",
+      "c2",
+      "c>c2"
+     ]
+    },
+    {
+     "say": "And: an export takes time and isn't one clean moment everywhere.",
+     "hot": [
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Each shop has its own way of packing. But a parcel isn't a safe.",
+    "interview": "With `bq extract` use `gs://bucket/part-*.parquet` for more than 1 GB. Parquet and Avro keep the types, CSV loses them. Export into the same location. Bucket and dataset must match."
+   },
+   "takeaway": "Exports are for moving data. For emergencies use automatic backups and point-in-time recovery.",
+   "interview": {
+    "q": "Why prefer Avro or Parquet to CSV when moving tables?",
+    "a": "They carry the schema and types, are compressed and can be read in parallel. CSV loses types and has trouble with quotes, line breaks and empty values."
+   }
+  }
+ ],
+ "kind": "diagram"
+}

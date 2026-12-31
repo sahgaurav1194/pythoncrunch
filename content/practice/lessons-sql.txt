@@ -633,3 +633,86 @@ JOIN dim_date d ON d.date_key = f.date_key
 GROUP BY p.category, d.month
 ORDER BY p.category, d.month;
 hint: Join `fact_sales` to `dim_product` and `dim_date` on their keys, then `GROUP BY` the two labels.
+
+=== sql coalesce-nullif-and-safe-division
+title: Sales per click, without a crash
+level: Medium
+prompt: For every campaign return `campaign` and `rate` = sales per 100 clicks, rounded to 1 place. Missing sales count as 0. With 0 clicks the rate should be NULL. Sort by campaign.
+starter:
+SELECT campaign, sales / clicks AS rate
+FROM ads
+ORDER BY campaign;
+solution:
+SELECT campaign, ROUND(100.0 * COALESCE(sales, 0) / NULLIF(clicks, 0), 1) AS rate
+FROM ads
+ORDER BY campaign;
+hint: `COALESCE(sales, 0)` turns a missing value into 0.
+hint: `NULLIF(clicks, 0)` turns 0 into NULL, and dividing by NULL gives NULL.
+
+=== sql joining-many-tables
+title: What did each customer spend?
+level: Medium
+prompt: Join all four tables and return each customer's `name` and `spent` (price times quantity, added up). Largest first.
+starter:
+SELECT c.name
+FROM customers c
+JOIN orders o ON o.customer_id = c.id;
+solution:
+SELECT c.name, SUM(i.qty * p.price) AS spent
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+JOIN order_items i ON i.order_id = o.id
+JOIN products p ON p.id = i.product_id
+GROUP BY c.id, c.name
+ORDER BY spent DESC;
+hint: Go from table to table: customers, orders, order_items, products.
+hint: `SUM(i.qty * p.price)` with `GROUP BY c.id, c.name`.
+
+=== sql tuples-and-derived-tables
+title: The hottest day of each sensor
+level: Medium
+prompt: Return `sensor`, `day` and `temp` of the highest reading of each sensor, sorted by sensor.
+starter:
+SELECT sensor, day, MIN(temp) AS temp
+FROM readings
+GROUP BY sensor
+ORDER BY sensor;
+solution:
+SELECT sensor, day, temp
+FROM readings
+WHERE (sensor, temp) IN (SELECT sensor, MAX(temp) FROM readings GROUP BY sensor)
+ORDER BY sensor;
+hint: First find the highest `temp` per sensor in a subquery.
+hint: Then compare both columns at once: `WHERE (sensor, temp) IN (...)`.
+
+=== sql update-from-another-table
+title: Take over the new prices
+level: Medium
+prompt: Set the price of every product that has an entry in `new_prices`. All others keep their price.
+check: SELECT id, title, price FROM products ORDER BY id;
+starter:
+UPDATE products
+SET price = 0;
+solution:
+UPDATE products
+SET price = (SELECT n.price FROM new_prices n WHERE n.product_id = products.id)
+WHERE id IN (SELECT product_id FROM new_prices);
+hint: The new price comes from a subquery that looks for the matching `product_id`.
+hint: Without a `WHERE`, products without a new price would become NULL.
+
+=== sql paging-with-the-last-row
+title: The next page
+level: Medium
+prompt: The last post on page one was day '2026-11-02' with id 2. Return the next 2 posts (`id`, `day`, `title`) in the order day, id, without OFFSET.
+starter:
+SELECT id, day, title
+FROM posts
+ORDER BY day, id
+LIMIT 2;
+solution:
+SELECT id, day, title
+FROM posts
+WHERE (day, id) > ('2026-11-02', 2)
+ORDER BY day, id
+LIMIT 2;
+hint: Compare both columns with the last row you've seen.

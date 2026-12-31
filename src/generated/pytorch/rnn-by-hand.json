@@ -1,0 +1,284 @@
+{
+ "slug": "rnn-by-hand",
+ "part": 5,
+ "order": 7,
+ "title": "A recurrent network by hand",
+ "summary": "An RNN reads one item at a time and keeps a small memory. Compute one step yourself and compare with PyTorch.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "One step of memory",
+   "code": "rnn = nn.RNN(input_size=2, hidden_size=3, batch_first=True)\nx = torch.tensor([[[1., 0.], [0., 1.], [1., 1.]]])\nprint(x.shape)\nh = torch.zeros(3)\nfor t in range(3):\n    h = torch.tanh(rnn.weight_ih_l0 @ x[0, t] + rnn.bias_ih_l0\n                   + rnn.weight_hh_l0 @ h + rnn.bias_hh_l0)\n    print(\"step\", t, h.detach().numpy().round(3))\nout, last = rnn(x)\nprint(\"PyTorch\", last[0, 0].detach().numpy().round(3))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "say": "One sequence, three steps, two numbers per step.",
+     "out": "torch.Size([1, 3, 2])\n",
+     "vars": [
+      {
+       "n": "rnn",
+       "t": "RNN · 21 params",
+       "v": "RNN(2, 3, batch_first=True)",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 3, 2]",
+       "v": "[[[1., 0.], [0., 1.], [1., 1.]]]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "New memory = squash(new input + old memory).",
+     "out": "step 0 [-0.358 -0.461  0.322]\nstep 1 [-0.276 -0.429  0.765]\nstep 2 [-0.289 -0.752  0.553]\nPyTorch [-0.289 -0.752  0.553]\n",
+     "vars": [
+      {
+       "n": "rnn",
+       "t": "RNN · 21 params",
+       "v": "RNN(2, 3, batch_first=True)",
+       "ch": false
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 3, 2]",
+       "v": "[[[1., 0.], [0., 1.], [1., 1.]]]",
+       "ch": false
+      },
+      {
+       "n": "h",
+       "t": "Tensor float32 [3] grad",
+       "v": "[-0.2887, -0.7519, 0.5532]",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "int",
+       "v": "2",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [1, 3, 3] grad",
+       "v": "[[[-0.3578, -0.4608, 0.3219], [-0.2763, -0.4291, 0.7649], [-0.2887, -0.7519, 0.5532]]]",
+       "ch": true
+      },
+      {
+       "n": "last",
+       "t": "Tensor float32 [1, 1, 3] grad",
+       "v": "[[[-0.2887, -0.7519, 0.5532]]]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You read a sentence word by word. After each word you update the note in your head. The last note sums up the whole sentence.",
+    "interview": "h_t = tanh(W_ih x_t + W_hh h_{t-1} + b). The same weights serve every step, so the length can vary. `out` holds the memory after every step, `last` only the final one."
+   },
+   "takeaway": "RNN step: new memory = tanh(input weights · x + memory weights · old memory).",
+   "interview": {
+    "q": "What does weight sharing mean in an RNN?",
+    "a": "The same input and recurrent matrices are used at every time step, so the parameter count doesn't depend on the sequence length and patterns are recognised at any position."
+   }
+  },
+  {
+   "title": "Why it forgets",
+   "code": "x = torch.randn(1, 40, 2, requires_grad=True)\nout, last = rnn(x)\nlast.sum().backward()\nreach = x.grad[0].norm(dim=1)\nfor t in (39, 35, 30, 20, 0):\n    print(\"input\", t, \"influence\", f\"{reach[t].item():.1e}\")\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "The further back an input is, the less it changes the end.",
+     "out": "input 39 influence 5.9e-01\ninput 35 influence 9.8e-03\ninput 30 influence 6.6e-06\ninput 20 influence 4.8e-11\ninput 0 influence 4.6e-22\n",
+     "vars": [
+      {
+       "n": "rnn",
+       "t": "RNN · 21 params",
+       "v": "RNN(2, 3, batch_first=True)",
+       "ch": true
+      },
+      {
+       "n": "x",
+       "t": "Tensor float32 [1, 40, 2] grad",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      },
+      {
+       "n": "h",
+       "t": "Tensor float32 [3] grad",
+       "v": "[-0.2887, -0.7519, 0.5532]",
+       "ch": true
+      },
+      {
+       "n": "t",
+       "t": "int",
+       "v": "0",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [1, 40, 3] grad",
+       "v": "[-0.6182, 0.7622, 0.5567, -0.1741, -0.01036, 0.4315, …]",
+       "ch": true
+      },
+      {
+       "n": "last",
+       "t": "Tensor float32 [1, 1, 3] grad",
+       "v": "[[[-0.1984, -0.3473, 0.5072]]]",
+       "ch": true
+      },
+      {
+       "n": "reach",
+       "t": "Tensor float32 [40]",
+       "v": "[4.6e-22, 3.306e-21, 3.984e-21, 1.285e-20, 5.027e-20, 1.471e-19, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In the game of whispers, the first word hardly reaches the last person. It's the same with the learning signal.",
+    "interview": "The gradient is multiplied by W_hhᵀ and the slope of tanh at every step. If those factors are below 1, it vanishes, above 1 it explodes. Clip gradients against exploding. LSTM and GRU gates, or attention, help against vanishing."
+   },
+   "takeaway": "Gradients shrink or grow at every step back in time, so plain RNNs forget.",
+   "interview": {
+    "q": "How do you deal with vanishing and exploding gradients in RNNs?",
+    "a": "Exploding: clip the gradient norm. Vanishing: use gated cells such as LSTM or GRU, orthogonal initialisation, shorter unrolling, or attention."
+   }
+  },
+  {
+   "title": "What shape do I need?",
+   "code": "seq = torch.randn(4, 10, 2)\nlstm = nn.LSTM(2, 8, num_layers=2, batch_first=True,\n               bidirectional=True)\nout, (h, c) = lstm(seq)\nprint(\"out\", tuple(out.shape))\nprint(\"h  \", tuple(h.shape))\nlabel = nn.Linear(16, 3)\nprint(\"one label per text:\", tuple(label(out[:, -1]).shape))\nboth = torch.cat([h[-2], h[-1]], dim=1)\nprint(\"better, both ends: \", tuple(label(both).shape))\n",
+   "frames": [
+    {
+     "lines": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "say": "out: every step, both directions. h: last step of each layer.",
+     "out": "out (4, 10, 16)\nh   (4, 4, 8)\n",
+     "vars": [
+      {
+       "n": "seq",
+       "t": "Tensor float32 [4, 10, 2]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": true
+      },
+      {
+       "n": "lstm",
+       "t": "LSTM · 2,432 params",
+       "v": "LSTM(2, 8, num_layers=2, batch_first=True, bidirectional=True)",
+       "ch": true
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [4, 10, 16] grad",
+       "v": "[-0.005297, 0.04265, -0.05429, 0.01867, 0.1677, 0.0804, …]",
+       "ch": true
+      },
+      {
+       "n": "h",
+       "t": "Tensor float32 [4, 4, 8] grad",
+       "v": "[-0.01355, -0.1118, 0.08166, 0.2324, 0.1533, -0.01964, …]",
+       "ch": true
+      },
+      {
+       "n": "c",
+       "t": "Tensor float32 [4, 4, 8] grad",
+       "v": "[-0.02767, -0.2329, 0.2151, 0.5805, 0.4465, -0.03337, …]",
+       "ch": true
+      }
+     ]
+    },
+    {
+     "lines": [
+      7,
+      8,
+      9,
+      10
+     ],
+     "say": "Backwards, the \"last\" step is the first word.",
+     "out": "one label per text: (4, 3)\nbetter, both ends:  (4, 3)\n",
+     "vars": [
+      {
+       "n": "seq",
+       "t": "Tensor float32 [4, 10, 2]",
+       "v": "[-1.126, -1.152, -0.2506, -0.4339, 0.8487, 0.692, …]",
+       "ch": false
+      },
+      {
+       "n": "lstm",
+       "t": "LSTM · 2,432 params",
+       "v": "LSTM(2, 8, num_layers=2, batch_first=True, bidirectional=True)",
+       "ch": false
+      },
+      {
+       "n": "out",
+       "t": "Tensor float32 [4, 10, 16] grad",
+       "v": "[-0.005297, 0.04265, -0.05429, 0.01867, 0.1677, 0.0804, …]",
+       "ch": false
+      },
+      {
+       "n": "h",
+       "t": "Tensor float32 [4, 4, 8] grad",
+       "v": "[-0.01355, -0.1118, 0.08166, 0.2324, 0.1533, -0.01964, …]",
+       "ch": false
+      },
+      {
+       "n": "c",
+       "t": "Tensor float32 [4, 4, 8] grad",
+       "v": "[-0.02767, -0.2329, 0.2151, 0.5805, 0.4465, -0.03337, …]",
+       "ch": false
+      },
+      {
+       "n": "label",
+       "t": "Linear · 51 params",
+       "v": "Linear(in_features=16, out_features=3, bias=True)",
+       "ch": true
+      },
+      {
+       "n": "both",
+       "t": "Tensor float32 [4, 16] grad",
+       "v": "[-0.03858, 0.04065, -0.2365, 0.009862, 0.2743, 0.1557, …]",
+       "ch": true
+      }
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "One direction reads from left to right, the other from right to left. If you want the whole sentence, take the end of both.",
+    "interview": "h has the shape (layers × directions, batch, hidden), even with batch_first. In `out[:, -1]` the backward half has only seen the last word. That bug costs accuracy and never raises an error."
+   },
+   "takeaway": "For bidirectional RNNs, join h[-2] and h[-1] instead of taking out[:, -1].",
+   "interview": {
+    "q": "Why is out[:, -1] wrong for a bidirectional LSTM?",
+    "a": "At the last position, the backward direction has processed only the final token. Its full summary sits at position 0, or in the h of the last layer."
+   }
+  }
+ ],
+ "kind": "code"
+}

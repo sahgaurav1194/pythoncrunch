@@ -1,0 +1,73 @@
+{
+ "slug": "autoencoder-in-pytorch",
+ "part": 5,
+ "order": 9,
+ "title": "An autoencoder that spots oddities",
+ "summary": "Squeeze the data through a narrow gate and rebuild it. Whatever can't be rebuilt well is unusual.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Squeeze and rebuild",
+   "code": "enc = nn.Sequential(nn.Linear(4, 16), nn.ReLU(), nn.Linear(16, 1))\ndec = nn.Sequential(nn.Linear(1, 16), nn.ReLU(), nn.Linear(16, 4))\nmodel = nn.Sequential(enc, dec)\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\nfor step in range(1501):\n    loss = nn.functional.mse_loss(model(normal), normal)\n    opt.zero_grad(); loss.backward(); opt.step()\n    if step % 500 == 0:\n        print(step, round(loss.item(), 4))\nprint(\"4 numbers ->\", enc(normal[:1]).shape[1], \"-> 4 numbers\")\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "Input and target are the same. In between, there's only one number."
+    }
+   ],
+   "explain": {
+    "beginner": "Four sensors, but really they all follow one dial. The network finds that dial by itself, because it only gets one number to pass on.",
+    "interview": "The bottleneck forces it to learn structure. With a linear encoder and decoder and squared error you'd get the PCA subspace. The non-linearity also catches curves."
+   },
+   "takeaway": "Autoencoder: the target is the input, and a narrow middle forces a summary.",
+   "interview": {
+    "q": "How does an autoencoder relate to PCA?",
+    "a": "With linear layers and MSE it learns the same subspace as PCA. Nonlinear layers let it follow curved manifolds."
+   }
+  },
+  {
+   "title": "What can't be rebuilt is odd",
+   "setup": "enc = nn.Sequential(nn.Linear(4, 16), nn.ReLU(), nn.Linear(16, 1))\ndec = nn.Sequential(nn.Linear(1, 16), nn.ReLU(), nn.Linear(16, 4))\nmodel = nn.Sequential(enc, dec)\nopt = torch.optim.Adam(model.parameters(), lr=0.01)\nfor step in range(1501):\n    loss = nn.functional.mse_loss(model(normal), normal)\n    opt.zero_grad(); loss.backward(); opt.step()\n",
+   "code": "def error(x):\n    with torch.no_grad():\n        return ((model(x) - x) ** 2).mean(dim=1)\nlimit = error(normal).quantile(0.99)\nprint(\"limit:\", round(limit.item(), 4))\nodd = normal[:3].clone()\nodd[:, 0] = -odd[:, 0] + 1\nprint(\"same rows, one sensor broken:\", error(odd).numpy().round(3))\nprint(\"alarm:\", (error(odd) > limit).tolist())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "99% of the normal rows stay below this line."
+    },
+    {
+     "to": 9,
+     "say": "Two alarms. In the third row the wrong value happens to fit."
+    }
+   ],
+   "explain": {
+    "beginner": "The network knows how the four sensors belong together. If one is off, it can't rebuild the row, and the error shoots up.",
+    "interview": "Train on normal data only and choose the limit on held-out normal data by how many false alarms you can stand. A network that's too large rebuilds the odd cases too, so keep the middle narrow."
+   },
+   "takeaway": "A high rebuild error means the row doesn't fit the normal pattern.",
+   "interview": {
+    "q": "How do you use an autoencoder for anomaly detection?",
+    "a": "Train it on normal data, compute the reconstruction error on held-out normal data, set a threshold at a high quantile, and flag rows above it."
+   }
+  },
+  {
+   "title": "Cleaning noise",
+   "code": "def fresh(): return nn.Sequential(\n    nn.Linear(4, 32), nn.ReLU(), nn.Linear(32, 2),\n    nn.Linear(2, 32), nn.ReLU(), nn.Linear(32, 4))\nnet = fresh()\nopt = torch.optim.Adam(net.parameters(), lr=0.01)\nfor step in range(1000):\n    noisy = normal + 0.2 * torch.randn_like(normal)\n    loss = nn.functional.mse_loss(net(noisy), normal)\n    opt.zero_grad(); loss.backward(); opt.step()\ntest = normal + 0.2 * torch.randn_like(normal)\nprint(\"error before:\", ((test - normal) ** 2).mean().item())\nprint(\"error after: \", ((net(test) - normal) ** 2).mean().item())\n",
+   "frames": [
+    {
+     "to": 12,
+     "say": "Noisy goes in, the clean version is the target."
+    }
+   ],
+   "explain": {
+    "beginner": "You show the network a scratched photo and the clean one next to it. After many examples it can remove scratches by itself.",
+    "interview": "A denoising autoencoder gets new noise in every step, so it can't just copy. Diffusion models are built on the same idea: learn to remove a bit of noise, then repeat many times."
+   },
+   "takeaway": "Denoising: noise goes into the input, never into the target.",
+   "interview": {
+    "q": "Why add noise to an autoencoder's input?",
+    "a": "It prevents learning the identity function and forces the model to use relations between features, which gives more robust representations."
+   }
+  }
+ ],
+ "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(0)\ntorch.set_num_threads(1)\nt = torch.rand(500, 1) * 6\nnormal = torch.cat([t.sin(), t.cos(), t / 6, 1 - t / 6], dim=1)\nnormal = normal + 0.02 * torch.randn(500, 4)\n"
+}

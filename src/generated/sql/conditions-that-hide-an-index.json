@@ -1,0 +1,228 @@
+{
+ "slug": "conditions-that-hide-an-index",
+ "part": 11,
+ "order": 10,
+ "title": "Conditions that hide the index",
+ "summary": "Four harmless-looking ways to write a WHERE clause stop an index from working. Each has a simple rewrite.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A date function around the column",
+   "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM bills\nWHERE paid_at >= '2026-11-01'\n  AND paid_at <  '2026-11-02';",
+   "explain": {
+    "beginner": "`WHERE DATE(paid_at) = '2026-11-01'` reads the whole table, because the function hides the column. The range from the first moment of the day to just before the next one uses the index.",
+    "interview": "Always write `>= start AND < next start`, never BETWEEN with 23:59:59, which loses the last second's fractions. The half-open range works for days, months and years alike."
+   },
+   "takeaway": "Filter a day with >= start AND < next day, not with DATE(column) = day.",
+   "interview": {
+    "q": "Rewrite WHERE YEAR(created_at) = 2026 so it can use an index.",
+    "a": "WHERE created_at >= '2026-01-01' AND created_at < '2027-01-01'."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH bills USING COVERING INDEX idx_paid (paid_at>? AND paid_at<?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "bills",
+       "cols": [
+        "id",
+        "paid_at",
+        "code",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         "2026-11-01 09:10",
+         "0042",
+         300
+        ],
+        [
+         2,
+         "2026-11-01 23:59",
+         "0107",
+         80
+        ],
+        [
+         3,
+         "2026-11-02 08:00",
+         "0042",
+         120
+        ],
+        [
+         4,
+         "2026-12-01 10:00",
+         "0311",
+         90
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Text compared with a number",
+   "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM bills\nWHERE CAST(code AS INTEGER) = 42;",
+   "explain": {
+    "beginner": "`code` is text. If you compare it with the number 42, some databases convert every code first, as if you had written this cast. The index on the text is useless then.",
+    "interview": "MySQL and Oracle do this silently, so nothing in the SQL shows it. Postgres refuses to compare text with an integer. Send the parameter in the column's own type: `code = '0042'`."
+   },
+   "takeaway": "Compare text columns with text: a hidden conversion disables the index.",
+   "interview": {
+    "q": "A query on a VARCHAR id column is slow although it's indexed. What do you check?",
+    "a": "The parameter's type. A number compared with a text column converts every row's value. Pass a string, or fix the column type."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SCAN bills USING COVERING INDEX idx_code"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "bills",
+       "cols": [
+        "id",
+        "paid_at",
+        "code",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         "2026-11-01 09:10",
+         "0042",
+         300
+        ],
+        [
+         2,
+         "2026-11-01 23:59",
+         "0107",
+         80
+        ],
+        [
+         3,
+         "2026-11-02 08:00",
+         "0042",
+         120
+        ],
+        [
+         4,
+         "2026-12-01 10:00",
+         "0311",
+         90
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  },
+  {
+   "title": "Maths on the wrong side",
+   "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM bills\nWHERE amount > 100 / 1.18;",
+   "explain": {
+    "beginner": "`amount * 1.18 > 100` makes the database calculate for every row. Move the maths to the other side, and it calculates once, then jumps to the spot in the index.",
+    "interview": "The database won't solve the equation for you. The same goes for `amount + 0`, and for gluing columns: `first || ' ' || last = 'Asha Rao'` should be two conditions."
+   },
+   "takeaway": "Keep the bare column on one side and do the maths on the other.",
+   "interview": {
+    "q": "What does \"sargable\" mean?",
+    "a": "A condition that can use an index search: the bare column on one side and a value that can be worked out beforehand on the other, without functions or maths on the column."
+   },
+   "frames": [
+    {
+     "label": null,
+     "lines": [
+      1,
+      2,
+      3
+     ],
+     "result": {
+      "cols": [
+       "plan"
+      ],
+      "rows": [
+       [
+        "SEARCH bills USING COVERING INDEX idx_amount (amount>?)"
+       ]
+      ],
+      "total": 1
+     },
+     "tables": [
+      {
+       "name": "bills",
+       "cols": [
+        "id",
+        "paid_at",
+        "code",
+        "amount"
+       ],
+       "rows": [
+        [
+         1,
+         "2026-11-01 09:10",
+         "0042",
+         300
+        ],
+        [
+         2,
+         "2026-11-01 23:59",
+         "0107",
+         80
+        ],
+        [
+         3,
+         "2026-11-02 08:00",
+         "0042",
+         120
+        ],
+        [
+         4,
+         "2026-12-01 10:00",
+         "0311",
+         90
+        ]
+       ]
+      }
+     ],
+     "changed": {}
+    }
+   ]
+  }
+ ],
+ "kind": "sql"
+}
