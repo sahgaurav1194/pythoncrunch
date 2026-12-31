@@ -22,6 +22,9 @@ MAX_LINES = 12
 _spec = importlib.util.spec_from_file_location("tracer", ROOT / "public" / "visualize" / "tracer.py")
 tracer = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tracer)
+_lv = importlib.util.spec_from_file_location("levels", ROOT / "scripts" / "levels.py")
+levels = importlib.util.module_from_spec(_lv)
+_lv.loader.exec_module(levels)
 TooManyFrames = tracer.TooManyFrames
 
 
@@ -69,7 +72,8 @@ def build():
                 errs.append(f"{path.name}: step {i}: code raised {type(ex).__name__}: {ex}")
         outputs[f"{lesson['slug']}.json"] = lesson
         index.append({k: lesson[k] for k in ("slug", "part", "order", "title", "summary", "minutes")})
-    index.sort(key=lambda x: (x["part"], x["order"]))
+    if not errs:
+        errs += levels.sort_index("python", index)
     outputs["index.json"] = index
     return {k: json.dumps(v, indent=1, ensure_ascii=False) + "\n" for k, v in outputs.items()}, errs
 

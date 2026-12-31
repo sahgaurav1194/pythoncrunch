@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { partNo } from '../../lib/levels';
 import index from '../../generated/index.json';
 import { PARTS } from '../../parts';
 import { PYTHON_DESCRIPTION } from '../../site';
@@ -21,11 +22,11 @@ export function getStaticPaths() {
     ...COURSES.filter((c) => c.key !== 'python' && c.status === 'live').flatMap((c) =>
       courseIndex(c.key).map((l) => ({
         params: { slug: `${c.key}-${l.slug}` },
-        props: { kicker: `Part ${l.part} · ${c.outline[l.part]?.title ?? ''}`, title: l.title, summary: l.summary, subject: c.subject, foot: `Free animated ${c.subject} chapters` },
+        props: { kicker: `Part ${partNo(c.key, l.part)} · ${c.outline[l.part]?.title ?? ''}`, title: l.title, summary: l.summary, subject: c.subject, foot: `Free animated ${c.subject} chapters` },
       }))),
     ...index.map((l) => ({
       params: { slug: l.slug },
-      props: { kicker: `Part ${l.part} · ${PARTS[l.part] ?? ''}`, title: l.title, summary: l.summary, subject: 'Python', foot: 'Free animated Python chapters' },
+      props: { kicker: `Part ${partNo('python', l.part)} · ${PARTS[l.part] ?? ''}`, title: l.title, summary: l.summary, subject: 'Python', foot: 'Free animated Python chapters' },
     })),
   ];
 }
