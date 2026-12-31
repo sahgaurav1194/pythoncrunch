@@ -1,0 +1,211 @@
+// The stages of the career paths (src/lib/paths.ts). A stage is about a week: the chapters it covers (course parts), what
+// the learner can do at the end, and one small project that proves it. Projects are done outside the site; `guide` is a
+// slug from src/lib/projects.ts when we have a step-by-step version. Keep `can` true to the chapters listed in `items`.
+export interface PathItem { key: string; parts?: number[] }
+export interface Stage { title: string; items: PathItem[]; can: string[]; project: { title: string; text: string; guide?: string } }
+
+const EXPENSES: Stage['project'] = { title: 'Expense tracker', text: 'A small program that records expenses and prints a total per category and per month.', guide: 'expense-tracker-cli' };
+const SALES: Stage['project'] = { title: 'Sales report in SQL', text: 'Answer five business questions about an online shop with SQL, then write the findings in half a page.', guide: 'sales-sql-analysis' };
+const CHURN: Stage['project'] = { title: 'Churn prediction', text: 'Predict which customers will leave, with one pipeline from raw data to an honest test score.', guide: 'churn-prediction' };
+const RAG: Stage['project'] = { title: 'Chat with your documents', text: 'Answer questions over a folder of files, with the source shown under every answer.', guide: 'rag-docs-assistant' };
+const AGENT: Stage['project'] = { title: 'Support agent', text: 'An agent that looks up orders with tools and asks a person before it refunds anyone.', guide: 'support-agent-langgraph' };
+const SPARK: Stage['project'] = { title: 'Spark pipeline', text: 'Turn raw event files into clean bronze, silver and gold tables, with data checks.', guide: 'pyspark-medallion-pipeline' };
+const SHORTENER: Stage['project'] = { title: 'URL shortener', text: 'Build a working short-link API, then draw how it would grow to millions of links.', guide: 'url-shortener-api' };
+
+export const S = {
+  // Python basics, as one stage or split in two for lighter paths
+  py: { title: 'Python foundations', items: [{ key: 'python', parts: [0, 1, 2, 3, 5, 6] }],
+    can: ['Write programs with loops, functions and classes', 'Explain what a variable really points to, and why some lists change by surprise', 'Pick the right list, dict, set or generator for the job'], project: EXPENSES },
+  py1: { title: 'Python basics', items: [{ key: 'python', parts: [0, 1, 2] }],
+    can: ['Write programs with conditions, loops and functions', 'Explain what a variable really points to', 'Work with text, lists, dicts and sets'],
+    project: { title: 'Quiz in the terminal', text: 'A program that asks ten questions from a dict, keeps score and prints which ones to revise.' } },
+  py2: { title: 'Functions, generators and classes', items: [{ key: 'python', parts: [3, 5, 6] }],
+    can: ['Write clean functions with sensible arguments', 'Loop over big data lazily with generators', 'Design a small class that behaves well'], project: EXPENSES },
+
+  // Python developer
+  devA: { title: 'Python foundations', items: [{ key: 'python', parts: [0, 1, 2, 3] }],
+    can: ['Write programs with loops and functions', 'Explain mutable and immutable objects without guessing', 'Use lists, dicts, sets and comprehensions well'],
+    project: { title: 'Text report', text: 'Read a long piece of text and print its top ten words, longest sentence and average word length.' } },
+  devB: { title: 'Decorators, generators and classes', items: [{ key: 'python', parts: [4, 5, 6, 12] }],
+    can: ['Write your own decorator and context manager', 'Stream data with generators', 'Build classes that work with +, ==, len and print'], project: EXPENSES },
+  devC: { title: 'Data structures and the standard library', items: [{ key: 'python', parts: [9, 11, 7] }],
+    can: ['Say how fast an operation is, and pick a better structure', 'Handle files, JSON, dates and logs with the standard library', 'Explain memory, garbage collection and the GIL'],
+    project: { title: 'Log file analyser', text: 'Read a server log and report errors per hour, the slowest requests and the busiest addresses.' } },
+  devD: { title: 'Concurrency and interview patterns', items: [{ key: 'python', parts: [8, 13, 10] }],
+    can: ['Choose between threads, processes and asyncio', 'Add type hints and tests to your code', 'Answer the common Python interview questions with a small example'],
+    project: { title: 'Link checker', text: 'Check a hundred links at the same time with asyncio, with timeouts, tests and a short summary.' } },
+  devE: { title: 'SQL and system design', items: [{ key: 'sql', parts: [0, 1, 2, 3, 4, 5] }, { key: 'system-design', parts: [0, 1, 2, 3] }],
+    can: ['Query several tables with joins, groups and window functions', 'Explain caching, indexes and load balancing', 'Estimate the load on a small web service'], project: SHORTENER },
+
+  // Machine learning
+  ml1: { title: 'How models learn', items: [{ key: 'machine-learning', parts: [0, 1, 2, 3, 4, 5] }],
+    can: ['Explain gradient descent, regression, trees and clustering', 'Split data so the test score is honest', 'Pick precision, recall or AUC for a problem, and say why'],
+    project: { title: 'Model comparison', text: 'Train two simple models on one public dataset and write half a page on which you would trust, and why.' } },
+  ml2: { title: 'Neural networks and ML in practice', items: [{ key: 'machine-learning', parts: [6, 7, 8, 10, 9] }],
+    can: ['Follow backpropagation step by step', 'Explain CNNs, sequence models and embeddings', 'Spot data leakage, imbalance and drift before they hurt'],
+    project: { title: 'ML design note', text: 'One page for a model you would build: the label, the data, the metric, the baseline and what could go wrong.' } },
+  mlAll: { title: 'Machine learning ideas', items: [{ key: 'machine-learning', parts: [0, 1, 2, 3, 4, 6, 7, 8] }],
+    can: ['Explain how the main models learn', 'Judge a model with the right metric and an honest split', 'Take an ML project from question to monitoring'],
+    project: { title: 'ML design note', text: 'One page for a model you would build: the label, the data, the metric, the baseline and what could go wrong.' } },
+  sk: { title: 'Scikit-learn, hands-on', items: [{ key: 'scikit-learn' }],
+    can: ['Build a pipeline that cleans, encodes and predicts in one go', 'Tune a model with cross-validation', 'Save a model and serve it behind an API'], project: CHURN },
+  ptRound: { title: 'PyTorch and the ML coding round', items: [{ key: 'pytorch' }, { key: 'ml-coding' }],
+    can: ['Write a training loop from memory', 'Build CNNs and a small transformer', 'Code classic models and metrics in NumPy, as interviews ask'],
+    project: { title: 'Image classifier', text: 'Fine-tune a pretrained network on a small photo set, plot the training curves and show five mistakes it makes.' } },
+  pt: { title: 'PyTorch', items: [{ key: 'pytorch' }],
+    can: ['Write a training loop from memory', 'Build a transformer block and a tiny GPT', 'Speed up, save and export a model'],
+    project: { title: 'Tiny text generator', text: 'Train a tiny GPT on a text you like and show how its writing improves as the loss falls.' } },
+  keras: { title: 'Keras and TensorFlow', items: [{ key: 'keras' }],
+    can: ['Build models with the Sequential and Functional APIs', 'Fight overfitting with callbacks, dropout and transfer learning', 'Export a model for a server or a phone'],
+    project: { title: 'Photo sorter', text: 'Fine-tune a pretrained Keras network on your own photo folders and test it on pictures it has never seen.' } },
+
+  // Generative AI
+  genai: { title: 'Generative AI', items: [{ key: 'generative-ai' }],
+    can: ['Explain tokens, attention and sampling in plain words', 'Build a RAG pipeline and say why it fails when it does', 'Choose between prompting, RAG and fine-tuning'], project: RAG },
+  genaiCore: { title: 'LLMs and RAG', items: [{ key: 'generative-ai', parts: [0, 1, 2, 3, 4, 5, 6] }],
+    can: ['Explain how an LLM turns text into text', 'Build a RAG pipeline with chunking and reranking', 'Choose between prompting, RAG and fine-tuning'], project: RAG },
+  hf: { title: 'Hugging Face', items: [{ key: 'hugging-face' }],
+    can: ['Load, fine-tune and evaluate a pretrained model', 'Fine-tune cheaply with LoRA', 'Make a model smaller and faster'],
+    project: { title: 'Fine-tuned classifier', text: 'Fine-tune a small model on a public text dataset and write its model card, with scores and limits.' } },
+  agents: { title: 'AI agents and MCP', items: [{ key: 'ai-agents' }],
+    can: ['Decide when a workflow beats an agent', 'Design tools, memory and hand-offs between agents', 'Connect tools through MCP and keep them safe'],
+    project: { title: 'Agent design', text: 'Draw an agent for a job you know: its tools, its limits, where a person approves, and how you would test it.' } },
+  lgOps: { title: 'LangGraph and LLMs in production', items: [{ key: 'langgraph' }, { key: 'llmops' }],
+    can: ['Build an agent as a graph with checkpoints and approvals', 'Write evals that catch a worse prompt', 'Read traces, cost and latency of an LLM app'], project: AGENT },
+  appsOps: { title: 'Serve it and keep it healthy', items: [{ key: 'ai-apps', parts: [0] }, { key: 'mlops', parts: [0, 1, 3, 5] }],
+    can: ['Serve a model with FastAPI', 'Package it in a container', 'Track experiments and notice drift'],
+    project: { title: 'Model API', text: 'Put your churn model behind a FastAPI endpoint in a container, with a test and a health check.' } },
+  apps: { title: 'APIs and simple apps', items: [{ key: 'ai-apps' }],
+    can: ['Write and test an API with FastAPI', 'Put a chat screen on it with Streamlit', 'Call cloud and company APIs with retries'],
+    project: { title: 'Mini chat app', text: 'A Streamlit chat page that talks to your own FastAPI endpoint and shows errors kindly.' } },
+  frameworksSafe: { title: 'Frameworks and responsible AI', items: [{ key: 'llm-frameworks' }, { key: 'responsible-ai' }],
+    can: ['Build the same idea in DSPy, LlamaIndex and Google ADK', 'Check a system for bias and private data', 'Write a model card people can use'],
+    project: { title: 'Safety check', text: 'Attack your own app with ten nasty prompts, fix what breaks and write a one-page model card.' } },
+  nlp: { title: 'NLP and audio', items: [{ key: 'nlp' }],
+    can: ['Clean text and turn it into numbers', 'Build semantic search and question answering', 'Explain how speech becomes text'],
+    project: { title: 'Search your notes', text: 'Search a folder of notes by meaning, and compare it with plain keyword search on ten questions.' } },
+
+  // MLOps
+  mlops: { title: 'MLOps', items: [{ key: 'mlops' }],
+    can: ['Package and serve a model with Docker and Kubernetes', 'Track experiments and version models', 'Notice drift, and roll out a new model safely'],
+    project: { title: 'Model in a container', text: 'Serve any small model from a container, log every prediction and write a drift check that runs on the log.' } },
+  sparkBlocks: { title: 'Spark and system building blocks', items: [{ key: 'pyspark' }, { key: 'system-design', parts: [0, 1, 2, 3, 4, 5, 6] }],
+    can: ['Write Spark jobs and read their query plans', 'Fix a slow shuffle or a skewed join', 'Explain caching, queues, replication and rate limits'], project: SPARK },
+  sdCases: { title: 'System design cases', items: [{ key: 'system-design', parts: [7, 8, 9, 10, 11, 12, 13, 14, 15] }],
+    can: ['Lead a 45-minute design interview', 'Design recommendation, search and ads systems', 'Explain transactions and consensus with an example'],
+    project: { title: 'Design document', text: 'Two pages for a recommendation system: estimates, a diagram, the trade-offs you chose and what breaks first.' } },
+
+  // Coding interview
+  ciA: { title: 'Python you need at the whiteboard', items: [{ key: 'python', parts: [0, 2, 3] }],
+    can: ['Write a clean function without looking things up', 'Slice, sort and loop the Python way', 'Avoid the traps interviewers like'],
+    project: { title: 'Warm-up log', text: 'Solve one practice exercise a day on paper first, then in the editor, and note every slip.' } },
+  ciB: { title: 'Complexity and array patterns', items: [{ key: 'python', parts: [9, 10] }, { key: 'dsa', parts: [0] }],
+    can: ['Say the Big-O of your code', 'Spot two-pointer, sliding-window and prefix-sum problems', 'Use heapq, bisect and Counter'],
+    project: { title: 'Pattern notes', text: 'One page with the clue that gives each array pattern away, and one solved problem for each.' } },
+  ciC: { title: 'Trees, graphs and dynamic programming', items: [{ key: 'dsa', parts: [1, 2, 3, 4, 5, 6, 7] }],
+    can: ['Walk trees and graphs with BFS and DFS', 'Turn a slow recursion into dynamic programming', 'Use heaps, intervals and union-find'],
+    project: { title: 'Mock rounds', text: 'Three timed rounds of 45 minutes, talking aloud. Write down what slowed you each time.' } },
+  ciD: { title: 'SQL and ML coding rounds', items: [{ key: 'sql', parts: [2, 3, 5, 8] }, { key: 'ml-coding' }],
+    can: ['Solve top-N, gaps and growth questions in SQL', 'Code k-means, regression and attention in NumPy', 'Write AUC and k-fold by hand'],
+    project: { title: 'From-scratch notebook', text: 'Logistic regression, k-means and ROC AUC in NumPy, each checked against scikit-learn.' } },
+
+  // Data
+  stats: { title: 'Statistics and experiments', items: [{ key: 'statistics' }],
+    can: ['Explain a p-value and a confidence interval to a manager', 'Plan an A/B test, with its sample size', 'Tell a cause from a coincidence'],
+    project: { title: 'A/B test report', text: 'Simulate a test, analyse it and write the decision in five sentences a manager would understand.' } },
+  pandas: { title: 'pandas', items: [{ key: 'pandas' }],
+    can: ['Clean, join and reshape real tables', 'Work with dates, text and missing values', 'Build cohorts, rolling numbers and top-N lists'],
+    project: { title: 'Messy file to answer', text: 'Take one messy public CSV, clean it in a notebook and answer three questions with it.' } },
+  vizMl: { title: 'Charts and first models', items: [{ key: 'data-viz' }, { key: 'machine-learning', parts: [0, 1, 2, 3] }],
+    can: ['Pick a chart that makes the point', 'Explain regression, trees and boosting', 'Train a first model and compare it with a baseline'], project: CHURN },
+  framing: { title: 'The business problem', items: [{ key: 'problem-framing' }],
+    can: ['Turn a vague request into a clear ML problem', 'Present a result to people who don\'t code', 'Tell a project story with the STAR method'],
+    project: { title: 'Case write-up', text: 'Frame your churn project for a manager: the decision, the cost of mistakes and what you recommend.' } },
+  daSql: { title: 'SQL for analysis', items: [{ key: 'sql', parts: [0, 1, 2, 3, 4, 5, 8] }],
+    can: ['Filter, join and group tables without fear', 'Rank and compare rows with window functions', 'Solve the SQL patterns interviews repeat'], project: SALES },
+  daBi: { title: 'Statistics, KPIs, Excel and Power BI', items: [{ key: 'statistics', parts: [0, 1, 2, 3] }, { key: 'business-analyst', parts: [4, 5, 6] }],
+    can: ['Choose a KPI that leads to a decision', 'Use lookups, pivot tables and DAX measures', 'Read an A/B test correctly'],
+    project: { title: 'KPI dashboard', text: 'One page in Excel or Power BI with four KPIs, a trend and a filter, built from the sales data.' } },
+  daPy: { title: 'Python basics', items: [{ key: 'python', parts: [0, 1, 2] }],
+    can: ['Write small programs with loops and functions', 'Work with text, lists and dicts', 'Explain why two names can share one list'],
+    project: { title: 'Report script', text: 'A script that turns a list of sales into totals per month and per city.' } },
+  daPandas: { title: 'pandas', items: [{ key: 'pandas', parts: [1, 2, 3] }],
+    can: ['Load, clean and join tables', 'Group and pivot data', 'Handle dates, text and missing values'],
+    project: { title: 'Messy file to answer', text: 'Take one messy public CSV, clean it in a notebook and answer three questions with it.' } },
+  daViz: { title: 'Charts that tell the story', items: [{ key: 'data-viz' }, { key: 'problem-framing', parts: [2] }],
+    can: ['Pick and declutter the right chart', 'Build it in matplotlib or seaborn', 'Present a finding to leaders'],
+    project: { title: 'Three-slide story', text: 'What happened, why, and what to do next. One chart a slide, with a title that says the point.' } },
+
+  // Business analyst
+  baA: { title: 'The job and the requirements', items: [{ key: 'business-analyst', parts: [0, 1, 2] }],
+    can: ['Map stakeholders and run a good interview', 'Write user stories with acceptance criteria', 'Put a requirements document together'],
+    project: { title: 'Requirements pack', text: 'For an app you use: five user stories, their acceptance criteria and a one-page BRD.' } },
+  baB: { title: 'Processes, KPIs, Excel and Power BI', items: [{ key: 'business-analyst', parts: [3, 4, 5, 6] }],
+    can: ['Draw a process as it is and as it should be', 'Build a metric tree for a business', 'Make a KPI dashboard people use'],
+    project: { title: 'KPI dashboard', text: 'One page in Excel or Power BI with four KPIs, a trend and a filter.' } },
+  baC: { title: 'SQL for analysts', items: [{ key: 'sql', parts: [0, 1, 2, 3, 4] }],
+    can: ['Pull your own numbers with SELECT and WHERE', 'Join tables and group results', 'Break a big question into small queries'], project: SALES },
+  baD: { title: 'Decisions and interviews', items: [{ key: 'business-analyst', parts: [7, 8, 9] }, { key: 'statistics', parts: [3] }, { key: 'problem-framing', parts: [2, 3] }],
+    can: ['Compare options with NPV, scenarios and decision trees', 'Read an A/B test', 'Work through a BA case aloud'],
+    project: { title: 'Recommendation memo', text: 'Two pages for a manager: the options, the numbers, the risk and what you would do.' } },
+
+  // Data engineer
+  sqlAll: { title: 'SQL in depth', items: [{ key: 'sql' }],
+    can: ['Write complex queries with CTEs and window functions', 'Read a query plan and add the right index', 'Load a warehouse table safely, again and again'], project: SALES },
+  de: { title: 'Pipelines and warehouses', items: [{ key: 'data-engineering' }],
+    can: ['Choose between batch and streaming', 'Model facts, dimensions and history', 'Build pipelines you can safely run twice'],
+    project: { title: 'Warehouse design', text: 'Draw a star schema for an online shop, and the pipeline that fills it, with its data checks.' } },
+  sparkSd: { title: 'Spark and system design', items: [{ key: 'pyspark' }, { key: 'system-design', parts: [0, 2, 4] }],
+    can: ['Write Spark jobs and read their query plans', 'Fix a slow shuffle or a skewed join', 'Explain replication, sharding and queues'], project: SPARK },
+
+  // Cloud
+  clA: { title: 'Linux and AWS from zero', items: [{ key: 'dev-tools', parts: [4] }, { key: 'aws', parts: [0, 1] }],
+    can: ['Move around a Linux machine', 'Explain regions, zones and who pays for what', 'Give people and programs only the access they need'],
+    project: { title: 'Access plan', text: 'For a small team: the groups, roles and policies you would create, and why nobody uses the root user.' } },
+  clB: { title: 'AWS compute, storage and networks', items: [{ key: 'aws', parts: [2, 3, 5] }],
+    can: ['Choose between servers, containers and functions', 'Pick a storage class and a backup plan', 'Draw a network with public and private parts'],
+    project: { title: 'Three-tier diagram', text: 'Draw a web app on AWS across two zones: network, load balancer, servers, database and backups.' } },
+  clC: { title: 'Security, operations and pipelines', items: [{ key: 'aws', parts: [7, 9] }, { key: 'github', parts: [5] }, { key: 'mlops', parts: [1] }],
+    can: ['Protect keys and data', 'Watch a system and its bill', 'Build and test code with GitHub Actions'],
+    project: { title: 'Automatic build', text: 'A repository where every push runs the tests and builds a container image.' } },
+  clD: { title: 'Google Cloud basics', items: [{ key: 'gcp', parts: [0, 1, 2] }],
+    can: ['Find your way around projects, folders and billing', 'Use service accounts safely', 'Choose between Compute Engine, GKE and Cloud Run'],
+    project: { title: 'Same app, second cloud', text: 'Redraw your AWS diagram on Google Cloud and list what changes.' } },
+  clE: { title: 'Google Cloud networks and operations', items: [{ key: 'gcp', parts: [5, 7] }],
+    can: ['Plan a VPC, its firewall rules and its load balancer', 'Set up logs, metrics and alerts', 'Explain how you would find a fault'],
+    project: { title: 'Runbook', text: 'One page for the person on call: what to check first, which alert means what, and how to roll back.' } },
+
+  // API developer
+  apiA: { title: 'SQL and first APIs', items: [{ key: 'sql', parts: [0, 1, 2, 3] }, { key: 'api', parts: [0, 1] }],
+    can: ['Query and join the tables behind an API', 'Read any HTTP request and response', 'Design clean REST addresses and errors'],
+    project: { title: 'API on paper', text: 'Design a library API: its addresses, methods, status codes and an example of every reply.' } },
+  apiB: { title: 'APIs people can rely on', items: [{ key: 'api', parts: [2, 3, 4, 5, 6, 7, 8] }],
+    can: ['Protect an API with tokens, OAuth and scopes', 'Make retries safe with idempotency keys', 'Choose between REST, GraphQL, gRPC and webhooks'],
+    project: { title: 'OpenAPI contract', text: 'Write the OpenAPI file for your library API, with limits, errors and a plan for version two.' } },
+  apiC: { title: 'Build it and ship it', items: [{ key: 'ai-apps', parts: [0] }, { key: 'github', parts: [0, 1, 2, 5] }, { key: 'aws', parts: [0, 1, 6] }],
+    can: ['Write and test an API in FastAPI', 'Work with branches, pull requests and Actions', 'Run an API on AWS with Lambda and API Gateway'], project: SHORTENER },
+
+  // Forward deployed engineer
+  fdeA: { title: 'Find the right problem', items: [{ key: 'fde', parts: [0, 1, 2, 3] }],
+    can: ['Run a discovery call and map the real workflow', 'Break a vague ask into small steps', 'Clean and match messy customer data'],
+    project: { title: 'Discovery notes', text: 'Interview someone about their work. Write the workflow, the pain, the first use case and how you would measure it.' } },
+  fdeB: { title: 'Connect and deploy', items: [{ key: 'api', parts: [0, 3, 4] }, { key: 'fde', parts: [4, 5] }],
+    can: ['Connect to a customer\'s systems safely', 'Handle retries, limits and webhooks', 'Install software inside someone else\'s cloud'],
+    project: { title: 'Sync script', text: 'Copy records from any public API into SQLite, so that it can stop and start again without duplicates.' } },
+  fdeC: { title: 'AI at a customer', items: [{ key: 'generative-ai', parts: [3, 4] }, { key: 'ai-agents', parts: [0, 1] }, { key: 'llmops', parts: [0] }, { key: 'fde', parts: [6] }],
+    can: ['Say when an LLM is the wrong tool', 'Build search and agents over private documents', 'Test answers together with the customer'], project: RAG },
+  fdeD: { title: 'Pilot, handover and interview', items: [{ key: 'fde', parts: [7, 8, 9, 10, 11] }],
+    can: ['Plan a pilot that can become a product', 'Give bad news early and clearly', 'Handle the decomposition and role-play rounds'],
+    project: { title: 'Pilot plan and demo', text: 'A one-page pilot plan for your document assistant, and a five-minute demo you record.' } },
+
+  // Soft skills
+  ssB: { title: 'Responsible AI', items: [{ key: 'responsible-ai' }],
+    can: ['Explain where bias comes from', 'Talk about privacy, regulation and audits', 'Read a model card critically'],
+    project: { title: 'Risk review', text: 'Pick an AI product you use and write its risks, who could be harmed and three fixes.' } },
+  ssC: { title: 'Git, projects and code quality', items: [{ key: 'dev-tools', parts: [0, 1, 2] }],
+    can: ['Use branches, rebase and undo with confidence', 'Set up a clean Python project', 'Give a useful code review'],
+    project: { title: 'Tidy repository', text: 'Take an old project and add a README, locked dependencies, tests and checks that run on every push.' } },
+  ssD: { title: 'AI tools and the machine underneath', items: [{ key: 'dev-tools', parts: [3, 4, 5] }],
+    can: ['Work well with an AI coding tool', 'Explain processes, threads and memory', 'Use Linux and Bash for daily jobs'],
+    project: { title: 'Backup script', text: 'A Bash script that saves a folder every day, keeps seven copies and logs what it did.' } },
+} satisfies Record<string, Stage>;

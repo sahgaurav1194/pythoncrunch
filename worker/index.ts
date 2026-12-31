@@ -15,8 +15,10 @@ import { handleInbox, handleSupportEmail } from './inbox';
 export { Accounts } from './auth';
 export { Certs } from './certs';
 export { Support } from './inbox';
+import { count, handleCount, type CountEnv } from './counts';
+export { Counts } from './counts';
 
-export interface Env extends AuthEnv, CertEnv, SupportEnv {
+export interface Env extends AuthEnv, CertEnv, SupportEnv, CountEnv {
   ASSETS: Fetcher;
   AI: Ai;
   ASK_QUOTA: DurableObjectNamespace<AskQuota>;
@@ -219,12 +221,16 @@ export default {
     if (url.pathname === '/api/ask') return ask(request, env);
     if (url.pathname === '/api/support/inbox') return handleInbox(request, env, url);
     if (url.pathname === '/api/support') return sameSite(request) ? handleSupport(request, env) : new Response('Not allowed', { status: 403 });
+    if (url.pathname === '/api/count') return request.method === 'GET' || sameSite(request) ? handleCount(request, env, url) : new Response('Not allowed', { status: 403 });
     if (url.pathname.startsWith('/api/')) {
       // Paid certificates; the Dodo webhook comes from Dodo's servers, every other POST must be same-site.
       if (url.pathname.startsWith('/api/cert/') || url.pathname === '/api/dodo/webhook') {
         if (request.method === 'POST' && url.pathname !== '/api/dodo/webhook' && !sameSite(request)) return new Response('Not allowed', { status: 403 });
         const res = await handleCerts(request, env, url);
-        if (res) return res;
+        if (res) {
+          if (url.pathname === '/api/cert/checkout' && res.ok) await count(env, ['checkout', '']);
+          return res;
+        }
         return new Response('Not found', { status: 404 });
       }
       const res = await handleAuth(request, env, url);

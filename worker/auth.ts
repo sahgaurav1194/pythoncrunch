@@ -73,6 +73,11 @@ export class Accounts extends DurableObject<AuthEnv> {
     return this.user('id = ?', id)!;
   }
 
+  /** Accounts made since `since` (for the totals on /numbers/). */
+  joinedSince(since: number): number {
+    return this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM users WHERE created >= ?', since).one().n;
+  }
+
   createSession(hash: string, userId: string) {
     const now = Date.now();
     this.ctx.storage.sql.exec('DELETE FROM sessions WHERE expires < ?', now);
@@ -150,6 +155,7 @@ export class Accounts extends DurableObject<AuthEnv> {
 // ---------- helpers ----------
 
 const accounts = (env: AuthEnv) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+export const signups = (env: AuthEnv, since: number) => accounts(env).joinedSince(since);
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const token = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -189,7 +195,7 @@ export function safeNext(next: unknown): string {
   const s = typeof next === 'string' ? next.trim() : '';
   if (!s.startsWith('/') || s.startsWith('//') || s.startsWith('/\\') || s.length > 300 || /[\u0000-\u001f]/.test(s)) return '/';
   // Server routes only: /api/<lesson>/ pages belong to the API course.
-  return /^\/api\/(ask|me|sync|challenge|auth|account|cert|support)(\/|\?|#|$)/.test(s) ? '/' : s;
+  return /^\/api\/(ask|me|sync|challenge|auth|account|cert|support|count)(\/|\?|#|$)/.test(s) ? '/' : s;
 }
 
 export function sameSite(request: Request): boolean {
@@ -206,7 +212,7 @@ async function burst(request: Request, env: AuthEnv) {
   return (await env.AUTH_BURST.limit({ key: await sha256(`auth|${ip}`) })).success;
 }
 
-async function currentUser(request: Request, env: AuthEnv): Promise<{ user: User | null; hash: string }> {
+export async function currentUser(request: Request, env: AuthEnv): Promise<{ user: User | null; hash: string }> {
   const sid = cookie(request, 'pc_sid');
   if (!sid) return { user: null, hash: '' };
   const hash = await sha256(sid);

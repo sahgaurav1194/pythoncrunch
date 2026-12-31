@@ -19,7 +19,7 @@ export interface SupportEnv extends CertEnv {
 }
 
 export const SUPPORT_ADDRESS = 'support@papacode.dev';
-const KINDS: Record<string, string> = { payment: 'Payment or certificate', lesson: 'Chapter problem', bug: 'Something is broken', idea: 'Idea or feedback', other: 'Question' };
+const KINDS: Record<string, string> = { payment: 'Payment or certificate', lesson: 'Chapter problem', bug: 'Something is broken', idea: 'Idea or feedback', review: 'Learner review', other: 'Question' };
 const USER_DAILY = 8, SITE_DAILY = 150; // messages per visitor and for the whole site per UTC day
 
 const json = (body: unknown, status = 200) =>
@@ -48,10 +48,14 @@ export async function handleSupport(request: Request, env: SupportEnv): Promise<
 
   const kind = typeof b.kind === 'string' && Object.hasOwn(KINDS, b.kind) ? b.kind : 'other';
   const message = typeof b.message === 'string' ? b.message.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 3000) : '';
+  // Reviews (/reviews/) also carry the name to show, what they do, and the permission to publish.
+  const review = kind === 'review' ? { name: line(b.name, 60), role: line(b.role, 80), ok: b.publish === true } : null;
   const email = line(b.email, 200), ref = line(b.ref, 40).toUpperCase();
   if (message.length < 5) return json({ error: 'Please tell us a little more.' }, 400);
   if (email && !EMAIL_RE.test(email)) return json({ error: 'That email address doesn\'t look right.' }, 400);
   if (kind === 'payment' && !email) return json({ error: 'Please add your email address, so we can reply.' }, 400);
+
+  if (review && (!review.name || !review.ok)) return json({ error: 'Please add the name to show and tick the box, so we may publish your review.' }, 400);
 
   const off = `The form isn't working right now. Please email ${SUPPORT_ADDRESS} instead.`;
   if (!env.SUPPORT_FAKE && !(env.SUPPORT_EMAIL && env.SUPPORT_TO)) return json({ error: off }, 503);
@@ -73,10 +77,11 @@ export async function handleSupport(request: Request, env: SupportEnv): Promise<
     page && `Page: ${new URL(request.url).origin}${page.startsWith('/') ? page : '/'}`,
     step && `Step: ${step}${level ? ` (${level})` : ''}`,
     order && `Order: ${order}`,
+    review && `Show as: ${review.name}${review.role ? `, ${review.role}` : ''}\nMay be published: yes`,
     `Browser: ${line(request.headers.get('user-agent'), 200)}`,
   ].filter(Boolean).join('\n');
   const subject = `[PapaCode] ${KINDS[kind]}: ${line(kind === 'lesson' && page ? page : message, 70)}`;
-  const copy = () => saveCopy(env, { via: 'form', kind, subject, text: message, email, page, step, order });
+  const copy = () => saveCopy(env, { via: 'form', kind, subject, text: review ? `${message}\n\nShow as: ${review.name}${review.role ? `, ${review.role}` : ''}\nMay be published: yes` : message, email, page, step, order });
   if (env.SUPPORT_FAKE) { await copy(); console.log('support (test)', subject, '\n' + text); return json({ ok: true }); }
   try {
     await env.SUPPORT_EMAIL!.send({ to: env.SUPPORT_TO!, from: { email: SUPPORT_ADDRESS, name: 'PapaCode help form' }, subject, text, ...(email ? { replyTo: email } : {}) });
