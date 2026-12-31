@@ -1,0 +1,72 @@
+{
+ "slug": "weighted-and-custom-windows",
+ "part": 3,
+ "order": 15,
+ "title": "Smoother lines: ewm and custom windows",
+ "summary": "A moving average forgets a day all at once. Exponential weights forget slowly, and rolling can run any function you like, even across two columns.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "ewm: recent days count more",
+   "code": "s = pd.Series([10, 10, 10, 40, 10, 10, 10, 10])\newm = s.ewm(span=3, adjust=False).mean()\nprint(pd.DataFrame({\"value\": s, \"rolling3\": s.rolling(3).mean(),\n                    \"ewm\": ewm}).round(1))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "rolling jumps when 40 leaves the window. ewm fades out gently."
+    }
+   ],
+   "explain": {
+    "beginner": "One wild day of 40. The normal moving average is high for three days and then falls suddenly. The weighted one forgets it bit by bit.",
+    "interview": "With `adjust=False`: new = α·value + (1−α)·old, and α = 2/(span+1). It needs only the last result, so it runs on streams. Adam in deep learning uses the same formula."
+   },
+   "takeaway": "ewm(span=n) gives recent values more weight and lets old ones fade.",
+   "interview": {
+    "q": "Moving average vs exponentially weighted average?",
+    "a": "A moving average weights the last n values equally and then drops them. An EWMA weights all of the past with falling weights, reacts sooner, and needs only one stored number."
+   }
+  },
+  {
+   "title": "Is today unusual?",
+   "code": "s = pd.Series([20, 22, 21, 19, 20, 48, 21])\npast = s.shift(1).rolling(4)\nz = (s - past.mean()) / past.std()\nprint(z.round(1).tolist())\nprint(s[z.abs() > 3].to_dict())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Compare each day with the four days before it, not with itself."
+    }
+   ],
+   "explain": {
+    "beginner": "How far is today from the usual, measured in typical swings? Day 5 is far outside. The `shift(1)` makes sure that today isn't part of its own yardstick.",
+    "interview": "Without the shift, the outlier raises its own mean and std and hides itself; in forecasting it would be leakage. After an outlier the std stays high for a while: a median-based version is sturdier."
+   },
+   "takeaway": "Use shift(1) before rolling, so that a day is compared only with the past.",
+   "interview": {
+    "q": "Why shift before computing rolling features for a model?",
+    "a": "Without it the window contains the value you want to predict or judge. That leaks the target and gives results you can't repeat in production."
+   }
+  },
+  {
+   "title": "Two columns in one window",
+   "code": "rng = np.random.default_rng(1)\ndf = pd.DataFrame({\"ads\": rng.integers(1, 9, 12)})\ndf[\"sales\"] = df[\"ads\"] * 3 + rng.integers(0, 3, 12)\ndf.loc[6:, \"sales\"] = rng.integers(3, 27, 6)\nprint(df[\"ads\"].rolling(5).corr(df[\"sales\"]).round(2).tolist())\nup = df[\"sales\"].rolling(3).apply(lambda w: w[-1] > w[0], raw=True)\nprint(up.sum())\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "First ads and sales move together, later the link is gone."
+    },
+    {
+     "to": 7,
+     "say": "Your own function: how often did sales rise within three days?"
+    }
+   ],
+   "explain": {
+    "beginner": "One correlation for the whole year can hide that something changed in July. A rolling one shows when the link broke.",
+    "interview": "`rolling.apply` runs Python per window: use `raw=True`, which passes arrays, or `engine=\"numba\"`. For time gaps use a time window: `rolling(\"7D\")` needs a datetime index and copes with missing days."
+   },
+   "takeaway": "rolling(n).corr(other) shows how the relation of two columns changes over time.",
+   "interview": {
+    "q": "rolling(7) vs rolling(\"7D\")?",
+    "a": "rolling(7) takes seven rows, whatever their dates. rolling(\"7D\") takes the rows of the last seven days, so gaps in the dates are handled correctly."
+   }
+  }
+ ],
+ "setup": "import pandas as pd\nimport numpy as np\npd.set_option(\"display.width\", 90)\n"
+}

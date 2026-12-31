@@ -1,0 +1,80 @@
+{
+ "slug": "why-numpy-is-fast",
+ "part": 5,
+ "order": 3,
+ "title": "Why NumPy is fast: memory layout",
+ "summary": "An array is one block of memory plus a description. Shape, strides and order explain why a transpose costs nothing and why some loops crawl.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "A block and a description",
+   "code": "a = np.arange(6, dtype=np.int64).reshape(2, 3)\nprint(a.shape, a.strides, a.nbytes)\nt = a.T\nprint(t.shape, t.strides, np.shares_memory(a, t))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "8 bytes to the next column, 24 bytes to the next row."
+    },
+    {
+     "to": 4,
+     "say": "The transpose swaps the description. Not one number moves."
+    }
+   ],
+   "explain": {
+    "beginner": "The six numbers lie in a row in memory. The strides say how far to jump for the next column or row. Turning the table round means swapping two jumps.",
+    "interview": "reshape, slicing, transposing and broadcasting mostly just make a new description: a view. That's O(1) for any size. `a[::2]` simply doubles a stride."
+   },
+   "takeaway": "Transpose, slice and reshape change shape and strides, and not the data.",
+   "interview": {
+    "q": "Why is transposing a billion-element array instant?",
+    "a": "NumPy swaps shape and strides and returns a view on the same memory. The cost comes later, if code then reads it in an order that doesn't suit the cache."
+   }
+  },
+  {
+   "title": "Rows or columns first?",
+   "code": "c = np.ones((3, 4), order=\"C\")\nf = np.asfortranarray(c)\nprint(c.strides, f.strides)\nprint(c.flags[\"C_CONTIGUOUS\"], f.flags[\"C_CONTIGUOUS\"])\nprint(c.ravel(order=\"K\").shape, c[:, 0].flags[\"C_CONTIGUOUS\"])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "C order keeps rows together, F order keeps columns together."
+    },
+    {
+     "to": 5,
+     "say": "A single column of a C array is spread out in memory."
+    }
+   ],
+   "explain": {
+    "beginner": "Reading memory in order is fast, because the computer fetches the neighbours along with it. In a C-ordered array, neighbours are in the same row.",
+    "interview": "Summing row by row over a large C array can be several times faster than column by column in a Python loop. pandas stores columns together, which is one reason why column operations are quick and row loops slow."
+   },
+   "takeaway": "Neighbours in memory are fast to read: rows in C order, columns in F order.",
+   "interview": {
+    "q": "Row-major vs column-major?",
+    "a": "Row-major (C, NumPy's default) stores rows contiguously; column-major (Fortran, MATLAB, R) stores columns. Loop along the contiguous axis to use the cache well."
+   }
+  },
+  {
+   "title": "One type, no Python objects",
+   "code": "import sys\nnums = list(range(1000))\narr = np.arange(1000, dtype=np.int32)\nas_list = sum(sys.getsizeof(n) for n in nums) + sys.getsizeof(nums)\nprint(as_list, arr.nbytes)\nprint(np.array([1, \"a\", None], dtype=object).dtype)\nsmall = np.array([200], dtype=np.uint8)\nprint(small + np.uint8(100))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "A list of Python ints takes about nine times the memory."
+    },
+    {
+     "to": 8,
+     "say": "Fixed size has a price: 200 + 100 wraps round to 44."
+    }
+   ],
+   "explain": {
+    "beginner": "A list holds arrows to number objects. An array holds just the numbers, all of one type. That saves memory and lets the processor add several at once. But small types can overflow.",
+    "interview": "Vectorised loops run in compiled code with SIMD and without type checks. `dtype=object` loses all of that: it's a list in disguise. Overflow gives no error for arrays, so choose the type with care."
+   },
+   "takeaway": "Arrays hold raw values of one type: small, fast, and able to overflow without a word.",
+   "interview": {
+    "q": "Give three reasons why NumPy beats a Python loop.",
+    "a": "The loop runs in compiled code without type checks per item, data is contiguous so the cache works well, and the CPU can process several values at once (SIMD)."
+   }
+  }
+ ],
+ "setup": "import numpy as np\n"
+}

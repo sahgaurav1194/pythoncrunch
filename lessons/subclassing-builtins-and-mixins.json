@@ -1,0 +1,49 @@
+{
+  "slug": "subclassing-builtins-and-mixins",
+  "part": 12,
+  "order": 4,
+  "title": "Subclassing dict, and mixins",
+  "summary": "Inheriting from dict or list has a trap: built-in methods ignore your overrides. UserDict avoids it, and mixins add one small ability at a time.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "The trap: update ignores you",
+      "code": "class LowerDict(dict):\n    def __setitem__(self, key, value):\n        super().__setitem__(key.lower(), value)\n\nd = LowerDict()\nd['Name'] = 'Asha'\nd.update({'City': 'Pune'})\nprint(d)",
+      "explain": {
+        "beginner": "Setting one item works: 'Name' became 'name'. But `update` put 'City' in with its capital letter. It never called our method.",
+        "interview": "The C code of `dict` calls its own internal functions and not your overridden `__setitem__`. The same goes for `__init__`, `setdefault` and for `list.append`. It's an implementation detail of CPython, so you can't rely on it either way."
+      },
+      "takeaway": "Methods of built-in types don't call your overridden methods.",
+      "interview": {
+        "q": "Why is subclassing dict or list risky?",
+        "a": "Built-in methods written in C bypass overridden special methods, so update() or __init__ may ignore your __setitem__. Use collections.UserDict or UserList, or composition."
+      }
+    },
+    {
+      "title": "UserDict does what you expect",
+      "code": "from collections import UserDict\n\nclass LowerDict(UserDict):\n    def __setitem__(self, key, value):\n        super().__setitem__(key.lower(), value)\n\nd = LowerDict({'ID': 7})\nd.update({'City': 'Pune'})\nprint(d)\nprint(isinstance(d, dict), d.data)",
+      "explain": {
+        "beginner": "UserDict is written in Python and keeps a normal dictionary inside, called `data`. Every way of adding something goes through your one method.",
+        "interview": "UserDict inherits from `MutableMapping`, whose `update` and constructor call `__setitem__`. It isn't a `dict`, so a strict isinstance check or `json.dumps` needs `d.data`."
+      },
+      "takeaway": "Inherit from UserDict or UserList when you want your own dict or list.",
+      "interview": {
+        "q": "What is collections.UserDict for?",
+        "a": "It's a base class for custom dictionaries: a pure Python wrapper around a real dict in .data, where all writes go through __setitem__, so one override is enough."
+      }
+    },
+    {
+      "title": "A mixin adds one skill",
+      "code": "import json\n\nclass JsonMixin:\n    def to_json(self):\n        return json.dumps(vars(self), sort_keys=True)\n\nclass Order(JsonMixin):\n    def __init__(self, id, total):\n        self.id, self.total = id, total\n\nprint(Order(7, 250).to_json())\nprint([c.__name__ for c in Order.__mro__])",
+      "explain": {
+        "beginner": "A mixin is a small class that is never used alone. Any class that lists it as a parent gets the extra skill, here turning itself into JSON.",
+        "interview": "Mixins hold no state of their own, call `super()` if they override something, and go before the main base class so that they come first in the method order. Name them ...Mixin."
+      },
+      "takeaway": "A mixin is a small parent class that adds one ability and is never used on its own.",
+      "interview": {
+        "q": "What makes a good mixin?",
+        "a": "One clear ability, no instance state, a name ending in Mixin, cooperative super() calls, and a place before the concrete base class in the list of parents."
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+ "slug": "bagging-and-adaboost",
+ "part": 6,
+ "order": 1,
+ "title": "Bagging and AdaBoost up close",
+ "summary": "Two ways to build a strong model from weak trees: train many side by side on different samples, or one after another on the mistakes.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Bagging: same data, reshuffled",
+   "code": "rng = np.random.default_rng(0)\nrows = rng.integers(0, 10, 10)\nprint(\"drawn:\", sorted(rows.tolist()))\nprint(\"never drawn:\", sorted(set(range(10)) - set(rows.tolist())))\nprint(\"large n, left out:\", round((1 - 1/10_000) ** 10_000, 3))\ntree = DecisionTreeClassifier(random_state=0).fit(X_tr, y_tr)\nbag = BaggingClassifier(DecisionTreeClassifier(), n_estimators=300,\n                        oob_score=True, random_state=0).fit(X_tr, y_tr)\nprint(\"tree\", tree.score(X_te, y_te), \"bag\", bag.score(X_te, y_te))\nprint(\"score from left-out rows:\", round(bag.oob_score_, 3))\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Draw rows with putting back: some twice, about 37% not at all."
+    },
+    {
+     "to": 10,
+     "say": "The rows left out serve as a free test."
+    }
+   ],
+   "explain": {
+    "beginner": "Give 300 students slightly different textbooks and let them vote. Each has odd ideas, but they're not the same odd ideas.",
+    "interview": "Bagging lowers variance, not bias, so use deep trees. A random forest is bagging plus a random choice of features at every split, which makes the trees even less alike."
+   },
+   "takeaway": "Bagging averages deep trees from bootstrap samples; the left-out rows give a free score.",
+   "interview": {
+    "q": "How does a random forest differ from bagged trees?",
+    "a": "Both use bootstrap samples. A random forest also considers only a random subset of features at each split, which makes the trees less correlated and the average more stable."
+   }
+  },
+  {
+   "title": "AdaBoost: look harder at the mistakes",
+   "code": "labels = np.array([1, 1, 1, -1, -1, -1, 1, -1])\nguess = np.array([1, 1, -1, -1, -1, -1, 1, 1])\nw = np.full(8, 1 / 8)\nerr = w[guess != labels].sum()\nalpha = 0.5 * np.log((1 - err) / err)\nprint(\"error\", err, \"say in the vote\", alpha.round(3))\nw = w * np.exp(-alpha * labels * guess)\nw = w / w.sum()\nprint(w.round(3))\n",
+   "frames": [
+    {
+     "to": 6,
+     "say": "Two of eight wrong. The smaller the error, the louder the vote."
+    },
+    {
+     "to": 9,
+     "say": "Wrong ones weigh three times as much in the next round."
+    }
+   ],
+   "explain": {
+    "beginner": "After a test you practise what you got wrong. AdaBoost gives the wrong cases more weight, and the next small tree looks mostly at them.",
+    "interview": "After the update, the mistakes together hold exactly half of the weight, so the last tree is no better than a coin toss on the new weights. The next one has to learn something new."
+   },
+   "takeaway": "AdaBoost raises the weight of misclassified rows, round by round.",
+   "interview": {
+    "q": "How does AdaBoost combine its weak learners?",
+    "a": "Each learner gets a vote of half the log odds of being right, so more accurate ones count more. The final answer is the sign of the weighted sum."
+   }
+  },
+  {
+   "title": "Stumps that grow strong",
+   "code": "stump = DecisionTreeClassifier(max_depth=1)\nprint(\"one stump:\", round(stump.fit(X_tr, y_tr).score(X_te, y_te), 3))\nada = AdaBoostClassifier(stump, n_estimators=300, learning_rate=0.5,\n                         random_state=0).fit(X_tr, y_tr)\ntest = list(ada.staged_score(X_te, y_te))\nfor n in (1, 10, 50, 300):\n    print(n, \"stumps:\", round(test[n - 1], 3))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "A stump asks a single question."
+    },
+    {
+     "to": 7,
+     "say": "Watch whether more stumps still help on unseen data."
+    }
+   ],
+   "explain": {
+    "beginner": "One question isn't much. But fifty questions, each aimed at what's still unclear, draw a fine curve.",
+    "interview": "Boosting lowers bias, so it uses weak learners. It's sensitive to wrong labels, because those keep gaining weight. Gradient boosting generalises the idea: the next tree fits the gradient of any loss."
+   },
+   "takeaway": "Boosting builds weak learners in a row and lowers bias; bagging runs side by side and lowers variance.",
+   "interview": {
+    "q": "Bagging or boosting for noisy labels?",
+    "a": "Bagging, usually. AdaBoost keeps increasing the weight of mislabelled rows and starts to fit noise. Bagging averages it away."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.datasets import make_moons\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.tree import DecisionTreeClassifier\nfrom sklearn.ensemble import BaggingClassifier, AdaBoostClassifier\nX, y = make_moons(600, noise=0.32, random_state=7)\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)\n"
+}

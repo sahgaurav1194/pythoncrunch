@@ -1,0 +1,54 @@
+{
+ "slug": "joining-many-tables",
+ "part": 3,
+ "order": 6,
+ "title": "Joining four tables step by step",
+ "summary": "Real questions cross several tables. Add one join at a time, check the row count, and the big query becomes easy to trust.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Follow the keys",
+   "sql": "SELECT o.id AS order_id, c.name\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nORDER BY o.id;",
+   "show": [
+    "orders",
+    "customers"
+   ],
+   "explain": {
+    "beginner": "Start from the table the question is about, here orders. Each order points to one customer, so we still have two rows. That's a good check.",
+    "interview": "Joining towards the \"one\" side (order to customer) keeps the row count. Joining towards the \"many\" side multiplies it. Know which way you go before you add a SUM."
+   },
+   "takeaway": "Join towards the \"one\" side and the number of rows stays the same.",
+   "interview": {
+    "q": "How do you find out how to join two tables you don't know?",
+    "a": "Look at the foreign keys, or the column names, then check that the key is unique on one side with COUNT(*) against COUNT(DISTINCT key)."
+   }
+  },
+  {
+   "title": "Add the table in the middle",
+   "sql": "SELECT o.id AS order_id, c.name, p.title, i.qty\nFROM orders o\nJOIN customers   c ON c.id = o.customer_id\nJOIN order_items i ON i.order_id = o.id\nJOIN products    p ON p.id = i.product_id\nORDER BY o.id, p.title;",
+   "explain": {
+    "beginner": "Orders and products aren't linked directly. The table order_items sits between them and says which product is in which order. Now one row means one line on the bill.",
+    "interview": "order_items is a junction table for a many-to-many relation. Always be able to finish the sentence \"one row of this result is one ...\". That is the grain."
+   },
+   "takeaway": "A many-to-many link needs a table in the middle, and two joins to cross it.",
+   "interview": {
+    "q": "What is the grain of a query result?",
+    "a": "What one row stands for, such as one order line. Getting it wrong is the main reason for double counting after joins."
+   }
+  },
+  {
+   "title": "Then answer the question",
+   "sql": "SELECT c.name,\n       COUNT(DISTINCT o.id)  AS orders,\n       SUM(i.qty * p.price)  AS spent\nFROM orders o\nJOIN customers   c ON c.id = o.customer_id\nJOIN order_items i ON i.order_id = o.id\nJOIN products    p ON p.id = i.product_id\nGROUP BY c.id, c.name\nORDER BY spent DESC;",
+   "explain": {
+    "beginner": "The same joins, now folded up per customer. Asha has one order with two lines, so a plain COUNT(o.id) would say 2. COUNT(DISTINCT …) says 1.",
+    "interview": "Group by the id as well as the name: two customers can share a name. The order of inner joins in the text doesn't matter for the result, and the optimizer picks its own."
+   },
+   "takeaway": "After joining to line items, count orders with COUNT(DISTINCT order_id).",
+   "interview": {
+    "q": "Does the order of JOINs in a query affect the result?",
+    "a": "Not for inner joins: the optimizer may reorder them. For outer joins the order matters, because it decides which side keeps its unmatched rows."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO customers VALUES (1,'Asha'),(2,'Ravi');\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, day TEXT);\nINSERT INTO orders VALUES (10,1,'2026-11-02'),(11,2,'2026-11-03');\nCREATE TABLE order_items (order_id INTEGER, product_id INTEGER, qty INTEGER);\nINSERT INTO order_items VALUES (10,1,2),(10,2,1),(11,2,3);\nCREATE TABLE products (id INTEGER PRIMARY KEY, title TEXT, price INTEGER);\nINSERT INTO products VALUES (1,'Tea',20),(2,'Lamp',500);\n"
+}

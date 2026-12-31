@@ -1,0 +1,77 @@
+{
+ "slug": "case-a-messy-sales-file",
+ "part": 5,
+ "order": 0,
+ "title": "Case: from a messy file to an answer",
+ "summary": "A colleague sends a CSV with mixed dates, currency signs and double rows, and wants to know which city sells most. Work through it the way you would on the job.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Look first, then list the problems",
+   "code": "df = pd.read_csv(io.StringIO(RAW))\nprint(df)\nprint(df.columns.tolist())\nprint(df.dtypes.astype(str).to_dict())\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Spaces in names, two date formats, ₹ signs, a double row, a gap."
+    },
+    {
+     "to": 4,
+     "say": "Date and Amount are text, so no maths is possible yet."
+    }
+   ],
+   "explain": {
+    "beginner": "Don't fix anything yet. Read the table with your eyes and write down what's wrong. The list becomes your plan.",
+    "interview": "Keep the raw file unchanged and do the cleaning in code, so you can repeat it next month. Ask the owner about double rows and empty cities: the answer isn't in the data."
+   },
+   "takeaway": "First list the problems, then fix them in code, and never edit the raw file.",
+   "interview": {
+    "q": "You get a new CSV. What are your first five minutes?",
+    "a": "Row and column counts, names and dtypes, a look at the first and some random rows, missing values per column, duplicates on the key, and the range of dates and numbers."
+   }
+  },
+  {
+   "title": "Clean in one readable chain",
+   "code": "df = pd.read_csv(io.StringIO(RAW))\ndf.columns = df.columns.str.strip().str.lower().str.replace(\" \", \"_\")\niso = pd.to_datetime(df[\"date\"], format=\"%Y-%m-%d\", errors=\"coerce\")\nind = pd.to_datetime(df[\"date\"], format=\"%d/%m/%Y\", errors=\"coerce\")\nclean = df.assign(\n    date=iso.fillna(ind),\n    city=df[\"city\"].str.strip().str.title(),\n    amount=df[\"amount\"].replace(r\"[₹,]\", \"\", regex=True).astype(int),\n).drop_duplicates()\nprint(clean)\n",
+   "frames": [
+    {
+     "to": 10,
+     "say": "30 February doesn't exist, so that date became NaT."
+    }
+   ],
+   "explain": {
+    "beginner": "Tidy names, read each date format separately, take out ₹ and commas, and drop the row that's there twice. Impossible dates turn into a gap instead of a wrong day.",
+    "interview": "Naming the formats beats guessing: 05/01 could be May. `errors=\"coerce\"` hides problems, so count the new gaps right away. drop_duplicates without `subset` removes only fully identical rows: the safe choice."
+   },
+   "takeaway": "State date formats explicitly and count what errors=\"coerce\" turned into gaps.",
+   "interview": {
+    "q": "How do you parse a column with two date formats?",
+    "a": "Parse it once per known format with errors=\"coerce\" and combine with fillna. Then check that no row is left without a date, or list those that are."
+   }
+  },
+  {
+   "title": "Answer, and say what you left out",
+   "code": "print(len(clean), \"orders,\", clean[\"date\"].isna().sum(), \"bad date,\",\n      clean[\"city\"].isna().sum(), \"without city\")\ng = clean.groupby(\"city\", dropna=False)[\"amount\"]\nby_city = g.agg([\"count\", \"sum\"])\nprint(by_city.sort_values(\"sum\", ascending=False))\nassert by_city[\"sum\"].sum() == clean[\"amount\"].sum()\n",
+   "frames": [
+    {
+     "to": 5,
+     "say": "Pune leads, and the order without a city can't change that."
+    },
+    {
+     "to": 6,
+     "say": "The parts add up to the whole: nothing was lost on the way."
+    }
+   ],
+   "setup": "df = pd.read_csv(io.StringIO(RAW))\ndf.columns = df.columns.str.strip().str.lower().str.replace(\" \", \"_\")\niso = pd.to_datetime(df[\"date\"], format=\"%Y-%m-%d\", errors=\"coerce\")\nind = pd.to_datetime(df[\"date\"], format=\"%d/%m/%Y\", errors=\"coerce\")\nclean = df.assign(\n    date=iso.fillna(ind),\n    city=df[\"city\"].str.strip().str.title(),\n    amount=df[\"amount\"].replace(r\"[₹,]\", \"\", regex=True).astype(int),\n).drop_duplicates()\nprint(clean)\n",
+   "explain": {
+    "beginner": "The answer is Pune, with 3,250. Add what you decided: one double row removed, one date unreadable, one order without a city.",
+    "interview": "`dropna=False` keeps the unknown group in sight. A control total (the parts equal the whole) catches rows lost in joins and filters. Report assumptions with the number, not in a footnote nobody reads."
+   },
+   "takeaway": "Give the answer with its assumptions, and check that the parts add up to the total.",
+   "interview": {
+    "q": "How do you make an analysis trustworthy?",
+    "a": "Repeatable code from raw data, control totals after each step, a list of assumptions and excluded rows, and a check against a number the reader already knows."
+   }
+  }
+ ],
+ "setup": "import pandas as pd, io\npd.set_option(\"display.width\", 90)\nRAW = \"\"\"Order ID, City ,Date,Amount\n1,Pune,2026-01-05,\"₹1,200\"\n2,goa,05/01/2026,₹300\n2,goa,05/01/2026,₹300\n3,Pune ,2026-02-11,\"₹2,050\"\n4,,2026-02-12,₹80\n5,Goa,2026-02-30,₹900\n\"\"\"\n"
+}

@@ -1,0 +1,77 @@
+{
+ "slug": "sentiment-from-reviews",
+ "part": 6,
+ "order": 6,
+ "title": "Good or bad? Sentiment from reviews",
+ "summary": "Turn sentences into numbers, train a simple model, and see which words it goes by.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Words become columns",
+   "code": "two = [\"great phone great price\", \"slow phone\"]\ncv = CountVectorizer().fit(two)\nprint(cv.get_feature_names_out())\nprint(cv.transform(two).toarray())\ntf = TfidfVectorizer().fit(two)\nprint(tf.transform(two).toarray().round(2))\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "One column per word, one row per text, and the number is how often."
+    },
+    {
+     "to": 6,
+     "say": "tf-idf: \"phone\" is in every text, so it counts for less."
+    }
+   ],
+   "explain": {
+    "beginner": "The computer can't read, but it can count. A word that's everywhere says little. A word that's only in a few texts says a lot.",
+    "interview": "scikit-learn uses idf = ln((1+n)/(1+df)) + 1 and scales each row to length 1. The matrix is sparse: only the entries that aren't zero are stored, otherwise 50,000 columns wouldn't fit in memory."
+   },
+   "takeaway": "tf-idf = how often in this text × how rare across all texts.",
+   "interview": {
+    "q": "Why does TF-IDF scale down frequent words?",
+    "a": "Words that appear in nearly every document don't tell documents apart. The inverse document frequency lowers their weight and lifts distinctive terms."
+   }
+  },
+  {
+   "title": "Train, and look at its reasons",
+   "code": "model = make_pipeline(TfidfVectorizer(), LogisticRegression(C=10))\nmodel.fit(texts, y)\nwords = model[0].get_feature_names_out()\norder = model[1].coef_[0].argsort()\nprint(\"bad: \", [str(words[i]) for i in order[:4]])\nprint(\"good:\", [str(words[i]) for i in order[-4:]])\nfor t in [\"great camera, very happy\", \"broken after a week\"]:\n    print(t, \"->\", model.predict_proba([t])[0, 1].round(2))\n",
+   "frames": [
+    {
+     "to": 8,
+     "say": "The model shows openly which words speak for what."
+    }
+   ],
+   "explain": {
+    "beginner": "Each word gets a plus or minus. A review is good if the plus words win.",
+    "interview": "Linear models on tf-idf are a strong, cheap baseline for text. The weights explain every decision. Beat this before you bring in a transformer."
+   },
+   "takeaway": "tf-idf plus logistic regression: fast, explainable, and a strong first model for text.",
+   "interview": {
+    "q": "What's your baseline for text classification?",
+    "a": "TF-IDF with word one- and two-grams and logistic regression or a linear SVM. It trains in seconds and often comes close to larger models on clear topics."
+   }
+  },
+  {
+   "title": "\"not bad\" is good",
+   "code": "tests = [\"not bad\", \"not good\"]\nprint(model.predict_proba(tests)[:, 1].round(2))\npairs = make_pipeline(TfidfVectorizer(ngram_range=(1, 2)),\n                      LogisticRegression(C=10)).fit(texts, y)\nfeats = pairs[0].get_feature_names_out()\nprint([str(f) for f in feats if f.startswith(\"not\")])\nprint(len(words), \"words ->\", len(feats), \"words and pairs\")\nprint(pairs.predict_proba(tests)[:, 1].round(2))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "Single words lose the order: \"not\" and \"good\" are seen separately."
+    },
+    {
+     "to": 8,
+     "say": "Pairs such as \"not good\" become columns of their own."
+    }
+   ],
+   "setup": "model = make_pipeline(TfidfVectorizer(), LogisticRegression(C=10))\nmodel.fit(texts, y)\nwords = model[0].get_feature_names_out()\norder = model[1].coef_[0].argsort()\nprint(\"bad: \", [str(words[i]) for i in order[:4]])\nprint(\"good:\", [str(words[i]) for i in order[-4:]])\nfor t in [\"great camera, very happy\", \"broken after a week\"]:\n    print(t, \"->\", model.predict_proba([t])[0, 1].round(2))\n",
+   "explain": {
+    "beginner": "Taken one by one, the words mislead. If you also count pairs, \"not good\" is its own sign.",
+    "interview": "n-grams blow up the number of columns: limit them with `min_df` and `max_features`. Irony and long-distance negation need models that read the order. Don't remove \"not\" as a stop word."
+   },
+   "takeaway": "ngram_range=(1, 2) adds word pairs and catches simple negation.",
+   "interview": {
+    "q": "What are the limits of bag-of-words sentiment models?",
+    "a": "They ignore order and context, so negation, irony and unseen words cause errors. N-grams help a little; contextual models such as BERT handle them better."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.pipeline import make_pipeline\ngood = [\"battery lasts long, love it\", \"great screen and fast delivery\",\n        \"love the camera, great value\", \"good battery, very happy\",\n        \"fast and quiet, good sound\", \"good price, lasts all day\",\n        \"not bad at all, love it\", \"not bad, works well\"]\nbad = [\"battery died after a week\", \"slow delivery and broken screen\",\n       \"waste of money, broken\", \"stopped working, very sad\",\n       \"bad camera, sad purchase\", \"bad sound, waste of time\",\n       \"not good at all, broken\", \"not good, bad battery\"]\ntexts, y = good + bad, np.array([1] * 8 + [0] * 8)\n"
+}

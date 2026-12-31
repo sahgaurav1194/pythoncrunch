@@ -1,0 +1,49 @@
+{
+  "slug": "typing-overload-and-variance",
+  "part": 13,
+  "order": 5,
+  "title": "Type hints: overload and variance",
+  "summary": "Two things that confuse people about type hints: a function whose result type depends on its input, and why a list of dogs isn't a list of animals.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "overload: the result depends on the input",
+      "code": "from typing import overload\n\n@overload\ndef first(xs: str) -> str: ...\n@overload\ndef first(xs: list[int]) -> int | None: ...\ndef first(xs):\n    return xs[0] if xs else None\n\nprint(first('tea'), first([7, 8]))\nprint(first.__annotations__)",
+      "explain": {
+        "beginner": "The two lines with `...` are only for the type checker and your editor: text in, text out; list of numbers in, number out. The last version is the one that really runs.",
+        "interview": "Overloads vanish at run time; the implementation replaces them, and its own signature is hidden from callers. Prefer a TypeVar when input and output types are linked in one simple way."
+      },
+      "takeaway": "`@overload` describes several signatures; only the last, undecorated one runs.",
+      "interview": {
+        "q": "What does typing.overload do at run time?",
+        "a": "Nothing useful: the decorated stubs are replaced by the real implementation. It tells type checkers which argument types lead to which return type."
+      }
+    },
+    {
+      "title": "Why list[Dog] isn't list[Animal]",
+      "code": "class Animal: pass\nclass Dog(Animal): pass\nclass Cat(Animal): pass\n\ndef add_cat(animals: list[Animal]) -> None:\n    animals.append(Cat())\n\ndogs: list[Dog] = [Dog()]\nadd_cat(dogs)   # a type checker stops you here\nprint([type(d).__name__ for d in dogs])",
+      "explain": {
+        "beginner": "A dog is an animal, so you'd expect a list of dogs to be a list of animals. But then this function may add a cat to it, and your list of dogs has a cat inside. Python runs it; a type checker warns you.",
+        "interview": "A type you can write to must be invariant. `Sequence[Animal]` is read-only and therefore covariant: a `list[Dog]` is accepted. So annotate parameters with Sequence or Iterable when you only read."
+      },
+      "takeaway": "list is invariant because you can write to it; use Sequence for read-only parameters.",
+      "interview": {
+        "q": "Why does mypy reject a list[Dog] where list[Animal] is expected?",
+        "a": "The function could append a Cat, which would break the caller's list. Lists are invariant. Accept Sequence[Animal] if you only read."
+      }
+    },
+    {
+      "title": "Callables turn the rule round",
+      "code": "from collections.abc import Callable\nclass Animal: name = 'some animal'\nclass Dog(Animal): name = 'Rex'\n\ndef walk(dog: Dog, how: Callable[[Dog], str]) -> str:\n    return how(dog)\n\ndef greet_any(a: Animal) -> str:\n    return 'hello ' + a.name\n\nprint(walk(Dog(), greet_any))",
+      "explain": {
+        "beginner": "`walk` needs something that can deal with a dog. A function that can greet any animal can surely greet a dog, so it fits. The other way round wouldn't: a dog-only function can't take every animal.",
+        "interview": "Callable is contravariant in its parameters and covariant in its return type. In short: be generous in what you accept, exact in what you return."
+      },
+      "takeaway": "A function that accepts more general input fits where a specific one is needed.",
+      "interview": {
+        "q": "Explain covariance and contravariance in one sentence each.",
+        "a": "Covariant: a producer of Dog can stand in for a producer of Animal. Contravariant: a consumer of Animal can stand in for a consumer of Dog."
+      }
+    }
+  ]
+}

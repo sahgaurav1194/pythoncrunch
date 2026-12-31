@@ -1,0 +1,59 @@
+{
+ "slug": "covering-indexes",
+ "part": 11,
+ "order": 5,
+ "title": "Answer from the index alone",
+ "summary": "If an index holds every column a query needs, the table isn't touched at all. That index-only scan can be many times faster.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The hidden cost: fetching rows",
+   "sql": "CREATE INDEX idx_shop ON sales(shop);\nEXPLAIN QUERY PLAN\nSELECT SUM(amount) FROM sales WHERE shop = 1;",
+   "show": [
+    "sales"
+   ],
+   "explain": {
+    "beginner": "The index finds the rows of shop 1. But the amount isn't in the index, so for each match the database visits the table. With 50,000 matches, that's 50,000 visits.",
+    "interview": "Those visits are random reads and usually the most expensive part of an index scan. How bad it is depends on the clustering: whether neighbours in the index are neighbours in the table too."
+   },
+   "takeaway": "Every column missing from the index costs one table visit per match.",
+   "interview": {
+    "q": "What is a table lookup (heap fetch, bookmark lookup)?",
+    "a": "After finding a match in the index, the engine reads the full row from the table to get other columns. Many matches mean many random reads."
+   }
+  },
+  {
+   "title": "Add the column, skip the table",
+   "sql": "CREATE INDEX idx_shop_amount ON sales(shop, amount);\nEXPLAIN QUERY PLAN\nSELECT SUM(amount) FROM sales WHERE shop = 1;",
+   "show": [
+    "sales"
+   ],
+   "explain": {
+    "beginner": "The plan now says COVERING INDEX. Shop and amount lie side by side in the index, so the answer comes from there and the table stays closed.",
+    "interview": "Postgres and SQL Server have `INCLUDE (amount)`, which stores the column in the leaves only and not as part of the sort key. In Postgres, an index-only scan also needs a fresh visibility map, so vacuum matters."
+   },
+   "takeaway": "An index that holds all needed columns gives an index-only scan.",
+   "interview": {
+    "q": "What does INCLUDE do in CREATE INDEX?",
+    "a": "It stores extra columns in the leaf pages without making them part of the key. The index can cover a query, while its order and uniqueness stay as they are."
+   }
+  },
+  {
+   "title": "One more column breaks it",
+   "sql": "CREATE INDEX idx_shop_amount ON sales(shop, amount);\nEXPLAIN QUERY PLAN\nSELECT SUM(amount) FROM sales\nWHERE shop = 1 AND note = '';",
+   "show": [
+    "sales"
+   ],
+   "explain": {
+    "beginner": "Somebody adds a harmless filter on `note`, and the word COVERING disappears. Every row is fetched again to read its note. The result is smaller, and the query is slower.",
+    "interview": "That surprises people in production. If an index exists to cover one query, say so in a comment in the migration. And `SELECT *` can hardly ever be covered: list the columns you need."
+   },
+   "takeaway": "Adding one column to a query can turn a fast index-only scan into many row fetches.",
+   "interview": {
+    "q": "Why can adding a WHERE condition make a query slower?",
+    "a": "If the new column isn't in the covering index, the engine must fetch each row to check it, so it loses the index-only scan."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE sales (id INTEGER PRIMARY KEY, shop INTEGER, day TEXT, amount INTEGER, note TEXT);\nINSERT INTO sales VALUES (1,1,'2026-11-01',90,'gift'),(2,2,'2026-11-01',40,''),(3,1,'2026-11-02',75,''),(4,3,'2026-11-02',60,'late'),(5,1,'2026-11-05',20,'');\n"
+}

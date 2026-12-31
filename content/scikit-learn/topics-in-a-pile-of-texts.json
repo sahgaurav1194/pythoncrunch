@@ -1,0 +1,82 @@
+{
+ "slug": "topics-in-a-pile-of-texts",
+ "part": 6,
+ "order": 8,
+ "title": "Finding topics in a pile of texts",
+ "summary": "Nobody has labelled the complaints. Topic modelling finds groups of words that often occur together.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "From texts to topics",
+   "code": "print(docs[0][:60])\ncv = CountVectorizer()\ncounts = cv.fit_transform(docs)\nprint(\"texts x words:\", counts.shape)\nlda = LatentDirichletAllocation(3, random_state=0).fit(counts)\nwords = cv.get_feature_names_out()\nfor t, row in enumerate(lda.components_):\n    print(\"topic\", t, [str(words[i]) for i in row.argsort()[::-1][:5]])\n",
+   "frames": [
+    {
+     "to": 4,
+     "say": "240 complaints, counted word by word. Nobody labelled them."
+    },
+    {
+     "to": 8,
+     "say": "Three lists of words. The names you give them yourself."
+    }
+   ],
+   "explain": {
+    "beginner": "The method sorts words that often stand together into piles. It doesn't know what \"payment\" means. You look at the pile and say: that's about money.",
+    "interview": "Latent Dirichlet allocation assumes each text is a mix of topics and each topic a mix of words. It wants raw counts, not tf-idf. Careful with the short name: LDA also stands for linear discriminant analysis."
+   },
+   "takeaway": "Topic modelling finds words that occur together. You name the topics.",
+   "interview": {
+    "q": "What does LDA assume about documents?",
+    "a": "Each document is a mixture of a few topics, and each topic is a distribution over words. The words are drawn from that mixture, and their order doesn't matter."
+   }
+  },
+  {
+   "title": "Each text is a mix",
+   "code": "mix = lda.transform(counts)\nprint(mix[:3].round(2))\nmain = mix.argmax(axis=1)\nfor t in range(3):\n    print(\"topic\", t, \"true groups:\", np.bincount(truth[main == t],\n                                                  minlength=3))\n",
+   "frames": [
+    {
+     "to": 2,
+     "say": "How much of each topic is in the first three texts."
+    },
+    {
+     "to": 6,
+     "say": "Checked against the truth, which it never saw."
+    }
+   ],
+   "setup": "print(docs[0][:60])\ncv = CountVectorizer()\ncounts = cv.fit_transform(docs)\nprint(\"texts x words:\", counts.shape)\nlda = LatentDirichletAllocation(3, random_state=0).fit(counts)\nwords = cv.get_feature_names_out()\nfor t, row in enumerate(lda.components_):\n    print(\"topic\", t, [str(words[i]) for i in row.argsort()[::-1][:5]])\n",
+   "explain": {
+    "beginner": "A complaint can be 80% about delivery and 20% about the app. You get the shares, not one hard label.",
+    "interview": "Use the shares to route tickets, to track topics over the weeks, or as features. Here we made the texts, so we can check. In real life you read a sample of texts per topic."
+   },
+   "takeaway": "Every document gets a share of every topic, and the shares add up to 1.",
+   "interview": {
+    "q": "How do topic shares differ from cluster labels?",
+    "a": "A cluster label puts a document in exactly one group. Topic shares let it belong to several at once, which fits texts that cover more than one subject."
+   }
+  },
+  {
+   "title": "How many topics? And what else is there?",
+   "code": "for k in (2, 3, 6):\n    m = LatentDirichletAllocation(k, random_state=0).fit(counts[:180])\n    print(k, \"perplexity\", round(m.perplexity(counts[180:]), 1))\nnmf = NMF(3, random_state=0).fit(counts)\nfor row in nmf.components_:\n    print([str(words[i]) for i in row.argsort()[::-1][:4]])\n",
+   "frames": [
+    {
+     "to": 3,
+     "say": "Lower is better on unseen texts. But also read the topics."
+    },
+    {
+     "to": 6,
+     "say": "NMF is a faster alternative with similar results."
+    }
+   ],
+   "setup": "print(docs[0][:60])\ncv = CountVectorizer()\ncounts = cv.fit_transform(docs)\nprint(\"texts x words:\", counts.shape)\nlda = LatentDirichletAllocation(3, random_state=0).fit(counts)\nwords = cv.get_feature_names_out()\nfor t, row in enumerate(lda.components_):\n    print(\"topic\", t, [str(words[i]) for i in row.argsort()[::-1][:5]])\nmix = lda.transform(counts)\nprint(mix[:3].round(2))\nmain = mix.argmax(axis=1)\nfor t in range(3):\n    print(\"topic\", t, \"true groups:\", np.bincount(truth[main == t],\n                                                  minlength=3))\n",
+   "explain": {
+    "beginner": "Too few topics throw different things together. Too many split one thing into crumbs. Numbers help, but in the end somebody has to read.",
+    "interview": "Perplexity and human judgement often disagree. Today many cluster sentence embeddings and describe each cluster by its typical words (the idea behind BERTopic). That works better on short texts, where counting has little to go on."
+   },
+   "takeaway": "Choose the number of topics by reading them; perplexity is only a hint.",
+   "interview": {
+    "q": "Topic model or embeddings plus clustering?",
+    "a": "Embeddings with clustering handle short texts and synonyms better. LDA is light, needs no pretrained model and gives mixtures. Judge both by reading sample documents per topic."
+   }
+  }
+ ],
+ "setup": "import numpy as np\nfrom sklearn.feature_extraction.text import CountVectorizer\nfrom sklearn.decomposition import LatentDirichletAllocation, NMF\nrng = np.random.default_rng(1)\npay = \"refund money card payment charged bank twice\".split()\nship = \"late parcel courier delivery address waiting box\".split()\napp = \"login password crash screen update button error\".split()\ndef write(a, b, n=12):\n    k = rng.binomial(n, 0.85)\n    return \" \".join(list(rng.choice(a, k)) + list(rng.choice(b, n - k)))\ngroups = [pay, ship, app]\ntruth = rng.integers(0, 3, 240)\ndocs = [write(groups[t], groups[(t + 1) % 3]) for t in truth]\n"
+}

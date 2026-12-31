@@ -1,0 +1,50 @@
+{
+ "slug": "tuples-and-derived-tables",
+ "part": 4,
+ "order": 5,
+ "title": "Compare two columns at once",
+ "summary": "A subquery can return several columns, or a whole table. Match on pairs of values, and build your own small lookup table inside a query.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "IN with a pair",
+   "sql": "SELECT sensor, day, temp\nFROM readings\nWHERE (sensor, day) IN (\n  SELECT sensor, MAX(day) FROM readings GROUP BY sensor\n)\nORDER BY sensor;",
+   "explain": {
+    "beginner": "The inner query finds the last day of each sensor. The outer one keeps rows where sensor and day both match. That gives the latest reading per sensor.",
+    "interview": "Two separate INs would be wrong: they'd accept A's row on B's last day. Row values work in Postgres, MySQL, Oracle and SQLite, not in SQL Server, where you use EXISTS or a window function."
+   },
+   "takeaway": "(a, b) IN (SELECT a, b …) matches pairs; two separate INs don't.",
+   "interview": {
+    "q": "How do you get the latest row per group?",
+    "a": "ROW_NUMBER() OVER (PARTITION BY key ORDER BY day DESC) = 1, or match (key, day) against the grouped MAX(day), or DISTINCT ON in Postgres."
+   }
+  },
+  {
+   "title": "Your own lookup table",
+   "sql": "SELECT r.sensor, r.day, r.temp, b.label\nFROM readings r\nJOIN (\n  SELECT 'cool' AS label, 0 AS low, 29 AS high\n  UNION ALL SELECT 'warm', 30, 33\n  UNION ALL SELECT 'hot', 34, 99\n) b ON r.temp BETWEEN b.low AND b.high\nORDER BY r.temp;",
+   "explain": {
+    "beginner": "The brackets build a table with three rows that exists only for this query. Each reading joins the band its temperature falls in.",
+    "interview": "Joining on a range and not on equality is a non-equi join. It beats a long CASE when the bands change often: move them to a real table later and the query stays the same."
+   },
+   "takeaway": "A subquery in FROM is a temporary table: handy for bands and labels.",
+   "interview": {
+    "q": "What is a derived table?",
+    "a": "A subquery in the FROM clause. It has an alias, exists only for that query and can be joined like any table. A CTE does the same job with a name at the top."
+   }
+  },
+  {
+   "title": "ALL and ANY",
+   "sql": "SELECT sensor, day, temp\nFROM readings r\nWHERE temp > (SELECT MAX(temp) FROM readings WHERE sensor = 'B')\nORDER BY day;",
+   "explain": {
+    "beginner": "Which readings are hotter than every reading of sensor B? Being hotter than its highest one is the same thing.",
+    "interview": "The standard way is `temp > ALL (SELECT …)`, and `= ANY` means the same as IN. SQLite has neither. They differ on empties: `> ALL` of no rows is true, while `> (SELECT MAX…)` of no rows is NULL, so nothing comes back."
+   },
+   "takeaway": "\"Greater than ALL\" is the same as greater than the MAX, apart from empty sets and NULLs.",
+   "interview": {
+    "q": "What does x > ALL (subquery) return when the subquery is empty?",
+    "a": "True: there is no value that breaks the rule. Comparing with MAX over an empty set gives NULL, so the two forms differ there."
+   }
+  }
+ ],
+ "setup": "CREATE TABLE readings (sensor TEXT, day TEXT, temp INTEGER);\nINSERT INTO readings VALUES ('A','2026-05-01',31),('A','2026-05-02',35),('B','2026-05-01',29),('B','2026-05-03',28);\n"
+}

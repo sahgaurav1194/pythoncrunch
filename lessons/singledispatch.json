@@ -1,0 +1,49 @@
+{
+  "slug": "singledispatch",
+  "part": 13,
+  "order": 3,
+  "title": "One function, many types",
+  "summary": "singledispatch picks a version of a function by the type of its first argument. New types can be added from outside, with no growing if/elif chain.",
+  "minutes": 5,
+  "steps": [
+    {
+      "title": "The chain that keeps growing",
+      "code": "def show(x):\n    if isinstance(x, bool):\n        return 'yes' if x else 'no'\n    elif isinstance(x, (int, float)):\n        return f'{x:,}'\n    elif isinstance(x, list):\n        return ', '.join(show(i) for i in x)\n    return str(x)\n\nprint(show([True, 1500000, 'tea']))",
+      "explain": {
+        "beginner": "This works. But everyone who has a new type must edit this one function, and the order matters: `True` is also an int, so bool has to come first.",
+        "interview": "It breaks the open/closed principle: adding a case means changing tested code. A library can't expect its users to edit its source."
+      },
+      "takeaway": "A long isinstance chain has to be edited for every new type.",
+      "interview": {
+        "q": "Why must the bool check come before the int check?",
+        "a": "bool is a subclass of int, so isinstance(True, int) is True, and the int branch would catch it first."
+      }
+    },
+    {
+      "title": "Register one version per type",
+      "code": "from functools import singledispatch\n@singledispatch\ndef show(x): return str(x)\n\n@show.register\ndef _(x: bool): return 'yes' if x else 'no'\n@show.register\ndef _(x: int): return f'{x:,}'\n@show.register\ndef _(x: list): return ', '.join(show(i) for i in x)\n\nprint(show([True, 1500000, 'tea']))",
+      "explain": {
+        "beginner": "The first function is the fallback. Each `register` adds a version for one type, and Python reads the type from the hint. The order no longer matters.",
+        "interview": "Dispatch uses the MRO of the argument's class and takes the closest match, so bool beats int. Only the first argument counts. For methods there is `singledispatchmethod`."
+      },
+      "takeaway": "`@singledispatch` plus `register` chooses the version by the type of the first argument.",
+      "interview": {
+        "q": "Does Python have function overloading?",
+        "a": "Not by signature: a second def replaces the first. singledispatch gives runtime dispatch on the first argument's type, and typing.overload only describes signatures to type checkers."
+      }
+    },
+    {
+      "title": "Add a type from outside",
+      "code": "from functools import singledispatch\nfrom datetime import date\n@singledispatch\ndef to_json(x):\n    raise TypeError(f'no rule for {type(x).__name__}')\n\n@to_json.register\ndef _(x: date): return x.isoformat()\n\nprint(to_json(date(2027, 1, 5)))\nprint(to_json.dispatch(date) is to_json.registry[date])\nprint([t.__name__ for t in to_json.registry])",
+      "explain": {
+        "beginner": "The person who owns the type writes the rule, in their own file. The original function stays untouched. `registry` shows which types it knows.",
+        "interview": "You can register abstract classes such as `collections.abc.Sequence` to cover many types at once. If two registered ABCs match equally well, dispatch raises RuntimeError."
+      },
+      "takeaway": "Anyone can register a new type without touching the original function.",
+      "interview": {
+        "q": "How would you make a serializer that other teams can extend?",
+        "a": "Make it a singledispatch function with a fallback that raises, and let each team register a handler for its own types. No central if/elif to edit."
+      }
+    }
+  ]
+}
