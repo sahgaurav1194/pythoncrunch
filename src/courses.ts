@@ -625,7 +625,7 @@ const SEE_ALSO: Record<string, Record<number, { key: string; note: string }>> = 
     7: { key: 'llmops', note: 'Evals, tracing, guardrails and serving in depth: the LLMOps course.' },
     11: { key: 'system-design', note: 'More design cases to practise: the System Design course.' },
   },
-  llmops: { 0: { key: 'generative-ai', note: 'Part 6 of the Generative AI course is the short intro to evals and guardrails.' } },
+  llmops: { 0: { key: 'generative-ai', note: 'The Generative AI course has the short intro to evals and guardrails.' } },
 };
 const TONES: Partial<Record<Group, string>> = {
   foundations: 'var(--blue-soft)', data: 'var(--sky)', ai: 'var(--yellow-soft)', production: 'var(--lav)',

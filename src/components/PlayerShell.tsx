@@ -26,7 +26,7 @@ type Mode = 'beginner' | 'interview' | 'hinglish';
 const LABEL: Record<Mode, string> = { beginner: 'Beginner', interview: 'Interview prep', hinglish: 'Hinglish' };
 const SPEEDS = [0.5, 1, 1.5, 2];
 const UP_SECS = 8;
-interface NextUp { href: string; title: string; last: boolean; part: string | null; quiz: string | null; practice: boolean }
+interface NextUp { href: string; title: string; last: boolean; part: string | null; level: string | null; quiz: string | null; practice: boolean }
 
 function useStored<T extends string>(key: string, ok: (v: string) => boolean, fallback: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(fallback);
@@ -461,7 +461,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
         </div>
         {atEnd && !hidden && !gated && up && <div className="up-next">
           <div>
-            <div className="kicker">{up.last ? 'COURSE COMPLETE' : up.part ? `UP NEXT · NEW PART: ${up.part}` : 'UP NEXT'}</div>
+            <div className="kicker">{up.last ? 'COURSE COMPLETE' : up.level ? `UP NEXT · ${up.level.toUpperCase()} STARTS: ${up.part}` : up.part ? `UP NEXT · NEW PART: ${up.part}` : 'UP NEXT'}</div>
             <b>{up.title}</b>
             {(up.practice || up.quiz) && <p>
               Or first: {up.practice && <a href="#practice" onClick={() => { setCount(null); setFocus(false); }}>practise this chapter</a>}

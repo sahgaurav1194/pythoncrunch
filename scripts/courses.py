@@ -16,6 +16,7 @@ Two lesson kinds (see schema/sql-lesson.schema.json and schema/diagram-lesson.sc
            libraries); here we only check the recording matches the code, so no ML library is needed.
 """
 import hashlib
+import importlib.util
 import json
 import sqlite3
 import sys
@@ -24,6 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 OUT = ROOT / "src" / "generated"
+_lv = importlib.util.spec_from_file_location("levels", ROOT / "scripts" / "levels.py")
+levels = importlib.util.module_from_spec(_lv)
+_lv.loader.exec_module(levels)
 KINDS = {"sql": "sql", "system-design": "diagram", "machine-learning": "diagram", "generative-ai": "diagram",
          "scikit-learn": "code", "pytorch": "code", "keras": "code", "hugging-face": "code", "ml-coding": "code",
          "ai-agents": "diagram", "llmops": "diagram", "mlops": "diagram",
@@ -255,7 +259,8 @@ def build():
             lesson.pop("setup", None)
             outputs[f"{course}/{lesson['slug']}.json"] = lesson
             index.append({k: lesson[k] for k in ("slug", "part", "order", "title", "summary", "minutes")})
-        index.sort(key=lambda x: (x["part"], x["order"]))
+        if index and not errs:
+            errs += levels.sort_index(course, index)
         outputs[f"{course}/index.json"] = index
     return {k: json.dumps(v, indent=1, ensure_ascii=False) + "\n" for k, v in outputs.items()}, errs
 

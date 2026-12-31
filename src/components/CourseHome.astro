@@ -12,6 +12,7 @@ import Story from './Story.astro';
 import WeekGoal from './WeekGoal.astro';
 import { badge } from '../lib/badges';
 import { freeSlugs } from '../lib/gate';
+import { LEVEL_INFO, levelAt, partNo } from '../lib/levels';
 import { course as getCourse, type Course } from '../courses';
 
 interface Lesson { slug: string; part: number; title: string; minutes: number }
@@ -25,12 +26,18 @@ const total = index.reduce((a, l) => a + l.minutes, 0);
 const maxMin = Math.max(0, ...index.map((l) => l.minutes));
 const free = freeSlugs(index);
 const hours = (m: number) => (m >= 90 ? `${Math.round(m / 60)} h` : `${m} min`);
+// Basic / Intermediate / Advanced: the index is already in that order, so sections just cut it in three.
+const levels = LEVEL_INFO.map((lv, n) => {
+  const own = parts.map((x, i) => ({ ...x, i })).filter((x) => levelAt(c.key, x.p) === n);
+  const ls = own.flatMap((x) => x.lessons);
+  return { ...lv, own, ls, mins: ls.reduce((a, l) => a + l.minutes, 0) };
+}).filter((lv) => lv.ls.length);
 const key = (slug: string) => `${c.key}/${slug}`;
 ---
 <div class="home course-home">
   <section class="home-main">
     <div class="course-tags">
-      <span class="pill level" data-level={c.level}>{c.level}</span>
+      <span class="pill level">Basic to advanced</span>
       {c.start && <span class="pill start-here">★ Start here</span>}
       <span class="pill">{index.length} chapters · {hours(total)}</span>
     </div>
@@ -39,11 +46,26 @@ const key = (slug: string) => `${c.key}/${slug}`;
     {c.needs && <p class="needs-line">Know first: {c.needs}</p>}
     <p class="progress-note" data-progress={c.key} data-total={index.length} hidden></p>
     <div class="parts-head">
-      <h2 class="label">COURSE PARTS</h2>
+      <h2 class="label">PICK YOUR LEVEL</h2>
       <a class="pill sheet-link" href={`/${c.key}/cheat-sheet/`}>Cheat sheet →</a>
     </div>
+    <nav class="lvl-nav" aria-label="Levels">
+      {levels.map((lv) => (
+        <a class={`t-${lv.hue}`} href={`#${lv.id}`} data-part={lv.ls.map((l) => key(l.slug)).join(' ')}>
+          <b>{lv.name}</b>
+          <small>{lv.ls.length} chapters · {hours(lv.mins)} <span class="part-count"></span></small>
+          <span class="part-bar" aria-hidden="true"><i></i></span>
+        </a>
+      ))}
+    </nav>
+    {levels.map((lv) => (
+    <section class={`lvl t-${lv.hue}`} id={lv.id} aria-labelledby={`${lv.id}-h`}>
+    <header class="lvl-head">
+      <div><h2 id={`${lv.id}-h`}>{lv.name}</h2><p>{lv.blurb}</p></div>
+      <a href={`/${c.key}/${lv.ls[0].slug}/`} aria-label={`Start ${lv.name}: ${lv.ls[0].title}`}>Start {lv.name} →</a>
+    </header>
     <ol class="part-cards">
-      {parts.map(({ p, lessons }, i) => {
+      {lv.own.map(({ p, lessons, i }) => {
         const mins = lessons.reduce((a, l) => a + l.minutes, 0);
         const also = c.seeAlso?.[p];
         return (
@@ -52,8 +74,8 @@ const key = (slug: string) => `${c.key}/${slug}`;
               <summary>
                 <span class="part-badge" title={`Finish every chapter in this part to earn its badge`}>{badge(i)}</span>
                 <span class="part-title">
-                  <small>Part {p}{lessons.every((l) => free.has(l.slug)) && <em class="free-tag">free preview</em>}</small>
-                  <b>{titles[p] ?? `Part ${p}`}</b>
+                  <small>Part {partNo(c.key, p)}{lessons.every((l) => free.has(l.slug)) && <em class="free-tag">free preview</em>}</small>
+                  <b>{titles[p] ?? `Part ${partNo(c.key, p)}`}</b>
                   <span class="part-meta">{lessons.length} {lessons.length === 1 ? 'chapter' : 'chapters'} · {mins} min <span class="part-count"></span></span>
                 </span>
                 <span class="part-bar" aria-hidden="true"><i></i></span>
@@ -77,6 +99,8 @@ const key = (slug: string) => `${c.key}/${slug}`;
         );
       })}
     </ol>
+    </section>
+    ))}
     <details class="how">
       <summary><h2 class="label">HOW IT WORKS</h2></summary>
       <ol class="tips">
@@ -99,7 +123,7 @@ const key = (slug: string) => `${c.key}/${slug}`;
         <div><b>{index.length}</b><span>chapters</span></div>
         <div><b>{maxMin} min</b><span>or less each</span></div>
         <div><b>{parts.length}</b><span>parts, each with a badge</span></div>
-        <div><b>2</b><span>levels: beginner and interview</span></div>
+        <div><b>{levels.length}</b><span>levels: basic, intermediate, advanced</span></div>
       </div>
     </div>
     <Certificate c={c} total={index.length} />

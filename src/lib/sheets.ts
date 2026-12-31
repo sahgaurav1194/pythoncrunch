@@ -3,11 +3,12 @@ import type { Lesson } from '../components/types';
 import pyIndex from '../generated/index.json';
 import { PARTS } from '../parts';
 import { COURSES, type Course } from '../courses';
+import { levelOf, partNo } from './levels';
 import { courseIndex, courseLessons } from './catalog';
 
 const py = import.meta.glob<{ default: Lesson }>('../generated/*.json', { eager: true });
 export interface SheetLesson { slug: string; title: string; takeaways: string[]; q: string }
-export interface SheetPart { title: string; lessons: SheetLesson[] }
+export interface SheetPart { part: number; level: string; title: string; lessons: SheetLesson[] }
 
 const uniq = (xs: string[]) => [...new Set(xs)];
 export const sheetCourses = () => COURSES.filter((c) => c.status === 'live');
@@ -37,7 +38,7 @@ export function sheet(c: Course): SheetPart[] {
     list.push({ slug: l.slug, title: l.title, takeaways: uniq(l.steps.map((s) => s.takeaway)), q: l.steps[l.steps.length - 1]?.interview?.q ?? '' });
     parts.set(e.part, list);
   }
-  return [...parts].map(([p, lessons]) => ({ title: `Part ${p} · ${python ? PARTS[p] : c.outline[p]?.title ?? ''}`, lessons }));
+  return [...parts].map(([p, lessons]) => ({ part: p, level: levelOf(c.key, p).name, title: `Part ${partNo(c.key, p)} · ${python ? PARTS[p] : c.outline[p]?.title ?? ''}`, lessons }));
 }
 
 /** `code` spans to <code>, everything else escaped. */
@@ -47,9 +48,8 @@ export const md = (t: string) =>
 /** Share cards: one per part of each live course, up to 5 takeaways (first takeaway of each lesson). */
 export interface ShareCard { course: Course; part: number; title: string; points: string[]; lessons: number }
 export function shareCards(): ShareCard[] {
-  return sheetCourses().flatMap((c) => sheet(c).map((p, i) => {
-    const m = p.title.match(/^Part (\d+)/);
-    return { course: c, part: m ? Number(m[1]) : i, title: p.title.replace(/^Part \d+ · /, ''), points: p.lessons.slice(0, 5).map((l) => l.takeaways[0]).filter(Boolean), lessons: p.lessons.length };
-  })).filter((x) => x.points.length >= 2);
+  return sheetCourses().flatMap((c) => sheet(c).map((p) => (
+    { course: c, part: p.part, title: partName(c, p.part), points: p.lessons.slice(0, 5).map((l) => l.takeaways[0]).filter(Boolean), lessons: p.lessons.length }
+  ))).filter((x) => x.points.length >= 2);
 }
 export const cardSrc = (x: ShareCard, thumb = false) => `/cards/${x.course.key}/${x.part}${thumb ? '-thumb' : ''}.png`;
