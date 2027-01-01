@@ -17,14 +17,20 @@
    ],
    "code": "narrow = df.filter(\"id > 10\").withColumn(\"x\", F.col(\"id\") * 2)\nprint(exchanges(narrow))\n",
    "explain": {
-    "beginner": "Some steps can work on each piece of data alone. They are fast because nothing moves between computers.",
+    "beginner": "Filtering and calculating: each worker can do that with its own piece. Nobody has to ask anybody else. So no data gets moved: 0 exchanges.\n\nThat's called a narrow step.",
     "interview": "Narrow transformations are pipelined into one stage: each output partition depends on one input partition."
    },
    "takeaway": "Narrow transformations need no shuffle.",
    "interview": {
     "q": "What is a narrow vs wide transformation?",
     "a": "Narrow: each output partition depends on one input partition (map, filter, select), no shuffle. Wide: output depends on many input partitions (groupBy, join, distinct), requiring a shuffle."
-   }
+   },
+   "more": [
+    {
+     "h": "Narrow steps are practically free",
+     "t": "filter, select, withColumn, map. Spark even merges them into one pass. So you don't have to save on them. What costs time is in the next step."
+    }
+   ]
   },
   {
    "title": "Wide: a shuffle",
@@ -40,14 +46,20 @@
    ],
    "code": "wide = df.groupBy(\"k\").count()\nprint(exchanges(wide))\nboth = wide.join(df.groupBy(\"k\").sum(\"id\"), \"k\").orderBy(\"k\")\nprint(exchanges(both))\n",
    "explain": {
-    "beginner": "Grouping needs all rows with the same key together, so data must move between computers. That is a shuffle.",
+    "beginner": "Count by k: the 0s are spread over all the pieces. To add them up, they have to come together. So data travels through the network: 1 exchange. With two groupings, a join and a sort, it's already 4.\n\nThat's a wide step, or a shuffle.",
     "interview": "Shuffles write to disk and cross the network; they are the main cost in Spark jobs. Stage boundaries sit at shuffles."
    },
    "takeaway": "Shuffles split jobs into stages and dominate cost.",
    "interview": {
     "q": "Why are shuffles expensive?",
     "a": "Data is serialised, written to local disk, sent over the network and read back, sometimes with spilling and sorting; they also create stage boundaries."
-   }
+   },
+   "more": [
+    {
+     "h": "The most expensive thing there is",
+     "t": "Write to disk, send, sort, read. When a job's slow, count the shuffles first. Which cause one? groupBy, join, distinct, orderBy, repartition. Can one go? Broadcast, filter earlier, or group only once."
+    }
+   ]
   },
   {
    "title": "Jobs, stages, tasks",
@@ -59,14 +71,20 @@
    ],
    "code": "wide = df.groupBy(\"k\").count()\nprint(df.rdd.getNumPartitions(), \"input partitions\")\nprint(wide.rdd.getNumPartitions(), \"partitions after the shuffle\")\n",
    "explain": {
-    "beginner": "An action becomes a job, a job is split at shuffles into stages, and each stage runs one task per partition.",
+    "beginner": "2 pieces before, 4 after. Spark cuts the work at each shuffle. Before it, there are as many tasks as input pieces, and after it, as many as set by shuffle.partitions.\n\nSo: job, stages, tasks.",
     "interview": "spark.sql.shuffle.partitions (default 200) sets post-shuffle parallelism; AQE coalesces small ones at runtime."
    },
    "takeaway": "Action → job → stages (split at shuffles) → tasks.",
    "interview": {
     "q": "Explain job, stage and task in Spark.",
     "a": "An action triggers a job; the DAG scheduler splits it into stages at shuffle boundaries; each stage runs one task per partition on executors."
-   }
+   },
+   "more": [
+    {
+     "h": "The DAG",
+     "t": "That's what the drawing in the Spark UI is called: boxes and arrows, never in a circle. It also explains why a failed piece can be calculated again: Spark knows the way it came about. If you see 200 tasks with tiny times, that's the normal setting, and far too much for your data."
+    }
+   ]
   }
  ]
 }

@@ -14,14 +14,21 @@
     "sales_2026"
    ],
    "explain": {
-    "beginner": "Everybody queries `sales`. Behind it, each year has its own smaller table. SQLite has no partitions, so a view plays the part here; bigger databases do it for you.",
+    "beginner": "To you it's one table: sales. Behind it there's one smaller one for each year. Like a filing cabinet with a drawer per year, and not one huge pile.\n\nSQLite can't do this, so a view plays the part here.",
     "interview": "In Postgres: `PARTITION BY RANGE (day)`. There's also LIST (by region) and HASH (evenly by id). Every unique key must contain the partition column, which is a common surprise."
    },
    "takeaway": "Partitioning splits one logical table into pieces by range, list or hash.",
    "interview": {
     "q": "When is partitioning worth it?",
     "a": "For very large tables where most queries filter on the partition key, such as time, or where you delete old data in blocks. Below some tens of millions of rows a good index is usually enough."
-   }
+   },
+   "more": [
+    {
+     "h": "Why do it?",
+     "t": "Above all for throwing away. Deleting the year 2019 row by row takes hours. Taking the drawer out takes a second. In PostgreSQL it looks like this.",
+     "code": "CREATE TABLE sales (day date, amount int)\n  PARTITION BY RANGE (day);\nCREATE TABLE sales_2026 PARTITION OF sales\n  FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');"
+    }
+   ]
   },
   {
    "title": "Read only the pieces you need",
@@ -31,28 +38,40 @@
     "sales_2026"
    ],
    "explain": {
-    "beginner": "Ask for 2026, and the database opens only that piece. The other years might as well not exist. That's called pruning.",
+    "beginner": "You ask about 2026, and only that one drawer's opened. The others aren't even looked at. That's called pruning.\n\n120, and half the data was never touched.",
     "interview": "Pruning works only if the query filters on the partition key. Without that filter, all the pieces are read, and it's slower than before. Deleting a year means dropping its partition: instant, and no index work."
    },
    "takeaway": "Partition pruning skips pieces, but only if the query filters on the partition key.",
    "interview": {
     "q": "How do you delete two years of old rows from a huge table?",
     "a": "If it's partitioned by time, detach and drop the old partitions, which takes a moment. A DELETE over millions of rows writes lots of log, holds locks and leaves bloat."
-   }
+   },
+   "more": [
+    {
+     "h": "Only if you ask for it",
+     "t": "The day has to be in the WHERE, and without a function around it. If it's missing, all the drawers are opened, and that can be slower than before. In BigQuery you pay for what's read, so there it even costs money."
+    }
+   ]
   },
   {
    "title": "Shards: more than one machine",
    "sql": "SELECT customer_id,\n       customer_id % 3          AS shard,\n       'server ' || (customer_id % 3) AS lives_on\nFROM (SELECT 7 AS customer_id UNION ALL SELECT 8\n      UNION ALL SELECT 9 UNION ALL SELECT 10);",
    "hideSetup": true,
    "explain": {
-    "beginner": "If one server isn't enough, each gets some of the customers. A simple rule on the customer number says where a customer lives, and all their data goes there.",
+    "beginner": "If one computer isn't enough, the customers are spread over several. The rule here: number divided by 3, and the remainder is the server. 7 to server 1, 8 to server 2, 9 to server 0.\n\nSo you always know where to look, without asking.",
     "interview": "Queries for one customer go to one shard and stay fast. Questions about all customers must ask every shard, and transactions across shards are hard. With `% 3`, adding a fourth server moves most customers: consistent hashing or a lookup table avoids that."
    },
    "takeaway": "Sharding spreads rows over servers by a key; choose one that most queries contain.",
    "interview": {
     "q": "Partitioning vs sharding?",
     "a": "Partitioning splits a table inside one database server, which still handles joins and transactions. Sharding spreads the data over several servers, scales writes and storage, and makes cross-shard queries and transactions hard."
-   }
+   },
+   "more": [
+    {
+     "h": "The last way out",
+     "t": "First a better index, then a larger server, then copies for reading. Only then this. Because afterwards, a question over all customers has to go to every server. And with % 4 instead of % 3, nearly everybody would have to move. That's what consistent hashing is for."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE sales_2025 (id INTEGER, day TEXT, amount INTEGER);\nCREATE TABLE sales_2026 (id INTEGER, day TEXT, amount INTEGER);\nINSERT INTO sales_2025 VALUES (1,'2025-03-01',40),(2,'2025-11-20',70);\nINSERT INTO sales_2026 VALUES (3,'2026-02-14',90),(4,'2026-07-01',30);\nCREATE VIEW sales AS\n  SELECT *, 2025 AS part FROM sales_2025\n  UNION ALL SELECT *, 2026 FROM sales_2026;\n"

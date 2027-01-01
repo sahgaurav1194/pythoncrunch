@@ -20,14 +20,20 @@
         }
       ],
       "explain": {
-        "beginner": "`FROM` brings in every employee. `WHERE salary > 80000` checks each row and keeps only those where the test is true. The crossed-out rows failed it.",
+        "beginner": "WHERE is the bouncer at the door. Every row is asked: is your salary larger than 80000? Only whoever says yes gets in.\n\nAsha, Ben, Divya and Eli get through. The crossed-out ones were too low. Exactly 80000 wouldn't be enough, because it says larger, and not \"larger or equal\".",
         "interview": "WHERE is a row filter applied before grouping and before SELECT. The predicate is evaluated per row; only rows where it is TRUE survive (not FALSE, and not UNKNOWN, which matters for NULL)."
       },
       "takeaway": "WHERE checks each row and keeps only the rows where the condition is true.",
       "interview": {
         "q": "In what order do FROM, WHERE and SELECT run?",
         "a": "Logically FROM first (which rows exist), then WHERE (which rows survive), then SELECT (which columns to show). The written order is different from the run order."
-      }
+      },
+      "more": [
+        {
+          "h": "The signs",
+          "t": "= equal, <> not equal, > and < larger and smaller, >= and <= with the edge included. Notice that it's just one = and not two, as in Python."
+        }
+      ]
     },
     {
       "title": "Comparing text and dates",
@@ -42,14 +48,20 @@
         }
       ],
       "explain": {
-        "beginner": "Text values go in single quotes. Dates stored as `YYYY-MM-DD` text sort correctly, so `hired >= '2022-01-01'` finds everyone hired from 2022 on.",
+        "beginner": "Text and dates go in single quotation marks. Here we're looking for everybody who came in 2022 or later: Divya, Eli, Gus.\n\nWhy does that work with text? Because year, month and day are in this order, with zeros. Then sorting by letters is the same as sorting by time.",
         "interview": "Use single quotes for string literals; double quotes are for identifiers in standard SQL. ISO-8601 dates compare correctly as strings, which is why SQLite stores dates that way. In Postgres use real DATE types and the comparison is typed."
       },
       "takeaway": "Strings use 'single quotes'. ISO dates (2022-01-01) compare correctly.",
       "interview": {
         "q": "Why store dates as ISO-8601 when the engine has no date type?",
         "a": "YYYY-MM-DD sorts and compares correctly as text, so range filters and ORDER BY just work. Formats like DD/MM/YYYY do not."
-      }
+      },
+      "more": [
+        {
+          "h": "With 31/12/2021 it wouldn't work",
+          "t": "There the day's at the front, and '31/12/2021' would be larger than '01/01/2024'. So store dates like this, or better still in a real DATE column."
+        }
+      ]
     },
     {
       "title": "Not equal, and equality on text",
@@ -64,27 +76,41 @@
         }
       ],
       "explain": {
-        "beginner": "`<>` means not equal (`!=` works too). Here we keep everyone except Engineering, department 1. Notice Gus disappears too: his department is NULL, and NULL is never 'not equal' to anything.",
+        "beginner": "<> means not equal. Everybody except department 1. But look who's missing: Gus!\n\nHe isn't in department 1, is he? The database says: I don't know, because his department is empty. And \"don't know\" isn't a yes. So he doesn't get in.",
         "interview": "`dept_id <> 1` evaluates to UNKNOWN when dept_id is NULL, so WHERE drops the row. This is the most common NULL bug in filters. Write `dept_id <> 1 OR dept_id IS NULL` (or `IS DISTINCT FROM` in Postgres) when you want those rows."
       },
       "takeaway": "`<>` is not equal. Rows with NULL in the column vanish from both = and <> filters.",
       "interview": {
         "q": "Why does WHERE col <> 5 skip rows where col is NULL?",
         "a": "NULL <> 5 is UNKNOWN, not TRUE, and WHERE keeps only TRUE rows. Add OR col IS NULL, or use IS DISTINCT FROM where supported."
-      }
+      },
+      "more": [
+        {
+          "h": "If you'd like to have him too",
+          "t": "Then say so. This is one of the most common mistakes in reports: a few people are missing, and nobody notices.",
+          "code": "WHERE dept_id <> 1 OR dept_id IS NULL"
+        }
+      ]
     },
     {
       "title": "WHERE cannot see SELECT aliases",
       "sql": "SELECT name, salary / 12 AS monthly\nFROM employees\nWHERE salary / 12 > 6000;",
       "explain": {
-        "beginner": "We call `salary / 12` `monthly`, but `WHERE monthly > 6000` fails in strict databases: WHERE runs before SELECT, so the name does not exist yet. The safe fix, shown here, is to repeat the expression.",
+        "beginner": "We've called salary / 12 monthly. So why not write WHERE monthly > 6000? Because WHERE gets its turn first, and SELECT only afterwards. At that moment the name doesn't exist yet.\n\nSo we write the calculation once more. That always works.",
         "interview": "SQLite happens to allow aliases in WHERE, but Postgres, SQL Server and Oracle reject it. Write portable SQL: repeat the expression or move it into a subquery/CTE. Also note a filter on `salary / 12` cannot use an index on salary unless rewritten as `salary > 6000 * 12`."
       },
       "takeaway": "Filter on real columns or repeated expressions, not on SELECT aliases.",
       "interview": {
         "q": "How would you make WHERE salary / 12 > 6000 index-friendly?",
         "a": "Rewrite it so the column stands alone: WHERE salary > 72000. A function or arithmetic on the column usually stops the index being used (the predicate is not sargable)."
-      }
+      },
+      "more": [
+        {
+          "h": "Or in two steps",
+          "t": "First calculate, and then filter on the outside. SQLite, which runs here, does allow the alias. PostgreSQL, SQL Server and Oracle don't.",
+          "code": "SELECT * FROM (\n  SELECT name, salary / 12 AS monthly FROM employees\n  ) t\n  WHERE monthly > 6000;"
+        }
+      ]
     }
   ]
 }

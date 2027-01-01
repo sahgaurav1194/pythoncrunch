@@ -10,7 +10,7 @@
    "title": "CASE labels each row",
    "sql": "SELECT name, salary,\n  CASE\n    WHEN salary >= 100000 THEN 'senior'\n    WHEN salary >= 80000 THEN 'mid'\n    ELSE 'junior'\n  END AS band\nFROM employees;",
    "explain": {
-    "beginner": "`CASE` checks each `WHEN` from top to bottom and uses the first one that is true. Salaries get a band name. `ELSE` catches everything else.",
+    "beginner": "CASE is the \"if\" in SQL. For each row, from the top: is it at least 100000? Then senior. If not: at least 80000? Then mid. Otherwise junior.\n\nSo each person gets a word next to their salary. Nothing's changed in the table, it's only calculated for the answer.",
     "interview": "CASE is an expression, so it works anywhere a value does: SELECT, WHERE, ORDER BY, GROUP BY, inside aggregates. Without ELSE, unmatched rows get NULL. Branches are evaluated in order, which also makes CASE the safe way to guard risky expressions."
    },
    "takeaway": "CASE WHEN ... THEN ... ELSE ... END picks the first matching branch, per row.",
@@ -18,6 +18,12 @@
     "q": "What does CASE return when no WHEN matches and there is no ELSE?",
     "a": "NULL. Always add an ELSE if a missing label would be a bug."
    },
+   "more": [
+    {
+     "h": "If you forget the ELSE",
+     "t": "Then everybody who fits nowhere gets NULL. Sometimes that's what you want, often it isn't. And don't forget the END, that's the most common typing mistake here."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -179,7 +185,7 @@
    "title": "Order of WHEN matters",
    "sql": "SELECT name, salary,\n  CASE\n    WHEN salary >= 80000 THEN 'mid'\n    WHEN salary >= 100000 THEN 'senior'\n    ELSE 'junior'\n  END AS band\nFROM employees;",
    "explain": {
-    "beginner": "Swap the checks and everyone above 80000 lands in 'mid', even Asha. The first true branch wins, so put the narrowest test first.",
+    "beginner": "Only the order's been swapped. Now Asha, with 120000, is asked first: at least 80000? Yes! So mid, and it's finished. The line for senior never gets a turn.\n\nThe first yes wins.",
     "interview": "CASE short-circuits: once a WHEN is true, later ones are not evaluated. Overlapping ranges must be ordered from most to least specific, or use explicit bounds."
    },
    "takeaway": "The first true WHEN wins. Put the most specific condition first.",
@@ -187,6 +193,13 @@
     "q": "Why might CASE put a 120000 salary in the wrong band?",
     "a": "If a broader test (>= 80000) comes before the narrower one (>= 100000), it matches first and the later branch is never checked."
    },
+   "more": [
+    {
+     "h": "How do I prevent that?",
+     "t": "Put the strictest one at the top. Or write both limits, and then the order doesn't matter. No error tells you about this, so count at the end how many are in each group. If one's empty, look more closely.",
+     "code": "WHEN salary >= 80000 AND salary < 100000 THEN 'mid'"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -348,7 +361,7 @@
    "title": "Conditional counting in one pass",
    "sql": "SELECT\n  SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,\n  SUM(CASE WHEN status <> 'paid' THEN 1 ELSE 0 END) AS other,\n  SUM(CASE WHEN status = 'paid' THEN amount END) AS paid_total\nFROM orders;",
    "explain": {
-    "beginner": "Put CASE inside SUM to count several things at once: how many paid and how many not paid. Each row adds 1 to one column and 0 to the other.",
+    "beginner": "Each order gives a 1 or a 0, and SUM adds them up. So you count. 4 paid, 2 others, and everything from one pass.\n\nIn the third column, the amount's added instead of the 1: 750. Where it isn't paid there's NULL, and SUM skips that.",
     "interview": "This 'pivot with conditional aggregation' scans the table once instead of running several queries. Postgres also supports `COUNT(*) FILTER (WHERE ...)`, which reads more cleanly."
    },
    "takeaway": "SUM(CASE WHEN cond THEN 1 ELSE 0 END) counts matching rows. One scan, many counts.",
@@ -356,6 +369,13 @@
     "q": "How do you count paid and unpaid orders in a single query?",
     "a": "SELECT SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END), SUM(CASE WHEN status <> 'paid' THEN 1 ELSE 0 END) FROM orders, or COUNT(*) FILTER (WHERE ...) in Postgres."
    },
+   "more": [
+    {
+     "h": "This is worth learning by heart",
+     "t": "With it you turn rows into columns (pivot), and work out shares. PostgreSQL has a nicer spelling for it.",
+     "code": "COUNT(*) FILTER (WHERE status = 'paid')\n\n-- the share of paid orders:\nAVG(CASE WHEN status = 'paid' THEN 1.0 ELSE 0 END)"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -445,7 +465,7 @@
    "title": "CASE in ORDER BY for custom sort",
    "sql": "SELECT id, status FROM orders\nORDER BY CASE status\n  WHEN 'pending' THEN 1\n  WHEN 'paid' THEN 2\n  ELSE 3\nEND, id;",
    "explain": {
-    "beginner": "Sort statuses in business order (pending first, then paid, then refunded) instead of alphabetically, by mapping each to a number.",
+    "beginner": "By the alphabet it'd be paid, pending, refunded. But we want to see what's still open first.\n\nSo we give each word a number: pending 1, paid 2, the rest 3. And sort by that. The number itself doesn't appear in the answer.",
     "interview": "CASE in ORDER BY gives arbitrary sort orders without a lookup table. For something used often, a small reference table with a sort column is cleaner and indexable."
    },
    "takeaway": "Map values to numbers with CASE to sort in any order you like.",
@@ -453,6 +473,12 @@
     "q": "How would you sort rows in a custom, non-alphabetical order?",
     "a": "ORDER BY CASE status WHEN 'pending' THEN 1 WHEN 'paid' THEN 2 ELSE 3 END, or join a reference table that stores the sort rank."
    },
+   "more": [
+    {
+     "h": "If you need it often",
+     "t": "Then put the order in a little table of its own, with status and place, and join it. Then you only have to change it once. CASE is good if it's only needed in one report."
+    }
+   ],
    "frames": [
     {
      "label": "FROM orders",

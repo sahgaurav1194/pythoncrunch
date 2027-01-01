@@ -10,7 +10,7 @@
    "title": "COALESCE takes the first real value",
    "sql": "SELECT campaign,\n       COALESCE(mobile, email, 'no contact') AS contact,\n       COALESCE(sales, 0)                    AS sales\nFROM ads;",
    "explain": {
-    "beginner": "It reads from left to right and returns the first value that isn't NULL. Diwali has a mobile number, Summer falls back to the email, New Year has neither.",
+    "beginner": "COALESCE goes along a row and takes the first thing that's there. Mobile? If there's none, email? If there's none, then 'no contact'.\n\nDiwali has a mobile number, Summer only an email, New Year neither. Each row finds its own way.",
     "interview": "All arguments should have compatible types. Careful: \"0 sales\" and \"we don't know\" are different facts, and COALESCE(sales, 0) hides the difference. It also changes averages, since AVG skips NULL but counts 0."
    },
    "takeaway": "COALESCE(a, b, c) returns the first argument that isn't NULL.",
@@ -18,6 +18,12 @@
     "q": "Why can AVG(COALESCE(x, 0)) differ from AVG(x)?",
     "a": "AVG(x) ignores NULL rows. With COALESCE they count as zeros and pull the average down. Which one is right depends on what NULL means."
    },
+   "more": [
+    {
+     "h": "All of them have to be the same kind",
+     "t": "Mixing text and numbers gives an error in strict databases. And an empty text '' isn't NULL, so COALESCE takes it. You'll see in step 3 what helps."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -95,7 +101,7 @@
    "title": "NULLIF: divide without errors",
    "sql": "SELECT campaign, clicks, sales,\n       ROUND(100.0 * sales / NULLIF(clicks, 0), 1) AS percent\nFROM ads;",
    "explain": {
-    "beginner": "`NULLIF(clicks, 0)` gives NULL when clicks is 0. Dividing by NULL gives NULL and not an error, so one empty campaign can't break the whole report.",
+    "beginner": "Summer had no clicks. Dividing by 0 is an error in many databases, and then the whole report's gone. NULLIF(clicks, 0) means: if it's 0, make it NULL.\n\nDividing by NULL is allowed, and gives NULL. So that one box stays empty, and the rest's there.",
     "interview": "Postgres, SQL Server and Oracle raise an error on division by zero; SQLite and MySQL return NULL. `x / NULLIF(y, 0)` is safe everywhere and shorter than a CASE."
    },
    "takeaway": "`x / NULLIF(y, 0)` returns NULL where the divisor is zero, with no error.",
@@ -103,6 +109,12 @@
     "q": "How do you avoid divide-by-zero errors in SQL?",
     "a": "Wrap the divisor in NULLIF(divisor, 0). The result is NULL for those rows; add COALESCE around it if the report should show something else."
    },
+   "more": [
+    {
+     "h": "Empty or 0 percent?",
+     "t": "With 0 clicks there's no rate. So empty is more honest than 0. SQLite doesn't give an error here anyway, but PostgreSQL does, and that's where you'll need it. Learn it as a fixed phrase: a / NULLIF(b, 0)."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -184,7 +196,7 @@
    "sql": "SELECT raw,\n       NULLIF(TRIM(raw), '')                      AS cleaned,\n       COALESCE(NULLIF(TRIM(raw), ''), 'unknown') AS shown\nFROM (SELECT 'Pune' AS raw UNION ALL SELECT '  ' UNION ALL SELECT '');",
    "hideSetup": true,
    "explain": {
-    "beginner": "Imported files are full of blanks that look empty but aren't NULL. Trim them, turn '' into NULL, and give the rest a name.",
+    "beginner": "Two of the three look empty, but aren't: one's two spaces, and the other's an empty text. TRIM takes the spaces off the edge. NULLIF turns '' into NULL. And COALESCE makes 'unknown' of it.\n\nRead it from the inside out: trim, then empty it, then replace it.",
     "interview": "Do this once, when loading, so that every later query sees one kind of \"missing\". Oracle already treats '' as NULL, other databases don't."
    },
    "takeaway": "NULLIF(TRIM(x), '') turns blank text into a real NULL.",
@@ -192,6 +204,12 @@
     "q": "What is the difference between '' and NULL?",
     "a": "'' is a known, empty text; NULL means no value. '' = '' is true, NULL = NULL is unknown. Counting, joining and constraints treat them differently. Oracle is the exception and stores '' as NULL."
    },
+   "more": [
+    {
+     "h": "Do it when loading",
+     "t": "Not in every query. Otherwise one person forgets it, and the numbers don't match. By the way, Oracle treats '' and NULL as the same thing. All the others don't."
+    }
+   ],
    "frames": [
     {
      "label": null,

@@ -10,7 +10,7 @@
    "title": "AND needs both, OR needs either",
    "sql": "SELECT id, amount, status\nFROM orders\nWHERE status = 'paid' AND amount > 100;",
    "explain": {
-    "beginner": "`AND` keeps a row only if both tests pass: paid orders over 100. Watch the rows drop out.",
+    "beginner": "Two questions to each order: are you paid? And is the amount over 100? With AND, both have to be yes.\n\n102 is paid, but only 80, so out. 103 has been refunded, so out. 101, 104 and 105 are left.",
     "interview": "AND/OR are evaluated per row with three-valued logic. Engines may reorder predicates freely; do not rely on left-to-right short-circuit to avoid errors (use CASE for that)."
    },
    "takeaway": "AND: both must be true. OR: at least one must be true.",
@@ -18,6 +18,12 @@
     "q": "Does SQL short-circuit AND and OR left to right?",
     "a": "Not reliably. The optimizer may evaluate predicates in any order. If one check guards another (e.g. avoid divide by zero), use CASE, which guarantees order."
    },
+   "more": [
+    {
+     "h": "AND makes it fewer, OR makes it more",
+     "t": "With each AND, your list gets shorter. With each OR, it gets longer. If you get far too many rows, look at your ORs first."
+    }
+   ],
    "frames": [
     {
      "label": "FROM orders",
@@ -217,7 +223,7 @@
    "title": "AND binds tighter than OR",
    "sql": "SELECT id, customer_id, status\nFROM orders\nWHERE status = 'paid' OR status = 'refunded'\n  AND customer_id = 1;",
    "explain": {
-    "beginner": "We want Ana's (customer 1) orders that are paid or refunded. Without brackets SQL reads this as `status = 'paid' OR (status = 'refunded' AND customer_id = 1)`, so other customers' paid orders sneak in.",
+    "beginner": "We want Ana's orders that are paid or refunded. Ana is customer 1. But 102 and 104 turn up too, and they belong to others!\n\nBecause AND binds more tightly, like times before plus in maths. SQL reads: paid (from anybody), OR refunded and customer 1.",
     "interview": "Precedence is NOT > AND > OR, like * before +. `a OR b AND c` is `a OR (b AND c)`. Mixed AND/OR without parentheses is a classic code review flag."
    },
    "takeaway": "AND is applied before OR. Always add brackets when you mix them.",
@@ -225,6 +231,12 @@
     "q": "What does WHERE a = 1 OR b = 2 AND c = 3 mean?",
     "a": "a = 1 OR (b = 2 AND c = 3), because AND has higher precedence. If you meant (a = 1 OR b = 2) AND c = 3 you must write the parentheses."
    },
+   "more": [
+    {
+     "h": "This is dangerous",
+     "t": "With a SELECT you see too much. With a DELETE, too much would be gone. So as soon as AND and OR are together, put brackets. Even where you don't need them."
+    }
+   ],
    "frames": [
     {
      "label": "FROM orders",
@@ -559,7 +571,7 @@
    "title": "Brackets say what you mean",
    "sql": "SELECT id, customer_id, status\nFROM orders\nWHERE customer_id = 1\n  AND (status = 'paid' OR status = 'refunded');",
    "explain": {
-    "beginner": "Now the brackets group the OR first, then AND applies to the whole group. Only customer 1's paid or refunded orders remain.",
+    "beginner": "With brackets it's clear: first customer 1, AND then one of the two. Like 2 × (3 + 4).\n\nNow it's only Ana's orders: 101, 103 and 105.",
     "interview": "Parentheses make intent explicit and protect against precedence surprises. For lists of equal checks on one column, `IN (...)` is clearer than chained ORs and optimizes the same."
    },
    "takeaway": "Wrap OR groups in brackets before combining them with AND.",
@@ -567,6 +579,13 @@
     "q": "How would you rewrite status = 'a' OR status = 'b' OR status = 'c'?",
     "a": "status IN ('a', 'b', 'c'). It is shorter, harder to get wrong next to AND, and the optimizer treats it the same or better."
    },
+   "more": [
+    {
+     "h": "Even shorter",
+     "t": "Several ORs on the same column can be written as IN. Then no brackets can be forgotten.",
+     "code": "WHERE customer_id = 1\n  AND status IN ('paid', 'refunded')"
+    }
+   ],
    "frames": [
     {
      "label": "FROM orders",
@@ -767,7 +786,7 @@
    "title": "NOT flips a condition",
    "sql": "SELECT id, status, amount\nFROM orders\nWHERE NOT status = 'paid';",
    "explain": {
-    "beginner": "`NOT` turns true into false. `NOT status = 'paid'` keeps the rest. Order 106 is pending and its amount is NULL, but its status is not NULL, so it stays.",
+    "beginner": "NOT turns the question round: everybody who isn't paid. 103 has been refunded, and 106 is still open.\n\nWith 106 the amount is empty. That doesn't matter here, because we're only asking about the status, and that's there.",
     "interview": "NOT UNKNOWN is still UNKNOWN, so NOT does not rescue NULL rows: `NOT (amount > 100)` drops order 106 because its amount is NULL. De Morgan: NOT (a AND b) = NOT a OR NOT b."
    },
    "takeaway": "NOT flips TRUE and FALSE, but NOT of UNKNOWN (NULL) is still UNKNOWN.",
@@ -775,6 +794,12 @@
     "q": "Does WHERE NOT (amount > 100) return rows where amount is NULL?",
     "a": "No. amount > 100 is UNKNOWN for NULL, NOT UNKNOWN is UNKNOWN, and WHERE drops it. Add OR amount IS NULL if you need those rows."
    },
+   "more": [
+    {
+     "h": "And if the status were empty?",
+     "t": "Then the row would be missing. NOT \"don't know\" is still \"don't know\". So with NOT, always think about empty boxes. And turning a bracket round makes an OR out of AND: NOT (a AND b) is NOT a OR NOT b."
+    }
+   ],
    "frames": [
     {
      "label": "FROM orders",

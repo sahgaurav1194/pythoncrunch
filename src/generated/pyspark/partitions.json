@@ -61,7 +61,7 @@
    ],
    "code": "print(df.rdd.getNumPartitions())\nsizes = df.rdd.glom().map(len).collect()\nprint(sizes)\n",
    "explain": {
-    "beginner": "Spark cuts data into pieces called partitions. Each piece is worked on by one task.",
+    "beginner": "1,000 numbers in 8 pieces, 125 in each. One worker does one piece at a time. With 8 workers, all of them are busy at once. With one piece, seven would be standing about.\n\nglom shows what's in each piece.",
     "interview": "Aim for partitions of ~100-200 MB and at least 2-4× the number of cores; too few underuse the cluster, too many add scheduling overhead."
    },
    "takeaway": "One partition = one task.",
@@ -69,6 +69,12 @@
     "q": "How do you choose the number of partitions?",
     "a": "Enough for parallelism (2-4× total cores) and sized around 100-200 MB each; tune spark.sql.shuffle.partitions or let AQE coalesce."
    },
+   "more": [
+    {
+     "h": "How many pieces?",
+     "t": "Rule of thumb: 100 to 200 MB each, and at least as many as you have cores. Too few: many stand idle, or memory runs out. Too many: more organizing than working. When reading files, Spark makes pieces of 128 MB by itself."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["0"],["1"],["2"],["3"],["4"],["5"],["6"],["7"]]},{"k":"arr","n":"sizes","c":["125","125","125","125","125","125","125","125"]}],"ticks":[{"l":[1],"s":"Work out `df.rdd.getNumPartitions()` and print it.","v":[0],"o":"8\n","fr":0},{"l":[2],"s":"`sizes` now holds 8 items.","v":[0],"fr":1},{"l":[3],"s":"Print the result.","v":[1],"o":"[125, 125, 125, 125, 125, 125, 125, 125]\n","fr":1}]}
   },
   {
@@ -113,7 +119,7 @@
    ],
    "code": "r = df.repartition(4)\nc = df.coalesce(2)\nprint(r.rdd.getNumPartitions(), c.rdd.getNumPartitions())\nprint(c.rdd.glom().map(len).collect())\n",
    "explain": {
-    "beginner": "repartition reshuffles everything into new pieces; coalesce just glues pieces together.",
+    "beginner": "repartition(4): mix everything up, and share it out evenly afresh. That's expensive, since everything travels. coalesce(2): only push neighbouring pieces together. That's cheap.\n\nWith coalesce it can only get fewer.",
     "interview": "repartition does a full shuffle (balanced); coalesce avoids the shuffle but can create uneven partitions. Use coalesce to reduce output file count."
    },
    "takeaway": "repartition shuffles; coalesce merges cheaply.",
@@ -121,6 +127,12 @@
     "q": "What is the difference between repartition and coalesce?",
     "a": "repartition(n) performs a full shuffle to n balanced partitions (can increase or decrease); coalesce(n) only merges existing partitions without a shuffle (decrease only)."
    },
+   "more": [
+    {
+     "h": "When which one?",
+     "t": "More pieces, or even ones: repartition. Just fewer, before saving: coalesce. But coalesce(1) at the end can slow down the whole calculation before it, as only one is working then. In that case, repartition(1) is better. That's a nice trick question."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["0"],["1"],["2"],["3"],["4"],["5"],["6"],["7"]]},{"k":"table","n":"r","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["67"],["26"],["43"],["14"],["87"],["28"],["98"],["122"]]},{"k":"table","n":"c","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["0"],["1"],["2"],["3"],["4"],["5"],["6"],["7"]]}],"ticks":[{"l":[1],"s":"Run `r = df.repartition(4)`.","v":[0,1],"f":[1,"repartition 4",1],"fr":0},{"l":[2],"s":"Run `c = df.coalesce(2)`.","v":[0,2],"f":[1,"coalesce 2",1],"fr":0},{"l":[3],"s":"Print the result.","v":[1,2],"o":"4 2\n","fr":0},{"l":[4],"s":"Work out `c.rdd.glom().map(len).collect()` and print it.","v":[2],"o":"[500, 500]\n","fr":0}]}
   },
   {
@@ -167,7 +179,7 @@
    ],
    "code": "import tempfile, os\npath = tempfile.mkdtemp() + \"/sales\"\ns = spark.createDataFrame([(\"IN\", 1), (\"US\", 2), (\"IN\", 3)],\n                          \"c STRING, v INT\")\ns.write.partitionBy(\"c\").parquet(path)\nprint(sorted(d for d in os.listdir(path) if d.startswith(\"c=\")))\n",
    "explain": {
-    "beginner": "Saving data split into folders by a column lets later reads skip folders they don't need.",
+    "beginner": "When saving, one folder per country: c=IN and c=US. If somebody only wants India later on, Spark only opens that one folder.\n\nThe country isn't in the file any more, but in the folder's name.",
     "interview": "Partition on low-cardinality columns used in filters (date, country); high-cardinality partitioning creates millions of tiny files."
    },
    "takeaway": "partitionBy on write enables partition pruning.",
@@ -175,6 +187,12 @@
     "q": "What is the small files problem?",
     "a": "Too many tiny files (e.g. from over-partitioning) overload metadata and slow reads; fix with fewer partition columns, coalesce/repartition before write, or compaction (e.g. Delta OPTIMIZE)."
    },
+   "more": [
+    {
+     "h": "Not by user id!",
+     "t": "With a million users you'd get a million folders with tiny files, and everything gets slow. Good columns have few values and are often filtered by: date, country. If there are less than about 1 GB per folder, then better leave it."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"s","s":["?",2],"h":["c","v"],"i":["0","1","2"],"c":[["IN","1"],["US","2"],["IN","3"]]}],"ticks":[{"l":[2],"s":"`path` is `'/tmp/tmpep76nahj/sales'`.","v":[],"fr":0},{"l":[3,4],"s":"Run `s = spark.createDataFrame([('IN', 1), ('US', 2), ('IN', 3)], 'c…`.","v":[],"fr":0},{"l":[3,4],"s":"Run `s = spark.createDataFrame([('IN', 1), ('US', 2), ('IN', 3)], 'c…`.","v":[0],"f":[0,"createDataFrame",1],"fr":0},{"l":[5],"s":"Run `s.write.partitionBy('c').parquet(path)`.","v":[0],"fr":0},{"l":[6],"s":"Print the result.","v":[0],"o":"['c=IN', 'c=US']\n","fr":0}]}
   }
  ],

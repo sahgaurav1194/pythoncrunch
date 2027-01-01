@@ -66,7 +66,7 @@
    ],
    "code": "orders.join(custs, \"cust\", \"inner\").orderBy(\"oid\").show()\norders.join(custs, \"cust\", \"left_anti\").show()\n",
    "explain": {
-    "beginner": "A join matches rows from two tables using a shared key.",
+    "beginner": "inner: only orders whose customer exists. Number 3 falls out. left_anti: just the other way round, only those without a customer. That's number 3.\n\nYou only give the column's name, \"cust\", if it's called the same on both sides.",
     "interview": "Spark supports inner, left, right, full, left_semi (exists) and left_anti (not exists); semi/anti joins return only left columns."
    },
    "takeaway": "left_semi and left_anti filter by existence.",
@@ -74,6 +74,12 @@
     "q": "How do you find rows in A with no match in B in Spark?",
     "a": "A.join(B, key, \"left_anti\"), which keeps A rows with no matching key in B."
    },
+   "more": [
+    {
+     "h": "left_anti and left_semi",
+     "t": "\"Not in there\" and \"in there\", without adding any columns or making anything double. Faster and safer than a join with filtering afterwards. And if you write a condition instead of the name, cust is in there twice, and then you get the error \"ambiguous\"."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"custs","s":["?",2],"h":["cust","name"],"i":["0","1","2"],"c":[["a","Asha"],["b","Ben"],["c","Chen"]]},{"k":"table","n":"orders","s":["?",3],"h":["oid","cust","amt"],"i":["0","1","2"],"c":[["1","a","20"],["2","b","35"],["3","z","9"]]}],"ticks":[{"l":[1],"s":"Run `orders.join(custs, 'cust', 'inner').orderBy('oid').show()`.","v":[0,1],"o":"+----+---+---+----+\n|cust|oid|amt|name|\n+----+---+---+----+\n|   a|  1| 20|Asha|\n|   b|  2| 35| Ben|\n+----+---+---+----+\n\n","fr":0},{"l":[2],"s":"Run `orders.join(custs, 'cust', 'left_anti').show()`.","v":[0,1],"o":"+----+---+---+\n|cust|oid|amt|\n+----+---+---+\n|   z|  3|  9|\n+----+---+---+\n\n","fr":1}]}
   },
   {
@@ -116,7 +122,7 @@
    ],
    "code": "j = orders.join(custs, \"cust\")\nprint(strategy(j))\n",
    "explain": {
-    "beginner": "For two big tables, Spark moves rows with the same key to the same place, sorts them, then matches.",
+    "beginner": "Two large tables on many computers. How do the partners find each other? All those with the same key have to go to the same computer. So both get moved, sorted, and then walked through side by side.\n\nIt's called SortMergeJoin. It always works, but it's hard work.",
     "interview": "Sort-merge join is the default for large tables: two shuffles plus sorts, robust but network-heavy."
    },
    "takeaway": "Sort-merge join shuffles both sides.",
@@ -124,6 +130,12 @@
     "q": "How does a sort-merge join work?",
     "a": "Both datasets are shuffled by the join key into the same partitions, sorted, then merged by streaming through both sorted sides."
    },
+   "more": [
+    {
+     "h": "The expensive part is the moving",
+     "t": "So make both smaller first: filter before the join, and only take the columns you need. Spark does some of that itself, but not always. Here the small-table trick is switched off, so that you can see it."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"custs","s":["?",2],"h":["cust","name"],"i":["0","1","2"],"c":[["a","Asha"],["b","Ben"],["c","Chen"]]},{"k":"table","n":"orders","s":["?",3],"h":["oid","cust","amt"],"i":["0","1","2"],"c":[["1","a","20"],["2","b","35"],["3","z","9"]]},{"k":"table","n":"j","s":["?",4],"h":["cust","oid","amt","name"],"i":["0","1"],"c":[["a","1","20","Asha"],["b","2","35","Ben"]],"wc":[1,2]},{"k":"table","n":"j","s":["?",4],"h":["cust","oid","amt","name"],"i":["0","1"],"c":[["a","1","20","Asha"],["b","2","35","Ben"]]}],"ticks":[{"l":[1],"s":"Run `j = orders.join(custs, 'cust')`.","v":[0,1,2],"f":[2,"join cust",1],"fr":0},{"l":[2],"s":"Work out `strategy(j)` and print it.","v":[3],"o":"['SortMergeJoin']\n","fr":0}]}
   },
   {
@@ -167,7 +179,7 @@
    ],
    "code": "j2 = orders.join(F.broadcast(custs), \"cust\")\nprint(strategy(j2))\nj2.orderBy(\"oid\").show()\n",
    "explain": {
-    "beginner": "If one table is small, Spark copies it to every computer so the big table doesn't need to move.",
+    "beginner": "One table's small. So rather than moving the large one, simply give everybody a copy of the small one. Then each worker can look it up right there.\n\nThe large table doesn't move at all. That's the broadcast join.",
     "interview": "autoBroadcastJoinThreshold (10 MB default) broadcasts automatically; AQE can switch to broadcast at runtime. Too-big broadcasts OOM executors."
    },
    "takeaway": "Broadcast the small side to avoid shuffling the big one.",
@@ -175,6 +187,12 @@
     "q": "When does Spark use a broadcast hash join?",
     "a": "When one side is smaller than spark.sql.autoBroadcastJoinThreshold (or hinted with broadcast()); it ships that side to all executors and joins locally without shuffling the large side."
    },
+   "more": [
+    {
+     "h": "The most important trick in Spark",
+     "t": "Up to 10 MB, it does that by itself. With F.broadcast you can force it, for instance up to a few hundred MB. But if the \"small\" one's too large, the memory runs out, first at the driver. An hour turns into two minutes: that's a good story for an interview."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"orders","s":["?",3],"h":["oid","cust","amt"],"i":["0","1","2"],"c":[["1","a","20"],["2","b","35"],["3","z","9"]]},{"k":"table","n":"custs","s":["?",2],"h":["cust","name"],"i":["0","1","2"],"c":[["a","Asha"],["b","Ben"],["c","Chen"]]},{"k":"table","n":"j2","s":["?",4],"h":["cust","oid","amt","name"],"i":["0","1"],"c":[["a","1","20","Asha"],["b","2","35","Ben"]],"wc":[3]},{"k":"table","n":"j2","s":["?",4],"h":["cust","oid","amt","name"],"i":["0","1"],"c":[["a","1","20","Asha"],["b","2","35","Ben"]]}],"ticks":[{"l":[1],"s":"Run `j2 = orders.join(F.broadcast(custs), 'cust')`.","v":[0,1,2],"f":[2,"join cust",1],"fr":0},{"l":[2],"s":"Work out `strategy(j2)` and print it.","v":[3],"o":"['BroadcastHashJoin']\n","fr":0},{"l":[3],"s":"Run `j2.orderBy('oid').show()`.","v":[3],"o":"+----+---+---+----+\n|cust|oid|amt|name|\n+----+---+---+----+\n|   a|  1| 20|Asha|\n|   b|  2| 35| Ben|\n+----+---+---+----+\n\n","fr":0}]}
   }
  ],

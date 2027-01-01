@@ -10,27 +10,39 @@
    "title": "OFFSET counts what it skips",
    "sql": "SELECT id, day, title\nFROM posts\nORDER BY day DESC, id DESC\nLIMIT 2 OFFSET 2;",
    "explain": {
-    "beginner": "The database can't jump to row 3. It reads rows 1 and 2, drops them, and then shows two. For page 5,000 it drops nearly everything it read.",
+    "beginner": "Page 2: skip two, show two. But the database can't simply jump. It reads the first two and throws them away.\n\nOn page 2 nobody notices. On page 5,000 it reads 10,000 rows in order to show two.",
     "interview": "The cost grows with the page number. There's a second fault: if a new post arrives while somebody reads, everything moves by one and they see a row twice."
    },
    "takeaway": "OFFSET n reads and throws away n rows, so late pages get slower and slower.",
    "interview": {
     "q": "What are the two problems with OFFSET paging?",
     "a": "It gets slower with depth, because skipped rows are still read, and rows shift when data changes, so users miss or see rows twice."
-   }
+   },
+   "more": [
+    {
+     "h": "And there's a second problem",
+     "t": "While you're reading page 1, someone writes something new. Everything slips down by one. On page 2 you see the last entry from page 1 again. And if something gets deleted, you miss one."
+    }
+   ]
   },
   {
    "title": "Continue after the last one",
    "sql": "SELECT id, day, title\nFROM posts\nWHERE (day, id) < ('2026-11-04', 5)\nORDER BY day DESC, id DESC\nLIMIT 2;",
    "explain": {
-    "beginner": "Page 1 ended with post 5 of 4 November. For page 2 we ask: give me the next two that come after that one. The index jumps right there.",
+    "beginner": "Remember the last one you've seen: number 5 from 4 November. And then ask: the next two after that one.\n\nThe same result, but with a jump instead of counting.",
     "interview": "This is keyset or cursor paging. The `id` breaks ties between posts of the same day, without it you'd lose rows. Where row values don't work well, write `day < x OR (day = x AND id < y)`."
    },
    "takeaway": "Page with WHERE (sort key, id) < (last row) and LIMIT: every page is equally fast.",
    "interview": {
     "q": "Explain keyset pagination.",
     "a": "Remember the sort key and id of the last row shown, and fetch the next rows after it with a WHERE condition on an index. Its cost doesn't depend on depth and it's stable when rows are added."
-   }
+   },
+   "more": [
+    {
+     "h": "Why both, day and id?",
+     "t": "There may be several on the same day. With the day alone, you'd skip some of them or see them twice. Together they're unique. PostgreSQL, MySQL and SQLite can compare pairs, in SQL Server you write it out with OR."
+    }
+   ]
   },
   {
    "title": "See the jump",
@@ -39,14 +51,20 @@
     "posts"
    ],
    "explain": {
-    "beginner": "SEARCH means it goes straight to the place, and there's no sorting step. The price: you can't jump to \"page 37\". You can only go on from where you are.",
+    "beginner": "SEARCH: it goes straight to the right place, and there's no sorting. So page 5,000 is just as quick as page 1.\n\nThe price: you can't click on \"page 37\". Only onwards.",
     "interview": "That fits infinite scroll and APIs, where the last key travels as an opaque cursor. If people need page numbers, keep OFFSET but limit how deep they can go."
    },
    "takeaway": "Keyset paging suits feeds and APIs; it can't jump to an arbitrary page number.",
    "interview": {
     "q": "When would you still use OFFSET?",
     "a": "For small result sets or admin pages where people want page numbers and rarely go deep. Limit the maximum page."
-   }
+   },
+   "more": [
+    {
+     "h": "Just right for endless scrolling",
+     "t": "That's how the large apps do it. In an API, it's called a cursor: you get a secret-looking text, and in it there's just the last row. For an admin page with 20 pages, OFFSET is quite enough."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE posts (id INTEGER PRIMARY KEY, day TEXT, title TEXT);\nINSERT INTO posts VALUES (1,'2026-11-01','Hello'),(2,'2026-11-02','Tea'),(3,'2026-11-02','Rain'),(4,'2026-11-03','Lamp'),(5,'2026-11-04','Goa'),(6,'2026-11-04','Train');\nCREATE INDEX idx_day ON posts(day, id);\n"

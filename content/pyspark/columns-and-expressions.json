@@ -17,14 +17,20 @@
    ],
    "code": "out = (df.withColumn(\"bonus\", F.col(\"pay\") * 0.1)\n         .withColumn(\"currency\", F.lit(\"INR\"))\n         .withColumn(\"upper\", F.upper(\"name\")))\nout.show()\n",
    "explain": {
-    "beginner": "You make new columns by writing formulas with column names.",
+    "beginner": "F.col(\"pay\") * 0.1 is a formula and not a number yet. withColumn puts a new column with it into the table. lit means: the same value for everybody. upper makes capitals.\n\nChen has no pay, so there's no bonus either: NULL.",
     "interview": "Chaining many withColumn calls grows the plan; withColumns({...}) or one select is cleaner for many columns."
    },
    "takeaway": "F.col, F.lit and functions build column expressions.",
    "interview": {
     "q": "What does F.lit do?",
     "a": "Wraps a Python constant as a Column expression so it can be used alongside other columns."
-   }
+   },
+   "more": [
+    {
+     "h": "Every table's new",
+     "t": "df itself is never changed. So save it: df = df.withColumn(...), or chain it. For many new columns, one select with all of them is better than 50 withColumn in a row, as the plan gets very long otherwise."
+    }
+   ]
   },
   {
    "title": "when / otherwise and nulls",
@@ -36,14 +42,20 @@
    ],
    "code": "df.select(\"name\", \"pay\",\n    F.when(F.col(\"pay\") >= 25, \"high\")\n     .when(F.col(\"pay\").isNull(), \"unknown\")\n     .otherwise(\"low\").alias(\"band\"),\n    F.coalesce(\"pay\", F.lit(0)).alias(\"pay0\"),\n).show()\n",
    "explain": {
-    "beginner": "when and otherwise choose a value by condition. coalesce replaces a missing value.",
+    "beginner": "when is an if: from 25 it's \"high\". If it's empty: \"unknown\". Otherwise \"low\". coalesce takes the first thing that isn't empty: with Chen, the 0.\n\nThe same as CASE WHEN in SQL.",
     "interview": "Comparisons with NULL return NULL (not False), so put isNull checks first or use null-safe eqNullSafe."
    },
    "takeaway": "when/otherwise = CASE WHEN; coalesce handles nulls.",
    "interview": {
     "q": "Why does F.col(\"x\") == None never match?",
     "a": "In SQL semantics NULL compared to anything is NULL, not true; use isNull() or eqNullSafe."
-   }
+   },
+   "more": [
+    {
+     "h": "Without the question about NULL",
+     "t": "Chen would end up as \"low\", because NULL >= 25 is neither yes nor no, and so he falls through to otherwise. That's a mistake that nobody notices. If you leave out otherwise, the rest gets NULL."
+    }
+   ]
   },
   {
    "title": "Dates",
@@ -55,14 +67,20 @@
    ],
    "code": "d = df.withColumn(\"d\", F.to_date(\"d\"))\nd.select(\"name\", F.month(\"d\").alias(\"m\"),\n         F.date_add(\"d\", 30).alias(\"plus30\"),\n         F.datediff(F.lit(\"2026-03-01\"), \"d\").alias(\"days\")).show()\n",
    "explain": {
-    "beginner": "Spark has many date helpers: month, adding days, and days between dates.",
+    "beginner": "First make a real date out of the text. Then: which month? What's the date 30 days later? And how many days until 1 March?\n\nFrom 5 January to 1 March it's 55 days.",
     "interview": "Built-in functions are optimised by Catalyst; a Python UDF doing the same is much slower."
    },
    "takeaway": "Prefer built-in functions over UDFs.",
    "interview": {
     "q": "Why prefer pyspark.sql.functions over Python UDFs?",
     "a": "Built-ins run in the JVM, are optimised by Catalyst and avoid serialising rows to Python workers."
-   }
+   },
+   "more": [
+    {
+     "h": "Use what's built in",
+     "t": "There are several hundred functions in F. They run directly where the data is, and are fast. A Python function of your own needs a detour, and you'll see that in part 3. With another way of writing dates: F.to_date(\"d\", \"dd/MM/yyyy\"). MM is months, mm is minutes!"
+    }
+   ]
   }
  ]
 }

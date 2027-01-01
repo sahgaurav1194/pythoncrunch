@@ -49,7 +49,7 @@
     }
    ],
    "explain": {
-    "beginner": "Reading only the columns you need, stored in compact types, saves a lot of memory.",
+    "beginner": "Only two columns instead of four, and those in small: town as a category, amount as float32. 322 bytes instead of 548. That's with 12 rows.\n\nWith large files, the difference is much bigger still.",
     "interview": "usecols, dtype (category, int32, float32) and parse_dates at read time beat converting afterwards. Parquet stores types and reads columns selectively."
    },
    "takeaway": "usecols + compact dtypes at read time cut memory; Parquet does this natively.",
@@ -57,6 +57,12 @@
     "q": "How do you reduce memory when loading a big CSV?",
     "a": "Read only needed columns (usecols), set compact dtypes like category and int32, and prefer columnar formats like Parquet."
    },
+   "more": [
+    {
+     "h": "Look first, then load",
+     "t": "pd.read_csv(\"big.csv\", nrows=1000) is there straight away. Look at it, choose columns and kinds, and then load it all. float32 has about 7 exact digits, that's enough for measurements, but not for large amounts of money."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"full","s":[12,4],"h":["id","city","cat","amount"],"i":["0","1","2","3","4","5","6"],"c":[["0","SF","0","0.0"],["1","NYC","1","1.5"],["2","NYC","2","3.0"],["3","SF","3","4.5"],["4","NYC","4","6.0"],["5","NYC","5","7.5"],["6","SF","6","9.0"]]},{"k":"table","n":"slim","s":[12,2],"h":["city","amount"],"i":["0","1","2","3","4","5","6"],"c":[["SF","0.0"],["NYC","1.5"],["NYC","3.0"],["SF","4.5"],["NYC","6.0"],["NYC","7.5"],["SF","9.0"]]}],"ticks":[{"l":[1],"s":"Run `full = pd.read_csv(io.StringIO(csv))`.","v":[0],"f":[0,"read_csv",1],"fr":0},{"l":[2,3],"s":"Run `slim = pd.read_csv(io.StringIO(csv), usecols=['city', 'amount']…`.","v":[0],"fr":0},{"l":[2,3],"s":"Run `slim = pd.read_csv(io.StringIO(csv), usecols=['city', 'amount']…`.","v":[1],"f":[0,"read_csv",1],"fr":0},{"l":[5],"s":"Print the result.","v":[0,1],"o":"548 322\n","fr":0}]}
   },
   {
@@ -121,7 +127,7 @@
     }
    ],
    "explain": {
-    "beginner": "Read a few thousand rows at a time, summarise each piece, then add up the pieces.",
+    "beginner": "Five rows at a time. In each piece, the total per town. Then add it to what we have so far. At the end: NYC 72, SF 27.\n\nThe pieces themselves are thrown away again, only the small totals stay.",
     "interview": "Works for decomposable aggregates (sum, count, min, max). Means need sums and counts; medians and distinct counts need other tricks or a real engine."
    },
    "takeaway": "Chunking works for aggregates you can combine: sums, counts, mins and maxes.",
@@ -129,6 +135,12 @@
     "q": "Can you compute an exact median by processing chunks independently?",
     "a": "Not by combining chunk medians; you need all values or a sketch (approximate quantiles), unlike sums and counts."
    },
+   "more": [
+    {
+     "h": "Divide and add up",
+     "t": "That's how Spark works too, only on a hundred computers. Each makes its part, and then it's put together (map and reduce). The .get(k, 0) is for towns that only turn up in a later piece. You can never rely on the first piece having them all."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"totals","c":[]},{"k":"table","n":"chunk","s":[5,4],"h":["id","city","cat","amount"],"i":["0","1","2","3","4"],"c":[["0","SF","0","0.0"],["1","NYC","1","1.5"],["2","NYC","2","3.0"],["3","SF","3","4.5"],["4","NYC","4","6.0"]],"g":[0,1,1,0,1]},{"k":"table","n":"part","s":[2,1],"h":["amount"],"i":["NYC","SF"],"c":[["10.5"],["4.5"]],"in":"city","g":[1,0]},{"k":"map","n":"totals","c":[["NYC","10.5"]]},{"k":"vals","c":[["k","NYC"],["v","10.5"]]},{"k":"map","n":"totals","c":[["NYC","10.5"],["SF","4.5"]],"w":[1]},{"k":"vals","c":[["k","SF"],["v","4.5"]],"w":[0,1]},{"k":"table","n":"chunk","s":[5,4],"h":["id","city","cat","amount"],"i":["5","6","7","8","9"],"c":[["5","NYC","5","7.5"],["6","SF","6","9.0"],["7","NYC","0","10.5"],["8","NYC","1","12.0"],["9","SF","2","13.5"]],"g":[0,1,0,0,1]},{"k":"table","n":"part","s":[2,1],"h":["amount"],"i":["NYC","SF"],"c":[["30.0"],["22.5"]],"in":"city","g":[0,1]},{"k":"vals","c":[["k","SF"],["v","4.5"]]},{"k":"map","n":"totals","c":[["NYC","40.5"],["SF","4.5"]]},{"k":"vals","c":[["k","NYC"],["v","30.0"]],"w":[0,1]},{"k":"map","n":"totals","c":[["NYC","40.5"],["SF","27.0"]],"w":[1]},{"k":"vals","c":[["k","SF"],["v","22.5"]],"w":[0,1]},{"k":"table","n":"chunk","s":[2,4],"h":["id","city","cat","amount"],"i":["10","11"],"c":[["10","NYC","3","15.0"],["11","NYC","4","16.5"]],"g":[0,0]},{"k":"table","n":"part","s":[1,1],"h":["amount"],"i":["NYC"],"c":[["31.5"]],"in":"city","g":[0]},{"k":"vals","c":[["k","SF"],["v","22.5"]]},{"k":"map","n":"totals","c":[["NYC","72.0"],["SF","27.0"]]},{"k":"vals","c":[["k","NYC"],["v","31.5"]],"w":[0,1]},{"k":"vals","c":[["k","NYC"],["v","31.5"]]}],"ticks":[{"l":[1],"s":"`totals` starts empty.","v":[0],"fr":0},{"l":[2,3],"s":"Run `part = chunk.groupby('city')['amount'].sum()`.","v":[1,2],"f":[1,"groupby city → ['amount'] → sum",1],"fr":0},{"l":[4,5],"s":"Next: `k = 'NYC'`, `v = 10.5`. `totals[k]` is `10.5`.","v":[3,4],"fr":0},{"l":[4,5],"s":"Next: `k = 'SF'`, `v = 4.5`. `totals[k]` is `4.5`.","v":[5,6],"fr":0},{"l":[2,3],"s":"Run `part = chunk.groupby('city')['amount'].sum()`.","v":[7,8,9],"f":[1,"groupby city → ['amount'] → sum",1],"fr":0},{"l":[4,5],"s":"Next: `k = 'NYC'`, `v = 30.0`. `totals[k]` goes from `10.5` to `40.5`.","v":[10,11],"fr":0},{"l":[4,5],"s":"Next: `k = 'SF'`, `v = 22.5`. `totals[k]` goes from `4.5` to `27.0`.","v":[12,13],"fr":0},{"l":[2,3],"s":"Run `part = chunk.groupby('city')['amount'].sum()`.","v":[14,15,16],"f":[1,"groupby city → ['amount'] → sum",1],"fr":0},{"l":[4,5],"s":"Next: `k = 'NYC'`, `v = 31.5`. `totals[k]` goes from `40.5` to `72.0`.","v":[17,18],"fr":0},{"l":[6],"s":"Print the result.","v":[17,19],"o":"{'NYC': 72.0, 'SF': 27.0}\n","fr":0}]}
   },
   {
@@ -180,7 +192,7 @@
     }
    ],
    "explain": {
-    "beginner": "To get an average from pieces, keep a running total and count, and divide at the end.",
+    "beginner": "The average in pieces: never take the average of the averages! Keep the total and the number, and divide only at the end. 8.25, exactly the same as from everything at once.\n\nThe last piece only has two rows. It would count just as much as one with five.",
     "interview": "Averaging chunk means is wrong when chunks differ in size. Beyond one machine, reach for Polars, DuckDB or Spark."
    },
    "takeaway": "Combine means via running sums and counts, never by averaging chunk means.",
@@ -188,6 +200,12 @@
     "q": "Why is averaging chunk means wrong?",
     "a": "Chunks may have different sizes, so each mean must be weighted by its count; carrying sums and counts avoids the bias."
    },
+   "more": [
+    {
+     "h": "A favourite in interviews",
+     "t": "\"Two departments have an average of 50 and 70. What's the average altogether?\" You can't say. With 90 and 10 people it's 52. The same with percentages and conversion rates. Always ask for the numbers behind it."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["s","0"],["c","0"]]},{"k":"table","n":"chunk","s":[5,4],"h":["id","city","cat","amount"],"i":["0","1","2","3","4"],"c":[["0","SF","0","0.0"],["1","NYC","1","1.5"],["2","NYC","2","3.0"],["3","SF","3","4.5"],["4","NYC","4","6.0"]]},{"k":"vals","c":[["s","15.0"],["c","0"]],"w":[0]},{"k":"vals","c":[["s","15.0"],["c","5"]],"w":[1]},{"k":"table","n":"chunk","s":[5,4],"h":["id","city","cat","amount"],"i":["5","6","7","8","9"],"c":[["5","NYC","5","7.5"],["6","SF","6","9.0"],["7","NYC","0","10.5"],["8","NYC","1","12.0"],["9","SF","2","13.5"]]},{"k":"vals","c":[["s","67.5"],["c","5"]],"w":[0]},{"k":"vals","c":[["s","67.5"],["c","10"]],"w":[1]},{"k":"table","n":"chunk","s":[2,4],"h":["id","city","cat","amount"],"i":["10","11"],"c":[["10","NYC","3","15.0"],["11","NYC","4","16.5"]]},{"k":"vals","c":[["s","99.0"],["c","10"]],"w":[0]},{"k":"vals","c":[["s","99.0"],["c","12"]],"w":[1]},{"k":"vals","c":[["s","99.0"],["c","12"]]}],"ticks":[{"l":[1],"s":"`s` is `0`.","v":[0],"fr":0},{"l":[2,3],"s":"`s` goes from `0` to `15.0`.","v":[1,2],"fr":0},{"l":[4],"s":"`c` goes from `0` to `5`.","v":[1,3],"fr":0},{"l":[2,3],"s":"`s` goes from `15.0` to `67.5`.","v":[4,5],"fr":0},{"l":[4],"s":"`c` goes from `5` to `10`.","v":[4,6],"fr":0},{"l":[2,3],"s":"`s` goes from `67.5` to `99.0`.","v":[7,8],"fr":0},{"l":[4],"s":"`c` goes from `10` to `12`.","v":[7,9],"fr":0},{"l":[5],"s":"Print the result.","v":[7,10],"o":"8.25 8.25\n","fr":0}]}
   }
  ],

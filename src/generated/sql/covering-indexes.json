@@ -10,7 +10,7 @@
    "title": "The hidden cost: fetching rows",
    "sql": "CREATE INDEX idx_shop ON sales(shop);\nEXPLAIN QUERY PLAN\nSELECT SUM(amount) FROM sales WHERE shop = 1;",
    "explain": {
-    "beginner": "The index finds the rows of shop 1. But the amount isn't in the index, so for each match the database visits the table. With 50,000 matches, that's 50,000 visits.",
+    "beginner": "The index finds the rows of shop 1. But we want to add up the amounts, and those aren't in the index. So for each one, it has to go to the table and look.\n\n50,000 hits, 50,000 trips. That takes far longer than the search itself.",
     "interview": "Those visits are random reads and usually the most expensive part of an index scan. How bad it is depends on the clustering: whether neighbours in the index are neighbours in the table too."
    },
    "takeaway": "Every column missing from the index costs one table visit per match.",
@@ -18,6 +18,12 @@
     "q": "What is a table lookup (heap fetch, bookmark lookup)?",
     "a": "After finding a match in the index, the engine reads the full row from the table to get other columns. Many matches mean many random reads."
    },
+   "more": [
+    {
+     "h": "Like an index at the back of a book",
+     "t": "It says \"see pages 12, 47, 210\". You have to open each page. If the answer were right there next to the word, you'd never have to leaf through. That's exactly what the next step does."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -150,7 +156,7 @@
    "title": "Add the column, skip the table",
    "sql": "CREATE INDEX idx_shop_amount ON sales(shop, amount);\nEXPLAIN QUERY PLAN\nSELECT SUM(amount) FROM sales WHERE shop = 1;",
    "explain": {
-    "beginner": "The plan now says COVERING INDEX. Shop and amount lie side by side in the index, so the answer comes from there and the table stays closed.",
+    "beginner": "Now the amount's in the index too, next to the shop. So the whole answer's already there, and the table isn't touched at all. COVERING INDEX means just that.\n\nSame search, without the trips.",
     "interview": "Postgres and SQL Server have `INCLUDE (amount)`, which stores the column in the leaves only and not as part of the sort key. In Postgres, an index-only scan also needs a fresh visibility map, so vacuum matters."
    },
    "takeaway": "An index that holds all needed columns gives an index-only scan.",
@@ -158,6 +164,13 @@
     "q": "What does INCLUDE do in CREATE INDEX?",
     "a": "It stores extra columns in the leaf pages without making them part of the key. The index can cover a query, while its order and uniqueness stay as they are."
    },
+   "more": [
+    {
+     "h": "Columns just taken along",
+     "t": "In PostgreSQL and SQL Server there's INCLUDE for it: the amount's there, but nothing's sorted by it. Worth it for queries that run all the time. For the one that's run once a month, it isn't.",
+     "code": "CREATE INDEX i ON sales (shop) INCLUDE (amount);"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -290,7 +303,7 @@
    "title": "One more column breaks it",
    "sql": "CREATE INDEX idx_shop_amount ON sales(shop, amount);\nEXPLAIN QUERY PLAN\nSELECT SUM(amount) FROM sales\nWHERE shop = 1 AND note = '';",
    "explain": {
-    "beginner": "Somebody adds a harmless filter on `note`, and the word COVERING disappears. Every row is fetched again to read its note. The result is smaller, and the query is slower.",
+    "beginner": "Somebody adds a small condition: note has to be empty. But the note isn't in the index. So for each row, off to the table again. The word COVERING has gone.\n\nFewer rows come out, and it still takes longer.",
     "interview": "That surprises people in production. If an index exists to cover one query, say so in a comment in the migration. And `SELECT *` can hardly ever be covered: list the columns you need."
    },
    "takeaway": "Adding one column to a query can turn a fast index-only scan into many row fetches.",
@@ -298,6 +311,12 @@
     "q": "Why can adding a WHERE condition make a query slower?",
     "a": "If the new column isn't in the covering index, the engine must fetch each row to check it, so it loses the index-only scan."
    },
+   "more": [
+    {
+     "h": "A harmless change",
+     "t": "That's why, before an important change, you look at the plan again. And that's why it's dangerous to put SELECT * everywhere: somebody adds a column, and ten queries get slow. Write a comment next to an index like this, saying which query it's for."
+    }
+   ],
    "frames": [
     {
      "label": null,

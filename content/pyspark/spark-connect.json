@@ -20,14 +20,20 @@
     }
    ],
    "explain": {
-    "beginner": "With Spark Connect, your program is a small client. It describes the work and sends it to a Spark server, which runs it and sends results back.",
+    "beginner": "Up to now, a whole Java machine ran next to your Python. With Spark Connect, your program's only a small remote control. It sends wishes to a server, and gets back results.\n\nThe code's the same: 5 even numbers.",
     "interview": "SparkSession.builder.remote(\"sc://host:15002\") connects to a Spark Connect server; \"local\" starts one for testing. The DataFrame API is the same, so most code runs unchanged. The pyspark-client package is a small pure-Python install."
    },
    "takeaway": "Spark Connect makes PySpark a thin gRPC client of a remote Spark server, with the same DataFrame API.",
    "interview": {
     "q": "What is Spark Connect?",
     "a": "A client-server protocol (Spark 3.4+) where clients send unresolved logical plans over gRPC to a Spark server, decoupling apps from the driver JVM."
-   }
+   },
+   "more": [
+    {
+     "h": "Why's that good?",
+     "t": "Your laptop needs no Java and no matching Spark version. If your program crashes, the server lives on, and the others can go on working. Databricks works like this. The address starts with sc:// instead of local."
+    }
+   ]
   },
   {
    "title": "Plans travel as protobuf",
@@ -40,14 +46,20 @@
    ],
    "setup": "df = spark.range(10).filter(\"id % 2 = 0\")\n",
    "explain": {
-    "beginner": "The client doesn't run anything itself. It packs the steps into a compact message, and only the server turns that into real work.",
+    "beginner": "What's being sent there? The plan, as a small message. No data and no Python. Only the server makes work out of it.\n\nTo know which columns there are, it has to ask the server: ['id'].",
     "interview": "The client builds an unresolved plan as protobuf; analysis, optimisation and execution all happen on the server. Even df.columns needs a round trip to resolve the schema, so avoid calling it in tight loops."
    },
    "takeaway": "The client sends unresolved plans as protobuf; even schema lookups are server round trips.",
    "interview": {
     "q": "Why can calling df.columns in a loop be slow with Spark Connect?",
     "a": "The client doesn't resolve plans itself, so every schema lookup is a gRPC round trip to the server."
-   }
+   },
+   "more": [
+    {
+     "h": "Errors come even later",
+     "t": "A column that doesn't exist used to be noticed straight away. Now often only when somebody asks the server. And df.columns in a loop means a question over the network each time. Save it in a variable."
+    }
+   ]
   },
   {
    "title": "What you can't do",
@@ -59,14 +71,20 @@
     }
    ],
    "explain": {
-    "beginner": "Some old features need direct access to Spark's Java side. Over Connect they're not available, so code must stick to DataFrames and SQL.",
+    "beginner": "The old, deep access isn't there any more: no sparkContext. So no RDDs, no broadcast variables and no accumulators.\n\nEverything with DataFrames and SQL works.",
     "interview": "Connect drops the SparkContext: RDD APIs, sc.broadcast and accumulators are unavailable. Benefits: client upgrades separate from the cluster, isolation (a client crash doesn't kill the driver), and clients in Go, Rust and more."
    },
    "takeaway": "Spark Connect has no SparkContext or RDDs; DataFrame and SQL code works, low-level RDD code doesn't.",
    "interview": {
     "q": "What are the trade-offs of moving PySpark jobs to Spark Connect?",
     "a": "You gain isolation, independent upgrades and light clients, but lose RDDs, SparkContext, accumulators and some JVM-level hooks."
-   }
+   },
+   "more": [
+    {
+     "h": "Checking old code",
+     "t": "Look for .sparkContext, .rdd, _jvm and _jdf. Those have to go if you move to Connect, or to a serverless Spark in the cloud. For nearly everything there's a modern way: mapInPandas instead of rdd.mapPartitions, broadcast join instead of sc.broadcast."
+    }
+   ]
   }
  ],
  "setup": "from pyspark.sql import SparkSession\nspark = SparkSession.builder.remote(\"local[2]\").getOrCreate()\n"

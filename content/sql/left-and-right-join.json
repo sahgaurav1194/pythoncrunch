@@ -11,14 +11,20 @@
       "title": "LEFT JOIN keeps every left row",
       "sql": "SELECT c.name, o.id AS order_id, o.amount\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nORDER BY c.id, o.id;",
       "explain": {
-        "beginner": "Every customer stays, even Tom, who never ordered. Where there is no match, the order columns are filled with NULL.",
+        "beginner": "LEFT JOIN says: everybody from the left table stays, whatever happens. Tom has never ordered anything. He's still there, and the boxes for the order are empty.\n\nAna has three orders, and so three rows. Nobody gets lost on the left.",
         "interview": "LEFT OUTER JOIN = inner join + the unmatched left rows padded with NULLs. The 'left' table is the one written before JOIN."
       },
       "takeaway": "LEFT JOIN keeps all rows of the left table; missing matches become NULL.",
       "interview": {
         "q": "What is the difference between INNER and LEFT JOIN?",
         "a": "INNER keeps only matched pairs. LEFT keeps every left row too, filling the right side with NULLs when nothing matched."
-      }
+      },
+      "more": [
+        {
+          "h": "Which table goes on the left?",
+          "t": "The one your question's about. \"All the customers, and what they've ordered\": customers on the left. \"All the orders with names\": orders on the left. Say the sentence out loud, and the word after \"all\" is your left table."
+        }
+      ]
     },
     {
       "title": "Find rows with no match (anti-join)",
@@ -34,53 +40,78 @@
         }
       ],
       "explain": {
-        "beginner": "Add `WHERE o.id IS NULL` to keep only customers with no orders. This is the classic 'who never bought anything?' query.",
+        "beginner": "Who's never bought anything? Put the orders next to the customers, and look for the one where the box stayed empty: o.id IS NULL. That's Tom.\n\nWe ask about the id, because that's never empty in a real order. So if it's empty here, there wasn't one.",
         "interview": "LEFT JOIN ... WHERE right.key IS NULL is an anti-join. NOT EXISTS expresses the same thing and is NULL-safe; most optimizers produce the same plan. Avoid NOT IN on nullable columns."
       },
       "takeaway": "LEFT JOIN + WHERE right.id IS NULL finds rows with no partner.",
       "interview": {
         "q": "How do you find customers who never placed an order?",
         "a": "LEFT JOIN orders and keep rows where orders.id IS NULL, or use WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)."
-      }
+      },
+      "more": [
+        {
+          "h": "There's another way, too",
+          "t": "NOT EXISTS says the same and reads like a sentence. Both are quick. Know both for an interview, and keep away from NOT IN when there may be empty values.",
+          "code": "SELECT name FROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.customer_id = c.id);"
+        }
+      ]
     },
     {
       "title": "The WHERE trap",
       "sql": "SELECT c.name, o.id, o.status\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nWHERE o.status = 'paid'\nORDER BY c.id;",
       "explain": {
-        "beginner": "We want every customer with their paid orders. But `WHERE o.status = 'paid'` throws away Tom, because his NULL status is not 'paid'. The left join quietly became an inner join.",
+        "beginner": "We want all the customers, and their paid orders with them. But Tom's gone! Why?\n\nFirst the LEFT JOIN gives him a row with empty boxes. Then WHERE asks: is your status 'paid'? It's empty, so unknown, so out. The LEFT was for nothing.",
         "interview": "A WHERE condition on the right table of a LEFT JOIN removes the NULL-padded rows. Move the condition into ON to filter which rows match while still keeping every left row."
       },
       "takeaway": "Filtering the right table in WHERE undoes a LEFT JOIN. Put that condition in ON.",
       "interview": {
         "q": "Why did my LEFT JOIN behave like an INNER JOIN?",
         "a": "A WHERE filter on a right-table column is UNKNOWN for NULL-padded rows, so they are dropped. Move the predicate into the ON clause."
-      }
+      },
+      "more": [
+        {
+          "h": "The most common mistake with LEFT JOIN",
+          "t": "As soon as a column from the RIGHT table is in WHERE (except with IS NULL), it turns into an inner join. No error, only fewer rows. In interviews, they like to put exactly this in front of you: \"what's wrong here?\""
+        }
+      ]
     },
     {
       "title": "Condition in ON keeps everyone",
       "sql": "SELECT c.name, o.id, o.status\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.id\n AND o.status = 'paid'\nORDER BY c.id, o.id;",
       "explain": {
-        "beginner": "Same idea with the status test inside `ON`. Now every customer appears; those without a paid order get NULLs.",
+        "beginner": "The question about the status goes into the ON. So it says: look for a partner who has this number AND has paid. If there's none, never mind, the customer stays all the same.\n\nTom's back, with empty boxes.",
         "interview": "ON decides which pairs match; WHERE filters the joined result. For inner joins they are interchangeable, for outer joins they are not."
       },
       "takeaway": "In outer joins: ON decides what matches, WHERE decides what survives.",
       "interview": {
         "q": "When does it matter whether a predicate is in ON or WHERE?",
         "a": "Only for outer joins. In ON it limits matches and keeps unmatched preserved-side rows; in WHERE it filters them out."
-      }
+      },
+      "more": [
+        {
+          "h": "ON or WHERE?",
+          "t": "ON decides who counts as a partner. WHERE decides who may stay at the end. With an inner join, it makes no difference. With LEFT JOIN it does. And a condition on the LEFT table belongs in WHERE."
+        }
+      ]
     },
     {
       "title": "RIGHT JOIN is LEFT JOIN flipped",
       "sql": "SELECT c.name, o.id\nFROM orders o\nRIGHT JOIN customers c\n  ON o.customer_id = c.id\nORDER BY c.id, o.id;",
       "explain": {
-        "beginner": "`A RIGHT JOIN B` keeps every row of B. It gives the same rows as `B LEFT JOIN A`, so most people just write LEFT JOIN and put the important table first.",
+        "beginner": "RIGHT JOIN keeps everybody from the right table. Here customers is on the right, so they all stay, Tom as well.\n\nIt's the same as a LEFT JOIN with the tables swapped.",
         "interview": "RIGHT JOIN exists for symmetry and is rarely used; mixing LEFT and RIGHT in one query is hard to read. SQLite added RIGHT and FULL joins in 3.39."
       },
       "takeaway": "RIGHT JOIN = LEFT JOIN with the tables swapped. Prefer LEFT for readability.",
       "interview": {
         "q": "Is RIGHT JOIN ever necessary?",
         "a": "No. Any RIGHT JOIN can be rewritten as a LEFT JOIN by swapping table order. Teams usually standardise on LEFT JOIN."
-      }
+      },
+      "more": [
+        {
+          "h": "Nearly nobody writes RIGHT",
+          "t": "Because one reads from left to right, and likes to begin with the most important thing. If you see one, just turn it round in your head. With three tables and a mixture of both, even experienced people get confused."
+        }
+      ]
     }
   ]
 }

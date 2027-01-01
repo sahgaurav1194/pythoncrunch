@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Spark remembers every step used to build a DataFrame. In a loop that list keeps growing, and planning it gets slower each round.",
+    "beginner": "30 times round a loop, each time plus 1. Spark remembers every step: 30 notes on the plan. It hasn't calculated anything yet.\n\nWith a few hundred rounds, making the plan takes longer than the work itself.",
     "interview": "Lineage lets Spark recompute lost partitions, but iterative jobs (graph algorithms, loops of withColumn) produce deep plans. The analyzer and optimizer slow down, and very deep plans can hit stack overflows."
    },
    "takeaway": "Iterative code grows the logical plan every round, slowing planning and risking stack overflows.",
    "interview": {
     "q": "Why can an iterative PySpark loop get slower each iteration?",
     "a": "Each round adds to the lineage, so Catalyst has to analyse and optimise an ever-deeper plan, and failures recompute everything."
-   }
+   },
+   "more": [
+    {
+     "h": "How do you notice?",
+     "t": "The program stands still, and no task is running. The driver's thinking. Or a StackOverflowError comes up. That happens with algorithms that go round many times, such as PageRank, and with 300 withColumn in a loop. For the latter there's withColumns or one select."
+    }
+   ]
   },
   {
    "title": "checkpoint cuts the lineage",
@@ -36,14 +42,20 @@
    ],
    "setup": "df = spark.range(4)\nfor i in range(30):\n    df = df.withColumn(\"id\", F.col(\"id\") + 1)\n",
    "explain": {
-    "beginner": "A checkpoint saves the current data to disk and forgets the long recipe. From then on, Spark starts from the saved data.",
+    "beginner": "checkpoint writes the numbers as they are now to the disk, and forgets how they came about. The plan's empty again. From here it goes on.\n\n30, 31, 32, 33 are right.",
     "interview": "df.checkpoint() (eager by default) writes partitions to the checkpoint dir, reliable storage like HDFS or S3 on a cluster, and returns a DataFrame whose plan is a scan of that data. Checkpoint every N iterations in loops."
    },
    "takeaway": "checkpoint() writes data to reliable storage and replaces the plan with a simple scan.",
    "interview": {
     "q": "What is the difference between cache and checkpoint?",
     "a": "cache keeps data but also the lineage, for reuse; checkpoint writes data to reliable storage and truncates the lineage."
-   }
+   },
+   "more": [
+    {
+     "h": "cache isn't the same",
+     "t": "cache keeps the numbers AND the recipe. If a worker fails, it can calculate them again. checkpoint throws the recipe away, and so the numbers have to be stored safely. Say every 10 rounds. That's the difference they want to hear."
+    }
+   ]
   },
   {
    "title": "localCheckpoint: faster, less safe",
@@ -56,14 +68,20 @@
    ],
    "setup": "df = spark.range(4)\nfor i in range(30):\n    df = df.withColumn(\"id\", F.col(\"id\") + 1)\n",
    "explain": {
-    "beginner": "A local checkpoint keeps the saved data on the workers instead of shared storage. It's quicker, but if a worker dies that data is gone.",
+    "beginner": "localCheckpoint doesn't write to the shared storage, only to the workers themselves. That's quicker. But if one fails, its piece is gone for good, as there's no recipe any more.\n\nThe plan's just as short.",
     "interview": "localCheckpoint stores blocks in executor storage (no checkpoint dir needed). It cuts lineage cheaply, but with no lineage left, a lost executor fails the job instead of recomputing. Good for short-lived iterative steps."
    },
    "takeaway": "localCheckpoint cuts lineage cheaply but can't recover if an executor is lost.",
    "interview": {
     "q": "When would you use localCheckpoint over checkpoint?",
     "a": "When you need to truncate lineage quickly and can accept failure on executor loss, for example in iterative jobs on a stable cluster."
-   }
+   },
+   "more": [
+    {
+     "h": "Which one?",
+     "t": "A short job in the evening that you can simply restart: local. Five hours on cheap machines that may be taken away at any time (spot instances): the safe one. This has nothing to do with the checkpoint in streaming, by the way, even though it's called the same."
+    }
+   ]
   }
  ],
  "setup": "import tempfile\nfrom pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\ndef nodes(df):\n    return df._jdf.queryExecution().logical().toString().count(\"Project\")\n"

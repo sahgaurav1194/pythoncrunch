@@ -21,14 +21,20 @@
    ],
    "code": "ev.groupBy(\"k\").count().orderBy(F.desc(\"count\")).show()\nsizes = ev.repartition(\"k\").rdd.glom().map(len).collect()\nprint(sorted(sizes, reverse=True))\n",
    "explain": {
-    "beginner": "When one value is very common, the computer that handles it gets almost all the work and everyone waits for it.",
+    "beginner": "900 of the 1,000 rows have the key \"hot\". After grouping, they all land in the same piece: 900, 75, 25, 0. One works, three are waiting.\n\nSo four computers are hardly any faster than one.",
     "interview": "Symptoms: one task runs far longer than the rest of its stage, or OOMs; check task duration percentiles in the Spark UI."
    },
    "takeaway": "Skew = one hot key, one slow task.",
    "interview": {
     "q": "How do you detect data skew in Spark?",
     "a": "In the Spark UI one or few tasks in a stage take much longer or process far more data (max vs median shuffle read); count rows per key to confirm."
-   }
+   },
+   "more": [
+    {
+     "h": "How do you notice it?",
+     "t": "In the Spark UI: 199 tasks took two seconds, and one took 40 minutes. Typical culprits: one very large customer, empty keys (NULL!), or \"unknown\". So first look: groupBy(\"k\").count(), largest first. NULLs can often simply be filtered out."
+    }
+   ]
   },
   {
    "title": "Salting",
@@ -40,14 +46,20 @@
    ],
    "code": "n = 4\nsalted = ev.withColumn(\"salt\", (F.col(\"v\") % n).cast(\"int\"))\npart = (salted.groupBy(\"k\", \"salt\").agg(F.sum(\"v\").alias(\"s\")))\nfinal = part.groupBy(\"k\").agg(F.sum(\"s\").alias(\"total\"))\nfinal.orderBy(\"k\").show()\nhot = salted.filter(\"k = 'hot'\").groupBy(\"salt\").count()\nprint(sorted(r[\"count\"] for r in hot.collect()))\n",
    "explain": {
-    "beginner": "Salting adds a small random-like number to the hot key so its rows spread over several tasks, then you combine the pieces.",
+    "beginner": "Spread the large pile. Put a number from 0 to 3 behind each key: hot-0, hot-1, hot-2, hot-3. Now there are four piles of 225. Add up, and in a second step put them together again.\n\nThe same totals come out, but four can work.",
     "interview": "For joins, salt the big side and explode the small side with all salt values. Two-phase aggregation is the groupBy version."
    },
    "takeaway": "Salt hot keys, aggregate in two steps.",
    "interview": {
     "q": "How does salting fix a skewed join?",
     "a": "Append a random salt (0..n-1) to the key on the skewed side, replicate the other side n times with each salt, join on (key, salt), so the hot key is split across n tasks."
-   }
+   },
+   "more": [
+    {
+     "h": "It's called salting",
+     "t": "Like salt that you scatter over it. With a join it's harder: the other table then has to be there four times, once for each salt number. For plain sums, Spark adds up within each piece beforehand anyway, and then skew does hardly any harm."
+    }
+   ]
   },
   {
    "title": "Let AQE help",
@@ -59,14 +71,20 @@
    ],
    "code": "spark.conf.set(\"spark.sql.adaptive.enabled\", \"true\")\nspark.conf.set(\"spark.sql.adaptive.skewJoin.enabled\", \"true\")\nprint(spark.conf.get(\"spark.sql.adaptive.skewJoin.enabled\"))\n",
    "explain": {
-    "beginner": "Spark can notice a huge piece while running and split it automatically.",
+    "beginner": "Since version 3, Spark can help itself: it looks while it's running. Is one piece much larger than the others? Then it cuts it up. It's called AQE.\n\nHere we only switch it on, it's normally on already.",
     "interview": "Adaptive Query Execution (on by default since 3.2) coalesces small partitions, switches to broadcast joins and splits skewed join partitions using runtime stats."
    },
    "takeaway": "AQE handles much skew automatically.",
    "interview": {
     "q": "What does Adaptive Query Execution do?",
     "a": "Re-optimises at runtime using shuffle statistics: coalesces small partitions, converts sort-merge to broadcast joins when a side is small, and splits skewed partitions."
-   }
+   },
+   "more": [
+    {
+     "h": "It can't do everything",
+     "t": "It helps with joins that sort (SortMergeJoin), and not with groupBy. So first check whether it's on, then broadcast, and only then salt by hand. That's a good order, in an interview as well."
+    }
+   ]
   }
  ]
 }

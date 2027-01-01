@@ -10,7 +10,7 @@
    "title": "Pick rows past the watermark",
    "sql": "SELECT s.*\nFROM staging s, watermark w\nWHERE w.name = 'users' AND s.updated_at > w.value;",
    "explain": {
-    "beginner": "The watermark remembers how far the last load got. Only rows updated after it are new work.",
+    "beginner": "Every night new data arrives. Taking everything again each time would take too long. So there's a bookmark: this is how far we got last time.\n\nOnly those changed after that are fetched: number 2 and 3.",
     "interview": "High-watermark on updated_at is the simplest incremental strategy; CDC (change data capture) from the database log is more robust (catches deletes)."
    },
    "takeaway": "Load only rows newer than the stored watermark.",
@@ -18,6 +18,12 @@
     "q": "What are the risks of watermark-based incremental loads?",
     "a": "Missing late or clock-skewed updates and hard deletes; mitigate with a lookback window, CDC, and idempotent merges."
    },
+   "more": [
+    {
+     "h": "It's called a watermark",
+     "t": "Like the mark that the water leaves on the wall. The trap is with changes that arrive late, with a time before the bookmark. Many people therefore go back a little, by an hour or a day, and take a few rows twice. The next step makes sure that does no harm."
+    }
+   ],
    "frames": [
     {
      "label": "FROM staging",
@@ -267,7 +273,7 @@
    "title": "Upsert into the target",
    "sql": "INSERT INTO target (id, email, plan, updated_at)\nSELECT id, email, plan, updated_at FROM staging\nWHERE updated_at > (SELECT value FROM watermark WHERE name = 'users')\nON CONFLICT (id) DO UPDATE SET\n  plan = excluded.plan,\n  updated_at = excluded.updated_at\nWHERE excluded.updated_at > target.updated_at;",
    "explain": {
-    "beginner": "New ids are inserted; existing ids are updated. The old stale row for id 1 is ignored.",
+    "beginner": "Is the number already there? Then update it. Isn't it? Then add it. \"excluded\" is the new row that wanted to get in.\n\nAnd the last WHERE says: only if the new one is really newer. So an old row can't overwrite a fresh one.",
     "interview": "The extra WHERE keeps the merge idempotent and order-safe: re-running the load or replaying older rows never overwrites newer data. In warehouses use MERGE INTO."
    },
    "takeaway": "Upsert = insert new keys, update existing ones, only if newer.",
@@ -275,6 +281,12 @@
     "q": "Why must pipeline loads be idempotent?",
     "a": "Jobs get retried and backfilled; an idempotent load gives the same result when run twice, avoiding duplicates and overwrites."
    },
+   "more": [
+    {
+     "h": "You can run it twice",
+     "t": "And the same comes out. That matters a lot, since jobs at night do crash, and then you simply start them again. It's called idempotent. Other databases write it with MERGE."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -332,7 +344,7 @@
    "title": "Advance the watermark",
    "sql": "UPDATE watermark\nSET value = (SELECT MAX(updated_at) FROM target)\nWHERE name = 'users';\nSELECT * FROM watermark;",
    "explain": {
-    "beginner": "After a successful load, move the watermark forward so the next run starts from here.",
+    "beginner": "All's well, so move the bookmark: to the newest time that has arrived. Tomorrow it goes on from there.\n\nOnly now, and not before!",
     "interview": "Update the watermark in the same transaction as the load (or after it commits), never before, or a failure loses data."
    },
    "takeaway": "Advance the watermark only after the load commits.",
@@ -340,6 +352,12 @@
     "q": "Why update the watermark only after the load succeeds?",
     "a": "If the watermark moves first and the load fails, those rows are skipped forever; updating after (or atomically) guarantees at-least-once with idempotent merges."
    },
+   "more": [
+    {
+     "h": "Why this order?",
+     "t": "If you move it first and then it crashes, those rows are never fetched. Nobody notices, they're just missing. Best of all, loading and moving happen in one transaction. And take the time from the data, not the clock on the wall."
+    }
+   ],
    "frames": [
     {
      "label": null,

@@ -10,7 +10,7 @@
    "title": "A subquery that depends on the row",
    "sql": "SELECT e.name, e.dept_id, e.salary\nFROM employees e\nWHERE e.salary > (\n  SELECT AVG(d.salary)\n  FROM employees d\n  WHERE d.dept_id = e.dept_id\n);",
    "explain": {
-    "beginner": "For each employee, the inner query computes the average of their own department (`d.dept_id = e.dept_id`). It is re-run for every outer row.",
+    "beginner": "Who earns more than the average of their OWN department? So it isn't one number for all. For Asha it has to be department 1, for Divya department 2.\n\nThe inner query looks outside for that: e.dept_id is the person whose turn it is. So it's asked afresh for each one. Asha is above hers, and so is Divya.",
     "interview": "Correlated subqueries reference outer columns, so logically they run per row (O(n × m)). Optimizers often decorrelate them into joins with a pre-aggregate; window functions are the modern alternative."
    },
    "takeaway": "A correlated subquery uses the outer row's values, so it runs once per row.",
@@ -18,6 +18,13 @@
     "q": "Find employees who earn more than their department's average.",
     "a": "WHERE salary > (SELECT AVG(salary) FROM employees d WHERE d.dept_id = e.dept_id), or compute AVG(salary) OVER (PARTITION BY dept_id) and filter outside."
    },
+   "more": [
+    {
+     "h": "Isn't that slow?",
+     "t": "It can be: with a million people, a million small queries. Often the database turns it into a join by itself. A window function does it in a single pass, and you'll meet that in the next part.",
+     "code": "AVG(salary) OVER (PARTITION BY dept_id)"
+    }
+   ],
    "frames": [
     {
      "label": "FROM employees",
@@ -460,7 +467,7 @@
    "title": "EXISTS: is there at least one?",
    "sql": "SELECT c.name\nFROM customers c\nWHERE EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n    AND o.status = 'paid'\n);",
    "explain": {
-    "beginner": "`EXISTS` asks 'does the inner query return any row?'. It keeps customers who have at least one paid order. The `SELECT 1` inside is just a placeholder.",
+    "beginner": "EXISTS only asks: is there at least one? For Ana, is there a paid order? Yes, so she's in. How many there are doesn't matter.\n\nThe 1 after SELECT is there because something has to be there. Nobody looks at it.",
     "interview": "EXISTS stops at the first match (semi-join) and is unaffected by NULLs or duplicates. With an index on orders(customer_id) it is one index probe per customer."
    },
    "takeaway": "EXISTS is true if the subquery finds at least one row. It stops at the first.",
@@ -468,6 +475,12 @@
     "q": "Is EXISTS faster than COUNT(*) > 0?",
     "a": "Usually yes: EXISTS can stop at the first matching row, while COUNT must count them all."
    },
+   "more": [
+    {
+     "h": "It stops at the first one it finds",
+     "t": "So it's quick, and never makes anybody appear twice. With a JOIN, Ana would be there twice, because she has two paid orders, and you'd need a DISTINCT. So EXISTS is the better tool for \"has at least one\"."
+    }
+   ],
    "frames": [
     {
      "label": "FROM customers",
@@ -834,7 +847,7 @@
    "title": "NOT EXISTS: the safe anti-join",
    "sql": "SELECT c.name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.id\n);",
    "explain": {
-    "beginner": "`NOT EXISTS` keeps customers with no orders at all. Unlike NOT IN, NULLs in orders cannot break it.",
+    "beginner": "The other way round: nobody there? Then you may stay. Tom has no order, so he's the only one.\n\nAnd it doesn't matter whether there's an empty box anywhere. EXISTS only looks at whether a row is there.",
     "interview": "NOT EXISTS, LEFT JOIN ... IS NULL and EXCEPT are the anti-join patterns. NOT EXISTS is the most robust and usually planned as an anti-join."
    },
    "takeaway": "NOT EXISTS finds rows with no match, and NULLs cannot break it.",
@@ -842,6 +855,12 @@
     "q": "What are three ways to find rows in A with no match in B?",
     "a": "NOT EXISTS (correlated), LEFT JOIN B ... WHERE B.key IS NULL, and SELECT key FROM A EXCEPT SELECT key FROM B. Avoid NOT IN on nullable columns."
    },
+   "more": [
+    {
+     "h": "The pattern to remember",
+     "t": "\"Everybody who has never ...\": NOT EXISTS. Customers without an order, products never sold, users who haven't signed in for 30 days. Just put the time in the inner WHERE."
+    }
+   ],
    "frames": [
     {
      "label": "FROM customers",
@@ -1190,7 +1209,7 @@
    "title": "Correlated subquery in SELECT",
    "sql": "SELECT c.name,\n  (SELECT COUNT(*) FROM orders o\n   WHERE o.customer_id = c.id) AS orders\nFROM customers c;",
    "explain": {
-    "beginner": "A subquery in SELECT can add a per-row number: each customer's order count. Tom gets 0 because COUNT of nothing is 0.",
+    "beginner": "Here there's a little query in SELECT, and for each customer it works out a number: how many orders? Ana 3, Raj 2, Mei 1, Tom 0.\n\nNobody gets lost, and nobody appears twice.",
     "interview": "Handy for one or two metrics, but each one is another per-row lookup. For many metrics, one pre-aggregated join is cheaper."
    },
    "takeaway": "A correlated subquery in SELECT adds a computed value per row.",
@@ -1198,6 +1217,12 @@
     "q": "When would you avoid scalar subqueries in SELECT?",
     "a": "When there are many of them or many rows; each is a separate lookup per row. Pre-aggregate once and join instead."
    },
+   "more": [
+    {
+     "h": "Handy, but only for one number",
+     "t": "If you also want the total and the date of the last one, you'd need three such queries, and each one has to search again. Then a LEFT JOIN with GROUP BY is better, or a LATERAL join, which comes later."
+    }
+   ],
    "frames": [
     {
      "label": null,

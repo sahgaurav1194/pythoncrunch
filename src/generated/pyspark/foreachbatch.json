@@ -57,7 +57,7 @@
     }
    ],
    "explain": {
-    "beginner": "A stream is processed in small batches. foreachBatch calls your function with each batch as an ordinary DataFrame plus its batch number.",
+    "beginner": "A stream comes in small packets. foreachBatch calls your function for each: here's the packet, and here's its number. Inside, it's a quite normal table.\n\nPacket 0 had u1 and u2.",
     "interview": "Your function runs on the driver once per micro-batch; inside it you can use any batch writer (JDBC, MERGE INTO, multiple sinks). batch_id increases per batch and is the key to making writes idempotent."
    },
    "takeaway": "foreachBatch gives each micro-batch to your function as a normal DataFrame with a batch id.",
@@ -65,6 +65,12 @@
     "q": "What is foreachBatch in Structured Streaming used for?",
     "a": "Writing micro-batches with batch APIs, such as sinks with no streaming support, upserts with MERGE, or writing one batch to several places."
    },
+   "more": [
+    {
+     "h": "So everything's possible in there",
+     "t": "Into a database, MERGE into a Delta table, send a message. Things for which there's no ready-made output. The packet number matters for the next question: what if the same packet comes twice?"
+    }
+   ],
    "pic": {"views":[{"k":"arr","n":"seen","c":[]},{"k":"vals","c":[["schema","user STRING, amt INT"]]},{"k":"arr","n":"seen","c":["(0, [u1, u2…"],"w":[0]},{"k":"arr","n":"seen","c":["(0, [u1, u2…"]}],"ticks":[{"l":[1],"s":"`seen` starts empty.","v":[0,1],"fr":0},{"l":[4,5],"s":"Run `q = spark.readStream.schema(schema).json(inbox).writeStream.for…`.","v":[0,1],"fr":0},{"l":[4,5],"s":"Run `q = spark.readStream.schema(schema).json(inbox).writeStream.for…`.","v":[0,1],"fr":0},{"l":[6],"s":"Run `q.awaitTermination()`.","v":[2,1],"fr":0},{"l":[7],"s":"Print the result.","v":[3,1],"o":"[(0, ['u1', 'u2'])]\n","fr":0}]}
   },
   {
@@ -124,7 +130,7 @@
     }
    ],
    "explain": {
-    "beginner": "Each batch adds its sums into a running total. Thanks to the checkpoint, the second run only picks up the new file, so nothing is counted twice.",
+    "beginner": "Each packet adds its totals to the ones we have. Then a new file arrives, and we start again. Thanks to the checkpoint it only reads the new one: u1 goes from 5 to 8.\n\nNothing was counted twice.",
     "interview": "The checkpoint stores source offsets and the batch id. After a crash a batch can be replayed with the same id, so real sinks should be idempotent: MERGE on a key, or record the last batch_id written."
    },
    "takeaway": "Checkpoints track what was read; make foreachBatch writes idempotent so replayed batches don't double count.",
@@ -132,6 +138,12 @@
     "q": "How do you get exactly-once results with foreachBatch?",
     "a": "Use a checkpoint and make the write idempotent, for example MERGE on a key or skip batch ids already committed, since a batch may be replayed."
    },
+   "more": [
+    {
+     "h": "At least once",
+     "t": "If it crashes after writing and before noting it down, the packet comes again. Then there'd be 11. So remember the last packet number (batch_id) in the same place as the totals, and skip anything you already know. That turns \"at least once\" into \"exactly once\". This question always comes up."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"totals","c":[]},{"k":"vals","c":[["schema","user STRING, amt INT"]]},{"k":"map","n":"totals","c":[["u1","5"],["u2","7"]]},{"k":"map","n":"totals","c":[["u1","8"],["u2","7"]]}],"ticks":[{"l":[1],"s":"`totals` starts empty.","v":[0],"fr":0},{"l":[5],"s":"`ck` is `'/tmp/tmphre3usae'`.","v":[0],"fr":0},{"l":[10],"s":"Call `run()`.","v":[1],"fr":0},{"l":[7,8,9],"s":"Run `spark.readStream.schema(schema).json(inbox).writeStream.foreach…`.","v":[1],"fr":0},{"l":[9],"s":"`run()` is done.","v":[1],"fr":0},{"l":[10],"s":"Run `run()`.","v":[2],"fr":0},{"l":[11],"s":"Run `drop('b.json', [{'user': 'u1', 'amt': 3}])`.","v":[2],"fr":0},{"l":[12],"s":"Call `run()`.","v":[1],"fr":0},{"l":[7,8,9],"s":"Run `spark.readStream.schema(schema).json(inbox).writeStream.foreach…`.","v":[1],"fr":0},{"l":[9],"s":"`run()` is done.","v":[1],"fr":0},{"l":[12],"s":"Run `run()`.","v":[3],"fr":0},{"l":[13],"s":"Work out `sorted(totals.items())` and print it.","v":[3],"o":"[('u1', 8), ('u2', 7)]\n","fr":0}]}
   },
   {
@@ -189,14 +201,20 @@
     }
    ],
    "explain": {
-    "beginner": "Here one batch is saved twice: all rows to one folder, big orders to another. Caching the batch first avoids reading the input twice.",
+    "beginner": "One packet into two places: everything into \"raw\", the large ones into \"big\". persist keeps it in memory meanwhile, otherwise it'd be read anew for each.\n\n2 and 1. And at the end, unpersist.",
     "interview": "Writing a micro-batch to several sinks re-evaluates it per write unless you persist and unpersist inside the function. Each write is its own job and not atomic across sinks."
    },
    "takeaway": "Persist the micro-batch when writing it to more than one sink, then unpersist.",
    "interview": {
     "q": "Why persist inside foreachBatch when writing to two sinks?",
     "a": "Each write is a separate action, so without persist the batch is recomputed, reading the source again, for every sink."
-   }
+   },
+   "more": [
+    {
+     "h": "Better than two streams",
+     "t": "Two separate queries would read the source twice and could drift apart. But if the second writing fails, the first has already happened. After the restart, \"raw\" has it twice. So here too: think about what happens with a repeat."
+    }
+   ]
   }
  ],
  "kind": "code"

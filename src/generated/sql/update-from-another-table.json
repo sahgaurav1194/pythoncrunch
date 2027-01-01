@@ -10,7 +10,7 @@
    "title": "Look before you change",
    "sql": "SELECT p.id, p.title, p.price AS old, n.price AS new\nFROM products p\nJOIN new_prices n ON n.product_id = p.id\nORDER BY p.id;",
    "explain": {
-    "beginner": "Write the change as a SELECT first. You see exactly which rows will change and what they'll become. Two rows, as expected.",
+    "beginner": "A list with new prices has come. Before you change anything, write a SELECT: old and new next to each other. Tea from 20 to 25, pen from 10 to 12.\n\nThe lamp isn't on the list, so it isn't there. Two rows, just as expected.",
     "interview": "In production, run the UPDATE in a transaction, compare the affected row count with this SELECT, and commit only if they match."
    },
    "takeaway": "Write a SELECT with the same join first, and check the rows before you update.",
@@ -18,6 +18,12 @@
     "q": "How do you make a risky UPDATE safe?",
     "a": "Run the matching SELECT, open a transaction, update, compare the row count, check a sample, then commit or roll back. Have a backup of the affected rows."
    },
+   "more": [
+    {
+     "h": "These three minutes are worth it",
+     "t": "You see what's going to happen before it happens. If there are suddenly 40 rows, or a new price is 0, you stop. And save the old prices somewhere, then you can go back."
+    }
+   ],
    "frames": [
     {
      "label": "FROM products",
@@ -326,7 +332,7 @@
    "title": "UPDATE ... FROM",
    "sql": "UPDATE products\nSET price = n.price\nFROM new_prices n\nWHERE n.product_id = products.id;\nSELECT * FROM products ORDER BY id;",
    "explain": {
-    "beginner": "The database finds the matching line in the price list for each product and copies the price. The lamp isn't on the list, so it keeps 500.",
+    "beginner": "The same join, this time in an UPDATE. For each product with a row in the list, the new price is taken over. The lamp keeps its 500.\n\nFROM says where the values come from, and WHERE says who belongs to whom.",
     "interview": "`UPDATE … FROM` works in Postgres, SQL Server and SQLite; MySQL writes `UPDATE p JOIN n … SET`. If two rows match one product, which one wins is undefined, so make the key unique."
    },
    "takeaway": "UPDATE … SET … FROM other WHERE keys match copies values between tables.",
@@ -334,6 +340,13 @@
     "q": "What goes wrong with UPDATE … FROM when the source has duplicate keys?",
     "a": "One target row matches several source rows, and the database picks one without telling you. Deduplicate the source first, or use MERGE, which raises an error in that case."
    },
+   "more": [
+    {
+     "h": "It's written differently everywhere",
+     "t": "This is how it's done in PostgreSQL and SQLite. MySQL writes the JOIN straight after UPDATE. And if a product's on the list twice? Then one of the two wins, and nobody says which. So check for duplicates first.",
+     "code": "UPDATE products p JOIN new_prices n ON n.product_id = p.id\nSET p.price = n.price;    -- MySQL"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -552,7 +565,7 @@
    "title": "The trap: a subquery without WHERE",
    "sql": "UPDATE products\nSET price = (SELECT n.price FROM new_prices n\n             WHERE n.product_id = products.id);\nSELECT * FROM products ORDER BY id;",
    "explain": {
-    "beginner": "The lamp's price is gone! It isn't on the price list, so the subquery found nothing and returned NULL, and that was written. Every product gets updated, because there's no WHERE on the outside.",
+    "beginner": "It looks as if it were the same, but the lamp has lost its price! For the lamp, the little query finds nothing, so NULL. And that gets written.\n\nBecause the UPDATE goes over all the products, and not only those on the list.",
     "interview": "Add `WHERE EXISTS (SELECT 1 FROM new_prices n WHERE n.product_id = products.id)`, or use COALESCE(subquery, price). For deletes, the same EXISTS pattern removes only rows with a match."
    },
    "takeaway": "A correlated UPDATE needs WHERE EXISTS, or rows with no match become NULL.",
@@ -560,6 +573,13 @@
     "q": "Why did a correlated UPDATE set some prices to NULL?",
     "a": "The outer UPDATE had no WHERE, so it touched all rows, and for rows without a match the subquery returned NULL. Limit it with WHERE EXISTS."
    },
+   "more": [
+    {
+     "h": "The WHERE has to be on the outside",
+     "t": "Only change those that are on the list.",
+     "code": "UPDATE products\nSET price = (SELECT n.price FROM new_prices n\n             WHERE n.product_id = products.id)\nWHERE EXISTS (SELECT 1 FROM new_prices n\n              WHERE n.product_id = products.id);"
+    }
+   ],
    "frames": [
     {
      "label": null,

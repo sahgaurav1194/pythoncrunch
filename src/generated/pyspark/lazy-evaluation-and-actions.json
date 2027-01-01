@@ -80,7 +80,7 @@
    ],
    "code": "evens = df.filter(F.col(\"id\") % 2 == 0)\ndoubled = evens.withColumn(\"x2\", F.col(\"id\") * 2)\nprint(type(doubled).__name__)\ndoubled.show()\n",
    "explain": {
-    "beginner": "Spark writes down your steps but waits to do them until you ask for a result.",
+    "beginner": "Filter the even numbers, then double them. But nothing happens yet! Spark only writes it down, like a shopping list. Only with show does it really set off.\n\nSo filter and withColumn are wishes, and show is the order.",
     "interview": "Laziness lets Catalyst combine filters, prune columns and pick join strategies before any data moves."
    },
    "takeaway": "Transformations plan; actions execute.",
@@ -88,6 +88,12 @@
     "q": "What is lazy evaluation in Spark and why is it useful?",
     "a": "Transformations only build a logical plan; execution waits for an action. This lets Spark optimise the whole pipeline (predicate pushdown, column pruning, stage fusion) before running."
    },
+   "more": [
+    {
+     "h": "Why does it wait?",
+     "t": "Because it then sees the whole list, and can plan better. If you only need two columns in the end, it doesn't even load the others. Somebody who goes shopping after every single item walks a lot more. The word for it is lazy evaluation."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["1"],["2"],["3"],["4"],["5"],["6"],["7"],["8"]]},{"k":"table","n":"evens","s":["?",1],"h":["id"],"i":["0","1","2","3","4"],"c":[["2"],["4"],["6"],["8"],["10"]]},{"k":"table","n":"doubled","s":["?",2],"h":["id","x2"],"i":["0","1","2","3","4"],"c":[["2","4"],["4","8"],["6","12"],["8","16"],["10","20"]],"wc":[1]},{"k":"table","n":"doubled","s":["?",2],"h":["id","x2"],"i":["0","1","2","3","4"],"c":[["2","4"],["4","8"],["6","12"],["8","16"],["10","20"]]}],"ticks":[{"l":[1],"s":"Run `evens = df.filter(F.col('id') % 2 == 0)`.","v":[0,1],"f":[1,"filter",1],"fr":0},{"l":[2],"s":"Run `doubled = evens.withColumn('x2', F.col('id') * 2)`.","v":[1,2],"f":[1,"withColumn x2",1],"fr":0},{"l":[3],"s":"Work out `type(doubled).__name__` and print it.","v":[3],"o":"DataFrame\n","fr":0},{"l":[4],"s":"Run `doubled.show()`.","v":[3],"o":"+---+---+\n| id| x2|\n+---+---+\n|  2|  4|\n|  4|  8|\n|  6| 12|\n|  8| 16|\n| 10| 20|\n+---+---+\n\n","fr":1}]}
   },
   {
@@ -177,7 +183,7 @@
    ],
    "code": "print(doubled_count := df.filter(\"id > 7\").count())\nprint(df.take(2))\nprint(df.agg(F.sum(\"id\")).first()[0])\n",
    "explain": {
-    "beginner": "Actions like count, take and first give you answers back.",
+    "beginner": "Three ways to get an answer. count: how many? 3. take(2): show me two. first: the first row, here with the sum 55.\n\nEach time, Spark sets off anew.",
     "interview": "Each action triggers a job; repeating actions on the same uncached DataFrame recomputes it from source."
    },
    "takeaway": "Every action is a new job.",
@@ -185,6 +191,12 @@
     "q": "Name three Spark actions.",
     "a": "count, collect, show, take, first, write/save, foreach; each triggers a job."
    },
+   "more": [
+    {
+     "h": "Two kinds of commands",
+     "t": "Transformations give you a new table and don't run: filter, select, groupBy, join. Actions give you a result and do run: show, count, collect, write. That's asked in every Spark interview. And collect() fetches everything, so careful."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["1"],["2"],["3"],["4"],["5"],["6"],["7"],["8"]]},{"k":"vals","c":[["doubled_count","3"]]}],"ticks":[{"l":[1],"s":"Print the result.","v":[0,1],"o":"3\n","fr":0},{"l":[2],"s":"Work out `df.take(2)` and print it.","v":[0,1],"o":"[Row(id=1), Row(id=2)]\n","fr":1},{"l":[3],"s":"Work out `df.agg(F.sum('id')).first()[0]` and print it.","v":[0,1],"o":"55\n","fr":2}]}
   },
   {
@@ -249,14 +261,20 @@
    ],
    "code": "bad = df.withColumn(\"y\", F.col(\"id\") / 0)\nprint(\"planned fine\")\nbad.show(2)\n",
    "explain": {
-    "beginner": "Because Spark waits, a mistake in your data steps may only show up when you finally ask for results.",
+    "beginner": "Divided by 0, and it says \"planned fine\". Nothing's been calculated yet, so there's no error. Only with show does it crash.\n\nThe mistake's in line 1, but the message comes in line 3.",
     "interview": "Analysis errors (a missing column) appear when you define the step; data errors (divide by zero under ANSI mode, bad casts) appear only at the action."
    },
    "takeaway": "Data errors surface at the action, not the transformation.",
    "interview": {
     "q": "Why did my Spark job fail at .count() when the bug was in an earlier line?",
     "a": "Transformations are lazy, so faulty logic only executes, and fails, when an action triggers the job."
-   }
+   },
+   "more": [
+    {
+     "h": "So don't search where it crashes",
+     "t": "Look at the steps before it. If it's a long chain, put a .show(5) in between for testing, and take it out again afterwards. A column with the wrong name, on the other hand, is noticed straight away, since for that it only needs to look at the plan."
+    }
+   ]
   }
  ],
  "kind": "code"

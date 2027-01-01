@@ -10,7 +10,7 @@
    "title": "A subquery that returns one value",
    "sql": "SELECT name, salary\nFROM employees\nWHERE salary > (\n  SELECT AVG(salary) FROM employees\n);",
    "explain": {
-    "beginner": "The inner query works out the average salary: one number. The outer query then keeps people above it. Watch the inner result appear first.",
+    "beginner": "Who earns more than the average? For that you first have to know what the average is. So there's a second query in the brackets, and it gets its turn first: 83428.57.\n\nThat's then put in as if you'd typed it in yourself. Asha, Ben and Eli are above it.",
     "interview": "A scalar subquery must return at most one row and one column; more than one row is an error (Postgres) or silently takes the first (SQLite). Uncorrelated subqueries run once."
    },
    "takeaway": "A scalar subquery returns one value that the outer query can use like a constant.",
@@ -18,6 +18,12 @@
     "q": "Find employees who earn more than the company average.",
     "a": "SELECT name FROM employees WHERE salary > (SELECT AVG(salary) FROM employees). The subquery runs once."
    },
+   "more": [
+    {
+     "h": "Why not WHERE salary > AVG(salary)?",
+     "t": "Because WHERE looks at one row at a time, and the average needs all of them. So it has to be worked out separately beforehand. If the inner query gives back more than one row, most databases report an error, SQLite simply takes the first."
+    }
+   ],
    "frames": [
     {
      "label": "Inner query first",
@@ -266,7 +272,7 @@
    "title": "A subquery as a list for IN",
    "sql": "SELECT name, dept_id\nFROM employees\nWHERE dept_id IN (\n  SELECT id FROM departments\n  WHERE name IN ('Sales', 'Support')\n);",
    "explain": {
-    "beginner": "The inner query lists department ids in Sales or Support. `IN` then keeps employees in any of them.",
+    "beginner": "The inner query gives a list: the numbers of Sales and Support, so 2 and 3. Then the outer one asks: is your department on the list?\n\nSo you can use names, without having to know the numbers by heart.",
     "interview": "IN (subquery) is a semi-join: each outer row is kept once if at least one match exists, so it never duplicates rows (unlike a JOIN on a non-unique key)."
    },
    "takeaway": "IN (subquery) keeps rows whose value appears in the inner list. No duplicates.",
@@ -274,6 +280,12 @@
     "q": "When is IN (subquery) better than a JOIN?",
     "a": "When you only need to test existence: a semi-join never duplicates outer rows, even if the inner side has repeats."
    },
+   "more": [
+    {
+     "h": "Or a JOIN?",
+     "t": "Both work. IN is good if you only want to filter by the other table. JOIN is good if you also want to show something from it. And IN never makes rows double, a join can."
+    }
+   ],
    "frames": [
     {
      "label": "Inner query first",
@@ -527,7 +539,7 @@
    "title": "A subquery in FROM (derived table)",
    "sql": "SELECT dept_id, avg_pay\nFROM (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees\n  GROUP BY dept_id\n) AS t\nWHERE avg_pay > 70000;",
    "explain": {
-    "beginner": "A subquery in FROM acts like a temporary table. Here it builds per-department averages, and the outer query filters them.",
+    "beginner": "A query in the FROM is like a table that only exists for a moment. In it there's the average for each department. Outside, you go on working with it, and here you may use avg_pay in the WHERE.\n\nBecause on the outside, avg_pay is a perfectly normal column.",
     "interview": "Derived tables must be aliased. They are how you filter on aggregates or window results without HAVING/QUALIFY. CTEs (next chapters) are the readable version of the same idea."
    },
    "takeaway": "A subquery in FROM is a temporary table you can query again.",
@@ -535,6 +547,12 @@
     "q": "How do you filter on the result of a window function?",
     "a": "Compute it in a derived table or CTE, then filter in the outer query's WHERE."
    },
+   "more": [
+    {
+     "h": "Give it a name",
+     "t": "The `AS t` at the end: PostgreSQL before version 16 and MySQL insist on it. If you have brackets in brackets in brackets, nobody can read it any more. Then take WITH, that's coming two chapters on."
+    }
+   ],
    "frames": [
     {
      "label": "Inner query first",
@@ -797,7 +815,7 @@
    "title": "NOT IN and the NULL trap",
    "sql": "SELECT name FROM departments\nWHERE id NOT IN (SELECT dept_id FROM employees);\nSELECT name FROM departments\nWHERE id NOT IN (SELECT dept_id FROM employees\n                 WHERE dept_id IS NOT NULL);",
    "explain": {
-    "beginner": "Which departments have no staff? `NOT IN` with a list that includes NULL (Gus's dept) returns nothing at all. Filtering NULLs out of the list fixes it.",
+    "beginner": "Which department has nobody? The list of departments that are in use has a NULL in it, because of Gus. And so NOT IN finds nothing at all!\n\nFor Legal it asks: is 4 not equal to 1, and not to 2, and not to 3, and not to unknown? The last answer is \"don't know\", and that spoils the whole thing. Without the NULL it works: Legal.",
     "interview": "x NOT IN (1, 2, NULL) expands to x <> 1 AND x <> 2 AND x <> NULL; the last part is UNKNOWN, so the whole thing is never TRUE. Prefer NOT EXISTS, which has no such trap."
    },
    "takeaway": "NOT IN returns nothing if the list contains a NULL. Prefer NOT EXISTS.",
@@ -805,6 +823,13 @@
     "q": "Why did my NOT IN query return zero rows?",
     "a": "The subquery returned a NULL. Comparisons with NULL are UNKNOWN, so NOT IN can never be TRUE. Add WHERE col IS NOT NULL or use NOT EXISTS."
    },
+   "more": [
+    {
+     "h": "So better get used to this",
+     "t": "NOT EXISTS has no such problem. Write that, and you never have to think about it. In an interview, they like to ask why NOT IN suddenly gives back nothing.",
+     "code": "SELECT name FROM departments d\nWHERE NOT EXISTS (SELECT 1 FROM employees e WHERE e.dept_id = d.id);"
+    }
+   ],
    "frames": [
     {
      "label": "FROM departments",

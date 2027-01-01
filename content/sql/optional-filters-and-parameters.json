@@ -10,27 +10,40 @@
    "title": "What injection looks like",
    "sql": "-- the program did: \"... WHERE name = '\" + typed + \"'\"\n-- and somebody typed:  x' OR '1'='1\nSELECT id, name, secret FROM users\nWHERE name = 'x' OR '1'='1';",
    "explain": {
-    "beginner": "The typed text closed the quote and added its own condition, which is always true. Now everyone's secrets are on the screen. The database couldn't tell your code from the visitor's text.",
+    "beginner": "The program sticks the typed text straight into the SQL. Somebody types: x' OR '1'='1. The quotation mark closes the text, and the rest's suddenly part of the command. '1'='1' is always true, so everybody's shown, with their secrets.\n\nThat's called SQL injection.",
     "interview": "Escaping quotes by hand isn't a fix, there are too many ways round it. Parameters send the SQL and the values separately, so a value can never become code."
    },
    "takeaway": "Text pasted into SQL can become code: that's SQL injection.",
    "interview": {
     "q": "How do you prevent SQL injection?",
     "a": "Use parameterized queries for every value. Table and column names can't be parameters: choose them from a fixed list. Give the application's database user as few rights as possible."
-   }
+   },
+   "more": [
+    {
+     "h": "It's been known since the nineties",
+     "t": "And still happens, every year. It's not about forbidding quotation marks, since there's an O'Brien. The mistake is mixing command and data in one text. The next step separates them."
+    }
+   ]
   },
   {
    "title": "Parameters: safe, and planned once",
    "sql": "-- program: run(\"SELECT ... WHERE name = ?\", [typed])\nSELECT id, name FROM users\nWHERE name = 'x'' OR ''1''=''1';",
    "explain": {
-    "beginner": "With a `?`, the whole typed text is just a strange name. Nobody is called that, so there are no rows, and nothing leaks.",
+    "beginner": "With a ? you send both separately: here's the command, and there's the value. So the whole odd text's only a name. Nobody's called that, so nothing comes out.\n\nThe two quotation marks in a row here only show what the database gets to see.",
     "interview": "The database can also reuse the plan for the same text with other values. The other side of that: for very uneven data, one plan may suit 'Goa' and be terrible for 'Mumbai'. Some systems peek at the value and re-plan."
    },
    "takeaway": "With parameters, a value stays a value, and the plan can be reused.",
    "interview": {
     "q": "When can a shared plan for a parameterized query be a problem?",
     "a": "With skewed data: a plan that suits a rare value can be very slow for a common one. This is known as parameter sniffing. Re-plan for such queries, or treat the common value separately."
-   }
+   },
+   "more": [
+    {
+     "h": "In Python",
+     "t": "The comma is what matters, not the percent sign. An f-string would be the old mistake again. And table names can't be passed like this: for those, compare with a list of allowed names.",
+     "code": "cur.execute(\"SELECT id FROM users WHERE name = ?\", (typed,))"
+    }
+   ]
   },
   {
    "title": "Optional filters: build the query you need",
@@ -39,14 +52,21 @@
     "users"
    ],
    "explain": {
-    "beginner": "A search form with optional fields tempts you to write one clever query for all cases: \"city matches, or no city was given\". The plan has to work for every case, so `SCAN u` reads all the users, although there's an index on city.",
+    "beginner": "A search form: town perhaps, name perhaps. One query is supposed to fit every case: \"town's right, or none was given\". It works, but the plan has to fit all the cases too. So it reads everybody.\n\nThere would've been an index on the town.",
     "interview": "With real parameters the planner can't know which filters are switched off. Add only the conditions that were filled in, still with parameters. The small table `form` stands in for the parameters here."
    },
    "takeaway": "Add a condition only when its filter is used; don't write (col = ? OR ? IS NULL).",
    "interview": {
     "q": "How do you write a search with ten optional filters?",
     "a": "Build the WHERE clause at run time from the filters in use, with placeholders for the values. Each combination gets its own plan. Avoid the catch-all OR IS NULL form."
-   }
+   },
+   "more": [
+    {
+     "h": "Better put the query together",
+     "t": "Only add the conditions that have been filled in, but always with ?. So nothing can be smuggled in, and each query gets the right plan.",
+     "code": "where, args = [], []\nif city:\n    where.append(\"city = ?\"); args.append(city)\nif name:\n    where.append(\"name = ?\"); args.append(name)\nsql = \"SELECT id FROM users\"\nif where: sql += \" WHERE \" + \" AND \".join(where)"
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, city TEXT, secret TEXT);\nINSERT INTO users VALUES (1,'Asha','Pune','s1'),(2,'Ravi','Goa','s2'),(3,'Meena','Pune','s3');\nCREATE INDEX idx_city ON users(city);\nCREATE INDEX idx_name ON users(name);\n"

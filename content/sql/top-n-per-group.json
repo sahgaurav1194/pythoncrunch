@@ -11,53 +11,77 @@
       "title": "Number rows inside each group",
       "sql": "SELECT dept_id, name, salary,\n  ROW_NUMBER() OVER (PARTITION BY dept_id\n    ORDER BY salary DESC, name) AS rn\nFROM employees\nWHERE dept_id IS NOT NULL\nORDER BY dept_id, rn;",
       "explain": {
-        "beginner": "Step one: give each employee a position inside their department, highest salary first. Every department starts again at 1.",
+        "beginner": "The two best-paid in each department. First give everybody a place, and begin again at 1 in every department.\n\nAsha 1, Ben 2, Eli 3. Then Divya 1, Chen 2. And Farah 1.",
         "interview": "Top-N-per-group = rank within partition, then filter. Decide up front how ties should behave: exactly N rows (ROW_NUMBER) or everyone tied at the cut (RANK/DENSE_RANK)."
       },
       "takeaway": "Top N per group: number rows within each group, then keep numbers ≤ N.",
       "interview": {
         "q": "Get the top 2 salaries in each department.",
         "a": "WITH r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC) rn FROM employees) SELECT * FROM r WHERE rn <= 2."
-      }
+      },
+      "more": [
+        {
+          "h": "Why not simply LIMIT 2?",
+          "t": "LIMIT counts for the whole result, and not for each department. That's the most common wrong answer to this question. Write down the numbers first, and then filter."
+        }
+      ]
     },
     {
       "title": "Keep the first N",
       "sql": "WITH r AS (\n  SELECT dept_id, name, salary,\n    ROW_NUMBER() OVER (PARTITION BY dept_id\n      ORDER BY salary DESC, name) AS rn\n  FROM employees WHERE dept_id IS NOT NULL\n)\nSELECT dept_id, name, salary\nFROM r WHERE rn <= 2\nORDER BY dept_id, rn;",
       "explain": {
-        "beginner": "Wrap it in a CTE and keep `rn <= 2`. Engineering's third person drops out; small departments keep everyone.",
+        "beginner": "Now put it in a WITH and keep only 1 and 2. Eli falls out as number 3. Farah stays, as there's only her in her department.\n\nSo at most two each, not exactly two.",
         "interview": "With an index on (dept_id, salary DESC) some engines can avoid sorting everything. In Postgres, a LATERAL join with ORDER BY ... LIMIT N per group can be faster when groups are few and large."
       },
       "takeaway": "Filter rn <= N outside the window query.",
       "interview": {
         "q": "What is a LATERAL join alternative for top N per group?",
         "a": "SELECT ... FROM departments d CROSS JOIN LATERAL (SELECT ... FROM employees e WHERE e.dept_id = d.id ORDER BY salary DESC LIMIT 2). It uses an index per group."
-      }
+      },
+      "more": [
+        {
+          "h": "A pattern for life",
+          "t": "Number, wrap up, filter. With rn = 1 it's \"the newest order of each customer\", with rn <= 10 \"the top ten in each category\". For very many groups, a LATERAL join with an index can be quicker."
+        }
+      ]
     },
     {
       "title": "Ties: DENSE_RANK keeps everyone tied",
       "sql": "WITH r AS (\n  SELECT dept_id, name, salary,\n    DENSE_RANK() OVER (PARTITION BY dept_id\n      ORDER BY salary DESC) AS dr\n  FROM employees WHERE dept_id = 1\n)\nSELECT * FROM r WHERE dr <= 2;",
       "explain": {
-        "beginner": "Ask 'top 2 salary values per department' instead. Ben and Eli tie at 95000, so with DENSE_RANK both count as #2 and Engineering returns three people.",
+        "beginner": "Ben and Eli earn the same. Isn't it unfair that only one gets in? With DENSE_RANK both are second, and so there are three people.\n\nSo the question's changed: not two people, but the two highest salaries.",
         "interview": "Clarify ties in interviews; it shows care. ROW_NUMBER returns exactly N but picks arbitrarily among ties (make ORDER BY unique). RANK/DENSE_RANK can return more than N."
       },
       "takeaway": "ROW_NUMBER: exactly N rows. DENSE_RANK: everyone within the top N values, ties included.",
       "interview": {
         "q": "Your interviewer asks for the top 3 per group. What do you clarify first?",
         "a": "How to treat ties: exactly 3 rows (ROW_NUMBER with a tie-breaker) or everyone tied at the boundary (RANK/DENSE_RANK). Also whether NULLs count."
-      }
+      },
+      "more": [
+        {
+          "h": "Ask this in the interview",
+          "t": "\"If it's a draw, should both be in it?\" Just asking that shows you've understood the problem. Two people exactly: ROW_NUMBER. Two highest values: DENSE_RANK. Two places as in sport: RANK."
+        }
+      ]
     },
     {
       "title": "Without window functions",
       "sql": "SELECT e.dept_id, e.name, e.salary\nFROM employees e\nWHERE e.dept_id IS NOT NULL\n  AND (SELECT COUNT(*) FROM employees e2\n       WHERE e2.dept_id = e.dept_id\n         AND e2.salary > e.salary) < 2\nORDER BY e.dept_id, e.salary DESC;",
       "explain": {
-        "beginner": "Older approach: keep a person if fewer than 2 colleagues in the same department earn more. A correlated subquery counts them.",
+        "beginner": "This is how it was done earlier: count for each person how many in the department earn more. Fewer than two? Then you're in.\n\nFor Eli that's just Asha, so 1. For Ben also 1. So both stay, as with ties in sport (RANK).",
         "interview": "This works everywhere (MySQL 5.x) but is O(n²) per group without good indexes. Mentioning it shows range; recommend the window version."
       },
       "takeaway": "No windows? Count how many in the group beat you, and keep rows where that count < N.",
       "interview": {
         "q": "Solve top N per group without window functions.",
         "a": "WHERE (SELECT COUNT(*) FROM employees e2 WHERE e2.dept_id = e.dept_id AND e2.salary > e.salary) < N. Correct but slower on big data."
-      }
+      },
+      "more": [
+        {
+          "h": "Good to know, seldom needed",
+          "t": "Every person makes the database count the whole department again. With large departments that's slow. But if somebody says \"without window functions, please\", you know it. Old MySQL versions, before 8, didn't have them."
+        }
+      ]
     }
   ]
 }

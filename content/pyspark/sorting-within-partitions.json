@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "orderBy puts every row in one big order across the whole dataset. To do that Spark first samples the data to decide where each range of keys goes.",
+    "beginner": "orderBy sorts everything, across all the computers. First Spark takes a few samples: up to where should computer 1 go, from where computer 2? Then it moves the rows there and sorts.\n\nSo: one large order, from the first to the last.",
     "interview": "A global sort runs a sampling job to find range boundaries, a range-partitioned shuffle, then a sort per partition. Worth it for final output; wasteful if you only need order per key."
    },
    "takeaway": "orderBy is a global sort: sampling plus a range shuffle. Use it only when total order matters.",
    "interview": {
     "q": "What does Spark do under the hood for orderBy?",
     "a": "It samples keys to pick range boundaries, range-partitions the data with a shuffle, and sorts each partition, giving a total order."
-   }
+   },
+   "more": [
+    {
+     "h": "Do you really need it?",
+     "t": "Sorting a billion rows is expensive, and hardly anybody reads them from top to bottom. If you only want the largest ten: orderBy(...).limit(10). Spark notices that, and then needs no complete sorting."
+    }
+   ]
   },
   {
    "title": "Group by key, sort inside",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Here each user's events go to one chunk, then each chunk is sorted by time. There is no order between chunks, but you don't need one.",
+    "beginner": "Often it's enough if each user's own events are in order. So: everybody with the same user to the same place, and then sort there. u1 is in one piece, in the right order.\n\nWhich piece comes first doesn't matter.",
     "interview": "repartition(col) hash-partitions by key, and sortWithinPartitions sorts locally with no extra shuffle. This is the secondary-sort pattern: a cheap hash shuffle instead of a sampled range sort."
    },
    "takeaway": "repartition(key) + sortWithinPartitions gives per-key order with one hash shuffle, no global sort.",
    "interview": {
     "q": "How do you get each key's rows in sorted order without a global sort?",
     "a": "Hash-partition by the key with repartition, then sortWithinPartitions on key plus the order column."
-   }
+   },
+   "more": [
+    {
+     "h": "Half the work",
+     "t": "sortWithinPartitions doesn't move anything itself. Another use: before saving. If similar things are next to each other, Parquet can pack them better and leave out more when reading. Files are often noticeably smaller afterwards."
+    }
+   ]
   },
   {
    "title": "Stream through sorted rows",
@@ -55,14 +67,20 @@
    ],
    "setup": "per_user = ev.repartition(2, \"user\").sortWithinPartitions(\"user\", \"t\")\n",
    "explain": {
-    "beginner": "Because rows arrive sorted by user and time, we can walk through them once and build each user's path, keeping only one user in memory.",
+    "beginner": "The rows come sorted by user and time. So go through them once: same user as before? Write down their step. A new one? Then the last one's finished.\n\nu1: view, cart, pay.",
     "interview": "Unlike groupBy + collect_list, which builds whole groups in memory, streaming through sorted partitions handles very large groups. Same idea as repartitionAndSortWithinPartitions on RDDs."
    },
    "takeaway": "Sorted partitions let you process huge groups in one streaming pass with little memory.",
    "interview": {
     "q": "Why might you avoid groupBy().agg(collect_list()) for very large groups?",
     "a": "It holds each whole group in memory and can OOM on skewed keys; sorting within partitions and streaming through rows avoids that."
-   }
+   },
+   "more": [
+    {
+     "h": "Only one user in memory",
+     "t": "That's why it works even with billions of events. The last \"if cur\" at the end is the line everybody forgets: without it, the last user of every piece is missing. And \"if cur\" means: not None. With an empty name as a user, it'd go wrong."
+    }
+   ]
   }
  ],
  "setup": "from pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"2\")\n         .config(\"spark.sql.adaptive.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nev = spark.createDataFrame(\n    [(\"u1\", 3, \"pay\"), (\"u2\", 1, \"view\"), (\"u1\", 1, \"view\"),\n     (\"u2\", 2, \"cart\"), (\"u1\", 2, \"cart\"), (\"u3\", 1, \"view\")],\n    \"user STRING, t INT, ev STRING\")\ndef parts(df):\n    p = df._jdf.queryExecution().executedPlan().toString()\n    return [k for k in [\"rangepartitioning\", \"hashpartitioning\"] if k in p]\n"

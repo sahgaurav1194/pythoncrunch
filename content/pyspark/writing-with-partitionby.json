@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Spark writes a separate folder for each country, so a reader who wants only India opens one folder.",
+    "beginner": "Save, one folder per country. India, UK and USA each get their own.\n\nLater, whoever asks for India goes straight into the right folder.",
     "interview": "Partition by low-cardinality columns that queries filter on (date, country). High-cardinality partitioning (user_id) creates millions of tiny files."
    },
    "takeaway": "partitionBy writes one folder per value; choose low-cardinality filter columns.",
    "interview": {
     "q": "What column would you partition a large events table by?",
     "a": "A low-cardinality column used in most filters, typically event date; never a high-cardinality key like user_id."
-   }
+   },
+   "more": [
+    {
+     "h": "By date, mostly",
+     "t": "day=2026-01-05. Then you can also replace or throw away one single day. Two levels are fine (year, month), but more than that gets messy. And it has to fit what people filter by, otherwise it's no good at all."
+    }
+   ]
   },
   {
    "title": "Partition pruning on read",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "Filtering on the partition column lets Spark skip the other folders entirely.",
+    "beginner": "Read again, and filter for India. In the plan it says PartitionFilters: only this one folder is opened. 10 rows.\n\nWith 200 countries, you'd save 199 folders.",
     "interview": "Partition pruning happens at file listing; predicate pushdown into Parquet row groups is a second layer that uses min/max stats."
    },
    "takeaway": "Filters on partition columns prune whole folders before reading.",
    "interview": {
     "q": "Partition pruning vs predicate pushdown?",
     "a": "Pruning skips whole partition directories based on partition columns; pushdown skips row groups inside files using column statistics."
-   }
+   },
+   "more": [
+    {
+     "h": "The filter has to be on exactly that column",
+     "t": "If you store by day and filter by a timestamp, everything's read. So give both: WHERE ts >= ... AND day = .... In the cloud, you often pay for what's been read, so then it's also a question of money."
+    }
+   ]
   },
   {
    "title": "Controlling file counts",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each in-memory piece becomes a file. Too many small files slow down readers, so merge pieces before writing.",
+    "beginner": "Every piece in memory becomes a file. 6 pieces, 6 files. With coalesce(1), just one.\n\nSo you decide that before saving.",
     "interview": "Aim for files of roughly 128 MB to 1 GB. Use coalesce/repartition, maxRecordsPerFile, or table formats with compaction (Delta OPTIMIZE, Iceberg rewrite)."
    },
    "takeaway": "Files written = partitions; compact to avoid the small-files problem.",
    "interview": {
     "q": "What is the small files problem?",
     "a": "Many tiny files make listing and opening dominate read time and stress metadata stores; fix by repartitioning before write or compacting."
-   }
+   },
+   "more": [
+    {
+     "h": "Too many small files",
+     "t": "That's a real plague: 100,000 files of 20 KB each. Opening them takes longer than reading them. Aim: 128 MB to 1 GB. With partitionBy it multiplies: pieces times folders. Trick: repartition(\"country\") before it, then there's one per folder."
+    }
+   ]
   }
  ],
  "setup": "import os, tempfile\nfrom pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nrows = [(i, [\"IN\", \"US\", \"UK\"][i % 3], i * 10) for i in range(30)]\nsales = spark.createDataFrame(rows, [\"id\", \"country\", \"amount\"])\nout = tempfile.mkdtemp()\n"

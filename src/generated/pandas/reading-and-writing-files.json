@@ -37,7 +37,7 @@
    ],
    "code": "df = pd.read_csv(io.StringIO(CSV), parse_dates=[\"date\"],\n                 dtype={\"city\": \"category\"},\n                 usecols=[\"date\", \"city\", \"amt\"])\nprint(df.dtypes)\nprint(df)\n",
    "explain": {
-    "beginner": "read_csv loads a CSV file. You can tell it which columns to read and what type each column is.",
+    "beginner": "While reading it in, you already say what you want: only these three columns, date as a date, city as a category. That saves memory and trouble later on.\n\nThe empty amount in row 3 turns into NaN, and so the column has decimals.",
     "interview": "Setting dtype and usecols at read time saves memory and avoids wrong inference (e.g. ZIP codes losing leading zeros)."
    },
    "takeaway": "Set dtypes, dates and columns when reading.",
@@ -45,6 +45,12 @@
     "q": "Why specify dtype in read_csv?",
     "a": "To prevent wrong inference (IDs as floats, codes losing leading zeros), reduce memory, and speed up parsing."
    },
+   "more": [
+    {
+     "h": "A CSV knows nothing",
+     "t": "It's just text with commas. What kind each column is, pandas has to guess. So 007 becomes 7, and a pin code loses its zero at the front. Against that: dtype={\"pin\": \"string\"}. With odd signs in the text: encoding=\"latin-1\", and with semicolons: sep=\";\"."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":[3,3],"h":["date","city","amt"],"i":["0","1","2"],"c":[["2026-01-03","Pune","20.0"],["2026-01-04","Goa","35.0"],["2026-01-04","Pune",null]]},{"k":"table","n":"result","s":[3,1],"h":["value"],"i":["date","city","amt"],"c":[["datetime64[us]"],["category"],["float64"]]}],"ticks":[{"l":[1,2,3],"s":"Run `df = pd.read_csv(io.StringIO(CSV), parse_dates=['date'], dtype=…`.","v":[],"fr":0},{"l":[1,2,3],"s":"Run `df = pd.read_csv(io.StringIO(CSV), parse_dates=['date'], dtype=…`.","v":[0],"f":[0,"read_csv",1],"fr":0},{"l":[4],"s":"Work out `df.dtypes` and print it.","v":[0,1],"f":[1,"",1],"o":"date    datetime64[us]\ncity          category\namt            float64\ndtype: object\n","fr":0},{"l":[5],"s":"Print the result.","v":[0],"o":"        date  city   amt\n0 2026-01-03  Pune  20.0\n1 2026-01-04   Goa  35.0\n2 2026-01-04  Pune   NaN\n","fr":0}]}
   },
   {
@@ -84,7 +90,7 @@
    ],
    "code": "total = 0\nfor chunk in pd.read_csv(io.StringIO(CSV), chunksize=2):\n    total += chunk[\"amt\"].sum()\n    print(len(chunk), \"rows in chunk\")\nprint(\"total\", total)\n",
    "explain": {
-    "beginner": "For huge files, read a few rows at a time and keep a running total.",
+    "beginner": "The file's larger than your memory? Then in pieces. chunksize=2 gives you two rows at a time. Add up, remember the total, next piece.\n\nOnly one piece is ever in memory.",
     "interview": "Chunking works for streaming aggregates; for real scale move to Parquet + PySpark/Polars/DuckDB."
    },
    "takeaway": "chunksize streams big CSVs.",
@@ -92,6 +98,12 @@
     "q": "How do you process a CSV larger than RAM with pandas?",
     "a": "Iterate with read_csv(chunksize=N), aggregating per chunk; or select columns/dtypes, or switch to a columnar format and an out-of-core engine."
    },
+   "more": [
+    {
+     "h": "What works in pieces?",
+     "t": "Totals, counting, largest. An average: add up and count, and then divide. The median doesn't work like that, because you need everything for it. And often it's easier to take Parquet or DuckDB: DuckDB adds up a 50 GB file with one SQL command on a laptop."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["total","0"]]},{"k":"table","n":"chunk","s":[2,4],"h":["id","date","city","amt"],"i":["0","1"],"c":[["1","2026-01-03","Pune","20"],["2","2026-01-04","Goa","35"]]},{"k":"table","n":"chunk","s":[1,4],"h":["id","date","city","amt"],"i":["2"],"c":[["3","2026-01-04","Pune",null]]},{"k":"vals","c":[["total","55.0"]]}],"ticks":[{"l":[1],"s":"`total` is `0`.","v":[0],"fr":0},{"l":[2,3],"s":"Run `total += chunk['amt'].sum()`.","v":[1],"fr":0},{"l":[4],"s":"Work out `len(chunk)` and print it.","v":[1],"o":"2 rows in chunk\n","fr":0},{"l":[2,3],"s":"`total` goes from `55` to `55.0`.","v":[2,3],"fr":0},{"l":[4],"s":"Work out `len(chunk)` and print it.","v":[2,3],"o":"1 rows in chunk\n","fr":0},{"l":[5],"s":"Print the result.","v":[2,3],"o":"total 55.0\n","fr":0}]}
   },
   {
@@ -138,7 +150,7 @@
    ],
    "code": "df = pd.read_csv(io.StringIO(CSV), parse_dates=[\"date\"])\nbuf = io.BytesIO()\ndf.to_parquet(buf, index=False)\nback = pd.read_parquet(io.BytesIO(buf.getvalue()))\nprint(back.dtypes.equals(df.dtypes))\nprint(back.shape)\n",
    "explain": {
-    "beginner": "Parquet is a file format that remembers each column's type and is compact.",
+    "beginner": "Save as Parquet, and read it in again. All the kinds are still right: the date's a date. With CSV you'd have to say it all again.\n\nOut goes the same as went in.",
     "interview": "Parquet is columnar (read only needed columns), compressed and typed; it is the lingua franca of Spark, data lakes and feature stores."
    },
    "takeaway": "Prefer Parquet over CSV for analytics data.",
@@ -146,6 +158,12 @@
     "q": "Why use Parquet instead of CSV?",
     "a": "Columnar storage with types and compression: smaller files, faster reads of selected columns, no re-parsing, and native support in Spark and data lakes."
    },
+   "more": [
+    {
+     "h": "Parquet stores column by column",
+     "t": "So if you need three out of a hundred columns, only those get read. And it's packed, often five to ten times smaller. CSV's only good if somebody wants to open it in Excel. For everything you store yourself: Parquet."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":[3,4],"h":["id","date","city","amt"],"i":["0","1","2"],"c":[["1","2026-01-03","Pune","20.0"],["2","2026-01-04","Goa","35.0"],["3","2026-01-04","Pune",null]]},{"k":"table","n":"back","s":[3,4],"h":["id","date","city","amt"],"i":["0","1","2"],"c":[["1","2026-01-03","Pune","20.0"],["2","2026-01-04","Goa","35.0"],["3","2026-01-04","Pune",null]]}],"ticks":[{"l":[1],"s":"Run `df = pd.read_csv(io.StringIO(CSV), parse_dates=['date'])`.","v":[0],"f":[0,"read_csv",1],"fr":0},{"l":[2],"s":"Run `buf = io.BytesIO()`.","v":[0],"fr":0},{"l":[3],"s":"Run `df.to_parquet(buf, index=False)`.","v":[0],"fr":0},{"l":[4],"s":"Run `back = pd.read_parquet(io.BytesIO(buf.getvalue()))`.","v":[1],"f":[0,"read_parquet",1],"fr":0},{"l":[5],"s":"Work out `back.dtypes.equals(df.dtypes)` and print it.","v":[0,1],"o":"True\n","fr":0},{"l":[6],"s":"Work out `back.shape` and print it.","v":[1],"o":"(3, 4)\n","fr":0}]}
   }
  ],

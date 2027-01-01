@@ -11,14 +11,20 @@
       "title": "Many rows in, one row out",
       "sql": "SELECT COUNT(*) AS people,\n       SUM(salary) AS payroll,\n       AVG(salary) AS average,\n       MIN(salary) AS lowest,\n       MAX(salary) AS highest\nFROM employees;",
       "explain": {
-        "beginner": "Aggregate functions read every row that survived WHERE and return a single row. Seven employees become one line of totals.",
+        "beginner": "Seven rows go in, and one comes out. COUNT counts them, SUM adds up, AVG works out the average, MIN and MAX find the smallest and the largest.\n\nTogether they earn 584000, on average about 83429.",
         "interview": "Without GROUP BY, the whole filtered table is one group. You cannot mix aggregated and plain columns (`SELECT name, MAX(salary)`) in standard SQL; SQLite allows it with a quirky rule, Postgres errors."
       },
       "takeaway": "Aggregates collapse all rows into one summary row.",
       "interview": {
         "q": "Why is SELECT name, MAX(salary) FROM employees an error in most databases?",
         "a": "There is one output row but many names; the engine does not know which to show. Use ORDER BY salary DESC LIMIT 1, or a window function."
-      }
+      },
+      "more": [
+        {
+          "h": "You can't see individual people any more",
+          "t": "SELECT name, MAX(salary) is a trap: whose name is it? PostgreSQL refuses. SQLite gives you the one with the largest, MySQL (with an old setting) just anyone. If you want the person, sort and take the first one."
+        }
+      ]
     },
     {
       "title": "WHERE runs before the aggregate",
@@ -33,40 +39,58 @@
         }
       ],
       "explain": {
-        "beginner": "Add `WHERE dept_id = 1` and the aggregates only see Engineering. First the rows are filtered, then they are summed.",
+        "beginner": "First WHERE throws everybody out who isn't in department 1. Three are left. Only then is it counted and added up: 3 people, 310000.\n\nSo the calculation never sees the others.",
         "interview": "Aggregation happens after FROM and WHERE. That is why you cannot put an aggregate in WHERE; filtering on aggregated values needs HAVING (next chapters)."
       },
       "takeaway": "WHERE filters rows first; aggregates summarise what is left.",
       "interview": {
         "q": "Can you write WHERE SUM(x) > 10?",
         "a": "No. WHERE runs per row before aggregation, when SUM does not exist yet. Use HAVING for conditions on aggregates."
-      }
+      },
+      "more": [
+        {
+          "h": "The order to remember",
+          "t": "First filter, then calculate. That's why WHERE SUM(salary) > 1000 isn't allowed: there's no sum yet at that point. For that, there's HAVING, and it comes two chapters on."
+        }
+      ]
     },
     {
       "title": "DISTINCT inside an aggregate",
       "sql": "SELECT COUNT(salary) AS all_values,\n       COUNT(DISTINCT salary) AS unique_values,\n       SUM(salary) AS total,\n       SUM(DISTINCT salary) AS wrong_total\nFROM employees;",
       "explain": {
-        "beginner": "`COUNT(DISTINCT salary)` counts different salary values: Ben and Eli share 95000, so it is 6, not 7. `SUM(DISTINCT ...)` would add 95000 only once, usually a bug.",
+        "beginner": "There are 7 salaries, but only 6 different ones, because Ben and Eli both earn 95000. COUNT(DISTINCT ...) counts each one once.\n\nWith SUM(DISTINCT ...) Eli's money goes missing: 489000 instead of 584000. Two people with the same salary still have to be paid twice.",
         "interview": "COUNT(DISTINCT) needs a sort or hash of the values and is expensive on big data; approximate versions (HyperLogLog, e.g. APPROX_COUNT_DISTINCT) are used at scale."
       },
       "takeaway": "COUNT(DISTINCT col) counts unique values. Be careful with SUM(DISTINCT).",
       "interview": {
         "q": "How would you count unique visitors over billions of events quickly?",
         "a": "Use an approximate distinct count (HyperLogLog) such as APPROX_COUNT_DISTINCT; it uses tiny memory with about 1-2% error."
-      }
+      },
+      "more": [
+        {
+          "h": "If somebody uses SUM(DISTINCT)",
+          "t": "They've probably got a join that makes rows double, and they want to hide that. Then the sum's wrong as soon as two amounts happen to be the same. The chapter \"Why joins duplicate rows\" shows the proper repair."
+        }
+      ]
     },
     {
       "title": "Aggregates on an empty set",
       "sql": "SELECT COUNT(*) AS n,\n       SUM(salary) AS total,\n       COALESCE(SUM(salary), 0) AS total_or_0\nFROM employees\nWHERE salary > 200000;",
       "explain": {
-        "beginner": "No one earns over 200000. `COUNT` says 0, but `SUM` and `MAX` say NULL: there was nothing to add up.",
+        "beginner": "Nobody earns more than 200000. COUNT says 0, that's clear. But SUM says NULL, and not 0: nothing was there to be added up.\n\nWith COALESCE you turn it into a 0.",
         "interview": "COUNT of nothing is 0; SUM/AVG/MIN/MAX of nothing is NULL. Wrap with COALESCE(SUM(x), 0) when a report needs 0. With GROUP BY, an empty input gives no groups at all, not a row of zeros."
       },
       "takeaway": "On zero rows, COUNT is 0 but SUM, AVG, MIN, MAX are NULL.",
       "interview": {
         "q": "What does SELECT SUM(amount) FROM orders WHERE 1 = 0 return?",
         "a": "One row containing NULL. Use COALESCE(SUM(amount), 0) if you need 0."
-      }
+      },
+      "more": [
+        {
+          "h": "Why you should care",
+          "t": "Your program expects a number, gets nothing, and crashes: on the first day of the month, when there hasn't been a sale yet. So always put COALESCE around a SUM that somebody will see. And without GROUP BY, you always get exactly one row, even with no data."
+        }
+      ]
     }
   ]
 }

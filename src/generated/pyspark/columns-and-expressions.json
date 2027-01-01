@@ -42,7 +42,7 @@
    ],
    "code": "out = (df.withColumn(\"bonus\", F.col(\"pay\") * 0.1)\n         .withColumn(\"currency\", F.lit(\"INR\"))\n         .withColumn(\"upper\", F.upper(\"name\")))\nout.show()\n",
    "explain": {
-    "beginner": "You make new columns by writing formulas with column names.",
+    "beginner": "F.col(\"pay\") * 0.1 is a formula and not a number yet. withColumn puts a new column with it into the table. lit means: the same value for everybody. upper makes capitals.\n\nChen has no pay, so there's no bonus either: NULL.",
     "interview": "Chaining many withColumn calls grows the plan; withColumns({...}) or one select is cleaner for many columns."
    },
    "takeaway": "F.col, F.lit and functions build column expressions.",
@@ -50,6 +50,12 @@
     "q": "What does F.lit do?",
     "a": "Wraps a Python constant as a Column expression so it can be used alongside other columns."
    },
+   "more": [
+    {
+     "h": "Every table's new",
+     "t": "df itself is never changed. So save it: df = df.withColumn(...), or chain it. For many new columns, one select with all of them is better than 50 withColumn in a row, as the plan gets very long otherwise."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",3],"h":["name","pay","d"],"i":["0","1","2"],"c":[["Asha","30.0","2026-01-05"],["Ben","22.0","2026-02-11"],["Chen",null,"2026-02-20"]]},{"k":"table","n":"out","s":["?",6],"h":["name","pay","d","bonus","currency","upper"],"i":["0","1","2"],"c":[["Asha","30.0","2026-01-05","3.0","INR","ASHA"],["Ben","22.0","2026-02-11","2.2","INR","BEN"],["Chen",null,"2026-02-20",null,"INR","CHEN"]],"wc":[3,4,5]},{"k":"table","n":"out","s":["?",6],"h":["name","pay","d","bonus","currency","upper"],"i":["0","1","2"],"c":[["Asha","30.0","2026-01-05","3.0","INR","ASHA"],["Ben","22.0","2026-02-11","2.2","INR","BEN"],["Chen",null,"2026-02-20",null,"INR","CHEN"]]}],"ticks":[{"l":[1,2,3],"s":"Run `out = df.withColumn('bonus', F.col('pay') * 0.1).withColumn('cu…`.","v":[0],"fr":0},{"l":[1,2,3],"s":"Run `out = df.withColumn('bonus', F.col('pay') * 0.1).withColumn('cu…`.","v":[0,1],"f":[1,"withColumn bonus → withColumn currency → wit",1],"fr":0},{"l":[4],"s":"Run `out.show()`.","v":[2],"o":"+----+----+----------+-----+--------+-----+\n|name| pay|         d|bonus|currency|upper|\n+----+----+----------+-----+--------+-----+\n|Asha|  30|2026-01-05|  3.0|     INR| ASHA|\n| Ben|  22|2026-02-11|  2.2|     INR|  BEN|\n|Chen|NULL|2026-02-20| NULL|     INR| CHEN|\n+----+----+----------+-----+--------+-----+\n\n","fr":0}]}
   },
   {
@@ -84,7 +90,7 @@
    ],
    "code": "df.select(\"name\", \"pay\",\n    F.when(F.col(\"pay\") >= 25, \"high\")\n     .when(F.col(\"pay\").isNull(), \"unknown\")\n     .otherwise(\"low\").alias(\"band\"),\n    F.coalesce(\"pay\", F.lit(0)).alias(\"pay0\"),\n).show()\n",
    "explain": {
-    "beginner": "when and otherwise choose a value by condition. coalesce replaces a missing value.",
+    "beginner": "when is an if: from 25 it's \"high\". If it's empty: \"unknown\". Otherwise \"low\". coalesce takes the first thing that isn't empty: with Chen, the 0.\n\nThe same as CASE WHEN in SQL.",
     "interview": "Comparisons with NULL return NULL (not False), so put isNull checks first or use null-safe eqNullSafe."
    },
    "takeaway": "when/otherwise = CASE WHEN; coalesce handles nulls.",
@@ -92,6 +98,12 @@
     "q": "Why does F.col(\"x\") == None never match?",
     "a": "In SQL semantics NULL compared to anything is NULL, not true; use isNull() or eqNullSafe."
    },
+   "more": [
+    {
+     "h": "Without the question about NULL",
+     "t": "Chen would end up as \"low\", because NULL >= 25 is neither yes nor no, and so he falls through to otherwise. That's a mistake that nobody notices. If you leave out otherwise, the rest gets NULL."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",3],"h":["name","pay","d"],"i":["0","1","2"],"c":[["Asha","30.0","2026-01-05"],["Ben","22.0","2026-02-11"],["Chen",null,"2026-02-20"]]}],"ticks":[{"l":[1,2,3,4,5,6],"s":"Run `df.select('name', 'pay', F.when(F.col('pay') >= 25, 'high').whe…`.","v":[0],"fr":0},{"l":[1,2,3,4,5,6],"s":"Run `df.select('name', 'pay', F.when(F.col('pay') >= 25, 'high').whe…`.","v":[0],"fr":0},{"l":[6],"s":"","v":[0],"o":"+----+----+-------+----+\n|name| pay|   band|pay0|\n+----+----+-------+----+\n|Asha|  30|   high|  30|\n| Ben|  22|    low|  22|\n|Chen|NULL|unknown|   0|\n+----+----+-------+----+\n\n","fr":0}]}
   },
   {
@@ -130,7 +142,7 @@
    ],
    "code": "d = df.withColumn(\"d\", F.to_date(\"d\"))\nd.select(\"name\", F.month(\"d\").alias(\"m\"),\n         F.date_add(\"d\", 30).alias(\"plus30\"),\n         F.datediff(F.lit(\"2026-03-01\"), \"d\").alias(\"days\")).show()\n",
    "explain": {
-    "beginner": "Spark has many date helpers: month, adding days, and days between dates.",
+    "beginner": "First make a real date out of the text. Then: which month? What's the date 30 days later? And how many days until 1 March?\n\nFrom 5 January to 1 March it's 55 days.",
     "interview": "Built-in functions are optimised by Catalyst; a Python UDF doing the same is much slower."
    },
    "takeaway": "Prefer built-in functions over UDFs.",
@@ -138,6 +150,12 @@
     "q": "Why prefer pyspark.sql.functions over Python UDFs?",
     "a": "Built-ins run in the JVM, are optimised by Catalyst and avoid serialising rows to Python workers."
    },
+   "more": [
+    {
+     "h": "Use what's built in",
+     "t": "There are several hundred functions in F. They run directly where the data is, and are fast. A Python function of your own needs a detour, and you'll see that in part 3. With another way of writing dates: F.to_date(\"d\", \"dd/MM/yyyy\"). MM is months, mm is minutes!"
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",3],"h":["name","pay","d"],"i":["0","1","2"],"c":[["Asha","30.0","2026-01-05"],["Ben","22.0","2026-02-11"],["Chen",null,"2026-02-20"]]},{"k":"table","n":"d","s":["?",3],"h":["name","pay","d"],"i":["0","1","2"],"c":[["Asha","30.0","2026-01-05"],["Ben","22.0","2026-02-11"],["Chen",null,"2026-02-20"]]}],"ticks":[{"l":[1],"s":"Run `d = df.withColumn('d', F.to_date('d'))`.","v":[0,1],"f":[1,"withColumn d",1],"fr":0},{"l":[2,3,4],"s":"Run `d.select('name', F.month('d').alias('m'), F.date_add('d', 30).a…`.","v":[1],"fr":0},{"l":[2,3,4],"s":"Run `d.select('name', F.month('d').alias('m'), F.date_add('d', 30).a…`.","v":[1],"fr":0},{"l":[4],"s":"","v":[1],"o":"+----+---+----------+----+\n|name|  m|    plus30|days|\n+----+---+----------+----+\n|Asha|  1|2026-02-04|  55|\n| Ben|  2|2026-03-13|  18|\n|Chen|  2|2026-03-22|   9|\n+----+---+----------+----+\n\n","fr":0}]}
   }
  ],

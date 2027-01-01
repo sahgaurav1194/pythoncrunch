@@ -10,7 +10,7 @@
    "title": "Gap since the previous event",
    "sql": "SELECT user_id, ts, page,\n       ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap\nFROM events\nORDER BY user_id, ts;",
    "explain": {
-    "beginner": "For each click, compute how many minutes passed since that user's previous click. (ts is in minutes.)",
+    "beginner": "Somebody clicks through a shop. When does one visit end, and when does a new one begin? Look at the break: 5 minutes, 7 minutes, and then 68. They'd gone for lunch.\n\nLAG gives the time of the click before, and then you subtract.",
     "interview": "LAG over a per-user ordered window; the first event has NULL gap."
    },
    "takeaway": "LAG(ts) per user gives the gap since the last event.",
@@ -18,6 +18,12 @@
     "q": "What does LAG do?",
     "a": "Returns a value from a previous row in the window (by the ORDER BY), e.g. the previous event's timestamp for the same user."
    },
+   "more": [
+    {
+     "h": "Why 30 minutes?",
+     "t": "It's simply been agreed on, Google Analytics does it like that too. In a game it might be 5, while for reading long articles it's more. What matters is that everybody uses the same."
+    }
+   ],
    "frames": [
     {
      "label": "FROM events",
@@ -340,7 +346,7 @@
    "title": "Flag new sessions and number them",
    "sql": "WITH g AS (\n  SELECT *, ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap\n  FROM events),\nf AS (\n  SELECT *, CASE WHEN gap IS NULL OR gap > 30 THEN 1 ELSE 0 END AS new_s\n  FROM g)\nSELECT user_id, ts, page,\n       SUM(new_s) OVER (PARTITION BY user_id ORDER BY ts) AS session_no\nFROM f ORDER BY user_id, ts;",
    "explain": {
-    "beginner": "Mark a 1 whenever a session starts, then a running total of those marks numbers the sessions.",
+    "beginner": "If the break's longer than 30, or there's none before, write a 1: here something new begins. Otherwise 0. And then add up as you go along.\n\n1, 1, 1, then 2, 2. So each click knows which visit it belongs to.",
     "interview": "Running SUM of a start flag is the standard \"gaps and islands\" trick."
    },
    "takeaway": "Running sum of a new-session flag = session number.",
@@ -348,6 +354,12 @@
     "q": "How do you sessionize clickstream data in SQL?",
     "a": "Compute the gap with LAG, flag gaps over the timeout as new sessions, and take a running SUM of the flags per user as the session id."
    },
+   "more": [
+    {
+     "h": "This trick's worth a lot",
+     "t": "Put a flag where something new begins, and add up the flags. That solves streaks, breaks in production, and changes of price. If you remember just one thing from this part, then this."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -470,7 +482,7 @@
    "title": "Session metrics",
    "sql": "WITH g AS (\n  SELECT *, ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap\n  FROM events),\ns AS (\n  SELECT *, SUM(CASE WHEN gap IS NULL OR gap > 30 THEN 1 ELSE 0 END)\n         OVER (PARTITION BY user_id ORDER BY ts) AS session_no\n  FROM g)\nSELECT user_id, session_no, COUNT(*) AS events,\n       MAX(ts) - MIN(ts) AS minutes\nFROM s GROUP BY user_id, session_no;",
    "explain": {
-    "beginner": "Once each event has a session number, group by it to get events and duration per session.",
+    "beginner": "Now one box per visit: how many clicks, and how many minutes from the first to the last? User 1: 3 clicks in 12 minutes, then 2 in 15.\n\nUser 2 has two visits with one click each, so 0 minutes.",
     "interview": "Sessions feed engagement metrics (sessions per user, length, bounce rate). In streaming systems, session windows do this continuously."
    },
    "takeaway": "Group by (user, session) for session metrics.",
@@ -478,6 +490,12 @@
     "q": "What is a session window in stream processing?",
     "a": "A window per key that closes after a period of inactivity, so its length varies with user activity, unlike fixed tumbling windows."
    },
+   "more": [
+    {
+     "h": "0 minutes isn't right, is it?",
+     "t": "We don't know how long somebody read the last page, as no further click came. So every visit's really longer. Tell people that when you show them the average. Visits with just one click are often left out, or counted as \"bounced\"."
+    }
+   ],
    "frames": [
     {
      "label": null,

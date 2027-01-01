@@ -17,14 +17,20 @@
    ],
    "code": "w = Window.partitionBy(\"dept\").orderBy(F.desc(\"pay\"))\n(df.withColumn(\"rn\", F.row_number().over(w))\n   .withColumn(\"rk\", F.rank().over(w))\n   .withColumn(\"dr\", F.dense_rank().over(w))\n   .orderBy(\"dept\", \"rn\").show())\n",
    "explain": {
-    "beginner": "A window looks at rows in the same group, like ranking people within their department.",
+    "beginner": "Rank within each department by pay. Asha and Chen both have 30. row_number: 2 and 3. rank: both 2, and Dia gets 4. dense_rank: both 2, and Dia gets 3.\n\nFirst you describe the window, w. Then you use it with .over(w).",
     "interview": "Same semantics as SQL window functions; top-N per group = row_number then filter."
    },
    "takeaway": "partitionBy + orderBy + rank functions.",
    "interview": {
     "q": "Get the top earner per department in PySpark.",
     "a": "w = Window.partitionBy(\"dept\").orderBy(desc(\"pay\")); df.withColumn(\"rn\", row_number().over(w)).filter(\"rn = 1\")."
-   }
+   },
+   "more": [
+    {
+     "h": "The best-paid per department",
+     "t": "Number them with row_number, and then filter rn == 1. It's the same pattern as in SQL. For a draw, sort by a second column too, or else the result changes from run to run. With several computers, that really happens."
+    }
+   ]
   },
   {
    "title": "lag and running totals",
@@ -36,14 +42,20 @@
    ],
    "code": "s = spark.createDataFrame([(\"a\", 1, 5), (\"a\", 2, 7), (\"a\", 3, 4),\n                           (\"b\", 1, 10), (\"b\", 2, 2)],\n                          \"user STRING, day INT, amt INT\")\nw = Window.partitionBy(\"user\").orderBy(\"day\")\nrun = w.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n(s.withColumn(\"prev\", F.lag(\"amt\").over(w))\n  .withColumn(\"running\", F.sum(\"amt\").over(run))\n  .orderBy(\"user\", \"day\").show())\n",
    "explain": {
-    "beginner": "lag looks at the previous row; a running sum adds everything so far in the group.",
+    "beginner": "lag fetches the value from the day before, for each user separately. And run is a window from the very beginning up to the current row: that's how the running total comes about: 5, 12, 16.\n\nWith b it starts again.",
     "interview": "Specify the frame explicitly (rowsBetween) to avoid RANGE frame surprises with ties."
    },
    "takeaway": "lag and frame-based sums make sequence features.",
    "interview": {
     "q": "What does rowsBetween(Window.unboundedPreceding, Window.currentRow) mean?",
     "a": "The window frame runs from the first row of the partition to the current row, giving running aggregates."
-   }
+   },
+   "more": [
+    {
+     "h": "Write the frame down",
+     "t": "If you leave out rowsBetween, Spark takes \"range\", and then equal days are added together at once. It's the same trap as in SQL. And one window for several columns only costs one sort, so use the same w where you can."
+    }
+   ]
   },
   {
    "title": "Window without partition",
@@ -55,14 +67,20 @@
    ],
    "code": "w = Window.orderBy(\"pay\")\ndf.withColumn(\"pct\", F.round(F.percent_rank().over(w), 2)).show()\n",
    "explain": {
-    "beginner": "A window with no grouping puts every row in one place, which is slow on big data.",
+    "beginner": "Here there's no partitionBy. So everybody's compared with everybody. For that, all the rows have to go to one single computer.\n\nWith six rows that's fine. With six billion, that one computer breaks down.",
     "interview": "Spark warns \"No Partition Defined for Window operation\": all data moves to a single task, a common performance bug."
    },
    "takeaway": "Windows without partitionBy funnel data into one task.",
    "interview": {
     "q": "Why is a window with no partitionBy dangerous at scale?",
     "a": "All rows are shuffled to a single partition processed by one task, which is slow and can run out of memory."
-   }
+   },
+   "more": [
+    {
+     "h": "Take the warning seriously",
+     "t": "Spark writes \"No Partition Defined for Window operation!\" If you need a number for every row, take monotonically_increasing_id (with gaps). For shares of the total: work out the total separately, and attach it. percent_rank is rarely needed exactly."
+    }
+   ]
   }
  ]
 }

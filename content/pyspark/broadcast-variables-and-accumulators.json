@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "A broadcast is a small read-only table, like tax rates, that every worker needs. Spark sends it to each worker once instead of with every piece of work.",
+    "beginner": "A small table with taxes that every worker needs. broadcast sends it to each of them once. In the function you get at it with .value.\n\nWithout that, it'd be sent along with every single task.",
     "interview": "Without broadcast, a captured variable is serialized into every task closure. sc.broadcast ships it once per executor with a torrent-like protocol and caches it. Keep it small (MBs) and call unpersist() or destroy() when done."
    },
    "takeaway": "Broadcast big read-only lookups so each executor receives them once, not once per task.",
    "interview": {
     "q": "Why use a broadcast variable instead of a normal Python variable in a closure?",
     "a": "A closure variable is serialized with every task; a broadcast is sent once per executor and reused, which saves network and memory."
-   }
+   },
+   "more": [
+    {
+     "h": "Small and read-only",
+     "t": "For a dictionary with three entries it doesn't matter. With 50 MB and 1,000 tasks, it's the difference between 50 GB and a few hundred MB. Nobody may change it. With DataFrames you take the broadcast join instead, it's the same idea."
+    }
+   ]
   },
   {
    "title": "Count bad records with an accumulator",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "An accumulator is a counter every worker can add to but nobody can read except the driver. It is handy for counting skipped or broken rows.",
+    "beginner": "Some values can't be read. Each worker calls out \"one more!\" when it finds a broken one. The boss counts: 2. The good ones make 20.\n\nThe workers can only add to it, and can't read the number.",
     "interview": "Accumulators are write-only on executors and readable on the driver. Spark merges partial values from each task. Custom AccumulatorParam types can collect sets or stats."
    },
    "takeaway": "Accumulators let tasks count things (bad rows, misses) that only the driver reads.",
    "interview": {
     "q": "What is an accumulator in Spark?",
     "a": "A shared variable tasks can only add to and the driver can read, used for counters like malformed records."
-   }
+   },
+   "more": [
+    {
+     "h": "Only right after an action",
+     "t": "Before sum(), it would still be 0, as nothing's run yet. That's why bad.value comes last. It's good for a quick look at how clean the data is. For real checks, rather make a column with the reason, and count it."
+    }
+   ]
   },
   {
    "title": "The recompute trap",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Spark reruns transformations for each action unless the data is cached. A counter inside a map then counts the same rows again.",
+    "beginner": "10 rows, but the counter says 20. Because count was asked twice, and the map was done again each time.\n\nSo the counter counts calls and not rows.",
     "interview": "Spark only guarantees exactly-once updates for accumulators used inside actions (foreach). Inside transformations, retries, speculative tasks and recomputation can double count. Cache, or treat the value as approximate."
    },
    "takeaway": "Accumulators in transformations can double count on retries or recompute; only actions give exact counts.",
    "interview": {
     "q": "Can you trust an accumulator updated inside map()?",
     "a": "Not exactly: recomputation, task retries and speculation can apply updates twice. Only updates inside actions are applied once per task."
-   }
+   },
+   "more": [
+    {
+     "h": "And it gets worse",
+     "t": "If a worker fails and its piece is repeated, it's counted twice as well. Spark only promises exact numbers inside actions such as foreach, and not inside map. So never use it for money. That's the trick question on this topic."
+    }
+   ]
   }
  ],
  "setup": "from pyspark.sql import SparkSession\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nsc = spark.sparkContext\n"

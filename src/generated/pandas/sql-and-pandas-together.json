@@ -43,7 +43,7 @@
     }
    ],
    "explain": {
-    "beginner": "The database is good at going through millions of rows. Let it do the filtering and adding up, and fetch only the answer.",
+    "beginner": "You could fetch the whole table and add up in pandas. Or you let the database add up, and fetch three rows. With four rows it doesn't matter. With 40 million it does.\n\nSo: the heavy work over there, and the fine work here.",
     "interview": "Push filters, joins and aggregates down to the database; use pandas for reshaping, statistics and plots. For a big result, `chunksize=50_000` returns pieces."
    },
    "takeaway": "Filter and aggregate in SQL, then load the small result in pandas.",
@@ -51,6 +51,12 @@
     "q": "Your script loads a 50-million-row table and then filters it. How do you fix that?",
     "a": "Move the filter and aggregation into the query, select only the columns you need, and stream with chunksize if the result is still large."
    },
+   "more": [
+    {
+     "h": "How do I divide it up?",
+     "t": "In SQL: filter, join, add up. In pandas: whatever's fiddly, charts, statistics, models. Never SELECT * without a WHERE on a large table, that can bring down the database for everybody. For trying things out, add LIMIT 1000."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"everything","s":[4,3],"h":["id","city","amount"],"i":["0","1","2","3"],"c":[["1","Pune","250"],["2","Goa","90"],["3","Pune","400"],["4","Agra","60"]]},{"k":"table","n":"result","s":[3,2],"h":["city","total"],"i":["0","1","2"],"c":[["Pune","650"],["Goa","90"],["Agra","60"]]}],"ticks":[{"l":[1],"s":"Run `everything = pd.read_sql('SELECT * FROM sales', con)`.","v":[0],"f":[0,"read_sql",1],"fr":0},{"l":[2],"s":"Work out `len(everything)` and print it.","v":[0],"o":"4 rows loaded, then filtered in memory\n","fr":0},{"l":[3,4],"s":"`sql` is `'SELECT city, SUM(amount) AS tota…`.","v":[0],"fr":0},{"l":[5],"s":"Work out `pd.read_sql(sql, con)` and print it.","v":[1],"f":[0,"read_sql",1],"o":"   city  total\n0  Pune    650\n1   Goa     90\n2  Agra     60\n","fr":0}]}
   },
   {
@@ -109,7 +115,7 @@
     }
    ],
    "explain": {
-    "beginner": "Never build SQL with an f-string. Put a `?` and give the value separately, and no text can break out and become a command.",
+    "beginner": "There's a question mark in the SQL, and the town is passed separately. So the database knows: this is a value, and no command.\n\nThe nasty text then is only a town that nobody lives in. 0 rows, nothing's happened.",
     "interview": "The placeholder depends on the driver: `?` for sqlite3, `%s` for psycopg, `:name` with SQLAlchemy's `text()`. Table names can't be parameters: check them against a fixed list."
    },
    "takeaway": "Use params= in read_sql; never put values in the query with an f-string.",
@@ -117,6 +123,12 @@
     "q": "Why is f\"... WHERE city = '{city}'\" dangerous even in a notebook?",
     "a": "Any quote in the value breaks the query, and a hostile value can change it. Parameters avoid both, and the habit carries over to production code."
    },
+   "more": [
+    {
+     "h": "With an f-string it would've returned all of them",
+     "t": "f\"... WHERE city = '{x}'\" is an open door, even in a small script. By the way, the sign's different each time: ? for SQLite, %s for PostgreSQL, :name with SQLAlchemy's text(). And (\"Pune\",) needs the comma."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["sql","SELECT * FROM sales WHE…"]]},{"k":"table","n":"result","s":[2,3],"h":["id","city","amount"],"i":["0","1"],"c":[["1","Pune","250"],["3","Pune","400"]]},{"k":"vals","c":[["sql","SELECT * FROM sales WHE…"],["nasty","x' OR '1'='1"]],"w":[1]},{"k":"vals","c":[["sql","SELECT * FROM sales WHE…"],["nasty","x' OR '1'='1"]]}],"ticks":[{"l":[1],"s":"`sql` is `'SELECT * FROM sales WHERE city =…`.","v":[0],"fr":0},{"l":[2],"s":"Work out `pd.read_sql(sql, con, params=('Pune',))` and print it.","v":[1,0],"f":[0,"read_sql",1],"o":"   id  city  amount\n0   1  Pune     250\n1   3  Pune     400\n","fr":0},{"l":[3],"s":"`nasty` is `\"x' OR '1'='1\"`.","v":[1,2],"fr":1},{"l":[4],"s":"Work out `len(pd.read_sql(sql, con, params=(nasty,)))` and print it.","v":[1,3],"o":"0\n","fr":1}]}
   },
   {
@@ -151,7 +163,7 @@
     }
    ],
    "explain": {
-    "beginner": "`to_sql` makes a table from a DataFrame. \"replace\" starts afresh, \"append\" adds to what's there, and adds it again if you run the script again.",
+    "beginner": "Write the totals back as a new table. replace: throw away the old one and write it anew. append: add on at the back. Run it twice, and everything's in there twice: 6 instead of 3.\n\nAnd that's just what happens when a job at night is started again.",
     "interview": "\"replace\" drops the table, together with its types, indexes and rights. For real tables, load into a staging table and then upsert in one transaction. `method=\"multi\"` or the database's bulk load is faster."
    },
    "takeaway": "if_exists=\"replace\" drops the table, \"append\" may duplicate rows: use a staging table.",
@@ -159,6 +171,12 @@
     "q": "How do you make a pandas-to-database job safe to run twice?",
     "a": "Load into a staging table, then upsert into the target by key, or delete and insert the same date range, all in one transaction."
    },
+   "more": [
+    {
+     "h": "replace is dangerous too",
+     "t": "It deletes the whole table, with all its indexes and rights. Better: load into a helper table, and then insert or update from there in one transaction. For large amounts: chunksize=5000, method=\"multi\". And index=False, or else there's an odd extra column."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"summary","s":[4,2],"h":["city","amount"],"i":["0","1","2","3"],"c":[["Pune","250"],["Goa","90"],["Pune","400"],["Agra","60"]]},{"k":"table","n":"summary","s":[4,2],"h":["city","amount"],"i":["0","1","2","3"],"c":[["Pune","250"],["Goa","90"],["Pune","400"],["Agra","60"]],"g":[0,1,0,2]},{"k":"table","n":"summary","s":[3,2],"h":["city","amount"],"i":["0","1","2"],"c":[["Agra","60"],["Goa","90"],["Pune","650"]]},{"k":"table","n":"result","s":[3,2],"h":["city","amount"],"i":["0","1","2"],"c":[["Agra","60"],["Goa","90"],["Pune","650"]]}],"ticks":[{"l":[1],"s":"Run `summary = pd.read_sql('SELECT city, amount FROM sales', con)`.","v":[0],"f":[0,"read_sql",1],"fr":0},{"l":[2],"s":"Run `summary = summary.groupby('city', as_index=False)['amount'].sum…`.","v":[1,2],"f":[1,"groupby city → ['amount'] → sum",1],"fr":0},{"l":[3],"s":"Run `summary.to_sql('city_totals', con, index=False, if_exists='repl…`.","v":[2],"fr":0},{"l":[4],"s":"Work out `pd.read_sql('SELECT * FROM city_totals', con)` and print it.","v":[3],"f":[0,"read_sql",1],"o":"   city  amount\n0  Agra      60\n1   Goa      90\n2  Pune     650\n","fr":0},{"l":[5],"s":"Run `summary.to_sql('city_totals', con, index=False, if_exists='appe…`.","v":[2],"fr":0},{"l":[6],"s":"Print the result.","v":[2],"o":"6\n","fr":0}]}
   }
  ],

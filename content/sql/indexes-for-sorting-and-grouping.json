@@ -10,14 +10,20 @@
    "title": "Without help: sort everything first",
    "sql": "EXPLAIN QUERY PLAN\nSELECT id, day FROM orders\nWHERE shop = 1\nORDER BY day DESC\nLIMIT 2;",
    "explain": {
-    "beginner": "To find the two latest orders, the database collects all orders of the shop, sorts them, and throws all but two away. TEMP B-TREE in the plan is that sort.",
+    "beginner": "The two newest orders of shop 1. Without help: fetch all the orders, sort them, and throw away all but two. The TEMP B-TREE in the plan is that sorting.\n\nWith a million orders, that's a lot of work for two rows.",
     "interview": "A sort must see its whole input before it can return the first row. With LIMIT 2 on a million rows, almost all the work is for nothing. If it doesn't fit in memory, it spills to disk."
    },
    "takeaway": "\"USE TEMP B-TREE FOR ORDER BY\" (or \"Sort\") means the rows are sorted at query time.",
    "interview": {
     "q": "Why can ORDER BY … LIMIT 10 be slow on a big table?",
     "a": "Without a matching index the engine reads and sorts all candidate rows before it returns ten. An index in the right order lets it stop after ten."
-   }
+   },
+   "more": [
+    {
+     "h": "LIMIT doesn't help here",
+     "t": "You'd think two rows would be quick. But to know which ones are the newest, you have to have seen them all. So \"ORDER BY with LIMIT is slow\" nearly always means that an index is missing."
+    }
+   ]
   },
   {
    "title": "With the right index: just read and stop",
@@ -26,14 +32,20 @@
     "orders"
    ],
    "explain": {
-    "beginner": "The sort is gone. Inside shop 1 the days are already in order, so the database goes to the end, reads two entries backwards and stops.",
+    "beginner": "The index is sorted by shop, and in there by day. So: go to shop 1, to the end, and read two entries backwards. Finished.\n\nThe line with the sorting has disappeared from the plan.",
     "interview": "Filter column first, sort column second. The time no longer depends on how many orders the shop has. Mixed directions, such as `ORDER BY a ASC, b DESC`, need the same mix in the index."
    },
    "takeaway": "Index (filter, sort column): the rows come out in order and LIMIT can stop early.",
    "interview": {
     "q": "Which index suits WHERE shop = ? ORDER BY day DESC LIMIT 10?",
     "a": "(shop, day). A B-tree can be read backwards, so DESC needs no extra index. The engine reads ten entries and stops."
-   }
+   },
+   "more": [
+    {
+     "h": "It always takes the same time",
+     "t": "Whether there are a thousand orders or a hundred million. It only reads two. That's the best gift an index can make you, and nearly every list in an app works like that: newest messages, latest orders. Pattern: (the one with =, the one you sort by)."
+    }
+   ]
   },
   {
    "title": "GROUP BY profits too",
@@ -42,14 +54,20 @@
     "orders"
    ],
    "explain": {
-    "beginner": "In the index, all entries of one shop are next to each other. The database adds them up as it walks, and starts a new sum when the shop changes. No sorting, no temporary table.",
+    "beginner": "In the index, all entries of one shop are next to each other. So you walk along, add up, and when the shop changes, the sum is finished and the next begins.\n\nNo sorting, no helper table, and the amounts are in there too.",
     "interview": "That's a sort/group aggregate: little memory, and results flow out one by one. The alternative is a hash aggregate, which keeps one bucket per group in memory and needs no order."
    },
    "takeaway": "An index on the grouping column lets GROUP BY work in one pass without a sort.",
    "interview": {
     "q": "Hash aggregate vs sort (group) aggregate?",
     "a": "Hash builds a table of groups in memory, for any input order. Sort aggregate needs input ordered by the key, for example from an index, uses little memory and can return groups as it goes."
-   }
+   },
+   "more": [
+    {
+     "h": "SCAN isn't always bad",
+     "t": "Here everything has to be read, because we want all the shops. But it reads the small index, and not the wide table. So don't just look for the word SCAN, ask: does it read more than it needs to?"
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE orders (id INTEGER PRIMARY KEY, shop INTEGER, day TEXT, amount INTEGER);\nINSERT INTO orders VALUES (1,1,'2026-11-03',90),(2,2,'2026-11-01',40),(3,1,'2026-11-01',75),(4,1,'2026-11-09',60),(5,2,'2026-11-05',20);\n"

@@ -16,7 +16,7 @@
     }
    ],
    "explain": {
-    "beginner": "If somebody says \"I threw ten heads in a row\", they've probably thrown a coin very often. In the same way, a hash that starts with many zeros suggests that many different items went by.",
+    "beginner": "If somebody tells you: \"I've had ten heads in a row\", they've thrown the coin for a long time. Here the hash is the coin. How many zeros are at the front? If there are 12 in a row somewhere, about 4,000 different things have been there.\n\nSo you only have to remember one single number: the record.",
     "interview": "A good hash looks like random bits, so k leading zeros come about once in 2ᵏ items. Duplicates give the same hash and can't change the maximum: it counts distinct items."
    },
    "takeaway": "The more distinct items, the longer the longest run of leading zeros in their hashes.",
@@ -219,7 +219,13 @@
       ]
      }
     ]
-   }
+   },
+   "more": [
+    {
+     "h": "Doubles don't count",
+     "t": "The same visitor always has the same hash, so never a new record. That's exactly what we want: counting DIFFERENT ones. With a set, you'd have to remember everybody. But one record's very unreliable, as you can see: 1,000 and 12. So the next step."
+    }
+   ]
   },
   {
    "title": "Many buckets smooth out the luck",
@@ -232,7 +238,7 @@
    ],
    "setup": "from hashlib import sha256\ndef h(item):\n    return int(sha256(str(item).encode()).hexdigest()[:16], 16)\ndef zeros(x):\n    return 64 - x.bit_length()\nfor n in (10, 1000, 100_000):\n    most = max(zeros(h(i)) for i in range(n))\n    print(n, \"items, most leading zeros:\", most)\n",
    "explain": {
-    "beginner": "One lucky hash would ruin a single guess. So the items are spread over 1,024 buckets, each keeps its own record, and we average.",
+    "beginner": "One lucky throw would spoil everything. So 1,024 boxes, each with its own record. The first bits of the hash say which box. Then take the average, in a special way.\n\n48,100 estimated, and it was really 50,000. So 4 percent off, with 1,024 tiny numbers.",
     "interview": "The error is about 1.04/√m: 3% for 1,024 buckets, 0.8% for 16,384. It takes the harmonic mean, which a few extreme buckets can't pull up. Small counts need a correction."
    },
    "takeaway": "HyperLogLog's error is about 1.04/√buckets, whatever the number of items.",
@@ -444,7 +450,13 @@
       ]
      }
     ]
-   }
+   },
+   "more": [
+    {
+     "h": "More boxes, more accurate",
+     "t": "The usual error is about 1.04 / √m: with 1,024 boxes 3 percent, with 16,384 boxes 0.8 percent. That's what Redis does, in 12 KB, for billions of visitors. a is only a correction, nobody has to know that by heart."
+    }
+   ]
   },
   {
    "title": "Two days can be added",
@@ -457,7 +469,7 @@
    ],
    "setup": "from hashlib import sha256\ndef h(item):\n    return int(sha256(str(item).encode()).hexdigest()[:16], 16)\ndef zeros(x):\n    return 64 - x.bit_length()\nfor n in (10, 1000, 100_000):\n    most = max(zeros(h(i)) for i in range(n))\n    print(n, \"items, most leading zeros:\", most)\ndef hll(items, p=10):\n    m = 2 ** p\n    best = [0] * m\n    for it in items:\n        x = h(it)\n        bucket, rest = x >> (64 - p), x & (2 ** (64 - p) - 1)\n        rank = (64 - p) - rest.bit_length() + 1\n        best[bucket] = max(best[bucket], rank)\n    a = 0.7213 / (1 + 1.079 / m)\n    return best, a * m * m / sum(2.0 ** -b for b in best)\nbest, guess = hll(range(50_000))\nprint(len(best), \"buckets, estimate\", round(guess, -2))\n",
    "explain": {
-    "beginner": "30,000 visitors on Monday and 30,000 on Tuesday aren't 60,000 different people. Adding the numbers would be wrong, merging the sketches is right.",
+    "beginner": "Monday 30,000, Tuesday 30,000. Together? Not 60,000, since 10,000 came on both days. But you can lay the records on top of each other: take the larger one in each box. That's exactly as if you'd counted everything at once.\n\nTrue.",
     "interview": "That's why `APPROX_COUNT_DISTINCT` works so well in parallel, and why warehouses store sketches per day and merge them for the month. Redis offers PFADD, PFCOUNT and PFMERGE."
    },
    "takeaway": "Merge sketches by taking the maximum per bucket; never add up daily unique counts.",
@@ -603,7 +615,13 @@
       ]
      }
     ]
-   }
+   },
+   "more": [
+    {
+     "h": "That's why it's so popular",
+     "t": "Keep a small one for each day, and you can answer any week or month, without going over the raw data again. In SQL it's called APPROX_COUNT_DISTINCT. What can't be done is the other direction: how many came on both days can only be estimated roughly."
+    }
+   ]
   }
  ]
 }

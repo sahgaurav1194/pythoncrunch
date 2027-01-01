@@ -10,7 +10,7 @@
    "title": "One-to-many fans out",
    "sql": "SELECT c.name, o.id, o.amount\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nORDER BY c.id, o.id;",
    "explain": {
-    "beginner": "Ana has three orders, so joining customers to orders gives Ana three rows. That is correct, but her customer row is now repeated.",
+    "beginner": "Ana has three orders. So there are three rows after the join, and she's in each of them. That's right, as we've asked for orders.\n\nBut if you now counted customers, you'd count Ana three times.",
     "interview": "Joining on a non-unique key multiplies rows: each left row appears once per match. Always know the cardinality (1:1, 1:n, n:m) of every join you write."
    },
    "takeaway": "A one-to-many join repeats the \"one\" side once per match.",
@@ -18,6 +18,12 @@
     "q": "What is join fan-out?",
     "a": "When a key matches several rows on the other side, each row is repeated once per match, multiplying row counts."
    },
+   "more": [
+    {
+     "h": "The question to ask with every table",
+     "t": "What does one row stand for? In customers, a customer. After the join, an order. If you know that, you know what you may count and add up. In data teams it's called the grain."
+    }
+   ],
    "frames": [
     {
      "label": "FROM customers",
@@ -582,7 +588,7 @@
    "title": "Two fan-outs inflate totals",
    "sql": "SELECT c.name,\n       COUNT(*) AS joined_rows,\n       SUM(o.amount) AS order_total\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nJOIN payments p ON p.customer_id = c.id\nGROUP BY c.name;",
    "explain": {
-    "beginner": "Add a `payments` table and join both to customers. Ana has 3 orders and 2 payments, so she gets 3 × 2 = 6 rows, and her order total is counted twice.",
+    "beginner": "Ana has 3 orders and 2 payments. Each order's paired with each payment: 3 times 2 makes 6 rows. So every order's in there twice, and the total's 820 instead of 410.\n\nThe database has done nothing wrong. Orders and payments have nothing to do with each other here, except for the customer.",
     "interview": "Joining a parent to two independent child tables creates a mini cross product per parent (the 'chasm trap'). SUM over that result double-counts. This bug is common and silent."
    },
    "takeaway": "Joining two child tables at once multiplies them. Sums come out too big.",
@@ -590,6 +596,12 @@
     "q": "Your revenue number is exactly double what finance expects. What do you check?",
     "a": "Look for a join fan-out: a join on a non-unique key or two one-to-many joins in one query. Compare COUNT(*) before and after each join."
    },
+   "more": [
+    {
+     "h": "How do you notice?",
+     "t": "The totals are too high, and exactly twice or three times as much. Please don't \"repair\" it with DISTINCT. Have a look at the rows without GROUP BY, for a single customer. Then you can see it at once."
+    }
+   ],
    "frames": [
     {
      "label": "FROM customers",
@@ -1148,7 +1160,7 @@
    "title": "Fix: aggregate before you join",
    "sql": "WITH o AS (SELECT customer_id, SUM(amount) AS ordered\n           FROM orders GROUP BY customer_id),\n     p AS (SELECT customer_id, SUM(paid) AS paid\n           FROM payments GROUP BY customer_id)\nSELECT c.name, o.ordered, p.paid\nFROM customers c\nJOIN o ON o.customer_id = c.id\nLEFT JOIN p ON p.customer_id = c.id\nORDER BY c.id;",
    "explain": {
-    "beginner": "Sum each child table on its own (one row per customer), then join those small results. Now each customer is one row and the totals are right.",
+    "beginner": "First add up, then join. In o there's one row per customer with the orders. In p there's one row per customer with the payments. Then put the two next to each other: one to one, and nothing's doubled.\n\nAna: 410 ordered, 370 paid. That's right.",
     "interview": "Pre-aggregate in subqueries or CTEs so every join is 1:1. Alternatively use correlated subqueries per metric. DISTINCT is not a fix: it hides duplicates and also merges genuinely equal values."
    },
    "takeaway": "Aggregate each child table first, then join the 1-row-per-key results.",
@@ -1156,6 +1168,12 @@
     "q": "How do you fix a double-counted SUM caused by joins?",
     "a": "Aggregate each one-to-many table separately to one row per key (CTEs or subqueries), then join. Do not paper over it with DISTINCT."
    },
+   "more": [
+    {
+     "h": "The rule",
+     "t": "If two tables can each have several rows per customer, squeeze each of them down to one row beforehand. You'll need this in nearly every report. And LEFT JOIN for the payments, because Mei hasn't paid anything yet."
+    }
+   ],
    "frames": [
     {
      "label": null,

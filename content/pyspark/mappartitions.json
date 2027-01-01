@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Here connect() stands for something slow, like logging into a database. Calling it for every row wastes most of the time on setup.",
+    "beginner": "connect stands for something slow, such as signing in to a database. Here it's called for each row: 6 times for 6 rows.\n\nWith a million rows, that's a million times signing in.",
     "interview": "map() calls your function per element, so anything created inside it is created per element. For connections, models or clients, that cost dominates."
    },
    "takeaway": "Expensive setup inside map() runs once per row.",
    "interview": {
     "q": "Why is opening a database connection inside map() a problem?",
     "a": "map runs per record, so you open one connection per row, which is slow and can overload the database."
-   }
+   },
+   "more": [
+    {
+     "h": "That's a real mistake",
+     "t": "One that's been seen in many companies: the database collapses, because suddenly thousands want to sign in. Loading a model per row is the same thing. As soon as something in a map needs \"opening\" or \"loading\", have a look at the next step."
+    }
+   ]
   },
   {
    "title": "Setup per partition",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "mapPartitions hands your function a whole chunk of rows. You open the connection once, use it for every row in the chunk, then move on.",
+    "beginner": "mapPartitions hands your function a whole piece. Sign in once, then go through all the rows, and give back each with yield. 2 pieces, so 2 times.\n\nThe same result, a third of the signing in.",
     "interview": "mapPartitions receives an iterator per partition. Yield results lazily instead of building a list, so memory stays flat for large partitions. For writes, foreachPartition is the matching action."
    },
    "takeaway": "mapPartitions runs setup once per partition; yield rows from a generator to keep memory flat.",
    "interview": {
     "q": "What is the difference between map and mapPartitions?",
     "a": "map calls a function per record; mapPartitions calls it once per partition with an iterator, so setup cost is paid per partition."
-   }
+   },
+   "more": [
+    {
+     "h": "yield, not a list",
+     "t": "With yield, one row after another flows through. With return [...] the whole piece would be in memory. And close the connection at the end: try/finally. In DataFrames you take mapInPandas for it. It's asked a lot: \"map or mapPartitions?\""
+    }
+   ]
   },
   {
    "title": "Know which partition you are in",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each chunk only sees its own rows. The index tells you which chunk you are in, which helps when you debug uneven data.",
+    "beginner": "With the index you know which piece you're in. Each one only sees its own rows: both have IN and US in them.\n\nSo \"all the Indians\" aren't together.",
     "interview": "mapPartitionsWithIndex adds the partition id, useful for debugging skew or writing per-partition files. On DataFrames, mapInPandas gives the same per-partition pattern with pandas batches."
    },
    "takeaway": "mapPartitionsWithIndex shows which partition holds which rows, handy for debugging skew.",
    "interview": {
     "q": "How would you load an ML model once per executor task in PySpark?",
     "a": "Load it inside mapPartitions (or mapInPandas) before looping over the iterator, and broadcast the weights if they are large."
-   }
+   },
+   "more": [
+    {
+     "h": "Good for looking",
+     "t": "With it you can find out which piece is too large, or where the broken rows are. And it shows once more: whatever you work out in a piece is only true for that piece. If you want everything for India, you need a shuffle first."
+    }
+   ]
   }
  ],
  "setup": "from pyspark.sql import SparkSession\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nsc = spark.sparkContext\ndef connect():\n    calls.add(1)\n    return {\"IN\": \"India\", \"US\": \"USA\"}\nrdd = sc.parallelize([\"IN\", \"US\", \"IN\", \"US\", \"IN\", \"US\"], 2)\n"

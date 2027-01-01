@@ -54,14 +54,20 @@
     }
    ],
    "explain": {
-    "beginner": "The driver is the boss that plans the work. Executors are the workers that do it. Here, everything runs on one machine with two worker threads.",
+    "beginner": "There's a boss and there are workers. The boss is your program (driver): it makes the plan. The workers (executors) have the data and do the job. Here two threads on one computer play the workers.\n\n4 is the number of pieces there are after sorting data round.",
     "interview": "On a cluster the driver runs your code and the DAG scheduler; executors are JVMs on worker nodes with cores (task slots) and memory. The cluster manager (YARN, Kubernetes, standalone) allocates them."
    },
    "takeaway": "The driver plans; executors run tasks, one task per partition per stage.",
    "interview": {
     "q": "What do the driver and executors do in Spark?",
     "a": "The driver runs the main program, builds the plan and schedules tasks; executors run the tasks on partitions and hold cached data."
-   }
+   },
+   "more": [
+    {
+     "h": "If the boss fails, it's all over",
+     "t": "If a worker fails, another does the work again. That's why you don't fetch large data to the driver. The normal value for the pieces is 200: too many for small data, often too few for huge data."
+    }
+   ]
   },
   {
    "title": "One action, one job",
@@ -137,7 +143,7 @@
     }
    ],
    "explain": {
-    "beginner": "Transformations only describe the work. An action like collect actually starts a job.",
+    "beginner": "100 numbers in 4 pieces. Group by the remainder when divided by 3. That's only the plan so far. With collect an order goes out: one job.\n\n34, 33, 33.",
     "interview": "Each action triggers a job. Jobs split into stages at wide dependencies (shuffles); narrow steps like filter and select are pipelined within a stage."
    },
    "takeaway": "Each action is a job; shuffles split jobs into stages.",
@@ -145,6 +151,12 @@
     "q": "What splits a Spark job into stages?",
     "a": "Wide transformations that need a shuffle, like groupBy, join and repartition; narrow ones are pipelined inside one stage."
    },
+   "more": [
+    {
+     "h": "One action, at least one job",
+     "t": "Each count, show or collect starts at least one. So ten df.count() for checking are ten passes over the data. That's the most common reason why a notebook's so slow."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["0"],["1"],["2"],["3"],["4"],["5"],["6"],["7"]]},{"k":"table","n":"counts","s":["?",2],"h":["k","count"],"i":["0","1","2"],"c":[["2","33"],["0","34"],["1","33"]]}],"ticks":[{"l":[1],"s":"Run `df = spark.range(0, 100, numPartitions=4)`.","v":[0],"f":[0,"range 0",1],"fr":0},{"l":[2],"s":"Run `counts = df.groupBy((F.col('id') % 3).alias('k')).count()`.","v":[0,1],"f":[1,"groupBy → count",1],"fr":0},{"l":[3],"s":"Work out `counts.rdd.getNumPartitions()` and print it.","v":[1],"o":"4\n","fr":0},{"l":[4],"s":"Work out `sorted(counts.collect())` and print it.","v":[1],"o":"[Row(k=0, count=34), Row(k=1, count=33), Row(k=2, count=33)]\n","fr":1}]}
   },
   {
@@ -260,7 +272,7 @@
     }
    ],
    "explain": {
-    "beginner": "The job splits into a stage before the shuffle and a stage after it. Each stage has one task per partition.",
+    "beginner": "To count per group, all the 0s have to come together. For that, data gets moved between the workers (shuffle). There, Spark cuts the job in two: what comes before, and what comes after. These are the stages.\n\n4 tasks before, 4 after, and 1 for the final total.",
     "interview": "Tasks in a stage run in parallel up to the executors' total cores; the slowest task sets the stage time (stragglers, skew). Read this in the Spark UI's Jobs and Stages tabs."
    },
    "takeaway": "Tasks per stage = partitions; the slowest task sets the stage time.",
@@ -268,6 +280,12 @@
     "q": "How many tasks does a stage have?",
     "a": "One per partition of the data it processes; they run in parallel across executor cores."
    },
+   "more": [
+    {
+     "h": "Learn this chain",
+     "t": "Job: one action. Stage: up to the next shuffle. Task: one piece of data in one stage. Three stages, 9 tasks. This is the most asked Spark question of all. In the Spark UI you see exactly this, with times."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"counts","s":["?",2],"h":["k","count"],"i":["0","1","2"],"c":[["2","33"],["0","34"],["1","33"]]},{"k":"arr","n":"jobs","c":["4","3"]},{"k":"arr","n":"jobs","c":["4","3"],"r":[1]},{"k":"vals","c":[["info","(3, JavaArray, SUCCEEDE…"]]}],"ticks":[{"l":[1],"s":"Run `sc.setJobGroup('demo', 'count by key')`.","v":[],"fr":0},{"l":[2],"s":"Run `tracker = sc.statusTracker()`.","v":[],"fr":0},{"l":[3],"s":"Run `counts.count()`.","v":[0],"fr":0},{"l":[4],"s":"`jobs` is `[4, 3]`.","v":[1],"fr":0},{"l":[5],"s":"`info` is `(3, JavaArray, SUCCEEDED)`.","v":[2,3],"fr":0},{"l":[6],"s":"Work out `len(info.stageIds)` and print it.","v":[1,3],"o":"3\n","fr":0},{"l":[7],"s":"Print the result.","v":[1,3],"o":"[1, 4, 4]\n","fr":1}]}
   }
  ],

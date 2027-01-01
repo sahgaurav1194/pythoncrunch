@@ -10,7 +10,7 @@
    "title": "Find duplicates with GROUP BY",
    "sql": "SELECT email, COUNT(*) AS copies\nFROM signups\nGROUP BY email\nHAVING COUNT(*) > 1;",
    "explain": {
-    "beginner": "Some sign-ups were submitted twice. Group by email and keep groups with more than one row.",
+    "beginner": "Put equal addresses into one box, and count. Boxes with more than one in them are duplicates: mo@x.io is there three times.\n\nThat's the first question with every new table.",
     "interview": "Define 'duplicate' first: which columns? Often normalize (lower/trim) before grouping, e.g. GROUP BY lower(email)."
    },
    "takeaway": "GROUP BY the identifying columns HAVING COUNT(*) > 1 finds duplicates.",
@@ -18,6 +18,12 @@
     "q": "How do you find duplicate emails in a users table?",
     "a": "SELECT lower(email), COUNT(*) FROM users GROUP BY lower(email) HAVING COUNT(*) > 1."
    },
+   "more": [
+    {
+     "h": "And are they really the same?",
+     "t": "Mo@x.io and mo@x.io look different to the computer. So use lower(trim(email)) for grouping. What counts as equal is a decision, and you should talk about it with somebody."
+    }
+   ],
    "frames": [
     {
      "label": "FROM signups",
@@ -312,7 +318,7 @@
    "title": "Mark which copy to keep",
    "sql": "SELECT id, email, created,\n  ROW_NUMBER() OVER (PARTITION BY email\n    ORDER BY created, id) AS rn\nFROM signups\nORDER BY email, rn;",
    "explain": {
-    "beginner": "Number each email's rows, oldest first. Row 1 is the keeper; anything with rn > 1 is an extra copy.",
+    "beginner": "Which one do we keep? The oldest. So number them per address by date. Number 1 stays, and 2 and 3 are too many.\n\nIf two came on the same day, the smaller id decides. Then it's always clear.",
     "interview": "ROW_NUMBER with the right ORDER BY encodes the keep rule (earliest, latest, most complete). It also returns the full rows, unlike GROUP BY."
    },
    "takeaway": "ROW_NUMBER() OVER (PARTITION BY key ORDER BY keep_rule) marks copy 1, 2, 3...",
@@ -320,6 +326,12 @@
     "q": "How do you keep the most recent row per key?",
     "a": "ROW_NUMBER() OVER (PARTITION BY key ORDER BY updated_at DESC) and keep rn = 1."
    },
+   "more": [
+    {
+     "h": "Keep the newest instead",
+     "t": "ORDER BY created DESC. That's better if newer ones have better data. In data pipelines, this is done every day, as the same row often arrives twice."
+    }
+   ],
    "frames": [
     {
      "label": "FROM signups",
@@ -580,7 +592,7 @@
    "title": "Delete the extra copies",
    "sql": "DELETE FROM signups\nWHERE id IN (\n  SELECT id FROM (\n    SELECT id, ROW_NUMBER() OVER (\n      PARTITION BY email ORDER BY created, id) AS rn\n    FROM signups)\n  WHERE rn > 1\n);",
    "explain": {
-    "beginner": "Delete every row whose id is an extra copy. The table is left with one row per email.",
+    "beginner": "Now delete all those whose number is larger than 1. Inside are the ids of the extra ones: 3 and 5. They're gone, and each address is there once.\n\nThe id says exactly which of the equal ones is meant.",
     "interview": "Run the SELECT first, wrap in a transaction, then add a UNIQUE constraint so duplicates cannot come back. On huge tables, create a deduped copy and swap instead of a giant DELETE."
    },
    "takeaway": "Delete where rn > 1, then add a UNIQUE constraint so it never happens again.",
@@ -588,6 +600,12 @@
     "q": "After deduplicating a table, what do you do next?",
     "a": "Add a unique constraint or index on the key, fix the code path that created duplicates (use upserts), and verify counts."
    },
+   "more": [
+    {
+     "h": "Be careful here",
+     "t": "Before deleting, write SELECT * instead of DELETE, and look at them. And check whether other tables point to these ids: perhaps there's an order that belongs to number 3. Then move it over to number 1 first."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -637,7 +655,7 @@
    "title": "Prevent them: unique + upsert",
    "sql": "INSERT INTO signups (email, created)\nVALUES ('mo@x.io', '2026-03-09')\nON CONFLICT (email) DO NOTHING;\nINSERT INTO signups (email, created)\nVALUES ('new@x.io', '2026-03-09')\nON CONFLICT (email) DO NOTHING;",
    "explain": {
-    "beginner": "With a UNIQUE email, `INSERT ... ON CONFLICT DO NOTHING` quietly skips repeats. The second submit changes nothing.",
+    "beginner": "So that it doesn't happen again: the address has to be unique. And ON CONFLICT DO NOTHING says: if it's already there, never mind, do nothing.\n\nmo@x.io is skipped, and new@x.io comes in.",
     "interview": "Upserts (`ON CONFLICT` in Postgres/SQLite, `ON DUPLICATE KEY UPDATE` in MySQL, MERGE in standard SQL) make writes idempotent, which also makes retries safe."
    },
    "takeaway": "A UNIQUE constraint plus ON CONFLICT makes repeated inserts harmless.",
@@ -645,6 +663,13 @@
     "q": "What is an upsert and why does it help with retries?",
     "a": "INSERT that updates or skips on a key conflict. Repeating the same request has the same effect as once (idempotent), so retries cannot create duplicates."
    },
+   "more": [
+    {
+     "h": "Or update it?",
+     "t": "ON CONFLICT ... DO UPDATE changes the row that's there. That's called an upsert. In MySQL, it's INSERT ... ON DUPLICATE KEY UPDATE. The UNIQUE rule has to be there first, otherwise it doesn't notice anything.",
+     "code": "ON CONFLICT (email) DO UPDATE SET created = excluded.created"
+    }
+   ],
    "frames": [
     {
      "label": null,

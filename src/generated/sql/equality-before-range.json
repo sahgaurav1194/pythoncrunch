@@ -10,7 +10,7 @@
    "title": "Range first: read a lot, keep a little",
    "sql": "SELECT day, shop,\n       CASE WHEN shop = 1 THEN 'keep' ELSE 'read for nothing' END AS verdict\nFROM sales\nWHERE day BETWEEN '2026-11-01' AND '2026-11-03'\nORDER BY day, shop;",
    "explain": {
-    "beginner": "Imagine an index sorted by day, then shop. For shop 1 in the first three days, we walk through all three days and throw most entries away.",
+    "beginner": "We're looking for shop 1 in the first three days. The index is sorted by day first. So you walk through all three days, and have to look at every shop that turns up. Six read, two kept.\n\nWith real data it's not six, it's thousands.",
     "interview": "Only the range on `day` limits the walk. The filter on `shop` is checked entry by entry on the way: a filter predicate, in the language of query plans."
    },
    "takeaway": "With the range column first, every entry in the range is read.",
@@ -18,6 +18,12 @@
     "q": "What is the difference between an access predicate and a filter predicate?",
     "a": "The access predicate sets where the index walk starts and stops. The filter predicate is checked on each entry in between: it reduces the result but not the entries read."
    },
+   "more": [
+    {
+     "h": "The range ends the sorting",
+     "t": "Within a day, the shops are sorted. But over three days, they aren't any more. So everything after the range column can only be used for checking, and no longer for jumping."
+    }
+   ],
    "frames": [
     {
      "label": "FROM sales",
@@ -485,7 +491,7 @@
    "title": "Equality first: one short walk",
    "sql": "SELECT shop, day\nFROM sales\nWHERE shop = 1\n  AND day BETWEEN '2026-11-01' AND '2026-11-03'\nORDER BY shop, day;",
    "explain": {
-    "beginner": "Sort by shop, then day, and everything we want lies side by side. The walk starts at the first match and ends at the last one. Nothing is read for nothing.",
+    "beginner": "Turned round: shop first, then day. Now the entries for shop 1 are all together, and in there by day. Start at the first, stop at the third day. Two read, two kept.\n\nSame question, same answer, far less work.",
     "interview": "Same result, but the work now depends on the size of the answer and not on the size of the range. With 1,000 shops, that's a thousand times less."
    },
    "takeaway": "Equality columns first, then one range column: only matching entries are read.",
@@ -493,6 +499,13 @@
     "q": "You filter WHERE shop_id = ? AND day BETWEEN ? AND ?. Which index?",
     "a": "(shop_id, day). The equality picks one block and inside it the days are sorted, so the range is one short contiguous walk."
    },
+   "more": [
+    {
+     "h": "The rule of thumb",
+     "t": "First the columns with =, then the one with larger or smaller. \"Equality before range\". Many people think that the column with the most different values has to go first. That's not it.",
+     "code": "CREATE INDEX idx ON sales (shop, day);   -- = before range"
+    }
+   ],
    "frames": [
     {
      "label": "FROM sales",
@@ -890,7 +903,7 @@
    "title": "See it in the plan",
    "sql": "CREATE INDEX idx_shop_day ON sales(shop, day);\nEXPLAIN QUERY PLAN\nSELECT id FROM sales\nWHERE shop = 1\n  AND day BETWEEN '2026-11-01' AND '2026-11-03';",
    "explain": {
-    "beginner": "Read what's in the brackets: `shop=?` and both ends of `day`. All three conditions steer the search. If one of them were missing there, it would only be a filter.",
+    "beginner": "You can read it in the plan: shop=? and day>? and day<?. All three steer the search.\n\nIf the day weren't in the brackets, it'd only be checked afterwards, when it's already been read.",
     "interview": "Columns after the first range can no longer narrow the walk. In (shop, day, amount), a filter on amount is only checked along the way. That still saves table fetches, just not index reads."
    },
    "takeaway": "In the plan, check that every condition appears as part of the index search.",
@@ -898,6 +911,12 @@
     "q": "Why do columns after a range column not narrow the index scan?",
     "a": "Inside a range of the earlier column, the later column is sorted only within each single value, so its matches are scattered over the whole range."
    },
+   "more": [
+    {
+     "h": "In PostgreSQL",
+     "t": "It says Index Cond for the things that steer, and Filter for those checked afterwards. And with \"Rows Removed by Filter: 98000\", you know straight away: a column's missing in the index, or is in the wrong place."
+    }
+   ],
    "frames": [
     {
      "label": null,
