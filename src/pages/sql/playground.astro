@@ -1,0 +1,60 @@
+---
+// Free SQL playground: sample tables and an editor with no set question. Static routes win over [course]/[slug],
+// so no SQL chapter may use the slug "playground".
+import { readFileSync } from 'node:fs';
+import init from 'sql.js';
+import Base from '../../layouts/Base.astro';
+import SqlPlayground from '../../components/SqlPlayground';
+import { describe, runScript } from '../../lib/sqlPlay';
+import { SQL_SETS } from '../../lib/sqlSets';
+import { SITE_NAME, SITE_URL, abs } from '../../site';
+
+const S = await init({ wasmBinary: new Uint8Array(readFileSync('node_modules/sql.js/dist/sql-wasm.wasm')).buffer });
+const open = (setup: string) => { const db = new S.Database(); db.run('PRAGMA foreign_keys = ON;' + setup); return db; };
+const samples = Object.fromEntries(SQL_SETS.map((s) => {
+  const db = open(s.setup), tables = describe(db);
+  db.close();
+  for (const [name, sql] of s.examples) {
+    const d = open(s.setup), r = runScript(d, sql), last = r.results.at(-1);
+    d.close();
+    if (r.error || !last || !('rows' in last) || !last.rows.length) throw new Error(`SQL playground example "${s.name}: ${name}": ${r.error ?? 'no rows'}`);
+  }
+  return [s.key, tables];
+}));
+const title = 'SQL playground: write and run SQL online, free';
+const description = 'Practice SQL in your browser with ready sample tables: a shop, a company and a bank. Write any query, create your own tables and see the rows at once. Free, nothing to install.';
+const jsonLd = [
+  {
+    '@context': 'https://schema.org', '@type': 'WebApplication', name: 'SQL playground', url: abs('/sql/playground/'),
+    description, applicationCategory: 'EducationalApplication', operatingSystem: 'Any (web browser)', isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+    provider: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL + '/' },
+  },
+  {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE_NAME, item: SITE_URL + '/' },
+      { '@type': 'ListItem', position: 2, name: 'SQL', item: abs('/sql/') },
+      { '@type': 'ListItem', position: 3, name: 'Playground', item: abs('/sql/playground/') },
+    ],
+  },
+];
+---
+<Base title={`${title} | ${SITE_NAME}`} description={description} image="/og/sql.png" jsonLd={jsonLd} course="sql">
+  <div class="lesson-head">
+    <a href="/sql/">← All SQL chapters</a>
+    <div class="row"><h1>SQL playground</h1></div>
+    <p>Pick a sample database, write any query and press <b>Run</b>. You can also add rows, change them or create your own tables. Everything runs in your browser.</p>
+  </div>
+  <SqlPlayground samples={samples} client:load />
+  <section class="viz-help">
+    <h2>Good to know</h2>
+    <ul>
+      <li>This is real SQLite. SELECT, joins, GROUP BY, WITH and window functions work much as they do in MySQL and PostgreSQL; some function names and date handling differ.</li>
+      <li>Your query is saved in this browser. Changes to the tables last until you press <b>Reset tables</b>, pick another database or reload the page.</li>
+      <li>Results show the first 200 rows, and a query is stopped after 10 seconds.</li>
+      <li><b>Copy link</b> puts your query in the link, so you can share it. Tables you created are not included.</li>
+    </ul>
+    <p>Want questions with answers checked for you? Every one is on the <a class="u" href="/practice/#code-h">Practice page</a>. New to SQL? Start with <a class="u" href="/sql/tables-rows-columns/">tables, rows and columns</a>.</p>
+  </section>
+</Base>
