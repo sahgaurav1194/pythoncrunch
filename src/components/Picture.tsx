@@ -272,7 +272,7 @@ function Hist({ v }: { v: View }) {
       <Svg w={W} h={H + 20} label={`How the ${v.s?.[0]} values are spread`}>
         {c.map((n, i) => <rect key={i} className="pv-bar" x={i * b + 1} y={H - (n / max) * (H - 16)} width={Math.max(1, b - 2)} height={(n / max) * (H - 16)} rx={2} />)}
         {v.x ? v.x.map((l: string, i: number) => <text key={i} x={(i + 0.5) * b} y={H + 14}>{l}</text>) : <><text x={0} y={H + 14} className="st">{v.lim?.[0]}</text><text x={W} y={H + 14} className="en">{v.lim?.[1]}</text>
-          <line className="pv-mean" x1={v.m * W} x2={v.m * W} y1={8} y2={H} /><text x={Math.min(W - 40, Math.max(40, v.m * W))} y={H + 14}>mean {v.mean}</text></>}
+          <line className="pv-mean" x1={v.m * W} x2={v.m * W} y1={14} y2={H} /><text x={Math.min(W - 45, Math.max(45, v.m * W))} y={10}>mean {v.mean}</text></>}
         {v.x && c.map((n, i) => <text key={`n${i}`} x={(i + 0.5) * b} y={H - (n / max) * (H - 16) - 4}>{n}</text>)}
       </Svg>
     </Box>
