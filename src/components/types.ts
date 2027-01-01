@@ -11,8 +11,11 @@ export interface Frame {
   stdout: string;
   error?: string;
 }
-/** Pictures for the frames (public/visualize/pics.py): at[i] lists the views frame i shows. */
-export interface FramePic { views: import('./Picture').View[]; at: number[][] }
+/** Pictures for the frames. Recorded (public/visualize/pics.py): at[i] lists the views frame i shows. */
+export interface ViewPic { views: import('./Picture').View[]; at: number[][] }
+/** Drawn by hand (scripts/pypics.py): at[i] is the beat frame i shows. */
+export interface ScenePic { scene: import('./course-types').DiagramStep['scene']; beats: import('./course-types').DFrame[]; at: number[] }
+export type FramePic = ViewPic | ScenePic;
 export interface Step {
   title: string;
   code: string;

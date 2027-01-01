@@ -1,0 +1,640 @@
+# Part 8 and the async chapters of part 13
+
+=== threads 1
+lanes 8
+lane m 60 | main
+lane w 160 | thread
+?run m1 m 0-2.5 blue | sets up
+?run st m 2.5-4 yellow | start()
+?run w1 w 4-6.5 sage | work('download')
+?run jn m 4-6.5 | waits in join()
+?run m2 m 6.5-8 blue | print
+edge st>w1
+edge w1>m2 | done
+@ A program begins with one worker: the main thread. | +m1
+@8 The `Thread` object is ready, but nothing runs until `start()`. | +st
+@9 Now there are two workers. The new thread runs `work` while main is free to go on. | +w1
+@10 `join()` makes main wait here until the thread has finished. | +jn -st -st>w1
+@out Both are in step again, so the list is safe to print. | +m2
+
+=== threads 2
+lanes 8
+lane m 40 | main
+lane a 90 | thread 0
+lane b 135 | thread 1
+lane c 180 | thread 2
+lane d 225 | thread 3
+?run s m 0-2.5 blue | start() x 4
+?run a1 a 1-3 sage | 0 * 0
+?run b1 b 1.6-3.6 sage | 1 * 1
+?run c1 c 2.2-4.2 sage | 2 * 2
+?run d1 d 2.8-4.8 sage | 3 * 3
+?run j m 2.5-5.6 | join() x 4
+?res 350,285 w300 lav | results = { }
+?run p m 5.6-8 blue | sort, print
+@ Four small jobs. One thread for each, and one dict for all the answers.
+@8 Four `Thread` objects exist. None has started. | +res
+@10 Each `start()` sends one off. They overlap, and you can't know who finishes first. | +s +a1 +b1 +c1 +d1
+@12 After four `join()` calls every thread is done, and the dict is full. | +j res=results~=~{0,~1,~4,~9}
+@out Sorting the dict makes the output the same every time, whoever was first. | +p
+
+=== threads 3
+lanes 6
+lane m 60 | main
+lane n 130 | normal
+lane d 200 | daemon
+run m1 m 0-3 blue | MainThread runs
+?run x m 3-4 red | ends
+run n1 n 1-5 sage | still working
+run d1 d 1-3 lav | background
+?run d2 d 3-5 red | cut off
+@ Main can have two kinds of helpers: normal threads and daemon threads.
+@4 `start()` lets the daemon print while main carries on. | *d1
+@5 `join()` waits for it here, so it always gets to finish. | *m1 *d1
+@out Without that wait: when main ends, Python still waits for normal threads. | +x *n1
+@end A daemon thread gets no such wait. It is cut off when the program ends. | +d2
+
+=== gil-cpu-vs-io 1
+lanes 6
+lane m 60 | main
+lane w 160 | waiter
+?run w1 w 0.5-3.5 | ready.wait(): asleep
+?run m1 m 0.5-2.3 blue | keeps working
+?run m2 m 2.3-3.5 yellow | set()
+?run w2 w 3.5-5.5 sage | wakes up
+edge m2>w2 | go!
+?run j m 3.5-5.5 | join()
+@ Two threads will share one Python. Watch what waiting does.
+@9 The waiter calls `wait()`. A waiting thread puts the GIL down. | +w1
+@10 So main can pick the GIL up and get work done meanwhile. | +m1
+@11 `ready.set()` rings the bell. | +m2 +w2
+@12 The waiter finishes and main joins it. Waiting cost nobody anything. | +j
+
+=== gil-cpu-vs-io 2
+lanes 8
+text t1 350,24 | CPU work: one GIL to share
+lane a 60 | thread A
+lane b 105 | thread B
+?run a1 a 0-2 blue | compute
+?run b1 b 2-4 peach | compute
+?run a2 a 4-6 blue | compute
+?run b2 b 6-8 peach | compute
+?text t2 350,164 | Waiting work: nobody holds the GIL
+?lane c 200 | thread A
+?lane d 245 | thread B
+?run c0 c 0-0.9 blue | ask
+?run c1 c 0.9-4 | wait for network
+?run d0 d 0.9-1.8 peach | ask
+?run d1 d 1.8-4.9 | wait for network
+@ The same two threads, with two kinds of work.
+@7 Computing needs the GIL all the time, so the threads only take turns. | +a1 +b1 +a2 +b2
+@8 Two threads, and still the time of one after the other. | *t1
+@r Waiting for a network needs no GIL, so the waits overlap. | +t2 +c +c_ +d +d_ +c0 +c1 +d0 +d1
+@end Half the time for waiting work. No gain at all for computing. | *c1 *d1
+
+=== gil-cpu-vs-io 3
+q 350,40 yellow | What is the task doing?
+cpu 190,130 peach | computing | uses the CPU
+io 510,130 sage | waiting | network, disk, database
+edge q>cpu
+edge q>io
+p 190,220 | processes
+t 510,220 | threads or asyncio
+edge cpu>p
+edge io>t
+?task 350,285 lav w250 | resize 10k images
+@ One question decides the tool: is the task computing or waiting?
+@8 Resizing images is all computing. | +task
+@out It goes left: more processes, so more CPU cores work. | *cpu *p *q>cpu *cpu>p
+@8 Calling 200 APIs is nearly all waiting. | task=call~200~APIs
+@out It goes right: threads or asyncio. | *io *t *q>io *io>t
+@8 Parsing a huge file keeps the CPU busy. | task=parse~a~huge~CSV
+@out Left again. | *cpu *p *q>cpu *cpu>p
+@8 A database answers when it is ready. You wait. | task=read~from~a~database
+@out Right again. | *io *t *q>io *io>t
+
+=== multiprocessing 1
+main 90,130 blue h90 | main process | has the list
+?w1 350,70 sage w170 h60 | worker 1 | own Python, own GIL
+?w2 350,190 sage w170 h60 | worker 2 | own Python, own GIL
+?j1 500,70 yellow w116 | 0! 2! 3! ...
+?j2 500,190 yellow w116 | 1! 4! 5! ...
+?edge main>w1 | numbers
+?edge main>w2 | numbers
+?out 350,270 lav w420 | [1, 1, 2, 6, 24, 120, 720, 5040]
+@ Main has eight numbers and wants the factorial of each.
+@6 `Pool(2)` starts two more Pythons. Each has its own memory and its own GIL. | +w1 +w2
+@5 `map` shares the numbers out. Both workers really compute at the same moment. | +main>w1 +main>w2 +j1 +j2
+@7 The answers come back and `map` puts them in the order you gave. | +out
+
+=== multiprocessing 2
+a 90,110 blue h80 | your process
+b 610,110 sage h80 | worker process
+?f 90,210 | factorial | [1, 2, 3]
+?p 350,110 yellow w130 | b'\x80\x05...' | bytes
+?edge a>p | pickle
+?edge p>b | unpickle
+?l 90,290 | lambda n: n * 2
+?no 350,290 red w190 | PicklingError
+?edge l>no
+@ Two processes can't look into each other's memory.
+@4 The function and the list must cross over. | +f
+@5 `pickle` turns them into bytes. Only bytes can travel. | +p +a>p
+@out The worker turns the bytes back into objects. | +p>b *b
+@7 Now a lambda. It has no name that the worker could look up. | +l
+@out So it can't be packed, and the trip fails before it starts. | +no +l>no
+
+=== multiprocessing 3
+pa 200,130 w330 h190 bg | 
+pb 550,130 w230 h190 bg |
+text ta 200,56 | main process
+?text tb 550,56 | child process
+seen 140,130 lav w180 | seen = [ ]
+?copy 550,130 lav w180 | seen = [ ]
+?th 290,200 blue | thread
+?edge seen>copy dash | copied
+?edge th>seen
+@ One list in the main process.
+@6 The child process gets its own copy of everything. | +tb +copy +seen>copy
+@8 It appends to its copy, then the copy is gone. The list at home is still empty. | copy=['from~process'] *seen
+@10 A thread lives inside the same process and uses the very same list. | +th
+@out So only the thread's text shows up. | seen=['from~thread'] +th>seen -copy -seen>copy
+
+=== multiprocessing 4
+app 130,60 blue | python app.py
+m 130,150 lav w190 | __name__ | '__main__'
+go 130,240 sage | main() runs
+edge app>m
+?edge m>go | yes
+?w 480,60 peach | worker starts
+?n 480,150 lav w190 | __name__ | '__mp_main__'
+?sk 480,240 | main() skipped
+?edge w>n
+?edge n>sk | no
+@ You run the file, and Python names it `'__main__'`. | *m
+@8 The check is true, so `main()` runs. | +m>go *go
+@out A new worker may import this same file first. There it has another name. | +w +n +w>n
+@end The check is false, so the worker doesn't start workers of its own, forever. | +sk +n>sk
+
+=== concurrent-futures 1
+text q 80,30 | waiting
+cells p 80,70 50 yellow | 1 2 3
+?w1 350,70 blue w150 | worker 1
+?w2 350,140 blue w150 | worker 2
+?w3 350,210 blue w150 | worker 3
+text r 590,30 | results, in order
+?r1 590,70 sage w130 | page 1 loaded
+?r2 590,140 sage w130 | page 2 loaded
+?r3 590,210 sage w130 | page 3 loaded
+?edge w1>r1
+?edge w2>r2
+?edge w3>r3
+@ Three pages to fetch.
+@7 The pool keeps three workers ready. | +w1 +w2 +w3
+@6 `map` hands each worker a page. They fetch at the same time. | w1=page~1 w2=page~2 w3=page~3 -p*
+@8 The results line up like the input, whoever was first. | +r1 +r2 +r3 +w1>r1 +w2>r2 +w3>r3
+
+=== concurrent-futures 2
+you 100,90 blue | your code
+?fut 350,90 lav w150 | Future | pending
+w 600,90 | worker
+?edge you>fut | submit
+?edge fut>w | square(7)
+?ans 350,180 yellow w150 | result() | waits, then 49
+?edge ans>fut
+@ You have a job, and a worker could do it for you.
+@8 `submit` comes back at once with a Future: a receipt for an answer that isn't here yet. | +fut +you>fut +fut>w
+@out `result()` waits at the counter until the answer is there. | +ans +ans>fut fut/done:~49
+@9 Once finished, the Future stays done and keeps its answer. | *fut
+@out `done()` only looks. It never waits.
+
+=== concurrent-futures 3
+text a 110,30 | submitted
+text b 350,30 | Future holds
+text c 590,30 | result()
+j0 110,80 | parse('1')
+j1 110,150 | parse('x')
+j2 110,220 | parse('3')
+?f0 350,80 sage w130 | 1
+?f1 350,150 red w130 | ValueError
+?f2 350,220 sage w130 | 3
+?edge j0>f0
+?edge j1>f1
+?edge j2>f2
+?o0 590,80 sage w100 | 1
+?o1 590,150 red w130 | raises here
+?o2 590,220 sage w100 | 3
+@ Three texts to turn into numbers. One is not a number.
+@8 All three have run. The error didn't crash anything: it sits quietly in its Future. | +f* +j0>f0 +j1>f1 +j2>f2
+@out `result()` hands over a good answer. | +o0
+@11 For the bad one, `result()` raises the error now, in your code. | +o1
+@out You catch it like any other error.
+@out And the third job was never disturbed. | +o2
+
+=== asyncio-event-loop 1
+call 130,70 blue | greet()
+?co 350,70 lav w160 | coroutine | not started
+?edge call>co
+?loop 350,180 yellow w190 | event loop | asyncio.run
+?edge loop>co | runs it
+?res 590,70 sage | 'hello'
+?edge co>res
+@ An `async def` function looks like any other.
+@7 But calling it runs no line of it. You get a coroutine: a plan that waits. | +co +call>co
+@8 Only an event loop can bring it to life. | +loop
+@4 `asyncio.run` starts the loop and the body runs at last. | +loop>co co/running
+@end The value comes back out, and the loop is closed. | +res +co>res co/finished
+
+=== asyncio-event-loop 2
+lanes 8
+lane a 60 | worker A
+lane b 130 | worker B
+loop 350,210 yellow w480 h34 | event loop: who is ready next?
+?run a1 a 0-2 blue | print A 0
+?run b1 b 2-4 peach | print B 0
+?run a2 a 4-6 blue | print A 1
+?run b2 b 6-8 peach | print B 1
+@ One thread, two tasks. Only one can run at a time.
+@out A runs until its `await`. | +a1
+@+ `await` hands control back to the loop, which picks the next task. | *loop
+@out Now B has its turn. | +b1
+@out B awaits too, so A goes on where it stopped. | +a2
+@out The tasks swap only at an `await`, never in the middle of a line. | +b2
+
+=== asyncio-event-loop 3
+lanes 6
+lane a 60 | busy
+lane b 130 | quick
+?run a1 a 0-4 red | no await: nobody else can run
+?run b0 b 0-4 | ready, but stuck
+?run b1 b 4-6 sage | quick done
+@ Two tasks again. This time the first one never awaits.
+@3 `busy` starts, and the loop can't take control back. | +a1
+@4 `quick` has been ready the whole time. | +b0
+@7 Only when `busy` has ended does `quick` get its turn. | *b
+@out Slow code without `await` freezes every task. Move it to a thread or a process. | +b1
+
+=== async-await-and-tasks 1
+lanes 6
+lane a 60 | step a
+lane b 130 | step b
+?run a1 a 0-1 blue | start
+?run a2 a 1-2 | wait
+?run a3 a 2-3 blue | end
+?run b1 b 3-4 peach | start
+?run b2 b 4-5 | wait
+?run b3 b 5-6 peach | end
+@ `await` means: finish this before you go on.
+@out Step a begins. | +a1
+@r It waits. Step b hasn't even been created yet. | +a2
+@out Step a ends. | +a3
+@out Only now does step b begin. | +b1
+@r It waits as well. | +b2
+@out One after the other: the two waits add up. | +b3
+
+=== async-await-and-tasks 2
+lanes 6
+lane a 60 | task a
+lane b 130 | task b
+?run a1 a 0-1 blue | start
+?run a2 a 1-3 | wait
+?run a3 a 3-4 blue | end
+?run b1 b 1-2 peach | start
+?run b2 b 2-4 | wait
+?run b3 b 4-5 peach | end
+@ The same two steps, now as tasks.
+@9 `create_task` puts both on the loop's list. Main hasn't waited for anyone yet. | *a *b
+@out Main awaits, so the loop starts task a. | +a1
+@r Task a waits. | +a2
+@out That gap is enough for task b to start. | +b1 +b2
+@out Task a was ready first. | +a3
+@out The waits overlapped, so the whole thing is shorter. | +b3
+
+=== async-await-and-tasks 3
+g 350,120 w520 h130 bg lav |
+text t 350,48 | async with TaskGroup
+?t0 180,120 blue | fetch(0)
+?t1 350,120 blue | fetch(1)
+?t2 520,120 blue | fetch(2)
+?o 350,240 sage | [0, 10, 20]
+@ A TaskGroup is a fence around some tasks.
+@8 Three tasks start inside the fence. | +t0 +t1 +t2
+@5 The `async with` block won't let you out while one of them still runs. | *t
+@10 All done, so the gate opens and every result is there. | t0^sage t1^sage t2^sage
+@end If one had failed, the group would have cancelled the others for you. | +o
+
+=== gather-and-timeouts 1
+text a 110,30 | you asked for
+c0 110,80 blue | square(3)
+c1 110,140 blue | square(1)
+c2 110,200 blue | square(2)
+text b 560,30 | results
+?r0 560,80 sage | 9
+?r1 560,140 sage | 1
+?r2 560,200 sage | 4
+?edge c0>r0
+?edge c1>r1
+?edge c2>r2
+?text w 335,255 | all three wait at the same time
+@ Three coroutines go into one `gather`.
+@4 They run together and share the waiting time. | +w
+@5 They may finish in any order. | *c*
+@9 `gather` still hands back the answers in the order you asked. | +r* +c0>r0 +c1>r1 +c2>r2
+
+=== gather-and-timeouts 2
+c0 110,80 blue | parse('1')
+c1 110,160 blue | parse('x')
+?r0 560,80 sage | 1
+?r1 560,160 red | ValueError | as a value
+?edge c0>r0
+?edge c1>r1
+@ One of these two will fail.
+@5 Both reach `int(...)`. | *c0
+@r The first one works. | +r0 +c0>r0
+@9 The second raised, but `return_exceptions=True` puts the error in the list. | +r1 +c1>r1
+@out Nothing was lost: check each item to see which one failed.
+
+=== gather-and-timeouts 3
+lanes 10
+lane s 60 | slow()
+lane t 130 | timeout
+?run s1 s 0-3 blue | sleeping
+run s2 s 3-10 dim | it wanted 10 seconds
+?run t1 t 0-3 yellow | 0.01 s
+?run x s 3-5 red | cancelled
+?run e t 3-7 sage | TimeoutError, caught
+@ `slow` wants to sleep for ten seconds. | *s2
+@3 The timeout starts a much shorter clock. | +s1 +t1
+@7 Time is up. The loop cancels `slow` right at its `await`. | +x -s2
+@out You get a `TimeoutError` and can go on with a plan B. | +e
+
+=== race-conditions-and-locks 1
+lanes 6
+lane a 50 | thread 1
+lane b 210 | thread 2
+bal 350,130 lav w190 | balance = 0
+?run a1 a 0-2 blue | reads 0
+?run b1 b 1-3 peach | reads 0
+?run a2 a 3-4.6 blue | writes 100
+?run b2 b 4.4-6 peach | writes 100
+edge bal>a1
+edge bal>b1
+edge a2>bal
+edge b2>bal
+@ Two deposits of 100 are on their way. We expect 200.
+@10 Thread 1 reads the balance: 0. | +a1
+@+ Before it writes, thread 2 reads the same 0. | +b1
+@11 Thread 1 adds 100 to what it read and writes 100. | +a2 -bal>a1 -bal>b1 bal=balance~=~100
+@12 Thread 2 does the same with its old 0. It writes 100 over the first 100. | +b2
+@out One deposit is lost. That is a race condition. | bal^red
+
+=== race-conditions-and-locks 2
+lanes 6
+lane a 50 | thread 1
+lane b 120 | thread 2
+bal 220,210 lav w190 | balance = 0
+k 480,210 yellow w190 | lock: free
+?run a1 a 0-3 blue | lock: 0 to 100
+?run b0 b 0-3 | waits for the lock
+?run b1 b 3-6 peach | lock: 100 to 200
+@ The same two deposits, now with one lock for both.
+@10 Thread 1 takes the lock. Reading and writing are now one piece. | +a1 k=lock:~thread~1
+@+ Thread 2 finds the lock taken and has to wait. | +b0
+@11 The first deposit is complete before the lock comes free. | bal=balance~=~100 k=lock:~free
+@12 Thread 2 reads the new balance, not the old one. | +b1 bal=balance~=~200 k=lock:~thread~2
+@out Both deposits count. | k=lock:~free bal^sage
+
+=== race-conditions-and-locks 3
+t1 110,70 blue | transfer 1
+t2 110,210 peach | transfer 2
+a 450,70 lav | lock a
+b 450,210 lav | lock b
+?edge t1>a | holds
+?edge t2>b | holds
+?edge t1>b dash | wants
+?edge t2>a dash | wants
+@ Two transfers, two locks. Each transfer needs both.
+@10 The danger: transfer 1 takes a while transfer 2 takes b. | +t1>a +t2>b
+@5 Now each wants the lock the other holds. Both wait forever: a deadlock. | +t1>b +t2>a a^red b^red
+@6 The fix is one fixed order. Everybody takes a first. | -t2>b -t2>a -t1>b *t1>a a^sage b^lav
+@7 Whoever has a can also take b, because nobody else can be holding it. | +t1>b t1>b=holds b^sage
+@end No circle of waiting, so no deadlock. | -t1>a -t1>b +t2>a t2>a=next a^lav b^lav
+
+=== free-threaded-python 1
+lanes 6
+text x 350,24 | a normal build, with the GIL
+lane a 60 | thread 1
+lane b 105 | thread 2
+run a1 a 0-1.5 blue | runs
+run b1 b 1.5-3 peach | runs
+run a2 a 3-4.5 blue | runs
+run b2 b 4.5-6 peach | runs
+?text y 350,164 | a free-threaded build
+?lane c 200 | thread 1
+?lane d 245 | thread 2
+?run c1 c 0-3 blue | runs on core 1
+?run d1 d 0-3 peach | runs on core 2
+@ With the GIL, two computing threads take turns.
+@out `0` means this Python was built the normal way. | *x
+@out So the GIL is on here. | *a1 *b1 *a2 *b2
+@end In a free-threaded build there is no GIL, and both threads compute at once. | +y +c +c_ +d +d_ +c1 +d1
+
+=== free-threaded-python 2
+c 350,120 lav w190 | hits: 0
+k 350,40 yellow w190 | one lock
+t0 80,40 blue | thread 1
+t1 80,200 blue | thread 2
+t2 620,40 blue | thread 3
+t3 620,200 blue | thread 4
+?edge t0>c | +1
+?edge t1>c | +1
+?edge t2>c | +1
+?edge t3>c | +1
+@ Four threads want to add 1 to the same counter.
+@10 Without the GIL they can really touch it at the same instant.
+@11 The lock lets one in at a time. | *k +t0>c c=hits:~1
+@+ Then the next. | -t0>c +t1>c c=hits:~2
+@+ And the next. | -t1>c +t2>c c=hits:~3
+@12 All four additions are safe. | -t2>c +t3>c c=hits:~4
+@out Your own lock did this job, not the GIL. That is why the code works on both builds. | -t3>c *k
+
+=== picking-concurrency-model 1
+q1 350,40 yellow | Is it computing?
+q2 350,130 yellow | Many connections?
+mp 130,130 peach | processes | ProcessPoolExecutor
+as 240,230 sage | asyncio
+th 470,230 blue | threads | ThreadPoolExecutor
+edge q1>mp | yes
+edge q1>q2 | no
+edge q2>as | yes
+edge q2>th | no
+@ Two questions lead to the right tool.
+@3 `'cpu'`: it computes, so the first answer is yes. | *q1 *q1>mp *mp
+@out More processes, more cores.
+@4 `'io'`: it waits. On to the second question. | *q1>q2 *q2
+@out Only a few connections: threads are simple and enough. | *q2>th *th
+@5 `'io'` again, this time with many connections. | *q1>q2 *q2>as *as
+@out Thousands of waits fit in one event loop.
+
+=== picking-concurrency-model 2
+lanes 6
+lane l 60 | event loop
+lane t 160 | helper
+?run l1 l 0-1.5 blue | main()
+?run t1 t 1.5-4.5 peach | blocking_lookup
+?run l2 l 1.5-4.5 sage | free for other tasks
+?run l3 l 4.5-6 blue | print
+edge l1>t1
+edge t1>l3
+@ A function that blocks would freeze the whole loop.
+@7 `main` runs on the event loop. | +l1
+@+ `to_thread` sends the blocking call to a helper thread. | +t1 +l2
+@8 When it returns, the loop goes on with the result. | +l3
+@out Async for the many waits, a thread for the one old function.
+
+=== async-iteration 1
+g 130,90 lav w170 | pages(3) | async generator
+l 570,90 blue w150 | async for | the loop body
+?p 350,90 yellow w110 | page 1
+?w 130,180 | waiting... | others may run
+edge g>p
+edge p>l
+@ A generator makes pages. A loop uses them.
+@4 The loop asks for a page. Fetching takes a while. | +w
+@5 During that `await`, other tasks can run. | *w
+@9 `yield` hands over one page. | -w +p
+@out The body uses it, then asks for the next. | *l
+@out Page 2 takes the same way. | p=page~2
+@out And page 3. | p=page~3
+@end No pages left, so the loop ends. Only one was ever in memory. | -p
+
+=== async-iteration 2
+a 120,90 blue w140 | enter | await, open
+b 350,90 yellow w140 | body | using DB
+c 580,90 sage w140 | exit | await, close
+edge a>b | yield
+edge b>c | finally
+?e 350,190 red w190 | an error in the body
+?edge e>c
+@ One function holds the whole life of a connection.
+@out The part before `yield` opens it. It may `await`, so it doesn't block. | *a
+@out The `with` body runs while the function is paused at `yield`. | *b *a>b
+@out After the body, `finally` closes the connection. | *c *b>c
+@end Even an error in the body would go through the same exit. | +e +e>c
+
+=== async-iteration 3
+text t 350,24 | prices() sends them one by one
+cells p 200,70 150 yellow | 120 80 300
+text q 90,145 | p < 200 ?
+?k0 200,210 sage w100 | 120
+?k1 350,210 sage w100 | 80
+?k2 500,210 red w100 | left out
+edge p0>k0
+edge p1>k1
+edge p2>k2
+?sum 350,290 lav w230 | total = 500
+@ Three prices arrive, each after a short wait.
+@5 The first price comes in. | *p0
+@3 120 is under 200, so it is kept. | +k0
+@5 The next one. | *p1
+@3 80 is kept as well. | +k1
+@5 And the last. | *p2
+@9 300 is too much. `cheap` is ready. | +k2
+@out The second loop has no filter, so all three are added up. | +sum *p*
+
+=== limit-concurrency 1
+gate 350,50 yellow w230 | semaphore: 2 tickets left
+text a 90,110 | waiting
+text b 350,110 | inside
+text c 610,110 | done
+j0 90,145 w90 h30 | job 0
+j1 90,180 w90 h30 | job 1
+j2 90,215 w90 h30 | job 2
+j3 90,250 w90 h30 | job 3
+j4 90,285 w90 h30 | job 4
+@ Five downloads, but only two may run at once.
+@6 Job 0 takes a ticket and goes in. | j0@350,145 j0^blue gate=semaphore:~1~ticket~left
+@6 Job 1 takes the last ticket. | j1@350,180 j1^blue gate=semaphore:~0~tickets~left
+@r The other three wait at the gate. | *j2 *j3 *j4
+@8 The first job is done and gives its ticket back. | j0@610,145 j0^sage gate=semaphore:~1~ticket~left
+@6 Job 2 goes in with that ticket. | j1@610,180 j1^sage j2@350,145 j2^blue
+@+ Job 3 takes the other one. | j3@350,180 j3^blue gate=semaphore:~0~tickets~left
+@6 Then the last job. | j2@610,215 j2^sage j3@610,250 j3^sage j4@350,145 j4^blue gate=semaphore:~1~ticket~left
+@out Never more than two inside, however long the queue was. | j4@610,285 j4^sage gate=semaphore:~2~tickets~left
+
+=== limit-concurrency 2
+lanes 7
+lane s 60 | slow
+lane q 110 | quick
+lane m 160 | middle
+?run s1 s 0-6 blue | 0.06 s
+?run q1 q 0-1 blue | 0.01
+?run m1 m 0-3 blue | 0.03 s
+?o1 180,235 sage w90 | quick
+?o2 330,235 sage w90 | middle
+?o3 560,235 sage w90 | slow
+@ Three jobs of different lengths.
+@3 They all start together. | +s1 +q1 +m1
+@out The quickest one comes out first. You can use it right away. | q1^sage +o1
+@out Then the middle one. | m1^sage +o2
+@out And the slow one last. `gather` would have made you wait for it before showing anything. | s1^sage +o3
+
+=== limit-concurrency 3
+lanes 6
+lane l 50 | event loop
+lane a 120 | thread 1
+lane b 180 | thread 2
+run l1 l 0-1.5 blue | gather
+?run a1 a 1.5-4 peach | old_library(1)
+?run b1 b 1.5-4 peach | old_library(2)
+?run l2 l 1.5-4 sage | not blocked
+?run l3 l 4-6 blue | [10, 20]
+@ An old library function that blocks for a moment. | *l1
+@7 Each call goes to a thread of its own. | +a1 +b1
+@r The loop stays free meanwhile. | +l2
+@10 Both answers are in, in the order you asked. | +l3
+@out Blocking code and async code can live together.
+
+=== the-gil 1
+g 350,50 yellow w130 | the GIL
+t1 120,160 blue w140 | thread 1 | computing
+t2 350,160 w140 | thread 2 | waits for it
+t3 580,160 w140 | thread 3 | waits for it
+edge g>t1
+?edge g>t2
+?edge g>t3
+@ A thread may only run Python while it holds the GIL. | *g *t1
+@out Every 0.005 seconds another thread may ask for its turn. | -g>t1 +g>t2 t1/waits~for~it t2/computing t1^plain t2^blue
+@out There is one GIL, so there is one runner at a time. | -g>t2 +g>t3 t2/waits~for~it t3/computing t2^plain t3^blue
+@end That is fair, but it isn't faster for computing.
+
+=== the-gil 2
+lanes 6
+lane a 50 | fetch 0
+lane b 100 | fetch 1
+lane c 150 | fetch 2
+?run a1 a 0-0.8 blue | ask
+?run a2 a 0.8-4 | waits, GIL free
+?run b1 b 0.8-1.6 blue | ask
+?run b2 b 1.6-4.8 | waits, GIL free
+?run c1 c 1.6-2.4 blue | ask
+?run c2 c 2.4-5.6 | waits, GIL free
+@ Three downloads in three threads.
+@10 Asking takes a moment. It needs the GIL. | +a1 +b1 +c1
+@12 Waiting for the answer doesn't. So the three waits happen side by side. | +a2 +b2 +c2
+@out That is why threads help with networks and files. | *a2 *b2 *c2
+
+=== the-gil 3
+r 130,70 blue w160 | 1. read | current = 100
+?gap 350,70 red w150 | switch here?
+w 570,70 blue w160 | 2. write | balance = 70
+?edge r>gap
+?edge gap>w
+?o 350,180 peach w250 | another thread reads 100 too
+?edge gap>o
+?res 350,270 lav | balance = 40
+@ A withdrawal is two steps: read, then write. | *r *w
+@9 Called one after the other, each pair stays together.
+@10 The balance goes from 100 to 70 to 40. | +res
+@out But with threads, Python may switch between the two steps. | +gap +r>gap +gap>w
+@end Then a withdrawal is lost. The GIL protects Python, not your plan. Use a lock. | +o +gap>o
