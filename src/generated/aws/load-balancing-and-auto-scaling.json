@@ -3,7 +3,7 @@
  "part": 2,
  "order": 2,
  "title": "Load balancing and auto scaling",
- "summary": "A load balancer spreads requests over healthy servers. An Auto Scaling group adds and removes servers, and replaces broken ones.",
+ "summary": "One in front shares out the customers. And behind, there are always as many servers as are needed. How does that work together?",
  "minutes": 5,
  "steps": [
   {
@@ -11,104 +11,232 @@
    "scene": {
     "els": [
      {
-      "id": "lb",
+      "id": "l",
       "type": "box",
-      "label": "Application Load Balancer",
-      "x": 360,
-      "y": 80.0,
-      "tone": "lav",
-      "w": 280
+      "x": 380,
+      "y": 30,
+      "label": "Load balancer",
+      "tone": "yellow",
+      "w": 180
      },
      {
       "id": "a",
       "type": "box",
       "label": "Server 1",
-      "sub": "healthy",
-      "x": 116,
-      "y": 220.0,
-      "tone": "blue",
-      "w": 180
+      "x": 126,
+      "y": 115.0,
+      "tone": "sage",
+      "w": 170
      },
      {
       "id": "b",
       "type": "box",
       "label": "Server 2",
-      "sub": "failing",
       "x": 360,
-      "y": 220.0,
-      "tone": "blue",
-      "w": 180
+      "y": 115.0,
+      "tone": "sage",
+      "w": 170
      },
      {
       "id": "c",
       "type": "box",
       "label": "Server 3",
-      "sub": "healthy",
-      "x": 604,
-      "y": 220.0,
-      "tone": "blue",
-      "w": 180
+      "x": 594,
+      "y": 115.0,
+      "tone": "sage",
+      "w": 170
      },
      {
       "type": "edge",
-      "from": "lb",
+      "from": "l",
       "to": "a",
-      "id": "lb>a"
+      "id": "l>a",
+      "label": "",
+      "hidden": true
      },
      {
       "type": "edge",
-      "from": "lb",
+      "from": "l",
       "to": "b",
-      "id": "lb>b"
+      "id": "l>b",
+      "label": "",
+      "hidden": true
      },
      {
       "type": "edge",
-      "from": "lb",
+      "from": "l",
       "to": "c",
-      "id": "lb>c"
+      "id": "l>c",
+      "label": "",
+      "hidden": true
+     },
+     {
+      "id": "h",
+      "type": "doc",
+      "x": 0,
+      "y": 170,
+      "w": 760,
+      "kind": "term",
+      "label": "Every 10 seconds: GET /health",
+      "lines": [
+       ""
+      ],
+      "h": 110
      },
      {
       "id": "t",
       "type": "text",
-      "x": 360,
-      "y": 320,
-      "text": "GET /health every few seconds"
+      "x": 380,
+      "y": 300,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "The balancer sends each request to one of the servers.",
+     "say": "Three servers do the same. Who gets which customer? The one in front shares them out.",
      "hot": [
-      "lb",
-      "a",
-      "b",
-      "c"
-     ]
-    },
-    {
-     "say": "It asks each for its health all the time.",
-     "hot": [
-      "t"
-     ]
-    },
-    {
-     "say": "Server 2 fails, so it gets no more traffic.",
+      "l",
+      "l>a",
+      "l>b",
+      "l>c"
+     ],
      "set": {
-      "b": {
-       "down": true
+      "l>a": {
+       "hidden": false
+      },
+      "l>b": {
+       "hidden": false
+      },
+      "l>c": {
+       "hidden": false
+      }
+     }
+    },
+    {
+     "say": "Every ten seconds, it asks each one: are you well?",
+     "set": {
+      "h": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "server 1: 200    server 2: 200    server 3: 200"
+       ]
       }
      },
      "hot": [
       "a",
+      "b",
+      "c",
+      "h"
+     ]
+    },
+    {
+     "say": "Number 2 isn't answering. Once can happen. Twice: out.",
+     "set": {
+      "b": {
+       "tone": "red"
+      },
+      "h": {
+       "on": [
+        2,
+        3
+       ],
+       "lines": [
+        "server 1: 200    server 2: 200    server 3: 200",
+        "server 1: 200    server 2: ...    server 3: 200",
+        "server 2 twice no answer -> gets nobody any more"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "h",
+      "h"
+     ]
+    },
+    {
+     "say": "Customers only go to the other two now. Nobody notices.",
+     "set": {
+      "l>b": {
+       "hidden": true
+      },
+      "h": {
+       "on": []
+      }
+     },
+     "hot": [
+      "l>a",
+      "l>c",
+      "a",
+      "c"
+     ]
+    },
+    {
+     "say": "Number 2 recovers, and joins in again.",
+     "set": {
+      "l>b": {
+       "hidden": false
+      },
+      "b": {
+       "tone": "sage"
+      },
+      "h": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "server 1: 200    server 2: 200    server 3: 200",
+        "server 1: 200    server 2: ...    server 3: 200",
+        "server 2 twice no answer -> gets nobody any more",
+        "server 2: 200, 200 -> back in"
+       ]
+      }
+     },
+     "hot": [
+      "l>b",
+      "l>b",
+      "b",
+      "h"
+     ]
+    },
+    {
+     "say": "But careful: if /health asks the database too, and that hiccups, all three are \"ill\" at once!",
+     "set": {
+      "a": {
+       "tone": "red"
+      },
+      "b": {
+       "tone": "red"
+      },
+      "c": {
+       "tone": "red"
+      },
+      "t": {
+       "text": "/health should only say: I myself am all right"
+      },
+      "h": {
+       "on": []
+      }
+     },
+     "hot": [
+      "a",
+      "b",
       "c"
      ]
     }
    ],
    "explain": {
-    "beginner": "Like a shop manager who sends customers to the open tills and closes a broken one.",
+    "beginner": "The manager at the supermarket. They send you to a free till. If a cashier falls ill, they put a sign there, and send people on. But if the card machine's stuck, they don't close all the tills.",
     "interview": "The health path should be quick and check only this server. If it also checks the database, a database hiccup marks every server unhealthy at once."
    },
+   "more": [
+    {
+     "h": "How strict?",
+     "t": "Check every 10 seconds, out after 2 misses, and in again after 3 good ones. Too strict, and servers fly out with each hiccup. Too kind, and customers land at a dead one for a minute."
+    }
+   ],
    "takeaway": "A load balancer sends traffic only to servers that pass their health check.",
    "interview": {
     "q": "What should a health check endpoint test?",
@@ -122,75 +250,223 @@
      {
       "id": "a",
       "type": "box",
-      "label": "ALB, layer 7",
-      "sub": "understands HTTP",
-      "x": 203,
-      "y": 130.0,
+      "x": 190,
+      "y": 40,
+      "label": "ALB",
+      "sub": "reads the letter",
       "tone": "blue",
-      "w": 250
+      "w": 200
      },
      {
       "id": "n",
       "type": "box",
-      "label": "NLB, layer 4",
-      "sub": "TCP and UDP, very fast",
-      "x": 517,
-      "y": 130.0,
-      "tone": "blue",
-      "w": 250
+      "x": 570,
+      "y": 40,
+      "label": "NLB",
+      "sub": "only the envelope",
+      "tone": "yellow",
+      "w": 200
      },
      {
-      "id": "a2",
-      "type": "box",
-      "label": "/api to one group, /img to another",
-      "x": 186,
-      "y": 280.0,
-      "tone": "sage",
-      "w": 285
+      "id": "x",
+      "type": "doc",
+      "x": 0,
+      "y": 95,
+      "w": 375,
+      "kind": "term",
+      "label": "ALB decides",
+      "lines": [
+       ""
+      ],
+      "h": 110
      },
      {
-      "id": "n2",
-      "type": "box",
-      "label": "fixed IPs, games, databases",
-      "x": 534,
-      "y": 280.0,
-      "tone": "sage",
-      "w": 285
+      "id": "y",
+      "type": "doc",
+      "x": 385,
+      "y": 95,
+      "w": 375,
+      "kind": "term",
+      "label": "NLB decides",
+      "lines": [
+       ""
+      ],
+      "h": 110
      },
      {
-      "type": "edge",
-      "from": "a",
-      "to": "a2",
-      "id": "a>a2"
-     },
-     {
-      "type": "edge",
-      "from": "n",
-      "to": "n2",
-      "id": "n>n2"
+      "id": "m",
+      "type": "bars",
+      "x": 180,
+      "y": 233,
+      "w": 420,
+      "label": "Extra milliseconds (roughly)",
+      "items": [
+       [
+        "ALB",
+        0
+       ],
+       [
+        "NLB",
+        0
+       ]
+      ],
+      "max": 5.8
      }
     ]
    },
    "frames": [
     {
-     "say": "The Application Load Balancer reads the URL and headers.",
+     "say": "The first one opens the letter, and reads the address.",
+     "set": {
+      "x": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "shop.com/orders  -> orders",
+        "shop.com/photos  -> photos"
+       ]
+      }
+     },
      "hot": [
       "a",
-      "a2"
+      "x",
+      "x"
      ]
     },
     {
-     "say": "The Network Load Balancer only forwards connections.",
+     "say": "And takes the lock off: https ends here.",
+     "set": {
+      "x": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "shop.com/orders  -> orders",
+        "shop.com/photos  -> photos",
+        "https -> http, one certificate"
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "x"
+     ]
+    },
+    {
+     "say": "The second only looks at the envelope: to which port? And passes it on.",
+     "set": {
+      "y": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "port 5432 -> database",
+        "port 1883 -> sensors"
+       ]
+      },
+      "x": {
+       "on": []
+      }
+     },
      "hot": [
       "n",
-      "n2"
+      "y",
+      "y"
+     ]
+    },
+    {
+     "say": "That's faster. And it has a fixed address that never changes.",
+     "set": {
+      "y": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "port 5432 -> database",
+        "port 1883 -> sensors",
+        "fixed IP: 13.234.x.x"
+       ]
+      },
+      "m": {
+       "items": [
+        [
+         "ALB",
+         5.0
+        ],
+        [
+         "NLB",
+         0.1
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "n",
+      "y",
+      "m",
+      "m"
+     ]
+    },
+    {
+     "say": "So: website or API? ALB. Nearly always.",
+     "set": {
+      "x": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "shop.com/orders  -> orders",
+        "shop.com/photos  -> photos",
+        "https -> http, one certificate",
+        "web, APIs, gRPC"
+       ]
+      },
+      "y": {
+       "on": []
+      }
+     },
+     "hot": [
+      "a",
+      "x"
+     ]
+    },
+    {
+     "say": "A game, sensors, a fixed address for a partner's firewall? NLB.",
+     "set": {
+      "y": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "port 5432 -> database",
+        "port 1883 -> sensors",
+        "fixed IP: 13.234.x.x",
+        "anything else, very many, fixed IP"
+       ]
+      },
+      "x": {
+       "on": []
+      }
+     },
+     "hot": [
+      "n",
+      "y"
      ]
     }
    ],
    "explain": {
-    "beginner": "One reads the letter and picks the right desk; the other just passes on the envelope, very quickly.",
+    "beginner": "At the office there are two at the entrance. One opens your letter, and takes it to the right desk. The other glances at the envelope, and throws it into the right box. He's much quicker, but he doesn't know what it's about.",
     "interview": "ALB for web and gRPC, NLB for raw TCP or UDP, static addresses or extreme throughput. A third kind, the Gateway Load Balancer, feeds firewall appliances."
    },
+   "more": [
+    {
+     "h": "There's a third",
+     "t": "The Gateway Load Balancer. It sends all the traffic through a checking station, for example a firewall from another company. You'll only meet it in the exam, and in large companies."
+    }
+   ],
    "takeaway": "ALB routes HTTP by path and host; NLB forwards TCP and UDP with very low latency.",
    "interview": {
     "q": "When do you choose an NLB over an ALB?",
@@ -202,86 +478,184 @@
    "scene": {
     "els": [
      {
-      "id": "b",
-      "type": "bars",
-      "x": 190,
-      "y": 70,
-      "w": 330,
-      "label": "Servers, target: 50% CPU",
-      "items": [
-       [
-        "6 am",
-        2
-       ],
-       [
-        "10 am",
-        4
-       ],
-       [
-        "1 pm",
-        8
-       ],
-       [
-        "11 pm",
-        2
-       ]
-      ]
+      "id": "p",
+      "type": "plot",
+      "x": 120.0,
+      "y": 20.0,
+      "w": 520,
+      "h": 190,
+      "label": "One day",
+      "xr": [
+       0.0,
+       24.0
+      ],
+      "yr": [
+       0.0,
+       11.0
+      ],
+      "xlabel": "hour",
+      "ylabel": "servers"
      },
      {
-      "id": "a",
-      "type": "box",
-      "label": "min 2",
-      "x": 110,
-      "y": 290.0,
-      "tone": "sage",
-      "w": 205
-     },
-     {
-      "id": "t",
-      "type": "box",
-      "label": "target 50% CPU",
-      "x": 360,
-      "y": 290.0,
-      "tone": "blue",
-      "w": 205
-     },
-     {
-      "id": "m",
-      "type": "box",
-      "label": "max 10",
-      "x": 610,
-      "y": 290.0,
-      "tone": "yellow",
-      "w": 205
+      "id": "x",
+      "type": "doc",
+      "x": 100,
+      "y": 235,
+      "w": 560,
+      "kind": "page",
+      "label": "The rule",
+      "lines": [
+       ""
+      ],
+      "h": 74
      }
     ]
    },
    "frames": [
     {
-     "say": "You set a target, for example 50% average CPU.",
+     "say": "By night there are few customers, at noon many. How many servers do you need?",
+     "set": {
+      "p": {
+       "curve": [
+        [
+         0,
+         2
+        ],
+        [
+         6,
+         2
+        ],
+        [
+         9,
+         5
+        ],
+        [
+         12,
+         8
+        ],
+        [
+         14,
+         8
+        ],
+        [
+         18,
+         6
+        ],
+        [
+         22,
+         3
+        ],
+        [
+         24,
+         2
+        ]
+       ]
+      }
+     },
      "hot": [
-      "t",
-      "b"
+      "p"
      ]
     },
     {
-     "say": "The group adds servers when it is above and removes them when below.",
+     "say": "Always 8? Then most of them are standing about at night.",
+     "set": {
+      "p": {
+       "lines": [
+        [
+         0,
+         8,
+         24,
+         8,
+         1
+        ]
+       ]
+      }
+     },
      "hot": [
-      "b"
+      "p"
      ]
     },
     {
-     "say": "The minimum keeps you safe, the maximum protects your budget.",
+     "say": "Always 3? Then everything breaks down at noon.",
+     "set": {
+      "p": {
+       "lines": [
+        [
+         0,
+         3,
+         24,
+         3,
+         1
+        ]
+       ]
+      }
+     },
      "hot": [
-      "a",
-      "m"
+      "p"
+     ]
+    },
+    {
+     "say": "So say what you want: each one should have 1,000 requests a minute. Not more, not less.",
+     "set": {
+      "x": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "target: 1,000 requests a minute, for each server"
+       ]
+      },
+      "p": {
+       "lines": []
+      }
+     },
+     "hot": [
+      "x",
+      "p"
+     ]
+    },
+    {
+     "say": "And the group finds the number by itself. All day long.",
+     "set": {
+      "x": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "target: 1,000 requests a minute, for each server",
+        "at least 2, at most 10"
+       ]
+      }
+     },
+     "hot": [
+      "p",
+      "x"
+     ]
+    },
+    {
+     "say": "A new one takes minutes to start. So begin early, not when it's already burning.",
+     "set": {
+      "x": {
+       "on": [
+        1
+       ]
+      }
+     },
+     "hot": [
+      "p"
      ]
     }
    ],
    "explain": {
-    "beginner": "You set a thermostat, not a heater. The group finds the right number by itself.",
+    "beginner": "You don't tell the heating \"burn for two hours\". You say \"21 degrees\". It works out the rest itself. On a cold night it burns for longer, in the sun not at all.",
     "interview": "New servers need minutes to start, so scale early and on a metric that follows demand, such as requests per target or queue length per worker, not always CPU."
    },
+   "more": [
+    {
+     "h": "Not always the CPU",
+     "t": "If your servers mostly wait for the database, the CPU's bored while the customers are waiting. Then count requests per server instead, or how many are in the queue."
+    }
+   ],
    "takeaway": "Target tracking keeps a metric near a set value, between a minimum and a maximum.",
    "interview": {
     "q": "CPU is low but users wait. Why is CPU a bad scaling metric here?",
