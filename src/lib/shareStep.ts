@@ -50,7 +50,7 @@ function textPanes(root: HTMLElement) {
   const vars = [...root.querySelectorAll<HTMLElement>('.vars li')].map((li) => `${li.querySelector('b')?.textContent ?? ''}: ${li.querySelector('.var-t')?.textContent ?? ''} ${(li.querySelector('.var-v')?.textContent ?? '').split('\n')[0]}`);
   const table = root.querySelector('.sqltable table');
   const rows = table ? [...table.querySelectorAll('tr')].slice(0, 9).map((tr) => [...tr.children].map((c) => (c.textContent ?? '').slice(0, 14)).join(' │ ')) : [];
-  const say = root.querySelector<HTMLElement>('.say')?.innerText ?? '';
+  const say = (root.querySelector<HTMLElement>('.say-n + span') ?? root.querySelector<HTMLElement>('.say'))?.innerText ?? '';
   return { code, out, vars, rows, say };
 }
 

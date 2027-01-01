@@ -5,6 +5,7 @@ export interface StepText {
   takeaway: string;
   takeawayHi?: string; // Hinglish takeaway (src/lib/hinglish.ts)
   interview: { q: string; a: string };
+  more?: { h: string; t: string; code?: string }[]; // "In detail" notes under the picture
 }
 
 // ---- SQL ----
@@ -26,7 +27,7 @@ export interface SqlStep extends StepText { sql: string; frames: SqlFrame[] }
 export type Tone = 'plain' | 'blue' | 'sage' | 'lav' | 'peach' | 'yellow' | 'red' | 'ink';
 export interface El {
   id: string;
-  type: 'box' | 'edge' | 'chip' | 'text' | 'bars' | 'plot' | 'grid';
+  type: 'box' | 'edge' | 'chip' | 'text' | 'bars' | 'plot' | 'grid' | 'doc' | 'zone' | 'arrow';
   hidden?: boolean;
   x?: number; y?: number; w?: number; h?: number;
   label?: string; sub?: string; tone?: Tone; shape?: 'rect' | 'db' | 'user' | 'queue' | 'pill' | 'circle';
@@ -38,10 +39,16 @@ export interface El {
   items?: [string, number][]; max?: number; fmt?: string;
   // plot
   xr?: [number, number]; yr?: [number, number]; xlabel?: string; ylabel?: string;
-  points?: [number, number, number?][]; lines?: [number, number, number, number, number?][]; curve?: [number, number][];
+  points?: [number, number, number?][]; lines?: [number, number, number, number, number?][] | string[]; curve?: [number, number][];
   marks?: [number, number, string][];
   // grid
   rows?: string[]; cols?: string[]; values?: number[][]; cell?: number;
+  // doc (src/components/DiagramParts.tsx): a window with lines of text; `on` = marked lines, `n` = lines shown
+  kind?: 'term' | 'file' | 'page' | 'diff'; on?: number[]; n?: number; state?: string;
+  // doc and box: where it flies in from when it appears; a new `v` makes it fly in again
+  fly?: [number, number]; v?: number;
+  // arrow: a free arrow from x,y to x2,y2
+  x2?: number; y2?: number;
 }
 export interface DFrame { say: string; set?: Record<string, Partial<El>>; hot?: string[] }
 export interface DiagramStep extends StepText { scene: { w?: number; h?: number; els: El[] }; frames: DFrame[] }
