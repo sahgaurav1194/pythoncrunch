@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Cell, Mistake as MistakeData, PyResult, PyTest, SqlResult } from '../lib/runners';
 import type { SqlMistake as SqlData } from '../lib/sqlMistake';
 import { Grid, onKey } from './editorBits';
+import { vizHref } from '../lib/visualize';
 
 const Mistake = lazy(() => import('./Mistake'));
 const SqlMistake = lazy(() => import('./SqlMistake'));
@@ -87,6 +88,9 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
   const reset = () => { setCode(ex.starter); setOut(null); setMistake(null); save(ex.id, { code: ex.starter }); };
   const rows = Math.min(18, Math.max(6, code.split('\n').length + 1));
 
+  // the model solution in the visualizer, called with the first check
+  const watch = ex.lang === 'python' && !ex.setup && ex.tests?.length && !/^\s*(import|from)\s+(numpy|pandas|sklearn)/m.test(ex.solution)
+    ? vizHref(`${ex.solution.trimEnd()}\n\nprint(${ex.tests[0].expr})`) : null;
   return (
     <section className={`practice ${solved ? 'is-solved' : ''}`} aria-label={`${heading}: ${ex.title}`}>
       <header className="practice-head">
@@ -156,6 +160,7 @@ export default function Practice({ ex, heading = 'Practice' }: { ex: Exercise; h
           <div className="sqltable-name">Model solution</div>
           <pre><code>{ex.solution}</code></pre>
           <button type="button" className="iq-btn pr-ghost" onClick={() => setCode(ex.solution)}>Load it into the editor</button>
+          {watch && <> <a className="iq-btn pr-ghost" href={watch}>▶ Watch it run</a></>}
         </div>
       )}
     </section>

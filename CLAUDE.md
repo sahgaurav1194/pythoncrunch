@@ -149,3 +149,12 @@ Hub of free courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-soon outlin
 ## Three levels per course (Gaurav, 31 Dec 2026)
 - Every course home has three sections, Basic, Intermediate and Advanced (`CourseHome.astro`). `src/levels.json` lists each course's part numbers per level, in reading order; `scripts/levels.py` sorts the generated indexes by it, so Next chapter, paths, plans and cheat sheets follow. A new part must be added there or `npm run trace` fails.
 - A part keeps its own number in content files, quiz and card URLs, `seeAlso`, skills and saved progress. Visitors see `partNo()` (`src/lib/levels.ts`), its place in the reading order: never print `lesson.part` directly. Keep part 0 first (it is the free preview). Python, SQL, Generative AI and NLP are read in a different order from their part numbers.
+
+## Moving pictures (1 Jan 2027)
+- Code chapters play line by line under a picture of the real values: arrays with pointers, lists, trees, graphs, calls, grids, tables, tensors, models. Pictures come from real runs, never by hand.
+- Engine `public/visualize/pics.py` (stdlib only; also runs in Pyodide for `/python/visualize/`): `Scope` (what the code says), `Painter` (values -> views), `Tracer` (code courses), `FramePics` (Python chapters and the visualizer, one picture per tracer frame; steps with threads or asyncio are skipped because drawing changes their timing).
+- Code courses: after editing a step, run `run_code.py`, then `../venv/bin/python scripts/pics.py <course>/<slug>` (needs the ML venv). It writes `content/_pics/`; `courses.py` fails when a picture is stale or prints something else than the recording, and `tidy_picture()` there drops pictures that teach nothing. A step whose output changes between runs gets no picture.
+- Hints for one step go in its `pic` key (`hide`, `only`, `kinds`, `show`, `ptrs`). For ideas the values can't show, `pic.scene` + `pic.beats` is a hand-drawn scene in the diagram format (see `content/dsa/big-o-in-practice.json`).
+- Drawing: `src/components/Picture.tsx` + `src/styles/picture.css` (keys stay the same between ticks, so CSS transitions move things). "What happens next?" in Predict mode: `src/lib/picQuiz.ts`, one question a step, from recorded values.
+- SQL: `auto_stages()` in `courses.py` shows a plain SELECT clause by clause (FROM, JOIN, WHERE, GROUP BY in colours, ...) unless the step has its own `stages`.
+- The Next button names the next step on its last frame. "Watch it run" under a practice solution opens it in the visualizer.

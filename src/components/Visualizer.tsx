@@ -39,7 +39,7 @@ export default function Visualizer() {
       code: src,
       explain: { beginner: '', interview: '' },
       takeaway: '', interview: { q: '', a: '' },
-      frames: r.frames,
+      frames: r.frames, pic: r.pic ?? undefined,
     });
     setRun((x) => x + 1);
     history.replaceState(null, '', '#code=' + encodeCode(src));
