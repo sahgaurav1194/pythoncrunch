@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "prepare() moves the model and data to the right devices and sets up multi-GPU training if there is more than one.",
+    "beginner": "You write normal PyTorch, and prepare() adapts it: to the graphics card, to several, to half precision. Here it's a single CPU.\n\nIn the code itself nothing changes when you move to a larger machine.",
     "interview": "Launch with accelerate launch script.py after accelerate config. Supports DDP, FSDP, DeepSpeed and fp16/bf16 via config, not code changes."
    },
    "takeaway": "Accelerator.prepare wraps model, optimizer and loaders for any hardware.",
    "interview": {
     "q": "What does Accelerate's prepare() do?",
     "a": "Places the model and optimizer on the right devices, wraps the model for distributed training, and shards the dataloader across processes."
-   }
+   },
+   "more": [
+    {
+     "h": "Trainer or Accelerate?",
+     "t": "Trainer: everything's done for you, for standard tasks. Accelerate: you keep your own loop, and only get rid of the annoying parts. Trainer uses it itself, by the way. First accelerate config, where you answer a few questions, then accelerate launch train.py. After prepare you no longer need .to(device)."
+    }
+   ]
   },
   {
    "title": "The loop",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "The loop is ordinary PyTorch except backward goes through the accelerator.",
+    "beginner": "The usual loop. Only loss.backward() is now called acc.backward(loss). The loss falls over five rounds: 0.594, 0.475, 0.370, 0.144, and then 0.213.\n\nThat it goes up a little at the end is no problem: it's only the last packet of 32.",
     "interview": "acc.print prints once (main process). acc.gather collects predictions from all processes for metrics; acc.accumulate handles gradient accumulation."
    },
    "takeaway": "Replace loss.backward() with acc.backward(loss); print and gather via the accelerator.",
    "interview": {
     "q": "How do you compute metrics correctly with multiple processes?",
     "a": "Gather predictions and labels from all processes (accelerator.gather_for_metrics) before computing the metric, so it covers the full dataset."
-   }
+   },
+   "more": [
+    {
+     "h": "With several cards",
+     "t": "acc.print only prints once and not eight times. For testing you need acc.gather_for_metrics, or else each card only knows its own share. And save with acc.unwrap_model(model), otherwise all the names have \"module.\" in front. These are the three things people forget when moving to several cards."
+    }
+   ]
   },
   {
    "title": "Gradient accumulation",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Add up gradients from several small batches before updating, to act like one big batch on limited memory.",
+    "beginner": "Eight packets, but the weights are only turned twice. Four packets each are collected, and then there's one step.\n\nSo 4 times 32 acts like a packet of 128, without needing the memory for it.",
     "interview": "Effective batch = per-device batch × accumulation steps × devices. Scale the learning rate accordingly."
    },
    "takeaway": "Accumulation steps multiply the effective batch size without more memory.",
    "interview": {
     "q": "What is the effective batch size with gradient accumulation?",
     "a": "Per-device batch size × accumulation steps × number of devices."
-   }
+   },
+   "more": [
+    {
+     "h": "What happens in the with?",
+     "t": "Accelerate skips step and zero_grad as long as it's still collecting, and divides the loss by 4. By hand people usually forget that division, and then the steps are four times too large. What it doesn't save is time: it's the same amount of work. And BatchNorm still only sees the small packets."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\nfrom torch.utils.data import DataLoader, TensorDataset\nfrom accelerate import Accelerator\ntorch.manual_seed(0)\nX = torch.randn(256, 8); y = (X.sum(1, keepdim=True) > 0).float()\nloader = DataLoader(TensorDataset(X, y), batch_size=32, shuffle=True)\n"

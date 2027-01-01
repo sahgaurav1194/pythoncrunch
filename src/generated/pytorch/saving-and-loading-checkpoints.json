@@ -122,7 +122,7 @@
     }
    ],
    "explain": {
-    "beginner": "Save the model's numbers (`state_dict`), not the model object. To load, build the same class again and pour the numbers in.",
+    "beginner": "What the network's learned is a dictionary: names and tables of numbers. You save that, and not the whole object. For loading, build the same network again and pour the numbers in.\n\nAfterwards both are exactly the same: True.",
     "interview": "Pickling the whole module ties the file to your exact code paths. `torch.load` uses `weights_only=True` by default now, refusing arbitrary pickled objects (a security fix). `strict=False` allows partial loads (e.g. new head)."
    },
    "takeaway": "torch.save(model.state_dict()); later build the model and load_state_dict.",
@@ -130,6 +130,12 @@
     "q": "Why save the state_dict instead of torch.save(model)?",
     "a": "The state_dict is just tensors, portable across code refactors and safe to load with weights_only; pickling the model depends on exact class import paths."
    },
+   "more": [
+    {
+     "h": "Why not the whole thing?",
+     "t": "torch.save(model) also remembers where your file was and what the class was called. Move the file, and it's over. And only load files from people you trust: such a file can run programs. Since 2.6, weights_only=True is the normal case, and better still is .safetensors."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Linear","p":8,"c":[["","Linear","3 → 2",8,0]]},{"k":"ten","n":"v","t":"float32","s":[2,3],"c":[["-0.004","0.31","-0.475"],["-0.425","-0.222","0.155"]]},{"k":"vals","c":[["k","weight"]]},{"k":"ten","n":"v","t":"float32","s":[2],"c":[["-0.011","0.458"]]},{"k":"vals","c":[["k","bias"]],"w":[0]},{"k":"map","n":"sd","c":[["weight","Tensor"],["bias","Tensor"]]},{"k":"vals","c":[["k","bias"]]},{"k":"layers","n":"fresh","t":"Linear","p":8,"c":[["","Linear","3 → 2",8,0]]},{"k":"ten","n":"fresh.weight","t":"float32","s":[2,3],"c":[["-0.004","0.31","-0.475"],["-0.425","-0.222","0.155"]]},{"k":"ten","n":"model.weight","t":"float32","s":[2,3],"c":[["-0.004","0.31","-0.475"],["-0.425","-0.222","0.155"]]}],"ticks":[{"l":[1],"s":"Run `model = nn.Linear(3, 2)`.","v":[0],"f":[0,"Linear 3",1],"fr":0},{"l":[2],"s":"`sd` is `{weight: Tensor, bias: Tensor}`.","v":[0],"fr":0},{"l":[3,4],"s":"Next: `k = 'weight'`. Work out `list(v.shape)` and print it.","v":[1,2],"o":"weight [2, 3]\n","fr":0},{"l":[3,4],"s":"Next: `k = 'bias'`. Work out `list(v.shape)` and print it.","v":[3,4],"o":"bias [2]\n","fr":0},{"l":[5],"s":"Run `torch.save(sd, 'model.pt')`.","v":[5,6],"fr":1},{"l":[6],"s":"Run `fresh = nn.Linear(3, 2)`.","v":[7,6],"f":[0,"Linear 3",1],"fr":2},{"l":[7],"s":"Run `fresh.load_state_dict(torch.load('model.pt'))`.","v":[7,6],"fr":2},{"l":[8],"s":"Work out `torch.equal(fresh.weight, model.weight)` and print it.","v":[8,9,7,6],"o":"True\n","fr":2}]}
   },
   {
@@ -205,7 +211,7 @@
     }
    ],
    "explain": {
-    "beginner": "To pause and resume training, save the optimizer too (Adam remembers past gradients) along with the epoch number.",
+    "beginner": "If you want to go on training later, you need more: the epoch, the optimizer, the best result so far. All in one dictionary.\n\nThen you go on with epoch 8 as if nothing had happened.",
     "interview": "Also save the scheduler, GradScaler and RNG states for exact resumption. Write to a temp file then rename (atomic) so a crash never leaves a half-written checkpoint."
    },
    "takeaway": "A checkpoint = model + optimizer + scheduler + epoch, so you can resume exactly.",
@@ -213,6 +219,12 @@
     "q": "Training crashed at epoch 40. What do you need to resume exactly?",
     "a": "Model, optimizer, LR scheduler (and AMP scaler) state dicts, epoch/step counters and RNG states."
    },
+   "more": [
+    {
+     "h": "Why the optimizer?",
+     "t": "Adam has two notes for each knob. Without them it starts from scratch, and the error jumps up for a while. Also save the schedule and the scaler if you've got them. Save regularly: cheap cloud machines may be taken away from you at any time. And keep the best one separately from the latest."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Linear","p":8,"c":[["","Linear","3 → 2",8,0]]},{"k":"map","n":"ckpt","c":[["epoch","7"],["model","{weight: Tensor, bias: Tensor}"],["opt","{state: {}, param_grou…: [{lr: 0.…]}"],["best_val","0.42"]]},{"k":"map","n":"state","c":[["epoch","7"],["model","{weight: Tensor, bias: Tensor}"],["opt","{state: {}, param_grou…: [{lr: 0.…]}"],["best_val","0.42"]]},{"k":"map","n":"state","c":[["epoch","7"],["model","{weight: Tensor, bias: Tensor}"],["opt","{state: {}, param_grou…: [{lr: 0.…]}"],["best_val","0.42"]],"r":[2]},{"k":"map","n":"state","c":[["epoch","7"],["model","{weight: Tensor, bias: Tensor}"],["opt","{state: {}, param_grou…: [{lr: 0.…]}"],["best_val","0.42"]],"r":[3,0]}],"ticks":[{"l":[1],"s":"Run `model = nn.Linear(3, 2)`.","v":[0],"f":[0,"Linear 3",1],"fr":0},{"l":[2],"s":"Run `opt = torch.optim.AdamW(model.parameters(), lr=0.001)`.","v":[0],"fr":0},{"l":[3,4],"s":"Run `ckpt = {'epoch': 7, 'model': model.state_dict(), 'opt': opt.sta…`.","v":[0],"fr":0},{"l":[3,4],"s":"`ckpt` now holds 4 items.","v":[0],"fr":0},{"l":[5],"s":"Run `torch.save(ckpt, 'ckpt.pt')`.","v":[1],"fr":0},{"l":[6],"s":"`state` now holds 4 items.","v":[1,2],"fr":1},{"l":[7],"s":"Run `model.load_state_dict(state['model'])`.","v":[0],"fr":1},{"l":[8],"s":"Run `opt.load_state_dict(state['opt'])`.","v":[1,3],"fr":1},{"l":[9],"s":"Print the result.","v":[1,4],"o":"8 0.42\n","fr":1}]}
   },
   {
@@ -267,7 +279,7 @@
     }
    ],
    "explain": {
-    "beginner": "Weights saved on a GPU can be loaded on a CPU-only machine with `map_location=\"cpu\"`.",
+    "beginner": "Saved on a graphics card, loaded on a computer without one: map_location=\"cpu\" takes care of it.\n\nAnd it says \"All keys matched\": every table found its place.",
     "interview": "Key mismatches often come from DataParallel/DDP (`module.` prefix) or `torch.compile` (`_orig_mod.` prefix); strip them or save `model.module.state_dict()`."
    },
    "takeaway": "Use map_location to load on a different device; check missing/unexpected keys.",
@@ -275,6 +287,12 @@
     "q": "Loading fails with keys prefixed `module.`. Why?",
     "a": "The model was saved while wrapped in DataParallel/DDP. Save `model.module.state_dict()` or strip the prefix when loading."
    },
+   "more": [
+    {
+     "h": "\"Missing key(s)\"",
+     "t": "Then the names don't fit. Often there's only a module. in front, which comes from training on several cards, or _orig_mod. from compile. Cut it off, and it fits. strict=False loads what fits and keeps quiet about the rest: good for a new head, dangerous otherwise. So look at what it returns."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"sd","c":[["weight","Tensor"],["bias","Tensor"]]},{"k":"layers","n":"model","t":"Linear","p":6,"c":[["","Linear","2 → 2",6,0]]},{"k":"rows","n":"missing","c":[[],[]]}],"ticks":[{"l":[1],"s":"Run `torch.save(nn.Linear(2, 2).state_dict(), 'w.pt')`.","v":[],"fr":0},{"l":[2],"s":"`sd` is `{weight: Tensor, bias: Tensor}`.","v":[0],"fr":0},{"l":[3],"s":"Work out `{k: v.device for k, v in sd.items()}` and print it.","v":[0],"o":"{'weight': device(type='cpu'), 'bias': device(type='cpu')}\n","fr":0},{"l":[4],"s":"Run `model = nn.Linear(2, 2)`.","v":[1],"f":[0,"Linear 2",1],"fr":1},{"l":[5],"s":"`missing` is `([], [])`.","v":[1],"fr":1},{"l":[6],"s":"Print the result.","v":[0,2],"o":"<All keys matched successfully>\n","fr":1}]}
   }
  ],

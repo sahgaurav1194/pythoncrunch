@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Training data is a list of conversations. The chat template turns each one into a single formatted string.",
+    "beginner": "A conversation is a list: who says what. The template makes one single text out of it: \"user : ... assistant : ...\". That's what the model learns with.\n\nEach model has its own way of writing it.",
     "interview": "SFTTrainer accepts \"messages\" (conversational), \"prompt/completion\" or plain \"text\" datasets. Always use the same chat template at training and inference."
    },
    "takeaway": "SFT data = conversations rendered with the model's chat template.",
    "interview": {
     "q": "What dataset formats does TRL's SFTTrainer accept?",
     "a": "Plain text, prompt-completion pairs, or conversational \"messages\" lists, which it renders with the tokenizer's chat template."
-   }
+   },
+   "more": [
+    {
+     "h": "The wrong template...",
+     "t": "...is the most common reason why a trained model seems stupid. In training it was \"user :\", in use it's \"### Question\", and it doesn't recognise it. So always tok.apply_chat_template, both times. Print the finished text once and look at it: are all the marks there, is the end mark there, isn't anything doubled?"
+    }
+   ]
   },
   {
    "title": "Train with SFTTrainer",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "The trainer handles batching and the training loop. Loss going down means the model is learning the answers.",
+    "beginner": "Six steps. The loss falls from 2.51 to 1.68. So it's getting better at guessing the next word in these conversations.\n\nSFT means: showing it how good answers look, and it copies them.",
     "interview": "Real runs: a pretrained base model, LoRA/QLoRA via peft_config, packing to fill sequences, assistant_only_loss to mask prompts, and an eval set."
    },
    "takeaway": "SFTTrainer = Trainer + chat formatting for language-model fine-tuning.",
    "interview": {
     "q": "How do you fine-tune a 7B model on one GPU?",
     "a": "Use QLoRA: load the base model in 4-bit, train small LoRA adapters (peft_config in SFTTrainer), with gradient checkpointing and modest sequence lengths."
-   }
+   },
+   "more": [
+    {
+     "h": "Few and good beats many and bad",
+     "t": "1,000 carefully written examples are often better than 50,000 scraped together (that's what the LIMA paper showed). Together with LoRA: pass peft_config=LoraConfig(...). By default the model also learns the questions. If only the answers should count, switch on assistant_only_loss. SFT is for style and form. For facts, take RAG."
+    }
+   ]
   },
   {
    "title": "Generate with the tuned model",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "To use the model, format the question with the same template, add the assistant marker, and let it generate.",
+    "beginner": "Put the question into the same template. At the end comes \"assistant :\", so that the model knows: now it's my turn. And it says: paris.\n\nIt was in the training data, so it's remembered it.",
     "interview": "add_generation_prompt=True appends the assistant header so the model answers rather than continuing the user turn."
    },
    "takeaway": "At inference, use the same template with add_generation_prompt=True.",
    "interview": {
     "q": "What does add_generation_prompt do?",
     "a": "It appends the assistant turn header to the formatted conversation so the model generates the assistant's reply."
-   }
+   },
+   "more": [
+    {
+     "h": "Forget add_generation_prompt?",
+     "t": "Then the model perhaps writes another question from the user instead of an answer. That looks funny, and happens to everybody once. And did it get worse at other things? That's called catastrophic forgetting. So keep a few general questions that you ask before and after each training."
+    }
+   ]
   }
  ],
  "setup": "import os, copy, warnings\nos.environ[\"TQDM_DISABLE\"] = \"1\"\nwarnings.filterwarnings(\"ignore\")\nimport torch, transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers.trainer_callback import ProgressCallback, PrinterCallback\nProgressCallback.on_log = PrinterCallback.on_log = lambda *a, **k: None\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\nfrom transformers import PreTrainedTokenizerFast, GPT2Config, GPT2LMHeadModel\nfrom datasets import Dataset\n_c = [\"user : capital of france ? assistant : paris\", \"user : 2 + 2 ? assistant : 4\", \"user : say hi assistant : hi there\"]\n_t = Tokenizer(models.WordLevel(unk_token=\"<unk>\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(_c, trainers.WordLevelTrainer(special_tokens=[\"<pad>\", \"<unk>\", \"<eos>\"]))\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"<pad>\", unk_token=\"<unk>\", eos_token=\"<eos>\")\ntok.chat_template = \"{% for m in messages %}{{ m['role'] }} : {{ m['content'] }} {% endfor %}{% if add_generation_prompt %}assistant :{% endif %}\"\ntorch.manual_seed(0)\nmodel = GPT2LMHeadModel(GPT2Config(vocab_size=len(tok), n_embd=32, n_layer=1, n_head=2, n_positions=64, eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id))\ndef chat(q, a):\n    return {\"messages\": [{\"role\": \"user\", \"content\": q}, {\"role\": \"assistant\", \"content\": a}]}\n"

@@ -103,14 +103,20 @@
     }
    ],
    "explain": {
-    "beginner": "Every model has a config: how many layers, how wide, how many words it knows. The config is the blueprint; the weights are the building.",
+    "beginner": "A config is a building plan: this BERT should have 2 floors (layers), each 32 numbers wide, with 200 words. Only settings, and not a single learned number.\n\nIf you don't say anything, you get the plan of the real BERT: 768 wide, 12 layers, 30,522 words.",
     "interview": "`AutoConfig.from_pretrained(\"bert-base-uncased\")` downloads config.json from the Hub. Changing a config and building from it gives random weights, which is how you pretrain or test code cheaply."
    },
    "takeaway": "Config = architecture settings. Weights come separately.",
    "interview": {
     "q": "What is in a Hugging Face model config?",
     "a": "The architecture hyperparameters (model type, hidden size, layers, heads, vocab size, max positions, dropout, label maps), saved as config.json."
-   }
+   },
+   "more": [
+    {
+     "h": "Plan and building",
+     "t": "The plan alone is useless for answering, it only says how large everything gets. When you download a model, you always get both: config.json (the plan) and the weights. Look at the config first if you want to know a model: how long may texts be, how many layers, which vocabulary? It's a small text file."
+    }
+   ]
   },
   {
    "title": "Build a model from it",
@@ -188,7 +194,7 @@
     }
    ],
    "explain": {
-    "beginner": "Build the model from the config and give it tokens. It returns one vector per token: the model's understanding of each word in context.",
+    "beginner": "Now build from the plan. The model has 25,440 numbers, and at first they're all random. Our four words become seven tokens: two markers are added, and \"movie\" is cut in two.\n\nFor each token you get 32 numbers back: [1, 7, 32].",
     "interview": "Bare `BertModel` is the body (encoder) with no task head. `tok` here is a small WordPiece tokenizer we trained locally; with the Hub you would use `AutoTokenizer.from_pretrained` and `AutoModel.from_pretrained`."
    },
    "takeaway": "The body returns hidden states: [batch, tokens, hidden].",
@@ -196,6 +202,12 @@
     "q": "What does a bare AutoModel return?",
     "a": "Hidden states (last_hidden_state [batch, seq, hidden], plus pooler output for BERT), with no task-specific head."
    },
+   "more": [
+    {
+     "h": "Random or trained?",
+     "t": "BertModel(config) builds an empty model. BertModel.from_pretrained(\"...\") builds it and fills in what it's learned. Mixing those up is a classic: it runs without an error, and only talks nonsense. The 32 numbers of a word depend on its neighbours too: \"bank\" by the river gets different ones from \"bank\" with money."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertModel","p":25440,"c":[["embeddings","BertEmbeddings","",7296,0],["encoder","BertEncoder","",17088,0],["pooler","BertPooler","",1056,0]]},{"k":"ten","n":"ids.input_ids","t":"int64","s":[1,7],"c":[["2","52","106","137","74","73","3"]]},{"k":"map","n":"out","c":[["last_hidden_s…","Tensor"],["pooler_output","Tensor"]]}],"ticks":[{"l":[2],"s":"","v":[0],"f":[0,"BertModel",1],"fr":0},{"l":[3],"s":"Print the result.","v":[0],"o":"25,440 parameters\n","fr":0},{"l":[4],"s":"","v":[1],"f":[0,"tok",1],"fr":1},{"l":[5],"s":"`out` is `{last_…: Tensor, poole…: Tens…`.","v":[0,1],"fr":1},{"l":[6],"s":"Print the result.","v":[2],"o":"torch.Size([1, 7, 32])\n","fr":1}]}
   },
   {
@@ -271,7 +283,7 @@
     }
    ],
    "explain": {
-    "beginner": "The same body can answer different questions by adding a small \"head\" on top: one answer per sentence, one per word, or a guess for a hidden word.",
+    "beginner": "One body, three heads. One answer for the whole sentence: [1, 2]. One for each of the 5 tokens: [1, 5, 2]. Or for each place a score for all 160 words: [1, 5, 160].\n\nThe body reads and understands, the head makes the answer out of it.",
     "interview": "Heads: SequenceClassification [B, num_labels], TokenClassification [B, T, num_labels] (NER), MaskedLM [B, T, vocab]. Loading a base checkpoint into a head model initialises the head randomly (you see a warning)."
    },
    "takeaway": "Auto* classes put task heads on the same body.",
@@ -279,6 +291,12 @@
     "q": "You load bert-base-uncased into AutoModelForSequenceClassification and get a warning about newly initialised weights. Why?",
     "a": "The checkpoint has the encoder but no classification head; the head is created randomly and must be fine-tuned."
    },
+   "more": [
+    {
+     "h": "Which one do I need?",
+     "t": "Is the review good? SequenceClassification. Where are the names? TokenClassification. Fill in a gap? MaskedLM. Write on? CausalLM. If you load a finished body with a new head, you get the warning \"some weights are newly initialized\". That's no error: the head has to be trained first."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"ids.input_ids","t":"int64","s":[1,5],"c":[["2","52","96","78","3"]]},{"k":"layers","n":"m","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"layers","n":"m","t":"BertForTokenClassification","p":24450,"c":[["bert","BertModel","",24384,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"layers","n":"m","t":"BertForMaskedLM","p":25664,"c":[["bert","BertModel","",24384,0],["cls","BertOnlyMLMHead","",6400,0]]}],"ticks":[{"l":[4],"s":"","v":[0],"f":[0,"tok",1],"fr":0},{"l":[5,7],"s":"","v":[1],"f":[0,"from_config",1],"fr":1},{"l":[8,9],"s":"Print the result.","v":[1,0],"fr":1},{"l":[8,9],"s":"Print the result.","v":[1,0],"o":"SequenceClassification [1, 2]\n","fr":1},{"l":[5,7],"s":"","v":[2],"f":[0,"from_config",1],"fr":1},{"l":[8,9],"s":"Print the result.","v":[2,0],"fr":1},{"l":[8,9],"s":"Print the result.","v":[2,0],"o":"TokenClassification [1, 5, 2]\n","fr":1},{"l":[5,7],"s":"","v":[3],"f":[0,"from_config",1],"fr":1},{"l":[8,9],"s":"Print the result.","v":[3,0],"fr":1},{"l":[8,9],"s":"Print the result.","v":[3,0],"o":"MaskedLM [1, 5, 160]\n","fr":1}]}
   }
  ],

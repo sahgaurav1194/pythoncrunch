@@ -21,14 +21,20 @@
     }
    ],
    "explain": {
-    "beginner": "`tf.function` turns your Python function into a graph that TensorFlow can optimise. Python code runs only while building the graph, which is why the print appears once.",
+    "beginner": "At the first call, Python runs through the function once and TensorFlow writes down a plan (a graph). That's why \"tracing!\" appears. At the second call it only runs the plan: 10.0 comes out, but nothing is printed.\n\nIt's like cooking from a recipe you wrote down, instead of thinking it up again each time.",
     "interview": "Python side effects (print, list appends) run at trace time only; use `tf.print` for runtime printing. AutoGraph converts `if`/`for` on tensors into graph ops. Keras `fit` wraps the train step in tf.function for you."
    },
    "takeaway": "tf.function traces Python into a graph once per input signature; Python print runs only at trace time.",
    "interview": {
     "q": "Why does a print inside a tf.function only run once?",
     "a": "Python code runs during tracing to build the graph; later calls execute the graph, which has no Python print. Use tf.print for every call."
-   }
+   },
+   "more": [
+    {
+     "h": "The print that disappears",
+     "t": "Everything that's pure Python happens only while tracing: print, appending to a list, counting a number up. In a graph you need tf.print for a message at each call. That's the first thing that confuses everybody, and a popular interview question."
+    }
+   ]
   },
   {
    "title": "New shapes trigger re-tracing",
@@ -48,14 +54,20 @@
     }
    ],
    "explain": {
-    "beginner": "If you call a graph function with a new shape or a new Python value, TensorFlow may build another graph. Too many re-traces make code slow.",
+    "beginner": "A plan fits only one shape. Length 2, length 3, length 4: a new plan each time, so three messages. The second 4 finds its plan already there.\n\nFour calls, three plans. Making a plan takes much longer than running it.",
     "interview": "Retracing triggers: new dtypes/ranks, new Python scalars as args. Fix up front with `input_signature=[tf.TensorSpec([None], tf.float32)]` or `reduce_retracing=True`. Pass tensors, not Python numbers."
    },
    "takeaway": "New shapes or Python values can re-trace. Fix the input_signature to avoid it.",
    "interview": {
     "q": "Your tf.function is slow and logs warn about retracing. Fix?",
     "a": "Pass tensors instead of Python scalars and give an `input_signature` with `None` for variable dims (or `reduce_retracing=True`)."
-   }
+   },
+   "more": [
+    {
+     "h": "When it suddenly gets slow",
+     "t": "If you pass normal Python numbers, each new value makes a new plan! f(1), f(2), f(3) are three. Pass tensors instead. For changing lengths there's input_signature=[tf.TensorSpec([None])], where None means: any length. TensorFlow also warns you when it's retracing a lot."
+    }
+   ]
   },
   {
    "title": "AutoGraph converts control flow",
@@ -75,14 +87,20 @@
     }
    ],
    "explain": {
-    "beginner": "Inside `tf.function`, normal `if` and `while` that depend on tensors are rewritten into graph operations automatically.",
+    "beginner": "The rule is: if n is even, halve it, otherwise times 3 plus 1. Starting with 6: 3, 10, 5, 16, 8, 4, 2, 1. That's 8 steps.\n\nThe while loop depends on a tensor. AutoGraph rewrites it, so that the loop becomes part of the plan. In the output you can see the beginning of the rewritten function.",
     "interview": "AutoGraph only converts control flow whose condition is a tensor; Python-valued conditions are unrolled at trace time. Graphs enable XLA compilation (`jit_compile=True`) and SavedModel export."
    },
    "takeaway": "AutoGraph turns tensor-dependent if/while into graph ops.",
    "interview": {
     "q": "What does `jit_compile=True` add on top of tf.function?",
     "a": "It compiles the graph with XLA, fusing ops into optimised kernels for faster execution, at the cost of compile time and static-shape preferences."
-   }
+   },
+   "more": [
+    {
+     "h": "What it can't rewrite",
+     "t": "It works for if, while and for on tensors. A loop over range(10) is simply unrolled ten times, which is fine for 10 and terrible for 10,000: then use tf.range. To look for a mistake, tf.config.run_functions_eagerly(True) switches all plans off, and your debugger works again."
+    }
+   ]
   }
  ]
 }

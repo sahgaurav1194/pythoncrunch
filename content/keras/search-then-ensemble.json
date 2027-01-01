@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Rather than guess the best settings, roll the dice a few times and compare.",
+    "beginner": "How many cells, how large the steps, how much dropout? We roll the dice six times, train each, and look at the score on the validation part. The best: 32 cells, 0.0238 and 0.3, with 81 percent.\n\nChance sounds lazy, but it's better than going through a fixed grid.",
     "interview": "KerasTuner or Optuna add smarter search (Bayesian, Hyperband) and stop bad trials early. More trials also overfit the validation set, so keep a test set."
    },
    "takeaway": "Random search first, with the learning rate sampled on a log scale.",
    "interview": {
     "q": "How do you tune hyperparameters for a neural network?",
     "a": "Define a search space with log scales for rates, run random or Bayesian search with early stopping of bad trials, compare on validation data, and confirm once on a test set."
-   }
+   },
+   "more": [
+    {
+     "h": "Why better than a grid?",
+     "t": "With a grid of 3 x 3 you only try three learning rates. With nine random ones, nine. And usually just one or two knobs really matter. The learning rate's rolled as a power of ten, otherwise nearly all values would be large. For more comfort: KerasTuner or Optuna, which learn from the earlier tries."
+    }
+   ]
   },
   {
    "title": "Average different models",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Ask two different experts and take the middle. Their mistakes partly cancel.",
+    "beginner": "The network: 81.8 percent. The forest: 77.6. The average of both: 84.6. Together they're better than each alone.\n\nThat's because they don't always make the same mistakes. Here the overlap is 0.82, so there's still room to help each other.",
     "interview": "Diversity matters more than the single best score: mix model families. Learn the weights on validation data, never on test data."
    },
    "takeaway": "Ensembles win when the models make different mistakes.",
    "interview": {
     "q": "Why is an ensemble of a neural net and boosted trees often better than two neural nets?",
     "a": "Their errors are less correlated because they learn in different ways, so averaging cancels more error than with two similar models."
-   }
+   },
+   "more": [
+    {
+     "h": "Different matters more than good",
+     "t": "Five networks of the same kind gain little, since they fail on the same rows. A network plus trees plus something linear gains more. That's how most competitions are won. If one's much better, give it more weight, but decide that on the validation part and not on the test part."
+    }
+   ]
   },
   {
    "title": "Is it worth the cost?",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Ten models are ten times the work for each answer. Decide whether the small gain is worth it.",
+    "beginner": "One network: 5 milliseconds. With the forest 13. Ten networks 50, and only 20 are allowed. So that's too slow.\n\nThe best model is useless if nobody wants to wait for it. (The times are examples.)",
     "interview": "To keep most of the gain, distil the ensemble into one model, or average weights (SWA, EMA) instead of predictions."
    },
    "takeaway": "Weigh the gain of an ensemble against its latency and upkeep.",
    "interview": {
     "q": "How do you get ensemble quality at single-model cost?",
     "a": "Distil the ensemble into one student model, or average weights along training (SWA or EMA) so that only one network runs at inference."
-   }
+   },
+   "more": [
+    {
+     "h": "The million-dollar model",
+     "t": "In 2009 Netflix paid a million dollars for a winning mixture of more than a hundred models, and never used the whole thing: too much effort for the small gain. If you really need the quality, train one small model on the answers of the big group (distillation). Saying this unasked in an interview shows experience."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers\nfrom sklearn.ensemble import RandomForestClassifier\nrng = np.random.default_rng(0)\nX = rng.normal(size=(1500, 8)).astype(\"float32\")\ny = ((np.sin(X[:, 0] * 2) + X[:, 1] * X[:, 2] + 0.5 * (X[:, 3] > 0.3) + rng.normal(0, 0.5, 1500)) > 0.2).astype(\"int32\")\nXt, yt, Xv, yv, Xs, ys = X[:600], y[:600], X[600:1000], y[600:1000], X[1000:], y[1000:]\ndef train(units, lr, drop, seed=0):\n    keras.utils.set_random_seed(seed)\n    m = keras.Sequential([layers.Input((8,)), layers.Dense(units, \"relu\"), layers.Dropout(drop), layers.Dense(units, \"relu\"), layers.Dense(1, \"sigmoid\")])\n    m.compile(keras.optimizers.Adam(lr), \"binary_crossentropy\"); m.fit(Xt, yt, epochs=15, batch_size=32, verbose=0); return m\ndef proba(m, X):\n    return m.predict(X, verbose=0).ravel()\ndef acc(p, y):\n    return round(float(((p > 0.5) == y).mean()), 3)\n"

@@ -25,14 +25,20 @@
     }
    ],
    "explain": {
-    "beginner": "MirroredStrategy copies the model onto every GPU in one machine. Each GPU trains on part of each batch and they average gradients.",
+    "beginner": "If you have several graphics cards, each gets a copy of the network. Each works on its own part of the data, then they compare notes and all take the same step.\n\nThis machine has none, so there's only one copy. The code would be the same with eight.",
     "interview": "Synchronous data parallelism with all-reduce (NCCL). Variables created in scope are MirroredVariables. `fit` handles the splitting. Multi-machine: MultiWorkerMirroredStrategy; TPUs: TPUStrategy."
    },
    "takeaway": "Build and compile inside strategy.scope(); fit does the rest.",
    "interview": {
     "q": "How does MirroredStrategy train on 4 GPUs?",
     "a": "It replicates the model on each GPU, splits each global batch into 4, computes gradients per replica, all-reduces (averages) them and applies the same update everywhere."
-   }
+   },
+   "more": [
+    {
+     "h": "Everything into the scope",
+     "t": "The model and compile must be created inside scope(), or else the weights are only on one card. fit can be outside. With eight cards you aren't eight times as fast, rather six to seven times, as comparing notes takes time. And usually it's enough to first try mixed precision on one card."
+    }
+   ]
   },
   {
    "title": "Global batch size",
@@ -53,14 +59,20 @@
     }
    ],
    "explain": {
-    "beginner": "With 8 GPUs and 64 examples each, the dataset should give batches of 512. Each GPU gets its 64.",
+    "beginner": "Each card is meant to get 64 examples. With one that's 64 in all, with eight it'd be 512. That's the number you have to give the Dataset, and Keras divides it up.\n\nHere with one: 94 percent after 40 rounds.",
     "interview": "Scale the learning rate with global batch size (linear scaling rule, with warmup). Custom loops need `strategy.run` and `experimental_distribute_dataset`."
    },
    "takeaway": "Batch by the global batch size = per-replica × num_replicas_in_sync.",
    "interview": {
     "q": "You go from 1 to 8 GPUs. What changes in your training config?",
     "a": "Global batch size ×8, learning rate scaled up (often linearly with warmup), dataset sharding/prefetch tuned, and checkpointing handled by the chief."
-   }
+   },
+   "more": [
+    {
+     "h": "The mistake that wastes money",
+     "t": "Leave the 64 and rent eight cards, and each gets only 8 examples. They're bored, and it's hardly faster. So multiply. Larger packets mean fewer steps per round, and so the learning rate usually goes up too, with a slow start (warm-up). That's the standard question about distributed training."
+    }
+   ]
   },
   {
    "title": "Strategies at a glance",
@@ -76,14 +88,20 @@
     }
    ],
    "explain": {
-    "beginner": "TensorFlow has a strategy for each setup. You change one line; the model code inside `scope()` stays the same.",
+    "beginner": "Which one do I need? Several cards in one machine: Mirrored. Several machines: MultiWorkerMirrored. Google's special chips: TPU. Very many machines that don't wait for each other: ParameterServer.\n\nOnly this one line changes, and the rest stays.",
     "interview": "Multi-worker needs TF_CONFIG describing the cluster. Parameter servers allow async updates for very large embedding models. For PyTorch-style flexibility Keras 3 offers `keras.distribution` (JAX backend) for data and model parallelism."
    },
    "takeaway": "Swap strategies for different hardware; the model code stays the same.",
    "interview": {
     "q": "Synchronous vs asynchronous data-parallel training?",
     "a": "Synchronous waits for all workers and averages gradients each step (consistent, standard); async lets workers update parameter servers independently (no stragglers, but stale gradients)."
-   }
+   },
+   "more": [
+    {
+     "h": "Waiting or not waiting?",
+     "t": "With the first three, all wait for the slowest one (synchronous). With parameter servers nobody waits, so it's quicker, but some learn from outdated weights. That's used for huge recommendation systems. All of these split the data. If the model itself doesn't fit on one card, you need model parallelism, and that's something else."
+    }
+   ]
   }
  ]
 }

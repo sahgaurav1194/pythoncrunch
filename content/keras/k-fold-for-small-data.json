@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The score depends on which few rows you happened to keep aside.",
+    "beginner": "120 rows, of which 24 are for testing. The same model four times, only cut differently: off by 1.79, 2.11, 1.98 and 2.37.\n\nSo if you'd only tried once, you'd have got one of these numbers by luck.",
     "interview": "With 24 validation rows the noise can be larger than the difference between two models you want to compare."
    },
    "takeaway": "On small data one split measures luck as much as quality.",
    "interview": {
     "q": "Your validation score changes a lot when you change the random seed. What do you do?",
     "a": "Use k-fold (or repeated k-fold) cross-validation and report the mean and the spread, or collect more validation data."
-   }
+   },
+   "more": [
+    {
+     "h": "Why does that matter?",
+     "t": "Suppose you try out another model and get 1.9 instead of 2.1. Better? Nobody knows, because the cut alone makes a difference of 0.6. With a million rows you hardly notice it. With a hundred patients in a hospital study, it decides everything. That's what the next step's for."
+    }
+   ]
   },
   {
    "title": "k folds, k models",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Cut the data into four parts. Each part gets one turn as the exam. Then take the average.",
+    "beginner": "Cut the data into four parts. Each part is the exam once, and the other three are for learning. That makes four models and four marks: 2.08, 2.15, 1.62, 1.93.\n\nThe average is 1.94, give or take 0.2. That's an honest answer.",
     "interview": "Build a fresh model per fold, or weights leak from one fold into the next. Use stratified folds for classes, grouped folds for repeated customers, time splits for time series."
    },
    "takeaway": "Fresh model per fold; report the mean and the spread.",
    "interview": {
     "q": "What is a common bug in a Keras k-fold loop?",
     "a": "Reusing the same model object, so later folds start from weights that have already seen their validation data. Build and compile a new model in each fold."
-   }
+   },
+   "more": [
+    {
+     "h": "And which of the four do I use?",
+     "t": "None of them! They were only for measuring. Once you've settled on the settings, train a new one on all the data. Say that in an interview, as it's what most people stumble over. With 4 folds it takes four times as long, and that's why it's only done with small data or quick models."
+    }
+   ]
   },
   {
    "title": "Scale inside the fold",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Learn the average only from the training part. The exam part mustn't help.",
+    "beginner": "The columns have quite different sizes, so you scale them. The average and spread come only from the 90 training rows. There they're exactly 0 and 1 afterwards.\n\nWith the 30 exam rows it's only roughly so: 0.4, 0.3, -0.2. And that's right.",
     "interview": "After choosing the settings with k-fold, train one final model on all the data and test it once on data you never touched."
    },
    "takeaway": "Compute mean and std on the training folds only.",
    "interview": {
     "q": "What do you do after k-fold has picked the best settings?",
     "a": "Train a final model on all training data with those settings (and the average best epoch count), then evaluate once on the held-out test set."
-   }
+   },
+   "more": [
+    {
+     "h": "Otherwise the exam gives hints",
+     "t": "If you work out the average from all 120, a little knowledge about the exam sneaks into training. This is called leakage. Here it'd be tiny, but when you choose columns or fill gaps it can turn a useless model into a seemingly brilliant one. Rule: split first, then everything else."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(2)\nX = rng.normal(size=(120, 6)).astype(\"float32\") * np.array([1, 10, 100, 1, 1, 1], \"float32\")\ny = (X[:, 0] * 3 + X[:, 1] * 0.2 + rng.normal(0, 2, 120)).astype(\"float32\")\ndef build():\n    m = keras.Sequential([layers.Input((6,)), layers.Dense(16, \"relu\"), layers.Dense(1)])\n    m.compile(keras.optimizers.Adam(0.02), \"mse\", metrics=[\"mae\"]); return m\ndef score(tr, va):\n    mu, sd = X[tr].mean(0), X[tr].std(0)\n    keras.utils.set_random_seed(0); m = build()\n    m.fit((X[tr] - mu) / sd, y[tr], epochs=30, batch_size=16, verbose=0)\n    return m.evaluate((X[va] - mu) / sd, y[va], verbose=0)[1]\n"

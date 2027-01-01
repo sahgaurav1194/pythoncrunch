@@ -29,14 +29,20 @@
     }
    ],
    "explain": {
-    "beginner": "Attention lets every token look at every other token. It scores how well each query matches each key, turns scores into weights that sum to 1, and mixes the values with those weights.",
+    "beginner": "Three words. Each asks a question (q), has a label (k) and a content (v). Compare each question with each label, turn it into shares that make 1, and mix the contents by them. The first word takes 49 percent from itself, 35 from the second and 16 from the third.\n\nPyTorch's own version gives the same.",
     "interview": "softmax(QKᵀ/√d)V. The √d scaling keeps dot products from growing with dimension and saturating softmax. Cost is O(T²·d); `F.scaled_dot_product_attention` dispatches to FlashAttention-style kernels when available."
    },
    "takeaway": "Attention = softmax(Q·Kᵀ/√d) · V: each token takes a weighted mix of all values.",
    "interview": {
     "q": "Why divide by √d in attention?",
     "a": "Dot products of random d-dimensional vectors have variance ~d; scaling keeps logits O(1) so softmax does not saturate and gradients stay healthy."
-   }
+   },
+   "more": [
+    {
+     "h": "Why divide by √4?",
+     "t": "Without it, the scores get larger and larger as the vectors get longer. Then softmax gives nearly everything to one, and there's hardly any slope left to learn from. This question always comes. And being able to write these four lines without looking is the entrance ticket for LLM jobs."
+    }
+   ]
   },
   {
    "title": "Causal mask",
@@ -52,14 +58,20 @@
     }
    ],
    "explain": {
-    "beginner": "A text generator must not peek at future words. A causal mask blocks every position after the current one.",
+    "beginner": "If you want to predict the next word, you mustn't see it beforehand. So cover up everything to the right: minus infinity, and softmax makes exactly 0 of that.\n\nThe first word only sees itself, the second sees two, and so on.",
     "interview": "Decoder-only LLMs use a causal (lower-triangular) mask; encoders like BERT use none (bidirectional). Pass `is_causal=True` to `scaled_dot_product_attention`. Padding masks combine with it."
    },
    "takeaway": "A causal mask sets future scores to -inf so each token sees only the past.",
    "interview": {
     "q": "What is the difference between an encoder and a decoder attention mask?",
     "a": "Encoders attend bidirectionally (only padding masked); decoders add a causal mask so position t cannot see positions > t."
-   }
+   },
+   "more": [
+    {
+     "h": "Why minus infinity, and not 0?",
+     "t": "0 would be a normal score, and would still get a share. You have to do it before the softmax: afterwards, the rows would no longer add up to 1. GPT does this, BERT doesn't: it fills in gaps, and may look in both directions."
+    }
+   ]
   },
   {
    "title": "The whole block",
@@ -75,14 +87,20 @@
     }
    ],
    "explain": {
-    "beginner": "A Transformer block is attention plus a small MLP, each wrapped with LayerNorm and a \"skip\" that adds the input back. Output shape equals input shape, so you can stack dozens.",
+    "beginner": "A block: first the words talk to each other (attention), then each one thinks for itself (mlp). Each time, the result's added to what was there before.\n\nShape in, shape out: the same. So you can stack 100 of them.",
     "interview": "Pre-norm (LN before each sublayer) trains more stably than post-norm for deep stacks. Residuals give gradients a direct path. MLP width 4·d is the classic ratio; modern LLMs use SwiGLU and RMSNorm."
    },
    "takeaway": "Block = x + Attn(LN(x)), then x + MLP(LN(x)). Same shape in and out.",
    "interview": {
     "q": "Why do Transformer blocks use residual connections?",
     "a": "They give gradients an identity path through deep stacks, so very deep networks train, and each block learns a refinement of its input."
-   }
+   },
+   "more": [
+    {
+     "h": "x + ... is the important part",
+     "t": "These shortcuts let the slope run straight through to the front, and without them deep networks would hardly learn. LayerNorm before it (pre-norm) is steadier than after it. The mlp is four times as wide, and that's where about two thirds of all the numbers sit. Draw this picture once by hand."
+    }
+   ]
   }
  ]
 }

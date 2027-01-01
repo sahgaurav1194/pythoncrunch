@@ -43,7 +43,7 @@
     }
    ],
    "explain": {
-    "beginner": "A `Dataset` answers two questions: how many examples are there, and what is example number i? That is all PyTorch needs to load your data.",
+    "beginner": "A Dataset only has to answer two questions. How many are there? 10. And what's number 3? The pair 3 and 9. That's all.\n\nWhere the data comes from, a file, pictures, a database, is its own business.",
     "interview": "Map-style datasets implement `__len__`/`__getitem__`; do lazy loading (read the file in `__getitem__`) so huge datasets do not sit in RAM. `IterableDataset` is for streams with no random access."
    },
    "takeaway": "A Dataset is just __len__ and __getitem__.",
@@ -51,6 +51,12 @@
     "q": "Map-style vs iterable-style datasets?",
     "a": "Map-style supports random access by index (shuffling is easy); iterable-style yields a stream, useful for huge or streamed data, but shuffling and sharding across workers are your job."
    },
+   "more": [
+    {
+     "h": "Don't load everything in __init__",
+     "t": "Only note the file names there, and open the picture in __getitem__. Then a million photos fit as well. If you don't know how many there are, there's IterableDataset. And return tensors or numbers, as the DataLoader glues them together."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["n","10"]]},{"k":"ten","n":"self.x","t":"float32","s":[10],"c":[["0.0","1.0","2.0","3.0","4.0","5.0","6.0","7.0","8.0","9.0"]]},{"k":"vals","c":[["i","3"]]}],"ticks":[{"l":[1,2,3,4,5,6,7,8],"s":"","v":[],"o":"","fr":0},{"l":[9],"s":"Call `__init__(10)`.","v":[0],"fr":1},{"l":[4],"s":"Run `self.x = torch.arange(n, dtype=torch.float32)`.","v":[1,0],"f":[0,"arange",1],"fr":1},{"l":[9],"s":"Run `ds = Squares(10)`.","v":[1],"fr":1},{"l":[10],"s":"Call `__getitem__(3)`.","v":[1,2],"fr":1},{"l":[8],"s":"`__getitem__()` returns `(3.0, 9.0)`.","v":[1,2],"fr":1},{"l":[10],"s":"Print the result.","v":[1],"o":"10 (tensor(3.), tensor(9.))\n","fr":1}]}
   },
   {
@@ -142,7 +148,7 @@
     }
    ],
    "explain": {
-    "beginner": "The `DataLoader` shuffles your dataset, groups examples into batches, and stacks them into tensors. The last batch is smaller if the numbers do not divide evenly.",
+    "beginner": "The DataLoader shuffles and makes packets: 4, 4 and the remaining 2. In each one, x and y still belong together.\n\nIn every pass the order's different.",
     "interview": "Use `drop_last=True` if your model needs fixed batch sizes (e.g. BatchNorm with tiny last batch). Shuffle training data every epoch, never validation data. `len(dl)` is the number of batches."
    },
    "takeaway": "DataLoader = shuffle + batch + stack. The last batch may be smaller.",
@@ -150,6 +156,12 @@
     "q": "What does `drop_last=True` do, and when do you want it?",
     "a": "It discards the final incomplete batch; useful when batch statistics (BatchNorm) or fixed shapes (some compiled graphs) need full batches."
    },
+   "more": [
+    {
+     "h": "Shuffle in training only",
+     "t": "If it always came in the same order, first all cats and then all dogs, it'd forget the cats. For the test, it doesn't matter. The last small packet can be a nuisance, for instance with BatchNorm: drop_last=True. And len(dl) is the number of packets, not of examples."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"X","t":"float32","s":[10,1],"c":[["0.0"],["1.0"],["2.0"],["3.0"],["4.0"]],"cut":1},{"k":"ten","n":"y","t":"float32","s":[10],"c":[["0.0","2.0","4.0","6.0","8.0","10.0","12.0","14.0","16.0","18.0"]]},{"k":"ten","n":"xb","t":"float32","s":[4,1],"c":[["6.0"],["7.0"],["1.0"],["4.0"]]},{"k":"ten","n":"yb","t":"float32","s":[4],"c":[["12.0","14.0","2.0","8.0"]]},{"k":"ten","n":"xb","t":"float32","s":[4,1],"c":[["2.0"],["0.0"],["9.0"],["8.0"]]},{"k":"ten","n":"yb","t":"float32","s":[4],"c":[["4.0","0.0","18.0","16.0"]]},{"k":"ten","n":"xb","t":"float32","s":[2,1],"c":[["3.0"],["5.0"]]},{"k":"ten","n":"yb","t":"float32","s":[2],"c":[["6.0","10.0"]]}],"ticks":[{"l":[2],"s":"Run `X = torch.arange(10.0).unsqueeze(1)`.","v":[0],"f":[0,"arange → unsqueeze 1",1],"fr":0},{"l":[3],"s":"Run `y = X.squeeze(1) * 2`.","v":[0,1],"f":[1,"squeeze 1 → × multiply",1],"fr":0},{"l":[4],"s":"Run `ds = TensorDataset(X, y)`.","v":[0,1],"fr":0},{"l":[5],"s":"Run `dl = DataLoader(ds, batch_size=4, shuffle=True)`.","v":[0,1],"fr":0},{"l":[6,7],"s":"Print the result.","v":[2,3],"o":"torch.Size([4, 1]) [12.0, 14.0, 2.0, 8.0]\n","fr":1},{"l":[6,7],"s":"Print the result.","v":[4,5],"o":"torch.Size([4, 1]) [4.0, 0.0, 18.0, 16.0]\n","fr":1},{"l":[6,7],"s":"Print the result.","v":[6,7],"o":"torch.Size([2, 1]) [6.0, 10.0]\n","fr":1}]}
   },
   {
@@ -211,7 +223,7 @@
     }
    ],
    "explain": {
-    "beginner": "Loading data can be slower than the GPU. `num_workers` starts helper processes that prepare the next batches while the model trains.",
+    "beginner": "1,000 rows in packets of 256: that's four. Loading and training can happen at the same time if you give it helpers: num_workers.\n\nHere it's 0, so everything happens one after another.",
     "interview": "If GPU utilisation is low, the input pipeline is often the bottleneck: raise `num_workers`, set `pin_memory=True` and `non_blocking=True` on `.to()`, use `persistent_workers`, and move heavy decoding off the main process. Seed workers via `worker_init_fn`/`generator` for reproducibility."
    },
    "takeaway": "Low GPU use? Add DataLoader workers and pin memory.",
@@ -219,6 +231,12 @@
     "q": "GPU utilisation is 30% during training. What do you check?",
     "a": "Whether data loading is the bottleneck: profile, increase `num_workers`, use pinned memory and non-blocking copies, cache or pre-process data, and raise batch size."
    },
+   "more": [
+    {
+     "h": "Is the card waiting for data?",
+     "t": "Look at nvidia-smi: if it's jumping between 0 and 100 percent, then the loading's too slow. Try 4 to 8 workers, pin_memory=True. On Windows and Mac you need if __name__ == \"__main__\": round it, otherwise it hangs or starts itself over and over."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"first","t":"float32","s":[256,8],"c":[["-2.223","0.904","-1.348","-0.909","0.614","-1.233","-1.4","-0.16"],["-0.63","-0.065","0.619","2.002","0.295","0.531","-0.523","0.099"],["1.296","0.891","-0.49","-1.173","-0.687","-2.335","0.094","-0.202"],["-1.056","1.257","-0.623","-0.172","0.909","1.103","0.749","-1.35"],["-0.039","-0.801","-0.496","-0.362","0.585","-1.156","-0.143","-0.195"]],"cut":1}],"ticks":[{"l":[2],"s":"Run `ds = TensorDataset(torch.randn(1000, 8))`.","v":[],"fr":0},{"l":[3,4],"s":"Run `dl = DataLoader(ds, batch_size=256, shuffle=True, num_workers=0…`.","v":[],"fr":0},{"l":[3,4],"s":"Run `dl = DataLoader(ds, batch_size=256, shuffle=True, num_workers=0…`.","v":[],"fr":0},{"l":[5],"s":"Work out `len(dl)` and print it.","v":[],"o":"4 batches\n","fr":1},{"l":[6],"s":"Run `first = next(iter(dl))[0]`.","v":[0],"f":[0,"iter → next → [0]",1],"fr":1},{"l":[7],"s":"Work out `first.shape` and print it.","v":[0],"o":"torch.Size([256, 8])\n","fr":1}]}
   }
  ],

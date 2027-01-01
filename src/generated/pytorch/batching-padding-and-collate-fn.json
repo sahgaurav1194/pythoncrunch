@@ -58,14 +58,20 @@
     }
    ],
    "explain": {
-    "beginner": "The DataLoader glues examples together with `torch.stack`, which needs equal shapes. Text and audio come in different lengths, so we need our own glue.",
+    "beginner": "Three texts, 3, 1 and 2 words long. PyTorch wants to make a table out of them, but a table needs rows of the same length. So: an error.\n\n\"stack expects each tensor to be equal size\" is the message for it.",
     "interview": "The default `collate_fn` recursively stacks tensors, numbers and dicts. Variable-length data needs a custom collate (pad, or pack) or a bucketing sampler."
    },
    "takeaway": "Different-length examples need a custom collate_fn.",
    "interview": {
     "q": "How do you batch variable-length sequences?",
     "a": "Pad them to the longest in the batch in a custom `collate_fn` (and return a mask or lengths); optionally bucket similar lengths to reduce padding."
-   }
+   },
+   "more": [
+    {
+     "h": "You'll see this often",
+     "t": "With texts, audio, pictures of different sizes. The DataLoader calls a small function that glues examples together, and that's called collate. The normal one only manages equal shapes. So write your own, in the next step. With pictures, you'd usually bring them to the same size beforehand."
+    }
+   ]
   },
   {
    "title": "Pad in a collate_fn",
@@ -125,7 +131,7 @@
     }
    ],
    "explain": {
-    "beginner": "Our collate function pads short sequences with zeros up to the longest one, and returns a mask: 1 for real tokens, 0 for padding.",
+    "beginner": "Fill up the short ones with zeros until all are as long as the longest. And next to it a mask: 1 is a real word, 0 is filler.\n\nSo nobody mistakes the zeros for words later.",
     "interview": "Padding to the batch max (dynamic padding) wastes far less compute than padding to a global max. The mask is passed to attention or used to ignore padded positions in the loss (`ignore_index`)."
    },
    "takeaway": "Pad to the longest in the batch and return a mask of real tokens.",
@@ -133,6 +139,12 @@
     "q": "Why return an attention mask along with padded ids?",
     "a": "So attention and pooling ignore padding positions; otherwise the model attends to meaningless pad tokens and results depend on batch composition."
    },
+   "more": [
+    {
+     "h": "Only as long as necessary",
+     "t": "Fill up to the longest in the packet, and not in the whole data set. If you also put texts of similar length together, you save even more. mask = ids != 0 only works if 0 isn't a real word! Safer is to work it out from the lengths."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"ids","t":"int64","s":[3,3],"c":[["5","2","8"],["7","0","0"],["3","3","0"]]},{"k":"ten","n":"mask","t":"bool","s":[3,3],"c":[["True","True","True"],["True","False","False"],["True","True","False"]]},{"k":"ten","n":"result","t":"int32","s":[3,3],"c":[["1","1","1"],["1","0","0"],["1","1","0"]]}],"ticks":[{"l":[3,4],"s":"Run `seqs = [torch.tensor([5, 2, 8]), torch.tensor([7]), torch.tenso…`.","v":[],"fr":0},{"l":[3,4],"s":"`seqs` is `[Tensor, Tensor, Tensor]`.","v":[],"fr":0},{"l":[9,10],"s":"Run `ids, mask = next(iter(DataLoader(seqs, batch_size=3, collate_fn…`.","v":[],"fr":1},{"l":[9],"s":"Call `collate(batch)`.","v":[],"fr":1},{"l":[6],"s":"Run `ids = pad_sequence(batch, batch_first=True, padding_value=0)`.","v":[0],"f":[0,"pad_sequence",1],"fr":1},{"l":[7],"s":"Run `mask = ids != 0`.","v":[0,1],"f":[1,"compare",1],"fr":1},{"l":[8],"s":"`collate()` returns `(Tensor, Tensor)`.","v":[0,1],"fr":1},{"l":[9,10],"s":"Run `ids, mask = next(iter(DataLoader(seqs, batch_size=3, collate_fn…`.","v":[0,1],"f":[0,"DataLoader → iter → next",2],"fr":1},{"l":[11],"s":"Print the result.","v":[0],"o":"tensor([[5, 2, 8],\n        [7, 0, 0],\n        [3, 3, 0]])\n","fr":1},{"l":[12],"s":"Work out `mask.int()` and print it.","v":[1,2],"f":[1,"int",1],"o":"tensor([[1, 1, 1],\n        [1, 0, 0],\n        [1, 1, 0]], dtype=torch.int32)\n","fr":1}]}
   },
   {
@@ -199,7 +211,7 @@
     }
    ],
    "explain": {
-    "beginner": "Padded positions should not count in the loss. Mark their labels with -100 and cross-entropy skips them.",
+    "beginner": "Four places, but only two are real. The others get the label -100, and the loss skips those. The same comes out as if they weren't there.\n\nWithout that, the network would learn to predict filler very well.",
     "interview": "`ignore_index=-100` is the convention Hugging Face uses for padded or masked labels. Note the reshape: sequence logits [B, T, V] → [B·T, V] and targets [B·T]."
    },
    "takeaway": "Label padding as -100 and cross-entropy ignores it.",
@@ -207,6 +219,12 @@
     "q": "How do you compute token-level loss with padded batches?",
     "a": "Flatten logits to [B·T, V] and targets to [B·T], set padded targets to -100 and use `ignore_index=-100` so the mean is over real tokens only."
    },
+   "more": [
+    {
+     "h": "Why -100, of all things?",
+     "t": "It's simply agreed on: ignore_index has it as its normal value. Hugging Face uses it everywhere too. With a chatbot you put the question on -100 as well, since it's only supposed to learn the answer. Common mistake: the filler isn't in there, and the loss looks wonderfully small."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"logits","t":"float32","s":[1,4,10],"c":[["-1.126","-1.152","-0.251","-0.434","0.849","0.692","-0.316","-2.115","0.322","-1.263"],["0.35","0.308","0.12","1.238","1.117","-0.247","-1.353","-1.696","0.567","0.794"],["0.599","-1.555","-0.341","1.853","-0.216","-0.743","0.563","0.26","-0.174","-0.679"],["0.938","0.489","1.203","0.085","-1.2","-0.005","-0.518","-0.307","-1.581","1.707"]]},{"k":"ten","n":"target","t":"int64","s":[1,4],"c":[["3","7","-100","-100"]]}],"ticks":[{"l":[1],"s":"Run `logits = torch.randn(1, 4, 10)`.","v":[0],"f":[0,"randn 1",1],"fr":0},{"l":[2],"s":"Run `target = torch.tensor([[3, 7, -100, -100]])`.","v":[1],"f":[0,"tensor",1],"fr":0},{"l":[3,4],"s":"Run `loss = F.cross_entropy(logits.view(-1, 10), target.view(-1), ig…`.","v":[0,1],"fr":1},{"l":[3,4],"s":"Run `loss = F.cross_entropy(logits.view(-1, 10), target.view(-1), ig…`.","v":[0,1],"fr":1},{"l":[5],"s":"Run `manual = F.cross_entropy(logits[0, :2], target[0, :2])`.","v":[0,1],"fr":1},{"l":[6],"s":"Work out `torch.allclose(loss, manual)` and print it.","v":[0,1],"o":"True\n","fr":1}]}
   }
  ],

@@ -21,14 +21,20 @@
     }
    ],
    "explain": {
-    "beginner": "`shuffle` mixes the order so the model does not learn the sequence of the file. `batch` groups examples so the model trains on several at once.",
+    "beginner": "The numbers 0 to 9 are mixed and packed in groups of four. That gives 4, 4 and the remaining 2.\n\nThe network then learns from each packet at once. Mixing takes care that there's a bit of everything in each.",
     "interview": "Shuffle before batch (otherwise you shuffle whole batches). `drop_remainder=True` gives static batch shapes, needed on TPUs. `fit` reshuffles each epoch by default."
    },
    "takeaway": "Shuffle, then batch. The last batch can be smaller unless drop_remainder=True.",
    "interview": {
     "q": "Does the order of shuffle and batch matter?",
     "a": "Yes. shuffle then batch mixes individual examples; batch then shuffle only reorders fixed batches."
-   }
+   },
+   "more": [
+    {
+     "h": "First shuffle, then batch!",
+     "t": "The other way round you'd only mix the order of the packets, and the same four would always stay together. Shuffle mixes anew in each round. Also, batch(4, drop_remainder=True) drops the small rest, and TPUs need that. For testing, you don't need to shuffle."
+    }
+   ]
   },
   {
    "title": "The buffer size matters",
@@ -44,14 +50,20 @@
     }
    ],
    "explain": {
-    "beginner": "Shuffle keeps a buffer of items and picks randomly from it. A tiny buffer barely mixes the data; a buffer as big as the dataset mixes it fully.",
+    "beginner": "shuffle has a small table. It puts some elements on it, takes one at random and fills up the gap. With two places, 0, 2, 3, 4, 5 come out nearly in order. With twelve it's properly mixed.\n\nSo the size of the table decides how well it's mixed.",
     "interview": "For datasets too big for memory, combine file-level shuffling (shuffle the file list, interleave) with a moderate element buffer. Sorted data plus a small buffer silently hurts training."
    },
    "takeaway": "A shuffle buffer smaller than the data only mixes locally.",
    "interview": {
     "q": "Your data is sorted by label and training is unstable. What is wrong with shuffle(100)?",
     "a": "A small buffer only mixes nearby elements, so batches are still mostly one class; use a buffer near the dataset size or shuffle files and interleave."
-   }
+   },
+   "more": [
+    {
+     "h": "The trap with sorted files",
+     "t": "First 10,000 cats, then 10,000 dogs, and a buffer of 1,000: the network sees only cats for a long time. The accuracy jumps up and down, and nobody knows why. If the data doesn't fit in the buffer, mix the file names first, or store the file mixed. That's a popular question about tf.data."
+    }
+   ]
   },
   {
    "title": "cache and prefetch",
@@ -67,14 +79,20 @@
     }
    ],
    "explain": {
-    "beginner": "Cache keeps preprocessed data after the first epoch so later epochs are faster. Prefetch prepares the next batch while the model trains on this one.",
+    "beginner": "The proven order: prepare, remember, mix, pack, fetch ahead. 1,000 numbers in packets of 256 are 4 packets, the last with 232.\n\ncache means: the preparing is only done in the first round. prefetch means: while the network's calculating, the next packet is already being got ready.",
     "interview": "Cache after expensive deterministic work, before random augmentation and shuffle. Prefetch last so input preparation overlaps the train step; this is the fix when the GPU is idle waiting for data."
    },
    "takeaway": "Standard order: map, cache, shuffle, batch, prefetch.",
    "interview": {
     "q": "Where should cache() and prefetch() go in a tf.data pipeline?",
     "a": "cache() after expensive deterministic preprocessing (before random augmentation/shuffle); prefetch() at the very end to overlap input with training."
-   }
+   },
+   "more": [
+    {
+     "h": "Why this order?",
+     "t": "cache before shuffle, or else the same order would be frozen forever. Random changes to pictures come after cache, otherwise it'd be the same \"random\" picture every time. prefetch always last. And cache() without a file name keeps everything in the memory: with large data, give it a path."
+    }
+   ]
   }
  ]
 }

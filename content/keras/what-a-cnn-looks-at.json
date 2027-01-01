@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We look inside the network: sixteen small pictures, each lit up by a different pattern.",
+    "beginner": "The network says \"square\". Now we look inside: we make a second model that stops at the last window layer. It gives 16 small pictures, and each shows where its pattern was found.\n\nNone of the 16 is dark. So all of them are in use.",
     "interview": "Early maps show edges and still look like the photo; deeper maps are sparser and more abstract. Silent filters mean the pattern isn't in this image."
    },
    "takeaway": "Build a second Model that outputs an inner layer to see its feature maps.",
    "interview": {
     "q": "How do you inspect what a CNN layer has learned?",
     "a": "Create a model from the same input to that layer's output and plot the activations for some images, or use gradient ascent to create the input that excites a filter most."
-   }
+   },
+   "more": [
+    {
+     "h": "Cheap insight",
+     "t": "The new model shares its weights with the old one, and nothing's trained anew. In the front layers you see edges, further back parts of things. If many pictures were dark, the network would be larger than necessary, or the learning rate was too high and the cells have died (ReLU always gives 0)."
+    }
+   ]
   },
   {
    "title": "Weigh the maps by gradient",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Ask: which of those pictures made the answer \"square\" stronger? Add those up and you get a heatmap.",
+    "beginner": "Which of the 16 pictures speaks for \"square\"? We ask with the slope: if this picture got brighter, would the answer \"square\" get stronger? That's its weight.\n\nThen add up all pictures with their weights. The brightest spot is in row 10, column 3, and the square's there.",
     "interview": "Grad-CAM averages each map's gradient to get its weight, sums the weighted maps, and keeps only positive values. It's as coarse as the last conv layer."
    },
    "takeaway": "Grad-CAM = feature maps weighted by the class score's mean gradient.",
    "interview": {
     "q": "How does Grad-CAM work?",
     "a": "Take the gradient of a class score with respect to the last convolutional maps, average it per channel to get weights, sum the weighted maps, apply ReLU and overlay the result on the image."
-   }
+   },
+   "more": [
+    {
+     "h": "Why relu at the end?",
+     "t": "We only want what speaks for it, and not what speaks against it. The method's called Grad-CAM, and works with any CNN without changing it. Take the last window layer: there it knows what things are, but still knows where. The map's coarse, so you stretch it over the photo afterwards."
+    }
+   ]
   },
   {
    "title": "Right for the wrong reason?",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "The warm area is on the square, so the model looks at the right thing.",
+    "beginner": "On the left the input, on the right the heatmap. 95 percent of the heat is on or next to the square. So it's looking at the right thing.\n\nIt could be otherwise: right answer, wrong reason.",
     "interview": "Classic failures: hospital tags in X-rays, snow behind huskies. Look at heatmaps for correct answers as well as errors. A plausible map is a clue, not a proof."
    },
    "takeaway": "Check heatmaps on right answers too: they may be right for bad reasons.",
    "interview": {
     "q": "How would you find out that a classifier relies on the background?",
     "a": "Look at Grad-CAM heatmaps on correct and wrong predictions, test on images with changed or removed backgrounds, and compare accuracy across groups with different backgrounds."
-   }
+   },
+   "more": [
+    {
+     "h": "The wolf in the snow",
+     "t": "A well-known experiment: a network told wolves from huskies, and really it was only looking for snow in the background. Something like that's been found with X-rays too, where the network read the hospital's label. Accuracy alone doesn't tell you. So look at ten of these maps before you put something live."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers\nimport tensorflow as tf\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\ndef make(n):\n    X = rng.normal(0, 0.1, (n, 16, 16, 1)).astype(\"float32\"); y = np.arange(n) % 2\n    for i in range(n):\n        r, c = rng.integers(1, 11, 2)\n        if y[i]:\n            X[i, r:r + 4, c:c + 4] += 1\n        else:\n            X[i, r + 1, c:c + 5] += 1\n    return X, y\nX, y = make(300)\ninp = layers.Input((16, 16, 1))\nx = layers.Conv2D(8, 3, activation=\"relu\", padding=\"same\")(inp)\nx = layers.Conv2D(16, 3, activation=\"relu\", padding=\"same\", name=\"last_conv\")(x)\nout = layers.Dense(2)(layers.GlobalMaxPooling2D()(x))\nmodel = keras.Model(inp, out)\nmodel.compile(keras.optimizers.Adam(0.01), keras.losses.SparseCategoricalCrossentropy(from_logits=True), metrics=[\"accuracy\"])\nmodel.fit(X, y, epochs=12, batch_size=32, verbose=0)\nimg = np.zeros((1, 16, 16, 1), \"float32\"); img[0, 9:13, 2:6] = 1\nimport matplotlib.pyplot as plt\n"

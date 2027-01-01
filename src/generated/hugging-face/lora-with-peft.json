@@ -128,7 +128,7 @@
     }
    ],
    "explain": {
-    "beginner": "LoRA keeps the big model frozen and adds two tiny matrices next to some layers. Only those small matrices are trained.",
+    "beginner": "The large model is frozen. In the places query and value there's a small add-on each. Of 26,596 numbers, only 1,090 learn: 4 percent.\n\ntarget_modules says where they're fitted, r how wide they are.",
     "interview": "Weight update ΔW = B·A with rank r ≪ d, scaled by alpha/r. B starts at zero so training starts from the base model. The classification head is also trained (modules_to_save) for SEQ_CLS. On a 7B model LoRA trains well under 1% of parameters."
    },
    "takeaway": "LoRA: freeze the model, train low-rank adapters (plus the head).",
@@ -136,6 +136,12 @@
     "q": "How does LoRA reduce fine-tuning cost?",
     "a": "It freezes the pretrained weights and learns a low-rank update B·A for selected layers, so far fewer parameters need gradients and optimizer state; adapters are small to store and swap."
    },
+   "more": [
+    {
+     "h": "Work out the 1,090",
+     "t": "2 layers with 2 places each. Each add-on: 32·4 + 4·32 = 256. That's 1,024. Plus the head with 66 (32·2 + 2). With a 7-billion model it isn't 4 percent but under 1. lora_alpha / r is the strength, here 8 / 4 = 2. The names of the places differ: q_proj and v_proj in Llama."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"base","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"layers","n":"model","t":"PeftModelForSequenceClassification","p":26596,"c":[["base_model","LoraModel","",26596,0]]}],"ticks":[{"l":[3],"s":"Run `base = AutoModelForSequenceClassification.from_config(config)`.","v":[0],"f":[0,"from_config",1],"fr":0},{"l":[4,5,6],"s":"Run `lora = LoraConfig(r=4, lora_alpha=8, lora_dropout=0.0, target_m…`.","v":[0],"fr":0},{"l":[4,5,6],"s":"Run `lora = LoraConfig(r=4, lora_alpha=8, lora_dropout=0.0, target_m…`.","v":[0],"fr":0},{"l":[7],"s":"Run `model = get_peft_model(base, lora)`.","v":[0,1],"f":[1,"get_peft_model",1],"fr":1},{"l":[8],"s":"Run `model.print_trainable_parameters()`.","v":[1],"o":"trainable params: 1,090 || all params: 26,596 || trainable%: 4.0984\n","fr":2}]}
   },
   {
@@ -392,7 +398,7 @@
     }
    ],
    "explain": {
-    "beginner": "Inside, each targeted layer keeps its frozen weight and adds a path through two thin matrices, A and B. B starts at zero, so the model starts out exactly as before.",
+    "beginner": "Let's look inside one layer. A makes 4 numbers out of 32, B makes 32 out of 4 again. And the original next to it is frozen.\n\nB is full of zeros, so at the beginning nothing comes out of the add-on.",
     "interview": "Rank r controls capacity; 4–64 typical. QLoRA adds 4-bit quantization of the frozen base to fit big models on one GPU."
    },
    "takeaway": "Adapter = frozen W + B·A, with B initialised to zero.",
@@ -400,6 +406,12 @@
     "q": "Why is LoRA's B matrix initialised to zero?",
     "a": "So the initial update B·A is zero and the adapted model starts identical to the pretrained one, making training stable."
    },
+   "more": [
+    {
+     "h": "Why does B start at 0?",
+     "t": "Then the model is exactly as good as before at the start, and gets better from there. If both were random, you'd first break something. If both were 0, nothing would ever be learned, as each needs the other for its slope. That's a fine follow-up question, and now you have the answer."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"base","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"layers","n":"model","t":"PeftModelForSequenceClassification","p":26084,"c":[["base_model","LoraModel","",26084,0]]},{"k":"layers","n":"model.base_model","t":"LoraModel","p":26084,"c":[["model","BertForSequenceClassification","",26084,0]]},{"k":"layers","n":"bert","t":"BertModel","p":25952,"c":[["embeddings","BertEmbeddings","",7296,1],["encoder","BertEncoder","",17600,0],["pooler","BertPooler","",1056,1]]},{"k":"layers","n":"bert.encoder","t":"BertEncoder","p":17600,"c":[["layer","ModuleList","",17600,0]]},{"k":"layers","n":"q","t":"Linear","p":1312,"c":[["base_layer","Linear","32 → 32",1056,1],["lora_dropout","ModuleDict","",0,0],["lora_A","ModuleDict","",128,0],["lora_B","ModuleDict","",128,0],["lora_embedding_A","ParameterDict","",0,0],["lora_embedding_B","ParameterDict","",0,0],["lora_magnitude_vector","ModuleDict","",0,0]]},{"k":"layers","n":"q.lora_A","t":"ModuleDict","p":128,"c":[["default","Linear","32 → 4",128,0]]},{"k":"layers","n":"q.lora_B","t":"ModuleDict","p":128,"c":[["default","Linear","4 → 32",128,0]]},{"k":"ten","n":"A","t":"float32","s":[4,32],"c":[["0.057","-0.13","-0.003","-0.033","0.128","0.115","0.128"],["-0.096","0.1","0.049","-0.013","-0.031","-0.141","0.113"],["0.075","0.056","0.026","-0.158","-0.136","0.065","-0.173"],["-0.074","0.056","0.034","-0.067","-0.066","0.033","-0.046"]],"cut":1},{"k":"ten","n":"B","t":"float32","s":[32,4],"c":[["0.0","0.0","0.0","0.0"],["0.0","0.0","0.0","0.0"],["0.0","0.0","0.0","0.0"],["0.0","0.0","0.0","0.0"],["0.0","0.0","0.0","0.0"]],"cut":1},{"k":"layers","n":"q.base_layer","t":"Linear","p":1056,"c":[["","Linear","32 → 32",1056,0]]}],"ticks":[{"l":[3],"s":"Run `base = AutoModelForSequenceClassification.from_config(config)`.","v":[0],"f":[0,"from_config",1],"fr":0},{"l":[4],"s":"Run `cfg = LoraConfig(r=4, target_modules=['query'], task_type='SEQ_…`.","v":[0],"fr":0},{"l":[5],"s":"Run `model = get_peft_model(base, cfg)`.","v":[0,1],"f":[1,"get_peft_model",1],"fr":0},{"l":[6],"s":"Run `bert = model.base_model.model.bert`.","v":[2,1,3],"f":[2,"",1],"fr":0},{"l":[7],"s":"Run `q = bert.encoder.layer[0].attention.self.query`.","v":[4,3,5],"f":[2,"[0]",1],"fr":0},{"l":[8],"s":"Run `A, B = (q.lora_A['default'].weight, q.lora_B['default'].weight)`.","v":[6,7,5,8,9],"f":[3,"['default']",2],"fr":1},{"l":[9],"s":"Print the result.","v":[5],"o":"Linear\n","fr":1},{"l":[10],"s":"Print the result.","v":[8,9],"o":"torch.Size([4, 32]) torch.Size([32, 4])\n","fr":1},{"l":[11],"s":"Print the result.","v":[9],"o":"0.0\n","fr":2},{"l":[12],"s":"Print the result.","v":[10,5],"o":"False\n","fr":3}]}
   },
   {
@@ -558,14 +570,20 @@
     }
    ],
    "explain": {
-    "beginner": "A LoRA model trains with the same loop or Trainer as any model. Only the adapters and head change.",
+    "beginner": "The same loop as always, only that the optimizer just gets the numbers that may learn. The loss goes from 0.693 to 0.475.\n\nAt first hardly anything happens, and then it takes off.",
     "interview": "Optimizer state is only for trainable params, a big memory saving. Use higher learning rates than full fine-tuning (1e-4 to 1e-3 for real LLMs)."
    },
    "takeaway": "Train LoRA models with the normal loop or Trainer; only adapters update.",
    "interview": {
     "q": "Full fine-tuning vs LoRA: when choose each?",
     "a": "Full fine-tuning when you have compute and need maximum adaptation; LoRA when memory is limited, you serve many task variants, or want quick, cheap experiments with nearly the same quality."
-   }
+   },
+   "more": [
+    {
+     "h": "Larger steps than usual",
+     "t": "With LoRA, people take 1e-4 to 3e-4, and for full training 2e-5. Here the base is random, so this is hard going: the add-ons have to work with what's there. r = 8 or 16 is the usual start. If the results are poor, first look at the data and only then make r larger."
+    }
+   ]
   }
  ],
  "kind": "code"

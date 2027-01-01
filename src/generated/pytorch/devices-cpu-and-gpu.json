@@ -50,7 +50,7 @@
     }
    ],
    "explain": {
-    "beginner": "A GPU makes big math much faster, but your code should still run without one. Choose the device once at the top and pass it around.",
+    "beginner": "Is there a graphics card? Then \"cuda\", otherwise \"cpu\". Ask once at the top, and then use device everywhere. So the same program runs on your laptop and on the big server.\n\nThe tensor is made directly where it's needed.",
     "interview": "Device-agnostic code picks `cuda`, `mps` (Apple) or `cpu` at start-up. Creating tensors with `device=` avoids a CPU allocation plus copy."
    },
    "takeaway": "Write device = \"cuda\" if available else \"cpu\" once, then use it everywhere.",
@@ -58,6 +58,12 @@
     "q": "How do you write PyTorch code that runs on both CPU and GPU?",
     "a": "Pick a `device` at start-up and move the model (`model.to(device)`) and every batch (`x.to(device)`) to it."
    },
+   "more": [
+    {
+     "h": "Why a graphics card?",
+     "t": "It has thousands of small calculators that all do the same at once, and that's just what multiplying tables needs. Often 10 to 50 times as fast. On a Mac it's called \"mps\". For tiny models, the CPU is quicker, as sending things back and forth also takes time."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["device","cpu"]]},{"k":"ten","n":"x","t":"float32","s":[2,3],"c":[["1.541","-0.293","-2.179"],["0.568","-1.085","-1.399"]]}],"ticks":[{"l":[1],"s":"`device` is `'cpu'`.","v":[0],"fr":0},{"l":[2],"s":"Print the result.","v":[0],"o":"cpu\n","fr":0},{"l":[3],"s":"Run `x = torch.randn(2, 3, device=device)`.","v":[1,0],"f":[0,"randn 2",1],"fr":1},{"l":[4],"s":"Work out `x.device` and print it.","v":[1,0],"o":"cpu\n","fr":1}]}
   },
   {
@@ -129,7 +135,7 @@
     }
    ],
    "explain": {
-    "beginner": "The model's weights and the input must sit on the same device. If one is on the GPU and the other on the CPU you get \"Expected all tensors to be on the same device\".",
+    "beginner": "The network and the data have to be in the same place. Move both with .to(device). Then it works: four rows in, four numbers out.\n\nIf one is here and the other there, you get an error.",
     "interview": "`module.to(device)` moves parameters in place and returns the module; `tensor.to(device)` returns a new tensor (you must reassign). Move the model before building the optimizer."
    },
    "takeaway": "Model and batch must be on the same device; tensor.to() returns a copy, so reassign it.",
@@ -137,6 +143,12 @@
     "q": "Why must you write `x = x.to(device)` but can write `model.to(device)` alone?",
     "a": "Tensor `.to` returns a new tensor; `Module.to` moves parameters in place (and also returns self)."
    },
+   "more": [
+    {
+     "h": "The little difference",
+     "t": "model.to(device) moves the model itself. x.to(device) gives you a new tensor, so you must write x = x.to(device). Forgetting that is the classic. And create the optimizer after moving the model. If memory runs out: smaller batch first, before you try anything else."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["device","cpu"]]},{"k":"layers","n":"model","t":"Linear","p":4,"c":[["","Linear","3 → 1",4,0]]},{"k":"ten","n":"x","t":"float32","s":[4,3],"c":[["-2.179","0.568","-1.085"],["-1.399","0.403","0.838"],["-0.719","-0.403","-0.597"],["0.182","-0.857","1.101"]]},{"k":"ten","n":"y","t":"float32","s":[4,1],"c":[["0.276"],["-0.692"],["-0.263"],["-1.214"]]}],"ticks":[{"l":[1],"s":"`device` is `'cpu'`.","v":[0],"fr":0},{"l":[2],"s":"Run `model = nn.Linear(3, 1).to(device)`.","v":[1,0],"f":[0,"Linear 3 → to",1],"fr":0},{"l":[3],"s":"Run `x = torch.randn(4, 3).to(device)`.","v":[2,0],"f":[0,"randn 4 → to",1],"fr":0},{"l":[4],"s":"Run `y = model(x)`.","v":[1,2,3,0],"f":[2,"model",1],"fr":1},{"l":[5],"s":"Print the result.","v":[3,0],"o":"torch.Size([4, 1]) cpu\n","fr":1}]}
   },
   {
@@ -183,7 +195,7 @@
     }
    ],
    "explain": {
-    "beginner": "To print or log a number, use `.item()`. To get a list or NumPy array use `.tolist()` or `.numpy()`.",
+    "beginner": "loss is a tensor, even if there's only one number in it. .item() gets you the normal Python number. tolist and numpy bring back a whole table.\n\nFor writing down and drawing.",
     "interview": "On a GPU, `.item()` forces the CPU to wait for the GPU (a sync). Calling it every step slows training; accumulate on device and sync less often. `.numpy()` shares memory with CPU tensors."
    },
    "takeaway": ".item() for one number, .tolist() or .numpy() for many. Each costs a GPU sync.",
@@ -191,6 +203,12 @@
     "q": "Why can logging `loss.item()` every iteration slow GPU training?",
     "a": "It forces a device-to-host copy and a synchronisation, so the CPU waits for queued GPU work instead of running ahead."
    },
+   "more": [
+    {
+     "h": "Two traps",
+     "t": "losses.append(loss) without .item() also keeps everything that led to it, and the memory fills up slowly. And each .item() makes the card stop and wait, so don't do it in every step. With a gradient: x.detach().cpu().numpy(), that's the full formula."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"t","t":"float32","s":[2],"c":[["1.0","2.0"]]}],"ticks":[{"l":[1],"s":"Run `loss = torch.tensor(0.25)`.","v":[],"fr":0},{"l":[2],"s":"Work out `loss.item()` and print it.","v":[],"o":"0.25\n","fr":0},{"l":[3],"s":"Run `t = torch.tensor([1.0, 2.0])`.","v":[0],"f":[0,"tensor",1],"fr":1},{"l":[4],"s":"Print the result.","v":[0],"o":"[1.0, 2.0] [1. 2.]\n","fr":1}]}
   }
  ],

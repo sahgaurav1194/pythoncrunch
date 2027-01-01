@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Huber loss acts like squared error for small mistakes and like absolute error for big ones, so outliers don't dominate.",
+    "beginner": "Two predictions: one is off by 0.5, the other by 3. The first gets 0.5 · 0.25 = 0.125, the second 3 - 0.5 = 2.5. So small mistakes are squared, large ones aren't.\n\naxis=-1 keeps one number per example. Keras then takes the average itself.",
     "interview": "Use keras.ops so the loss works on any backend (TensorFlow, JAX, PyTorch). Return per-sample losses; Keras averages and applies sample weights."
    },
    "takeaway": "A custom loss is fn(y_true, y_pred) written with keras.ops, returning per-sample values.",
    "interview": {
     "q": "Why use Huber loss instead of MSE?",
     "a": "It's quadratic for small errors and linear for large ones, so it's less sensitive to outliers while staying smooth near zero."
-   }
+   },
+   "more": [
+    {
+     "h": "One number per example",
+     "t": "That's so that sample_weight works: if some rows are more important, Keras can multiply each loss before averaging. If you return only one single number, that's lost. delta is the border between \"small\" and \"large\". Choose it in the unit of your target: 1 rupee or 1 lakh is a big difference."
+    }
+   ]
   },
   {
    "title": "A stateful metric",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "A metric remembers values across batches, so it can report the worst error over a whole epoch.",
+    "beginner": "A metric is a small notebook. After each packet of data, update_state looks for the largest mistake and keeps the worst so far. First packet: 3. Second: no mistakes at all. The worst is still 3.\n\nreset_state wipes it clean at the start of each round.",
     "interview": "Metrics hold variables updated per batch; result() reads them and reset_state() clears them each epoch. Averaging per-batch values is wrong for non-additive metrics like AUC."
    },
    "takeaway": "Stateful metrics accumulate across batches; reset each epoch.",
    "interview": {
     "q": "Why are metrics stateful classes rather than functions?",
     "a": "Many metrics (precision, AUC, max error) can't be computed by averaging per-batch values, so they accumulate counts or state across batches."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not average the packets?",
+     "t": "For accuracy, that nearly works. For precision, a maximum or AUC it's simply wrong: the average of several maxima isn't the maximum. So you gather the raw material and only work it out in result(). And unlike a loss, a metric needs no slope, so it may be as jagged as it likes."
+    }
+   ]
   },
   {
    "title": "A custom layer with weights",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "A layer creates its weights in build, when it first sees the input size, and uses them in call.",
+    "beginner": "Our layer multiplies each of the 4 columns by a number, then a normal layer makes one answer. 4 weights from ours, 4 + 1 from Dense: 9.\n\nfit trains ours along with everything else. It's treated like any other layer.",
     "interview": "Lazy build means you don't need input sizes up front. Implement get_config for saving. add_weight registers trainable variables automatically."
    },
    "takeaway": "Layers create weights in build() and compute in call(); add get_config to save them.",
    "interview": {
     "q": "Why do Keras layers create weights in build() rather than __init__()?",
     "a": "build runs when the input shape is first known, so the layer can size its weights without the user specifying input dimensions."
-   }
+   },
+   "more": [
+    {
+     "h": "Saving it",
+     "t": "To load the model again, Keras has to know the class: put @keras.saving.register_keras_serializable() on top. If your layer has settings of its own, also write get_config. By the way, this Scale isn't useful here, since Dense multiplies anyway. But exactly this layer sits in LayerNorm and RMSNorm."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\nimport keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nX = np.random.rand(256, 4).astype(\"float32\")\ny = (X @ np.array([1.0, -2.0, 0.5, 3.0]) + 0.1).astype(\"float32\")\n"

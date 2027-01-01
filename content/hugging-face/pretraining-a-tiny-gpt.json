@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "A brand-new model knows nothing, so every word looks equally likely.",
+    "beginner": "A brand-new model, and only 12 words. If it guessed completely evenly, the loss would be ln(12) = 2.48. It has 2.56. So it knows nothing.\n\nThat's how it should be at the beginning.",
     "interview": "The start loss should be close to ln(vocab size). Much higher means bad initialisation or a data bug. Check it before you pay for a long run."
    },
    "takeaway": "A fresh language model should start near loss = ln(vocab size).",
    "interview": {
     "q": "What loss do you expect from an untrained language model?",
     "a": "About the natural log of the vocabulary size, because it predicts nearly uniformly; a very different value points to a bug."
-   }
+   },
+   "more": [
+    {
+     "h": "First check before the long run",
+     "t": "If it were at 10, the starting values would be wrong. If it were at 0.5, it'd be cheating somewhere. With a vocabulary of 50,000, 10.8 is right. This minute of checking has saved many people expensive days on rented graphics cards. from_config and not from_pretrained: that's what makes it empty."
+    }
+   ]
   },
   {
    "title": "Train on next-token prediction",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "It sees sentences and guesses the next word, over and over. The guesses get better.",
+    "beginner": "Over and over: a sentence, guess the next word, improve. After 100 steps the loss is at 0.88. The second number says how many words it's still wavering between: at first 12.8, then only 2.4.\n\nAfter that it gets no better.",
     "interview": "Warm-up, decay, clipping and weight decay are the standard kit. Perplexity = exp(loss). The loss can't reach 0 here: the word choice in our language is random."
    },
    "takeaway": "Perplexity = exp(loss): the number of equally likely next tokens.",
    "interview": {
     "q": "What is perplexity?",
     "a": "The exponential of the average cross-entropy per token. A perplexity of 10 means the model is as unsure as if it chose evenly among 10 tokens; lower is better."
-   }
+   },
+   "more": [
+    {
+     "h": "Everything that's in the big ones too",
+     "t": "Slow start (30 steps), then slower and slower, weight decay, clipping the slopes. The same recipe, only thousands of times longer. The second number is called perplexity, e to the power of the loss. Good language models have about 5 to 20 with real text, as there's so much more that could come."
+    }
+   ]
   },
   {
    "title": "Let it write",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "Nobody told it the rules. It picked up the word order from the examples.",
+    "beginner": "\"the happy cat likes the happy cat\". Article, adjective, animal, verb: all in the right order. Nobody explained the grammar to it.\n\nAnd better than 0.86 isn't possible, as the sentences were put together by chance.",
     "interview": "Knowing the floor tells you when to stop. With real text you don't know it, so compare with a baseline and watch held-out loss."
    },
    "takeaway": "Compare the loss with a floor or a baseline, not with zero.",
    "interview": {
     "q": "How do you know a pretraining run is healthy?",
     "a": "The loss starts near ln(vocab), falls smoothly, held-out loss follows the training loss, gradient norms stay stable, and samples improve."
-   }
+   },
+   "more": [
+    {
+     "h": "Why is there a limit?",
+     "t": "After \"the\" comes small, big or happy, each equally likely. Nobody can know that, not even the perfect model. Per sentence: twice ln 2, five times ln 3, divided by 8 words. Our model has 0.88, so practically perfect. Real language has such a floor too, we only don't know how deep it is."
+    }
+   ]
   }
  ],
  "setup": "import torch, random, math\nfrom transformers import GPT2Config, AutoModelForCausalLM, set_seed\nrandom.seed(0)\nwords = \"<eos> the a cat dog bird sees likes chases small big happy\".split()\nV = {w: i for i, w in enumerate(words)}\ndef sentence():\n    np_ = lambda: [random.choice([\"the\", \"a\"]), random.choice([\"small\", \"big\", \"happy\"]), random.choice([\"cat\", \"dog\", \"bird\"])]\n    return np_() + [random.choice([\"sees\", \"likes\", \"chases\"])] + np_() + [\"<eos>\"]\ndef batch(n):\n    return torch.tensor([[V[w] for s in range(2) for w in sentence()] for _ in range(n)])\ncfg = GPT2Config(vocab_size=len(words), n_positions=32, n_embd=48, n_layer=2, n_head=4,\n                 resid_pdrop=0, embd_pdrop=0, attn_pdrop=0, bos_token_id=0, eos_token_id=0)\n"

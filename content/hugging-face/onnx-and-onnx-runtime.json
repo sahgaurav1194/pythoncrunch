@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We turn the Python model into a recipe made of basic steps that many programs understand.",
+    "beginner": "The model becomes a recipe of simple steps: eleven times adding, eight times multiplying and so on. Two inputs, one output.\n\nWe say that the number of texts and their length may be anything.",
     "interview": "Mark batch and sequence length as dynamic, or the graph only accepts the example's shape. Python branches that depend on data are frozen at export."
    },
    "takeaway": "Export with dynamic batch and sequence axes, or shapes get frozen.",
    "interview": {
     "q": "What is ONNX?",
     "a": "An open format that describes a model as a graph of standard operators plus weights, so it can run in different runtimes and languages without the training framework."
-   }
+   },
+   "more": [
+    {
+     "h": "What's the use?",
+     "t": "The recipe's understood by programs in C++, Java, on phones and in the browser. So nobody has to install PyTorch (2 GB) there. Convenient: optimum-cli export onnx --model my-model folder/ does all this in one line. The tokenizer isn't included! It has to be available over there as well, and that's forgotten all the time."
+    }
+   ]
   },
   {
    "title": "Same numbers outside PyTorch",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "We ask both versions the same question and check that the answers match.",
+    "beginner": "The same question to both: 3 texts of 9 words, a size that wasn't there when exporting. The answers match to within 0.0001.\n\nPyTorch wasn't needed for this.",
     "interview": "An execution provider picks the hardware: CPU, CUDA, TensorRT, CoreML. The server only needs onnxruntime, a much smaller install than PyTorch."
    },
    "takeaway": "After export, compare outputs with the original on new shapes.",
    "interview": {
     "q": "How do you check an ONNX export?",
     "a": "Run the same inputs, including other batch sizes and lengths, through both models and require the outputs to match within a small tolerance, then run the full evaluation."
-   }
+   },
+   "more": [
+    {
+     "h": "Why \"nearly\" the same?",
+     "t": "The steps are calculated in a slightly different order, and so the last digits differ. That's normal. If it's off by 0.1, something's wrong: usually the mask was forgotten, or model.eval(). Put exactly this comparison into your automatic tests, and it can't slip through with the next update."
+    }
+   ]
   },
   {
    "title": "What the runtime changes",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "The runtime spots familiar groups of steps and swaps them for one fast step.",
+    "beginner": "The runtime recognises familiar groups and replaces them with one fast step: 70 become 63. FusedMatMul, for instance, is \"transpose, multiply and scale\" in one.\n\nThe result stays the same.",
     "interview": "Main graph optimisations: operator fusion, constant folding, removing dead nodes. Combine with int8 for CPU serving. Hugging Face Optimum wraps export, optimisation and quantization."
    },
    "takeaway": "ONNX Runtime is fast because it fuses operators and folds constants.",
    "interview": {
     "q": "Why can ONNX Runtime be faster than eager PyTorch?",
     "a": "It sees the whole graph ahead of time, so it can fuse operators, fold constants, drop unused nodes and choose kernels tuned for the hardware, without Python overhead."
-   }
+   },
+   "more": [
+    {
+     "h": "How much faster?",
+     "t": "On a CPU often 1.5 to 3 times, and more together with int8. Our model is too tiny to show much. The providers decide who calculates: CUDA, TensorRT, OpenVINO for Intel, CoreML for Apple. If one isn't installed, it quietly takes the CPU. So check run.get_providers(), if it's suspiciously slow."
+    }
+   ]
   }
  ],
  "setup": "import torch, onnx, logging, warnings\nimport numpy as np\nwarnings.filterwarnings(\"ignore\"); logging.disable(logging.CRITICAL)\nfrom collections import Counter\nfrom transformers import BertConfig, BertForSequenceClassification\ntorch.manual_seed(0)\nmodel = BertForSequenceClassification(BertConfig(vocab_size=50, hidden_size=16, num_hidden_layers=1, num_attention_heads=2,\n                                                 intermediate_size=32, attn_implementation=\"eager\", return_dict=False)).eval()\nclass Wrap(torch.nn.Module):\n    def __init__(self, m):\n        super().__init__(); self.m = m\n    def forward(self, ids, mask):\n        return self.m(input_ids=ids, attention_mask=mask)[0]\nnet = Wrap(model).eval()\nids = torch.randint(0, 50, (2, 6)); mask = torch.ones(2, 6, dtype=torch.long)\nimport contextlib, io\n"

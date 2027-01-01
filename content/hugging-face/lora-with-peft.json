@@ -25,14 +25,20 @@
     }
    ],
    "explain": {
-    "beginner": "LoRA keeps the big model frozen and adds two tiny matrices next to some layers. Only those small matrices are trained.",
+    "beginner": "The large model is frozen. In the places query and value there's a small add-on each. Of 26,596 numbers, only 1,090 learn: 4 percent.\n\ntarget_modules says where they're fitted, r how wide they are.",
     "interview": "Weight update ΔW = B·A with rank r ≪ d, scaled by alpha/r. B starts at zero so training starts from the base model. The classification head is also trained (modules_to_save) for SEQ_CLS. On a 7B model LoRA trains well under 1% of parameters."
    },
    "takeaway": "LoRA: freeze the model, train low-rank adapters (plus the head).",
    "interview": {
     "q": "How does LoRA reduce fine-tuning cost?",
     "a": "It freezes the pretrained weights and learns a low-rank update B·A for selected layers, so far fewer parameters need gradients and optimizer state; adapters are small to store and swap."
-   }
+   },
+   "more": [
+    {
+     "h": "Work out the 1,090",
+     "t": "2 layers with 2 places each. Each add-on: 32·4 + 4·32 = 256. That's 1,024. Plus the head with 66 (32·2 + 2). With a 7-billion model it isn't 4 percent but under 1. lora_alpha / r is the strength, here 8 / 4 = 2. The names of the places differ: q_proj and v_proj in Llama."
+    }
+   ]
   },
   {
    "title": "The adapter inside a layer",
@@ -56,14 +62,20 @@
     }
    ],
    "explain": {
-    "beginner": "Inside, each targeted layer keeps its frozen weight and adds a path through two thin matrices, A and B. B starts at zero, so the model starts out exactly as before.",
+    "beginner": "Let's look inside one layer. A makes 4 numbers out of 32, B makes 32 out of 4 again. And the original next to it is frozen.\n\nB is full of zeros, so at the beginning nothing comes out of the add-on.",
     "interview": "Rank r controls capacity; 4–64 typical. QLoRA adds 4-bit quantization of the frozen base to fit big models on one GPU."
    },
    "takeaway": "Adapter = frozen W + B·A, with B initialised to zero.",
    "interview": {
     "q": "Why is LoRA's B matrix initialised to zero?",
     "a": "So the initial update B·A is zero and the adapted model starts identical to the pretrained one, making training stable."
-   }
+   },
+   "more": [
+    {
+     "h": "Why does B start at 0?",
+     "t": "Then the model is exactly as good as before at the start, and gets better from there. If both were random, you'd first break something. If both were 0, nothing would ever be learned, as each needs the other for its slope. That's a fine follow-up question, and now you have the answer."
+    }
+   ]
   },
   {
    "title": "Train it like any model",
@@ -80,14 +92,20 @@
     }
    ],
    "explain": {
-    "beginner": "A LoRA model trains with the same loop or Trainer as any model. Only the adapters and head change.",
+    "beginner": "The same loop as always, only that the optimizer just gets the numbers that may learn. The loss goes from 0.693 to 0.475.\n\nAt first hardly anything happens, and then it takes off.",
     "interview": "Optimizer state is only for trainable params, a big memory saving. Use higher learning rates than full fine-tuning (1e-4 to 1e-3 for real LLMs)."
    },
    "takeaway": "Train LoRA models with the normal loop or Trainer; only adapters update.",
    "interview": {
     "q": "Full fine-tuning vs LoRA: when choose each?",
     "a": "Full fine-tuning when you have compute and need maximum adaptation; LoRA when memory is limited, you serve many task variants, or want quick, cheap experiments with nearly the same quality."
-   }
+   },
+   "more": [
+    {
+     "h": "Larger steps than usual",
+     "t": "With LoRA, people take 1e-4 to 3e-4, and for full training 2e-5. Here the base is random, so this is hard going: the add-ons have to work with what's there. r = 8 or 16 is the usual start. If the results are poor, first look at the data and only then make r larger."
+    }
+   ]
   }
  ]
 }

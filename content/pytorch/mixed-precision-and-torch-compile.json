@@ -21,14 +21,20 @@
     }
    ],
    "explain": {
-    "beginner": "Mixed precision does the heavy math with half-size numbers (16-bit) for speed and memory, while keeping the master weights in 32-bit for accuracy.",
+    "beginner": "Multiplying with half the digits: quicker, and half the memory. The result is bfloat16. But the error is calculated in full again, and the weights stay in full as well.\n\nThat's why it's called mixed.",
     "interview": "autocast casts per-op: matmul/conv to fp16/bf16, reductions and softmax kept in fp32. With fp16 on CUDA, use `torch.amp.GradScaler` to avoid underflowing gradients; bf16 has fp32's range and usually needs no scaler."
    },
    "takeaway": "autocast runs matmuls in bf16/fp16 while weights stay fp32.",
    "interview": {
     "q": "bf16 vs fp16 for training?",
     "a": "bf16 keeps fp32's exponent range (no loss scaling needed) with less mantissa precision; fp16 has more precision but small range, so it needs a GradScaler."
-   }
+   },
+   "more": [
+    {
+     "h": "Only round the forward pass",
+     "t": "backward and step go outside. float16 and bfloat16 are both 16 bits long, but split them differently: bf16 can hold very large and very small numbers, and is less exact for that. If your card can do it, take bf16, and then you don't need the next step."
+    }
+   ]
   },
   {
    "title": "GradScaler for fp16",
@@ -48,14 +54,20 @@
     }
    ],
    "explain": {
-    "beginner": "Very small numbers can vanish in 16-bit. The scaler multiplies the loss up before backward, then divides gradients back down before the update.",
+    "beginner": "With float16, tiny slopes become 0, and then nothing's learned. So multiply the error by 1,024 beforehand. The slope's 2,048 instead of 2. Before the step it's divided again: w goes from 1 to 0.8.\n\nSo the result's the same, only nothing got lost on the way.",
     "interview": "If inf/NaN grads appear, the scaler skips the step and lowers the scale; otherwise it grows the scale periodically. Unscale before gradient clipping (`scaler.unscale_(opt)`)."
    },
    "takeaway": "GradScaler: scale loss up, unscale grads before step, skip steps with inf.",
    "interview": {
     "q": "Why is loss scaling needed with fp16?",
     "a": "Small gradients underflow to zero in fp16's limited range; scaling the loss shifts them into range, and they are unscaled before the update."
-   }
+   },
+   "more": [
+    {
+     "h": "It adjusts itself",
+     "t": "If something gets too large (inf), it skips the step and halves the number. If it goes well for a long time, it doubles it. If you clip gradients, call scaler.unscale_(opt) first, or else you're clipping the blown-up ones. That's a typical mistake in old code."
+    }
+   ]
   },
   {
    "title": "torch.compile",
@@ -75,14 +87,20 @@
     }
    ],
    "explain": {
-    "beginner": "`torch.compile` reads your Python, builds a graph and generates faster fused code. You keep writing normal PyTorch.",
+    "beginner": "One line, and PyTorch looks at your whole calculation and builds a faster program out of it. The results stay the same.\n\nsin² + cos² is always 1: that's what we check here.",
     "interview": "TorchDynamo captures graphs from bytecode, falling back to Python on unsupported code (graph breaks). Inductor generates Triton/C++ kernels that fuse elementwise ops, cutting memory traffic. First call is slow (compilation); recompiles happen on new shapes unless marked dynamic."
    },
    "takeaway": "torch.compile = one line for fused, faster kernels; first call pays compile time.",
    "interview": {
     "q": "What is a graph break in torch.compile?",
     "a": "Code Dynamo cannot trace (e.g. some Python side effects, data-dependent control flow) splits the graph; that part runs eagerly, losing fusion. `TORCH_LOGS=graph_breaks` shows them."
-   }
+   },
+   "more": [
+    {
+     "h": "The first run is slow",
+     "t": "That's when it's compiling, sometimes for minutes. So measure only from the second one on. If the shape changes, it compiles again: keep the sizes equal. Typically 20 to 50 percent faster on new cards. Our setting here is only for testing, and brings no speed."
+    }
+   ]
   }
  ]
 }

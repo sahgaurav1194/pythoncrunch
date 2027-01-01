@@ -61,7 +61,7 @@
     }
    ],
    "explain": {
-    "beginner": "Map each weight to a whole number between -127 and 127, keeping one scale factor to convert back.",
+    "beginner": "Each weight becomes a whole number between -127 and 127. The largest gets 127, and the rest in proportion. You keep one factor to get back. The largest error: 0.00025.\n\nOne byte instead of four.",
     "interview": "Symmetric per-tensor quantization: q = round(w / s). Per-channel scales (one per output row) reduce error. Asymmetric adds a zero point."
    },
    "takeaway": "int8 quantization = round(w / scale); per-channel scales reduce error.",
@@ -69,6 +69,12 @@
     "q": "What is the scale in int8 quantization?",
     "a": "The float step size between integer levels, often max|w| / 127 for symmetric quantization, used to map ints back to floats."
    },
+   "more": [
+    {
+     "h": "The outlier's the problem",
+     "t": "One huge weight, and all the others have to share a few steps. So take a factor per row (per channel) instead of one for all. It's always about the same thing: where do I lose the least? That's what GPTQ and AWQ, the methods for large models, think hard about."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Sequential","p":136714,"c":[["0","Linear","256 → 512",131584,0],["1","ReLU","",0,0],["2","Linear","512 → 10",5130,0]]},{"k":"ten","n":"w","t":"float32","s":[512,256],"c":[["0.0","0.034","-0.051","-0.046","-0.024","0.017","-0.001"],["-0.062","0.028","-0.03","-0.042","-0.036","0.036","0.033"],["-0.017","-0.023","0.016","0.022","-0.031","0.006","0.036"],["-0.048","-0.018","0.02","-0.055","0.034","0.033","0.039"],["-0.004","-0.059","-0.036","0.025","-0.021","0.043","0.049"]],"cut":1},{"k":"ten","n":"q","t":"int8","s":[512,256],"c":[["-1","68","-105","-93","-49","34","-3"],["-126","57","-61","-85","-73","73","67"],["-35","-47","32","45","-62","11","74"],["-97","-37","42","-111","70","66","79"],["-9","-120","-73","52","-43","88","100"]],"cut":1},{"k":"ten","n":"deq","t":"float32","s":[512,256],"c":[["0.0","0.033","-0.052","-0.046","-0.024","0.017","-0.001"],["-0.062","0.028","-0.03","-0.042","-0.036","0.036","0.033"],["-0.017","-0.023","0.016","0.022","-0.031","0.005","0.036"],["-0.048","-0.018","0.021","-0.055","0.034","0.032","0.039"],["-0.004","-0.059","-0.036","0.026","-0.021","0.043","0.049"]],"cut":1}],"ticks":[{"l":[1],"s":"Run `w = model[0].weight.detach()`.","v":[0,1],"f":[1,"[0] → detach",1],"fr":0},{"l":[2],"s":"Run `scale = w.abs().max() / 127`.","v":[1],"fr":0},{"l":[3],"s":"Run `q = torch.clamp((w / scale).round(), -127, 127).to(torch.int8)`.","v":[1,2],"f":[1,"clamp 127 → to",1],"fr":0},{"l":[4],"s":"Run `deq = q.float() * scale`.","v":[2,3],"f":[1,"float → × multiply",1],"fr":0},{"l":[5],"s":"Print the result.","v":[2,1,3],"o":"torch.int8 0.00025\n","fr":0}]}
   },
   {
@@ -141,7 +147,7 @@
     }
    ],
    "explain": {
-    "beginner": "One call swaps Linear layers for int8 versions. The model shrinks and its outputs stay close.",
+    "beginner": "One line, and all linear layers calculate with small numbers. 536 KB become 139. The answers change by at most 0.017.\n\nSo about a quarter of the size, and practically the same result.",
     "interview": "Dynamic: weights int8 ahead of time, activations quantized on the fly; good for Linear/LSTM-heavy models on CPU. Static adds calibration for activations; QAT trains with fake quantization."
    },
    "takeaway": "Dynamic quantization: int8 weights, activations quantized at runtime; 4x smaller.",
@@ -149,6 +155,12 @@
     "q": "Dynamic vs static quantization vs QAT?",
     "a": "Dynamic quantizes weights ahead and activations at runtime; static also quantizes activations using calibration data; QAT simulates quantization during training for the best accuracy."
    },
+   "more": [
+    {
+     "h": "Dynamic means: no preparation",
+     "t": "The weights are small beforehand, and the values passing through are measured on the spot. Good for linear layers and LSTMs on the CPU. For images you take static, and need a few example pictures for it. Newer projects use torchao. Always test on your own task, as an average hides a lot."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Sequential","p":136714,"c":[["0","Linear","256 → 512",131584,0],["1","ReLU","",0,0],["2","Linear","512 → 10",5130,0]]},{"k":"layers","n":"qmodel","t":"Sequential","p":0,"c":[["0","Linear","256 → 512",0,0],["1","ReLU","",0,0],["2","Linear","512 → 10",0,0]]},{"k":"ten","n":"x","t":"float32","s":[64,256],"c":[["0.172","-0.618","-0.142","-0.155","-0.936","0.977","-0.886"],["-0.494","1.034","-0.504","-1.501","-1.188","0.412","-0.091"],["1.018","-0.461","-1.34","0.324","0.624","-1.237","-0.33"],["0.182","0.039","-0.962","0.139","1.12","1.5","0.878"],["-1.742","0.919","1.459","0.526","-0.766","-0.874","-0.547"]],"cut":1},{"k":"vals","c":[["diff","0.01663"]]}],"ticks":[{"l":[2],"s":"Run `qmodel = quantize_dynamic(model, {nn.Linear}, dtype=torch.qint8)`.","v":[0,1],"f":[1,"quantize_dynamic",1],"fr":0},{"l":[3],"s":"Print the result.","v":[0,1],"o":"536 139\n","fr":0},{"l":[5],"s":"`diff` is `0.01663`.","v":[0,2,1,3],"fr":1},{"l":[6],"s":"Work out `round(diff, 4)` and print it.","v":[0,2,1,3],"o":"0.0166\n","fr":1}]}
   },
   {
@@ -198,14 +210,20 @@
     }
    ],
    "explain": {
-    "beginner": "For big language models, fewer bits per weight means they fit on smaller GPUs or laptops.",
+    "beginner": "A model with 7 billion numbers: 14 GB at 16 bits, 7 at 8, 3.5 at 4. So it fits on a laptop.\n\nYou only need to multiply: number times bits divided by 8.",
     "interview": "LLMs use weight-only 4-bit methods (GPTQ, AWQ, bitsandbytes NF4, GGUF) with group-wise scales; activations stay fp16. Outlier channels are the main accuracy risk."
    },
    "takeaway": "Weight-only 4-bit cuts a 7B model from 14 GB to about 3.5 GB.",
    "interview": {
     "q": "How much memory do a 7B model's weights need in fp16 and int4?",
     "a": "About 14 GB in fp16 (2 bytes per parameter) and about 3.5 GB in 4-bit, plus overhead for scales, activations and the KV cache."
-   }
+   },
+   "more": [
+    {
+     "h": "Add something on top",
+     "t": "For the conversation itself you need memory as well (KV cache), often several GB. 8 bits hardly hurt, 4 a little, and below that it goes downhill fast. Rather a larger model with 4 bits than a smaller one with 16: that's often the better deal. This calculation's asked in nearly every LLM interview."
+    }
+   ]
   }
  ],
  "kind": "code"

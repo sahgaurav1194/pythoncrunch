@@ -96,7 +96,7 @@
     }
    ],
    "explain": {
-    "beginner": "When you only want predictions, wrap the code in `torch.no_grad()`. It saves memory and time because PyTorch does not record a graph.",
+    "beginner": "If you only want an answer and don't want to learn, PyTorch doesn't need to write anything down. That's what no_grad is for: quicker, and with less memory.\n\nInside, the result has no history. Outside, it does.",
     "interview": "`torch.inference_mode()` is a stricter, slightly faster variant for pure inference. Neither switches dropout/batch norm behaviour; that is `model.eval()`. You usually want both."
    },
    "takeaway": "Use torch.no_grad() (or inference_mode) for predictions. It is not the same as model.eval().",
@@ -104,6 +104,12 @@
     "q": "What is the difference between `model.eval()` and `torch.no_grad()`?",
     "a": "`eval()` changes layer behaviour (dropout off, batch norm uses running stats); `no_grad()` stops graph recording. Use both for inference."
    },
+   "more": [
+    {
+     "h": "no_grad and eval() are two things!",
+     "t": "no_grad: don't write anything down. eval(): dropout off, BatchNorm with fixed numbers. For predicting you need both. Many think one's enough, and it's asked for that reason. torch.inference_mode() is a slightly quicker no_grad."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Linear","p":3,"c":[["","Linear","2 → 1",3,0]]},{"k":"ten","n":"x","t":"float32","s":[3,2],"c":[["0.364","0.134"],["0.164","0.306"],["0.21","0.906"]]},{"k":"ten","n":"y","t":"float32","s":[3,1],"c":[["-0.533"],["-0.467"],["-0.24"]]}],"ticks":[{"l":[1],"s":"Run `model = nn.Linear(2, 1)`.","v":[0],"f":[0,"Linear 2",1],"fr":0},{"l":[2],"s":"Run `x = torch.randn(3, 2)`.","v":[1],"f":[0,"randn 3",1],"fr":0},{"l":[4],"s":"Run `y = model(x)`.","v":[0,1,2],"f":[2,"model",1],"fr":0},{"l":[3],"s":"","v":[1,2],"fr":0},{"l":[5],"s":"Work out `y.requires_grad` and print it.","v":[2],"o":"False\n","fr":1},{"l":[6],"s":"Work out `model(x).requires_grad` and print it.","v":[0,1],"o":"True\n","fr":2}]}
   },
   {
@@ -177,14 +183,20 @@
     }
    ],
    "explain": {
-    "beginner": "`detach()` gives you the same numbers without the history. Gradients will not flow through it. Use it to log values or to treat something as a constant.",
+    "beginner": "detach gives you the same number, but without a past. For z, the chain is cut. So z counts as a fixed 6: the slope is 3 times 6 = 18.\n\nIf z weren't cut off, it would be 36.",
     "interview": "Used for targets in RL/self-distillation (stop-gradient), for storing histories without leaking memory, and before `.numpy()`. The detached tensor shares storage with the original."
    },
    "takeaway": "detach() = same values, no gradient path. Use it for logging and stop-gradient targets.",
    "interview": {
     "q": "Why does `losses.append(loss)` in a loop leak memory, and what is the fix?",
     "a": "Each stored loss keeps its whole graph alive. Store `loss.item()` or `loss.detach()` instead."
-   }
+   },
+   "more": [
+    {
+     "h": "When do you need it?",
+     "t": "When something should be a yardstick, and mustn't be learned along: the target in reinforcement learning, the picture of the forger in a GAN, the teacher in distillation. If you leave it out, the network changes the yardstick instead of itself. Both share the same memory, though."
+    }
+   ]
   },
   {
    "title": "Clear gradients each step",
@@ -277,7 +289,7 @@
     }
    ],
    "explain": {
-    "beginner": "Every training step starts with `opt.zero_grad()` so old gradients do not pile up. Then forward, `backward()`, `step()`.",
+    "beginner": "The four steps that everything's made of: clear, calculate, backward, turn the knobs. After one round, the error falls from 0.28 to 0.10.\n\nzero_grad takes care that only the slopes of this round count.",
     "interview": "Order matters: zero → forward → backward → step. `zero_grad(set_to_none=True)` (the default) frees the grad tensors instead of filling with zeros, saving memory and a kernel."
    },
    "takeaway": "zero_grad, forward, backward, step. In that order, every step.",
@@ -285,6 +297,12 @@
     "q": "List the four lines of a PyTorch training step.",
     "a": "`opt.zero_grad()`, `loss = loss_fn(model(x), y)`, `loss.backward()`, `opt.step()`."
    },
+   "more": [
+    {
+     "h": "Learn the order by heart",
+     "t": "zero_grad, forward, loss, backward, step. You'll write that on a whiteboard sometime. zero_grad may also come right at the end, it only has to be before the next backward. It sets them to None, by the way, not to 0, which saves a little time."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Linear","p":2,"c":[["","Linear","1 → 1",2,0]]},{"k":"ten","n":"x","t":"float32","s":[1,1],"c":[["1.0"]]},{"k":"ten","n":"y","t":"float32","s":[1,1],"c":[["0.0"]]},{"k":"vals","c":[["step","0"]]},{"k":"vals","c":[["step","1"]],"w":[0]},{"k":"vals","c":[["step","1"]]}],"ticks":[{"l":[1],"s":"Run `model = nn.Linear(1, 1)`.","v":[0],"f":[0,"Linear 1",1],"fr":0},{"l":[2],"s":"Run `opt = torch.optim.SGD(model.parameters(), lr=0.1)`.","v":[0],"fr":0},{"l":[3],"s":"Run `x, y = (torch.ones(1, 1), torch.zeros(1, 1))`.","v":[1,2],"f":[0,"ones 1 → zeros 1",2],"fr":0},{"l":[4,5],"s":"Next: `step = 0`. Run `opt.zero_grad()`.","v":[1,2,3],"fr":1},{"l":[6],"s":"Run `loss = (model(x) - y).pow(2).mean()`.","v":[2,0,1,3],"fr":1},{"l":[7],"s":"Run `loss.backward()`.","v":[2,0,1,3],"fr":1},{"l":[8],"s":"Run `opt.step()`.","v":[2,0,1,3],"fr":1},{"l":[9],"s":"Work out `round(loss.item(), 4)` and print it.","v":[2,0,1,3],"o":"0 0.2798\n","fr":1},{"l":[4,5],"s":"Next: `step = 1`. Run `opt.zero_grad()`.","v":[2,0,1,4],"fr":1},{"l":[6],"s":"Run `loss = (model(x) - y).pow(2).mean()`.","v":[2,0,1,5],"fr":1},{"l":[7],"s":"Run `loss.backward()`.","v":[2,0,1,5],"fr":1},{"l":[8],"s":"Run `opt.step()`.","v":[2,0,1,5],"fr":1},{"l":[9],"s":"Work out `round(loss.item(), 4)` and print it.","v":[2,0,1,5],"o":"1 0.1007\n","fr":1}]}
   }
  ],

@@ -25,14 +25,20 @@
     }
    ],
    "explain": {
-    "beginner": "A `tf.data.Dataset` is a stream of examples. Make one from arrays and each row becomes an (input, label) pair.",
+    "beginner": "Five rows with two numbers each, and five labels. from_tensor_slices cuts them into pairs: the first row with the first label, and so on.\n\nelement_spec tells you what one element looks like: two decimal numbers, and one whole number. The first two pairs are [0, 1] with 0 and [2, 3] with 1.",
     "interview": "Datasets are lazy and composable; transformations build a pipeline graph that runs in C++ threads, overlapping with training. `fit` accepts a Dataset directly (then do not pass batch_size)."
    },
    "takeaway": "Dataset.from_tensor_slices((X, y)) gives one (x, y) pair per row.",
    "interview": {
     "q": "Why use tf.data instead of feeding NumPy arrays to fit?",
     "a": "It streams data that does not fit in memory, parallelises preprocessing, and overlaps loading with training via prefetch."
-   }
+   },
+   "more": [
+    {
+     "h": "A stream, not a list",
+     "t": "A Dataset doesn't keep everything ready, but fetches the next one when it's needed. So it also works with files that are larger than your memory. That's why there's no ds[3]: you can only go through from the front. To have a look, use take. It can be passed straight to model.fit(ds)."
+    }
+   ]
   },
   {
    "title": "map a preprocessing function",
@@ -48,14 +54,20 @@
     }
    ],
    "explain": {
-    "beginner": "`map` runs a function on every example, for example to scale numbers or decode images. AUTOTUNE lets TensorFlow pick how many to run at once.",
+    "beginner": "The numbers 0 to 4. prep makes two things out of each: the number divided by 4, so between 0 and 1, and a label: even or odd.\n\nmap sends every element through. AUTOTUNE decides how many at the same time.",
     "interview": "The mapped function is traced into a graph (like tf.function), so use TF ops. Pure Python logic needs `tf.py_function` (slower, not serialisable)."
    },
    "takeaway": "ds.map(fn, num_parallel_calls=AUTOTUNE) preprocesses every element in parallel.",
    "interview": {
     "q": "What does num_parallel_calls=tf.data.AUTOTUNE do?",
     "a": "It lets the tf.data runtime choose how many elements to process in parallel based on available CPU, tuning throughput dynamically."
-   }
+   },
+   "more": [
+    {
+     "h": "Python in map",
+     "t": "prep is turned into a graph. So use TensorFlow functions in it, and not NumPy or print. If there's no other way, tf.py_function helps, but it's slow. In the real world, this is where pictures are opened and made smaller. The order stays the same, even if several run at once."
+    }
+   ]
   },
   {
    "title": "filter and reading files",
@@ -71,14 +83,20 @@
     }
    ],
    "explain": {
-    "beginner": "Pipelines often clean data as it streams: `filter` drops bad rows, `map` parses the good ones. Real files work the same way with `TextLineDataset` or `TFRecordDataset`.",
+    "beginner": "Four lines of text, and one is broken. filter keeps only those with the pattern \"number, comma, word\". map cuts the rest at the comma.\n\n5 and cat, 3 and dog, 8 and cat. The bad line is gone, and nothing crashed.",
     "interview": "For large data store TFRecord shards and read them with `interleave` across files; parse with `tf.io.parse_single_example`. Keep parsing in TF ops so it stays in the graph."
    },
    "takeaway": "filter drops bad rows; map parses; file datasets stream from disk.",
    "interview": {
     "q": "How would you build a pipeline over 1,000 CSV or TFRecord files?",
     "a": "List files with `Dataset.list_files`, `interleave` readers in parallel, `map` a parse function, then shuffle, batch and prefetch."
-   }
+   },
+   "more": [
+    {
+     "h": "Count what you throw away",
+     "t": "If suddenly 40 percent of the lines are missing, you'd want to know. Silent filters are a favourite source of trouble in production. For large amounts people use TFRecord files: many examples packed together in a few big files, which is much faster to read than a million tiny ones."
+    }
+   ]
   }
  ]
 }

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Time 0 is the clean picture, time 1 is snow on a TV. In between, we mix the two.",
+    "beginner": "At time 0 there's nearly only picture: 1.0 and 0.05. In the middle both are equally strong: 0.71 each. At the end there's nearly only noise.\n\nThe squares always add up to 1, so the whole thing never gets louder or quieter.",
     "interview": "x_t = signal × x0 + noise × ε. Squares add up to 1, so the variance stays stable. This is a cosine schedule."
    },
    "takeaway": "A noisy sample = signal rate × data + noise rate × random noise.",
    "interview": {
     "q": "What is the forward process in a diffusion model?",
     "a": "A fixed schedule that gradually mixes data with Gaussian noise until only noise is left. Any noise level can be produced in one step, which makes training simple."
-   }
+   },
+   "more": [
+    {
+     "h": "Why slowly?",
+     "t": "Turning noise into a picture in a single go is far too hard. But taking away a little noise is easy. So make many small exercises out of one large one. Which share of noise comes when is called the schedule, and here it follows a quarter circle (cosine). It's one of the main knobs in real models."
+    }
+   ]
   },
   {
    "title": "Train it to guess the noise",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "We show it a messy point and ask: which part is the mess?",
+    "beginner": "Take a clean point, mix in some noise, and ask: what was the noise? We know the answer, since we made it ourselves. So there are as many exercises as you like.\n\nThe loss falls from 0.4 to 0.31.",
     "interview": "Targets can be the noise (ε), the clean data (x0) or the velocity (v). For images the network is a U-Net or a transformer that also receives the time step."
    },
    "takeaway": "Diffusion training: predict the noise that was added, with an MSE loss.",
    "interview": {
     "q": "What does a diffusion model's network predict?",
     "a": "Usually the noise added to the sample at a given time step (or the clean sample or velocity), trained with a mean squared error loss."
-   }
+   },
+   "more": [
+    {
+     "h": "Why doesn't it get to 0?",
+     "t": "When there's nearly only picture, the small noise is hard to make out. And with many points, nobody could know: several clean points could have led to the same messy one. So 0.31 isn't bad. The network also has to be told the time t, or it wouldn't know how much noise to look for."
+    }
+   ]
   },
   {
    "title": "Run it backwards",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "Start with random dots. Remove a little noise, again and again, and the dots gather on a ring.",
+    "beginner": "400 random points. Forty times: guess the noise, take it away, and mix a little less of it back in. At the end they lie on a ring: 0.99 from the centre, and 1 would be right.\n\nNew points, which weren't in the training data.",
     "interview": "This is a deterministic DDIM-style sampler. More steps give better samples but take longer; distilled models need 1 to 4 steps. Text guidance steers each step."
    },
    "takeaway": "Sampling: start from noise, estimate the clean data, step to less noise, repeat.",
    "interview": {
     "q": "Why is diffusion sampling slow and how is it sped up?",
     "a": "The network runs once per denoising step, often dozens of times. Better samplers (DDIM, DPM-Solver), working in a latent space, and distillation to a few steps reduce that."
-   }
+   },
+   "more": [
+    {
+     "h": "This is how pictures are made",
+     "t": "Midjourney, Stable Diffusion and the like do just that, only with millions of numbers instead of two, and with your text as a hint. 40 steps, so 40 times through the network: that's why it takes longer than a GAN. This way without extra chance is called DDIM, and it gets by with fewer steps."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\ndef ring(n):\n    a = rng.uniform(0, 2 * np.pi, n); return (np.stack([np.cos(a), np.sin(a)], 1) + rng.normal(0, 0.05, (n, 2))).astype(\"float32\")\ndef rates(t):\n    ang = 0.05 + t * (np.pi / 2 - 0.10); return np.cos(ang), np.sin(ang)\ndef feats(x, t):\n    t = np.broadcast_to(t, (len(x), 1)); return np.concatenate([x] + [f(k * np.pi * t) for k in (1, 2, 4) for f in (np.sin, np.cos)], 1).astype(\"float32\")\ndef make_net():\n    m = keras.Sequential([layers.Input((8,)), layers.Dense(128, \"relu\"), layers.Dense(128, \"relu\"), layers.Dense(128, \"relu\"), layers.Dense(2)])\n    x0 = ring(40000); t = rng.uniform(0, 1, (40000, 1)); e = rng.normal(size=x0.shape); s, n = rates(t)\n    m.compile(keras.optimizers.Adam(keras.optimizers.schedules.CosineDecay(3e-3, 12 * 157)), \"mse\"); h = m.fit(feats(s * x0 + n * e, t), e, epochs=12, batch_size=256, verbose=0)\n    return m, h.history[\"loss\"]\nimport matplotlib.pyplot as plt\n"

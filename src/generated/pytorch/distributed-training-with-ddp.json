@@ -39,7 +39,7 @@
     }
    ],
    "explain": {
-    "beginner": "Multi-GPU training starts one copy of your script per GPU. They join a group and can add up tensors across all copies with `all_reduce`.",
+    "beginner": "Several copies of your program run, one for each graphics card. They get together in a group: each has a number (rank), and knows how many there are. all_reduce adds something up over all of them.\n\nHere there's only one, so 3 stays 3.",
     "interview": "Backends: NCCL for GPUs, gloo for CPU. Launch with `torchrun --nproc_per_node=8 train.py`, which sets RANK/WORLD_SIZE/MASTER_ADDR env vars. all_reduce is the primitive DDP uses to average gradients."
    },
    "takeaway": "One process per GPU; they talk through collectives like all_reduce.",
@@ -47,6 +47,12 @@
     "q": "What does all_reduce do?",
     "a": "Every process contributes a tensor and every process receives the reduction (e.g. sum) of all of them; ring all-reduce does it bandwidth-efficiently."
    },
+   "more": [
+    {
+     "h": "Who starts them?",
+     "t": "torchrun --nproc_per_node=4 train.py does, and sets the numbers for you. gloo is for CPUs, nccl for Nvidia cards. If one of them hangs, all the others wait. So every one must call the same things in the same order. if rank == 0: dist.all_reduce(...) hangs forever!"
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"t","t":"float32","s":[1],"c":[["3.0"]]}],"ticks":[{"l":[2],"s":"Run `dist.init_process_group('gloo', rank=0, world_size=1)`.","v":[],"fr":0},{"l":[3],"s":"Print the result.","v":[],"o":"0 1\n","fr":0},{"l":[4],"s":"Run `t = torch.tensor([3.0])`.","v":[0],"f":[0,"tensor",1],"fr":1},{"l":[5],"s":"Run `dist.all_reduce(t, op=dist.ReduceOp.SUM)`.","v":[0],"fr":1},{"l":[6],"s":"Print the result.","v":[0],"o":"tensor([3.])\n","fr":1}]}
   },
   {
@@ -130,7 +136,7 @@
     }
    ],
    "explain": {
-    "beginner": "Each GPU keeps a full copy of the model and trains on different data. After each backward pass the copies average their gradients so they stay identical.",
+    "beginner": "Each card has a full copy of the network, and gets different data. After backward, they compare their slopes and take the average. So all take the same step, and stay the same.\n\nFor your code, hardly anything changes: one line, DDP(...).",
     "interview": "DDP overlaps gradient all-reduce with backward computation (bucketed). Effective batch = per-GPU batch × world size, so scale LR accordingly. For models too big for one GPU, use FSDP (shards params, grads and optimizer state)."
    },
    "takeaway": "DDP: full model copy per GPU, gradients averaged every step.",
@@ -138,6 +144,12 @@
     "q": "DDP vs FSDP?",
     "a": "DDP replicates the whole model on each GPU and syncs gradients; FSDP shards parameters, gradients and optimizer state across GPUs so much larger models fit."
    },
+   "more": [
+    {
+     "h": "The batch gets bigger",
+     "t": "4 cards with 32 each are a batch of 128. So the learning rate usually has to go up too. Only save with rank 0, and save model.module, so that the names have no prefix. If the model doesn't fit on one card, DDP doesn't help: then it's FSDP. That difference is always asked."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"DistributedDataParallel","p":5,"c":[["module","Linear","4 → 1",5,0]]},{"k":"layers","n":"model.module","t":"Linear","p":5,"c":[["","Linear","4 → 1",5,0]]}],"ticks":[{"l":[3],"s":"Run `dist.init_process_group('gloo', rank=0, world_size=1)`.","v":[],"fr":0},{"l":[4],"s":"Run `model = DDP(nn.Linear(4, 1))`.","v":[0],"f":[0,"Linear 4 → DDP",1],"fr":0},{"l":[5],"s":"Run `opt = torch.optim.SGD(model.parameters(), lr=0.1)`.","v":[0],"fr":1},{"l":[6],"s":"Run `loss = model(torch.randn(8, 4)).pow(2).mean()`.","v":[0],"fr":1},{"l":[7],"s":"Run `loss.backward()`.","v":[0],"fr":1},{"l":[8],"s":"Run `opt.step()`.","v":[0],"fr":1},{"l":[9],"s":"Work out `type(model.module).__name__` and print it.","v":[1,0],"o":"Linear\n","fr":2}]}
   },
   {
@@ -207,7 +219,7 @@
     }
    ],
    "explain": {
-    "beginner": "Every GPU should see different examples. `DistributedSampler` deals the dataset out like cards, a different share to each process.",
+    "beginner": "Each card should see different examples. The sampler deals them out like cards: one gets 0, 2, 4, the other 1, 3, 5.\n\nset_epoch takes care that it's shuffled differently each round.",
     "interview": "Pass the sampler to the DataLoader (and do not set shuffle there). Forgetting `set_epoch` makes every epoch use the same order. Uneven datasets are padded by repeating samples unless `drop_last=True`."
    },
    "takeaway": "DistributedSampler gives each rank its own slice; call set_epoch each epoch.",
@@ -215,6 +227,12 @@
     "q": "What happens if you forget `sampler.set_epoch(epoch)`?",
     "a": "Every epoch shuffles identically, reducing randomness across epochs (and hurting convergence slightly)."
    },
+   "more": [
+    {
+     "h": "Forgetting set_epoch",
+     "t": "Then the order's the same in every epoch. Nobody notices, it only gets a little worse. And if 10 can't be divided by 4, it fills up with repeats: for an exact test result, that's a nuisance. Then better test on one card alone."
+    }
+   ],
    "pic": {"views":[{"k":"arr","n":"data","c":["0","1","2","3","4","5","6","7","8","9"]},{"k":"vals","c":[["rank","0"]]},{"k":"vals","c":[["rank","1"]],"w":[0]},{"k":"vals","c":[["rank","1"]]}],"ticks":[{"l":[2],"s":"`data` now holds 10 items.","v":[0],"fr":0},{"l":[3,4,5],"s":"Next: `rank = 0`. Run `s = DistributedSampler(data, num_replicas=2, rank=rank, shuffle…`.","v":[0,1],"fr":0},{"l":[4,5],"s":"Run `s = DistributedSampler(data, num_replicas=2, rank=rank, shuffle…`.","v":[0,1],"fr":0},{"l":[6],"s":"Work out `list(s)` and print it.","v":[0,1],"o":"rank 0 [0, 2, 4, 6, 8]\n","fr":0},{"l":[3,4,5],"s":"Next: `rank = 1`. Run `s = DistributedSampler(data, num_replicas=2, rank=rank, shuffle…`.","v":[0,2],"fr":0},{"l":[5],"s":"","v":[0,3],"fr":0},{"l":[4,5],"s":"Run `s = DistributedSampler(data, num_replicas=2, rank=rank, shuffle…`.","v":[0,3],"fr":0},{"l":[6],"s":"Work out `list(s)` and print it.","v":[0,3],"o":"rank 1 [1, 3, 5, 7, 9]\n","fr":0},{"l":[7],"s":"Run `s = DistributedSampler(data, num_replicas=2, rank=0)`.","v":[0,3],"fr":1},{"l":[8],"s":"Run `s.set_epoch(1)`.","v":[0,3],"fr":1},{"l":[9],"s":"Work out `list(s)` and print it.","v":[0,3],"o":"epoch 1 rank 0 [5, 1, 0, 9, 7]\n","fr":1}]}
   }
  ],

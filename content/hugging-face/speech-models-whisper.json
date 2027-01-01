@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The audio is turned into a picture of which frequencies are loud at each moment, 100 frames per second, padded to 30 seconds.",
+    "beginner": "Two seconds of sound become a picture: 80 rows for low to high notes, 3,000 columns for time. A hundred columns are one second.\n\nIt's always filled up to 30 seconds, here mostly with silence.",
     "interview": "16 kHz audio, 25 ms windows, 10 ms hop, 80 log-mel bins, normalised. Fixed 30 s windows; longer audio is chunked."
    },
    "takeaway": "Whisper input = 80 x 3000 log-mel frames (30 s at 10 ms hops).",
    "interview": {
     "q": "What does Whisper's feature extractor produce?",
     "a": "A log-mel spectrogram with 80 mel bins and 3,000 frames, the audio resampled to 16 kHz and padded or trimmed to 30 seconds."
-   }
+   },
+   "more": [
+    {
+     "h": "16,000 is a must",
+     "t": "Whisper expects 16,000 measurements per second. Your phone records 44,100 or 48,000. Forget to convert, and everything sounds three times too slow to it, and rubbish comes out without an error. Longer recordings are cut into pieces of 30 seconds, and if the cut goes through a word, it gets difficult: let them overlap."
+    }
+   ]
   },
   {
    "title": "Encoder-decoder",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "The encoder reads the spectrogram and makes 1,500 vectors summarising the sound.",
+    "beginner": "The first half listens. Two small layers halve the 3,000 columns, so 1,500 places are left, with 32 numbers each.\n\nThat's what the model \"has heard\".",
     "interview": "Two 1-D convolutions (the second with stride 2) downsample before the transformer. The decoder cross-attends to these states while generating tokens."
    },
    "takeaway": "Whisper's conv front end halves 3000 frames to 1500 encoder states.",
    "interview": {
     "q": "How does the decoder use the audio in Whisper?",
     "a": "Through cross-attention: each decoder layer attends to the encoder's 1,500 hidden states while predicting the next text token."
-   }
+   },
+   "more": [
+    {
+     "h": "Silence costs as much as speech",
+     "t": "As it's always 30 seconds, a two-second recording takes just as long in this part. That's why people cut out silence first (voice activity detection). It also helps against a well-known quirk: with silence, Whisper likes to invent sentences such as \"Thanks for watching\", because that often stood under videos."
+    }
+   ]
   },
   {
    "title": "Generate tokens",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "The decoder writes tokens one by one, each time looking at the audio and the tokens so far.",
+    "beginner": "The second half writes, token by token, and each time it looks at what was heard. Here it's five tokens.\n\nThey don't mean anything, because this little model has never been trained.",
     "interview": "Real Whisper prepends task tokens (language, transcribe/translate, timestamps). Distilled and turbo variants trade accuracy for speed; faster-whisper uses CTranslate2."
    },
    "takeaway": "Whisper decodes text tokens autoregressively with task tokens for language and mode.",
    "interview": {
     "q": "Whisper vs CTC models like wav2vec 2.0?",
     "a": "Whisper is an encoder-decoder that generates text autoregressively with a language model built in; CTC models label each frame and collapse repeats, faster but needing an external LM for best results."
-   }
+   },
+   "more": [
+    {
+     "h": "How do you use the real one?",
+     "t": "pipeline(\"automatic-speech-recognition\", model=\"openai/whisper-small\"), then pass a file. It can also translate into English, and say when each word was spoken. Measure with WER: what share of words is wrong. And test with accents and noise from your own users, as that's where models differ most."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\nimport torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers import WhisperFeatureExtractor, WhisperConfig\nfrom transformers import WhisperForConditionalGeneration\ntorch.manual_seed(0)\nsr = 16000\nt = np.arange(sr * 2) / sr\naudio = (0.5 * np.sin(2 * np.pi * 440 * t)).astype(\"float32\")\n"

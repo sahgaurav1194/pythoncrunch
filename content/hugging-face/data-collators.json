@@ -25,14 +25,20 @@
     }
    ],
    "explain": {
-    "beginner": "A collator glues several examples into one batch, padding them to the same length on the fly.",
+    "beginner": "One text has 4 tokens, the other 12. The collator makes a table of them and fills up the shorter one. In the mask you can see where the filler is.\n\nIt happens only when the packet's put together, and not for everything beforehand.",
     "interview": "Padding per batch (dynamic) instead of to a global max speeds training a lot. Pair with `group_by_length=True` in TrainingArguments to batch similar lengths."
    },
    "takeaway": "DataCollatorWithPadding pads each batch to its own longest row.",
    "interview": {
     "q": "What is dynamic padding and why use it?",
     "a": "Padding each batch only to its longest sequence rather than a fixed max, which cuts wasted computation on pad tokens."
-   }
+   },
+   "more": [
+    {
+     "h": "Why so late?",
+     "t": "If you fill up everything in advance to 512, you calculate mostly filler. In packets, it's only as long as the longest in this one. That often makes training twice as fast, for nothing. Add to that group_by_length=True, and texts of similar length come together. On some cards, pad_to_multiple_of=8 also helps."
+    }
+   ]
   },
   {
    "title": "Masked-LM collator",
@@ -52,14 +58,20 @@
     }
    ],
    "explain": {
-    "beginner": "For masked-language-model training, the collator hides random words and sets the labels to the hidden originals. Everything else is ignored by the loss.",
+    "beginner": "Out of ten words, two are hidden here: [MASK]. In the labels, the real number's only in these two places: 52 and 66. Everywhere else it's -100, \"doesn't count\".\n\nSo the model practises filling gaps.",
     "interview": "BERT recipe: of selected tokens, 80% → [MASK], 10% → random token, 10% unchanged, so the model cannot rely on seeing [MASK]. `mlm=False` gives causal-LM labels (labels = input_ids, pads = -100)."
    },
    "takeaway": "MLM collator masks tokens on the fly; labels are -100 except at masked spots.",
    "interview": {
     "q": "Why does BERT replace some selected tokens with random words or leave them unchanged?",
     "a": "So the model learns good representations for all tokens, not only when it sees [MASK], reducing the pretrain/fine-tune mismatch."
-   }
+   },
+   "more": [
+    {
+     "h": "The 80-10-10 rule",
+     "t": "Of the words chosen, 80 percent become [MASK], 10 percent a random word, and 10 percent stay. Otherwise it would only learn to work with [MASK], and there isn't any in real texts. Different words are hidden in each round, as it happens in the collator. BERT takes 15 percent, here it's 30 so that you see something."
+    }
+   ]
   },
   {
    "title": "Causal-LM labels",
@@ -75,14 +87,20 @@
     }
    ],
    "explain": {
-    "beginner": "For GPT-style training the labels are just the inputs. The model learns to predict each next token; padding is ignored.",
+    "beginner": "For models that write, the answers are simply the text itself. Only the filler is changed: 0 becomes -100.\n\nThe model shifts it by one on its own: after word 1, word 2 is right, and so on.",
     "interview": "Causal LM heads shift logits and labels by one internally, so you pass labels = input_ids. For chat fine-tuning, also set prompt tokens to -100 to train only on responses."
    },
    "takeaway": "Causal LM: labels = input_ids (pads -100); the shift happens inside the model.",
    "interview": {
     "q": "When fine-tuning a chat model, why mask the prompt tokens in the labels?",
     "a": "So the loss only trains the model to produce the assistant responses, not to reproduce user prompts or system text."
-   }
+   },
+   "more": [
+    {
+     "h": "Don't shift it yourself!",
+     "t": "Or it'd be shifted twice, and it learns to guess the word after next. The loss goes down all the same, only the text is garbage. There's another trap here: if pad is the same as the end mark, as is common with GPT-2, the collator also sets the real end to -100. Then it never learns to stop."
+    }
+   ]
   }
  ]
 }

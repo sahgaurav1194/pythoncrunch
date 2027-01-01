@@ -65,7 +65,7 @@
     }
    ],
    "explain": {
-    "beginner": "Tell Trainer how to score predictions with a `compute_metrics` function. It receives the model scores and the true labels.",
+    "beginner": "The function gets the scores and the right answers. For each row it takes the larger score as the answer, and counts how often that's right.\n\n0, 1, 0 against 0, 1, 1: two out of three, so 0.667.",
     "interview": "Use the `evaluate` library or scikit-learn metrics (F1, precision/recall) here. For generation tasks, set `predict_with_generate` (Seq2SeqTrainer) and decode."
    },
    "takeaway": "compute_metrics(eval_pred) → dict of metric names to numbers.",
@@ -73,6 +73,12 @@
     "q": "What does compute_metrics receive?",
     "a": "An EvalPrediction with predictions (logits) and label_ids for the whole evaluation set, as NumPy arrays."
    },
+   "more": [
+    {
+     "h": "Is accuracy the right one?",
+     "t": "If 95 percent of the tickets are harmless, saying \"harmless\" gets you 95 percent. So also return F1: from sklearn.metrics import f1_score. You can return as many numbers as you like, and all of them appear with \"eval_\" in front. With very large outputs, preprocess_logits_for_metrics keeps the memory from overflowing."
+    }
+   ],
    "pic": {"views":[{"k":"vals","c":[["fake","(ndarray, ndarray)"]]},{"k":"vals","c":[["pred","(ndarray, ndarray)"]]},{"k":"ten","n":"logits","t":"float64","s":[3,2],"c":[["2.0","1.0"],["0.0","3.0"],["1.0","0.0"]]},{"k":"ten","n":"labels","t":"int64","s":[3],"c":[["0","1","1"]]},{"k":"vals","c":[["pred","(ndarray, ndarray)"],["acc","0.6667"]],"w":[1]},{"k":"vals","c":[["pred","(ndarray, ndarray)"],["acc","0.6667"]]}],"ticks":[{"l":[1,2,3,4,5],"s":"","v":[],"o":"","fr":0},{"l":[6],"s":"`fake` is `(ndarray, ndarray)`.","v":[0],"fr":1},{"l":[7],"s":"Call `compute_metrics(pred)`.","v":[1],"fr":1},{"l":[3],"s":"Run `logits, labels = pred`.","v":[2,3,1],"f":[0,"",2],"fr":1},{"l":[4],"s":"`acc` is `0.6667`.","v":[3,2,4],"fr":1},{"l":[5],"s":"`compute_metrics()` returns `{accur…: 0.6667}`.","v":[3,2,5],"fr":1},{"l":[7],"s":"Print the result.","v":[3,2,0],"o":"{'accuracy': 0.6666666666666666}\n","fr":1}]}
   },
   {
@@ -293,7 +299,7 @@
     }
    ],
    "explain": {
-    "beginner": "Give Trainer a test set and it scores the model after every epoch, keeping the best version.",
+    "beginner": "A quarter's put aside. After each round it's tested, and saved. At the end, the best one comes back, and not the last.\n\n1.0, so all right. But remember: the test has the same sentences as the training.",
     "interview": "load_best_model_at_end needs matching eval and save strategies. Add EarlyStoppingCallback to stop when the metric plateaus. Our held-out rows repeat training phrases (the toy data is 12 phrases × 4), so this score is optimistic; real eval sets must not overlap training."
    },
    "takeaway": "eval_strategy + load_best_model_at_end keeps the best checkpoint.",
@@ -301,6 +307,12 @@
     "q": "How do you add early stopping with the Trainer?",
     "a": "Set eval/save strategy, load_best_model_at_end=True and metric_for_best_model, then add EarlyStoppingCallback(early_stopping_patience=N)."
    },
+   "more": [
+    {
+     "h": "Two settings must match",
+     "t": "eval_strategy and save_strategy have to be equal if you want load_best_model_at_end, otherwise there's an error. If the best should be the one with the smallest loss, also set greater_is_better=False. And with save_total_limit=2 your disk doesn't fill up. Together with EarlyStoppingCallback, it stops on its own too."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"sp","c":[["train","Dataset"],["test","Dataset"]]},{"k":"layers","n":"model","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]}],"ticks":[{"l":[1],"s":"`sp` is `{train: Datas…, test: Datas…}`.","v":[0],"fr":0},{"l":[2,3,4,5,6],"s":"Run `args = TrainingArguments(output_dir='out', num_train_epochs=15,…`.","v":[0],"fr":1},{"l":[2,3,4,5,6],"s":"Run `args = TrainingArguments(output_dir='out', num_train_epochs=15,…`.","v":[0],"fr":1},{"l":[7],"s":"Run `model = AutoModelForSequenceClassification.from_config(config)`.","v":[1],"f":[0,"from_config",1],"fr":1},{"l":[8,9,10],"s":"Run `tr = Trainer(model=model, args=args, train_dataset=sp['train'],…`.","v":[1],"fr":2},{"l":[9],"s":"","v":[0],"fr":2},{"l":[8,9,10],"s":"Run `tr = Trainer(model=model, args=args, train_dataset=sp['train'],…`.","v":[1],"fr":2},{"l":[11],"s":"Run `tr.train()`.","v":[0],"fr":2},{"l":[12],"s":"Print the result.","v":[0],"o":"1.0\n","fr":3}]}
   },
   {
@@ -481,7 +493,7 @@
     }
    ],
    "explain": {
-    "beginner": "`predict` returns raw scores for a whole dataset so you can analyse mistakes, choose thresholds or build a confusion matrix.",
+    "beginner": "predict gives you the raw scores for 12 rows. argmax turns them into answers, and then you can put them next to the right ones: 1, 1, 1... both times.\n\nSo you can look at each mistake individually.",
     "interview": "Error analysis on predict() outputs (which texts fail, by length or topic) guides the next data or model change. Apply softmax to logits for probabilities and calibrate if needed."
    },
    "takeaway": "trainer.predict(ds) gives logits and labels for analysis.",
@@ -489,6 +501,12 @@
     "q": "After fine-tuning, how do you find what the model gets wrong?",
     "a": "Run trainer.predict on validation data, compare argmax with labels, inspect misclassified examples by slice, and look at the confusion matrix."
    },
+   "more": [
+    {
+     "h": "This is where it gets interesting",
+     "t": "Sort the wrong ones by how sure the model was. Those with 99 percent wrong are either mislabelled (often!) or show you a real gap. Half an hour of looking brings more than a day of turning knobs. Everybody with experience says that in interviews. And here you can also move the limit, if 50 percent doesn't suit you."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"vals","c":[["out","(ndarray, ndarray, {tes…"]]},{"k":"ten","n":"result","t":"int64","s":[6],"c":[["1","1","1","1","1","1"]]}],"ticks":[{"l":[1,2,3],"s":"Run `args = TrainingArguments(output_dir='out', num_train_epochs=15,…`.","v":[],"fr":0},{"l":[1,2,3],"s":"Run `args = TrainingArguments(output_dir='out', num_train_epochs=15,…`.","v":[],"fr":0},{"l":[4],"s":"Run `model = AutoModelForSequenceClassification.from_config(config)`.","v":[0],"f":[0,"from_config",1],"fr":0},{"l":[5,6],"s":"Run `tr = Trainer(model=model, args=args, train_dataset=ds, data_col…`.","v":[0],"fr":0},{"l":[5,6],"s":"Run `tr = Trainer(model=model, args=args, train_dataset=ds, data_col…`.","v":[0],"fr":0},{"l":[7],"s":"Run `tr.train()`.","v":[0],"fr":0},{"l":[8],"s":"`out` is `(ndarray, ndarray, {test_……)`.","v":[0,1],"fr":1},{"l":[9],"s":"Print the result.","v":[2,1],"f":[0,"[:6]",1],"o":"(12, 2) [1 1 1 1 1 1]\n","fr":2},{"l":[10],"s":"Print the result.","v":[2,1],"f":[0,"argmax → [:6]",1],"o":"[1 1 1 1 1 1]\n","fr":2}]}
   }
  ],

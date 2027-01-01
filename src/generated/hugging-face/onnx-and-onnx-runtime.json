@@ -72,7 +72,7 @@
     }
    ],
    "explain": {
-    "beginner": "We turn the Python model into a recipe made of basic steps that many programs understand.",
+    "beginner": "The model becomes a recipe of simple steps: eleven times adding, eight times multiplying and so on. Two inputs, one output.\n\nWe say that the number of texts and their length may be anything.",
     "interview": "Mark batch and sequence length as dynamic, or the graph only accepts the example's shape. Python branches that depend on data are frozen at export."
    },
    "takeaway": "Export with dynamic batch and sequence axes, or shapes get frozen.",
@@ -80,6 +80,12 @@
     "q": "What is ONNX?",
     "a": "An open format that describes a model as a graph of standard operators plus weights, so it can run in different runtimes and languages without the training framework."
    },
+   "more": [
+    {
+     "h": "What's the use?",
+     "t": "The recipe's understood by programs in C++, Java, on phones and in the browser. So nobody has to install PyTorch (2 GB) there. Convenient: optimum-cli export onnx --model my-model folder/ does all this in one line. The tokenizer isn't included! It has to be available over there as well, and that's forgotten all the time."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"net","t":"Wrap","p":11586,"c":[["m","BertForSequenceClassification","",11586,0]]},{"k":"ten","n":"ids","t":"int64","s":[2,6],"c":[["26","45","3","49","37","44"],["16","12","13","6","16","28"]]},{"k":"ten","n":"mask","t":"int64","s":[2,6],"c":[["1","1","1","1","1","1"],["1","1","1","1","1","1"]]}],"ticks":[{"l":[1],"s":"Run `batch, seq = (torch.export.Dim('batch'), torch.export.Dim('seq'…`.","v":[],"fr":0},{"l":[3,4,5,6,7],"s":"Run `torch.onnx.export(net, (ids, mask), '/tmp/m.onnx', dynamo=True,…`.","v":[0,1,2],"fr":0},{"l":[3,4,5,6,7],"s":"Run `torch.onnx.export(net, (ids, mask), '/tmp/m.onnx', dynamo=True,…`.","v":[0,1,2],"fr":0},{"l":[8],"s":"Run `g = onnx.load('/tmp/m.onnx').graph`.","v":[0,1,2],"fr":0},{"l":[9],"s":"Print the result.","v":[0,1,2],"o":"['ids', 'mask'] -> ['logits']\n","fr":0},{"l":[10],"s":"Print the result.","v":[0,1,2],"o":"[('Add', 11), ('MatMul', 8), ('Unsqueeze', 7), ('Concat', 4)]\n","fr":0}]}
   },
   {
@@ -177,7 +183,7 @@
     }
    ],
    "explain": {
-    "beginner": "We ask both versions the same question and check that the answers match.",
+    "beginner": "The same question to both: 3 texts of 9 words, a size that wasn't there when exporting. The answers match to within 0.0001.\n\nPyTorch wasn't needed for this.",
     "interview": "An execution provider picks the hardware: CPU, CUDA, TensorRT, CoreML. The server only needs onnxruntime, a much smaller install than PyTorch."
    },
    "takeaway": "After export, compare outputs with the original on new shapes.",
@@ -185,6 +191,12 @@
     "q": "How do you check an ONNX export?",
     "a": "Run the same inputs, including other batch sizes and lengths, through both models and require the outputs to match within a small tolerance, then run the full evaluation."
    },
+   "more": [
+    {
+     "h": "Why \"nearly\" the same?",
+     "t": "The steps are calculated in a slightly different order, and so the last digits differ. That's normal. If it's off by 0.1, something's wrong: usually the mask was forgotten, or model.eval(). Put exactly this comparison into your automatic tests, and it can't slip through with the next update."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"x","t":"int64","s":[3,9],"c":[["44","39","33","10","13","29","27","3","47"],["33","1","16","6","49","28","26","6","18"],["44","33","26","19","41","4","24","41","19"]]},{"k":"ten","n":"m","t":"int64","s":[3,9],"c":[["1","1","1","1","1","1","1","1","1"],["1","1","1","1","1","1","1","1","1"],["1","1","1","1","1","1","1","1","1"]]},{"k":"ten","n":"out","t":"float32","s":[3,2],"c":[["-0.005","-0.009"],["-0.003","-0.011"],["-0.005","-0.009"]]},{"k":"layers","n":"net","t":"Wrap","p":11586,"c":[["m","BertForSequenceClassification","",11586,0]]},{"k":"ten","n":"ref","t":"float32","s":[3,2],"c":[["-0.005","-0.009"],["-0.003","-0.011"],["-0.005","-0.009"]]}],"ticks":[{"l":[2,3],"s":"Run `run = ort.InferenceSession('/tmp/m.onnx', providers=['CPUExecut…`.","v":[],"fr":0},{"l":[2,3],"s":"Run `run = ort.InferenceSession('/tmp/m.onnx', providers=['CPUExecut…`.","v":[],"fr":0},{"l":[4],"s":"Run `x = torch.randint(0, 50, (3, 9))`.","v":[0],"f":[0,"randint 0",1],"fr":0},{"l":[5],"s":"Run `m = torch.ones(3, 9, dtype=torch.long)`.","v":[1],"f":[0,"ones 3",1],"fr":0},{"l":[6],"s":"Run `out = run.run(None, {'ids': x.numpy(), 'mask': m.numpy()})[0]`.","v":[0,1,2],"f":[2,"run → [0]",1],"fr":0},{"l":[7],"s":"","v":[1,2],"fr":0},{"l":[8],"s":"Run `ref = net(x, m).numpy()`.","v":[3,0,1,4],"f":[3,"net → numpy",1],"fr":0},{"l":[7],"s":"","v":[1,4],"fr":0},{"l":[9],"s":"Print the result.","v":[2,4],"o":"(3, 2) True\n","fr":0}]}
   },
   {
@@ -294,14 +306,20 @@
     }
    ],
    "explain": {
-    "beginner": "The runtime spots familiar groups of steps and swaps them for one fast step.",
+    "beginner": "The runtime recognises familiar groups and replaces them with one fast step: 70 become 63. FusedMatMul, for instance, is \"transpose, multiply and scale\" in one.\n\nThe result stays the same.",
     "interview": "Main graph optimisations: operator fusion, constant folding, removing dead nodes. Combine with int8 for CPU serving. Hugging Face Optimum wraps export, optimisation and quantization."
    },
    "takeaway": "ONNX Runtime is fast because it fuses operators and folds constants.",
    "interview": {
     "q": "Why can ONNX Runtime be faster than eager PyTorch?",
     "a": "It sees the whole graph ahead of time, so it can fuse operators, fold constants, drop unused nodes and choose kernels tuned for the hardware, without Python overhead."
-   }
+   },
+   "more": [
+    {
+     "h": "How much faster?",
+     "t": "On a CPU often 1.5 to 3 times, and more together with int8. Our model is too tiny to show much. The providers decide who calculates: CUDA, TensorRT, OpenVINO for Intel, CoreML for Apple. If one isn't installed, it quietly takes the CPU. So check run.get_providers(), if it's suspiciously slow."
+    }
+   ]
   }
  ],
  "kind": "code"
