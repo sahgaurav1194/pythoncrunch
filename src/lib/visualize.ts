@@ -1,7 +1,7 @@
 // Python visualizer (/python/visualize/): share links and the in-browser tracer.
 // The tracer is public/visualize/tracer.py (the same one the lesson build uses), run in Pyodide inside
 // public/visualize/viz-worker.mjs. Pyodide loads from the jsDelivr CDN on the first Visualize only.
-import type { Frame } from '../components/types';
+import type { Frame, FramePic } from '../components/types';
 
 export const VIZ_PATH = '/python/visualize/';
 
@@ -19,7 +19,7 @@ export function decodeCode(s: string): string | null {
 }
 export const vizHref = (code: string) => `${VIZ_PATH}#code=${encodeCode(code.replace(/\n$/, ''))}`;
 
-export interface VizResult { frames: Frame[]; error: string | null }
+export interface VizResult { frames: Frame[]; error: string | null; pic?: FramePic | null }
 
 const LIMIT = 10_000; // ms of run time (after packages load) before we stop the worker
 let worker: Worker | null = null;

@@ -9,7 +9,7 @@ const W = 720, H = 400;
 const BOX_W = 124, BOX_H = 54;
 const CLS = ['var(--blue)', 'var(--terra)', 'var(--green)', 'var(--purple)'];
 
-function sceneAt(step: DiagramStep, f: number): Map<string, El> {
+function sceneAt(step: Pick<DiagramStep, 'scene' | 'frames'>, f: number): Map<string, El> {
   const m = new Map<string, El>(step.scene.els.map((e) => [e.id, { ...e }]));
   for (let i = 0; i <= f; i++) {
     for (const [id, patch] of Object.entries(step.frames[i].set ?? {})) m.set(id, { ...m.get(id)!, ...patch } as El);
@@ -176,7 +176,7 @@ function Body({ m, hot, measure }: { m: Map<string, El>; hot: Set<string>; measu
 }
 
 // Fit the view to what the step ever shows (last frame with everything unhidden), so sparse scenes are not tiny.
-function useFit(step: DiagramStep): [React.RefObject<SVGGElement | null>, string] {
+function useFit(step: Pick<DiagramStep, 'scene' | 'frames'>): [React.RefObject<SVGGElement | null>, string] {
   const ref = useRef<SVGGElement>(null);
   const [vb, setVb] = useState(`0 0 ${step.scene.w ?? W} ${step.scene.h ?? H}`);
   useLayoutEffect(() => {
@@ -192,7 +192,8 @@ function useFit(step: DiagramStep): [React.RefObject<SVGGElement | null>, string
   return [ref, vb];
 }
 
-function Scene({ step, f }: { step: DiagramStep; f: number }) {
+/** Also draws the hand-made pictures of code steps (CodePlayer). */
+export function Scene({ step, f }: { step: Pick<DiagramStep, 'scene' | 'frames'>; f: number }) {
   const m = sceneAt(step, f);
   const hot = new Set(step.frames[f].hot ?? []);
   const all = new Map([...sceneAt(step, step.frames.length - 1)].map(([k, e]) => [k, { ...e, hidden: false }]));

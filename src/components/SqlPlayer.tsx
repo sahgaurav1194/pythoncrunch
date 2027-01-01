@@ -24,7 +24,7 @@ function withGone(res: Result, prev?: SqlFrame): { row: Cell[]; gone: boolean }[
   return kept.join('\n') === res.rows.map(key).join('\n') ? out : cur;
 }
 
-function Grid({ cols, rows, caption, changed }: { cols: string[]; rows: { row: Cell[]; gone?: boolean }[]; caption: string; changed?: number[] }) {
+function Grid({ cols, rows, caption, changed, groups }: { cols: string[]; rows: { row: Cell[]; gone?: boolean }[]; caption: string; changed?: number[]; groups?: number[] }) {
   return (
     <div className="sqltable">
       <div className="sqltable-name">{caption}</div>
@@ -33,7 +33,7 @@ function Grid({ cols, rows, caption, changed }: { cols: string[]; rows: { row: C
           <thead><tr>{cols.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
           <tbody>
             {rows.map(({ row, gone }, i) => (
-              <tr key={i} className={gone ? 'gone' : changed?.includes(i) ? 'new' : ''}>
+              <tr key={i} className={gone ? 'gone' : changed?.includes(i) ? 'new' : groups ? `g${groups[i] % 6}` : ''}>
                 {row.map((c, j) => <td key={j}>{show(c)}</td>)}
               </tr>
             ))}
@@ -70,7 +70,7 @@ function Panes({ step, f, guess }: { step: SqlStep; f: number; guess: ReactNode 
         <div className="status">{status}</div>
         <div className="pane-title">RESULT</div>
         {guess ?? (frame.error ? <pre className="output sql-error">Error: {frame.error}</pre>
-          : res ? <Grid cols={res.cols} rows={rows} caption={`${shown} row${shown === 1 ? '' : 's'}${res.total > res.rows.length ? ` (first ${res.rows.length} of ${res.total})` : ''}`} />
+          : res ? <Grid cols={res.cols} rows={frame.groups ? res.rows.map((row) => ({ row })) : rows} groups={frame.groups} caption={`${shown} row${shown === 1 ? '' : 's'}${res.total > res.rows.length ? ` (first ${res.rows.length} of ${res.total})` : ''}`} />
           : <pre className="output">OK (no rows returned)</pre>)}
       </div>
       <div className="pane">

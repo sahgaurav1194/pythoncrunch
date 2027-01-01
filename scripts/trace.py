@@ -8,7 +8,9 @@ Input:  lessons/<slug>.json  (authored, see schema/lesson.schema.json)
 Output: src/generated/<slug>.json (lesson + frames per step) and src/generated/index.json
 """
 import importlib.util
+import gc
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +28,15 @@ _lv = importlib.util.spec_from_file_location("levels", ROOT / "scripts" / "level
 levels = importlib.util.module_from_spec(_lv)
 _lv.loader.exec_module(levels)
 TooManyFrames = tracer.TooManyFrames
+
+
+def load_pics():
+    """Loaded only after the first pass: even importing it moves objects around, and sets of objects print by address."""
+    spec = importlib.util.spec_from_file_location("pics", ROOT / "public" / "visualize" / "pics.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
 
 
 def validate(lesson, path):
@@ -65,6 +76,7 @@ def build():
             continue
         for i, step in enumerate(lesson["steps"], 1):
             try:
+                gc.collect()  # a generator left over from an earlier step must not close while this one is traced
                 step["frames"] = tracer.run_step(step["code"], max_frames=MAX_FRAMES)  # no wrapper: stack depth matters for recursion lessons
             except TooManyFrames:
                 errs.append(f"{path.name}: step {i}: more than {MAX_FRAMES} frames")
@@ -72,10 +84,34 @@ def build():
                 errs.append(f"{path.name}: step {i}: code raised {type(ex).__name__}: {ex}")
         outputs[f"{lesson['slug']}.json"] = lesson
         index.append({k: lesson[k] for k in ("slug", "part", "order", "title", "summary", "minutes")})
+    # Pictures come from a second run, after every chapter is traced: drawing takes time and memory, which would
+    # change how threads and tasks take turns. Steps with threads or asyncio get no picture for the same reason.
+    pics = load_pics()
+    for lesson in [] if errs else outputs.values():
+        for step in lesson["steps"]:
+            if not re.search(r"thread|concurrent|multiprocessing|asyncio", step["code"], re.I):
+                gc.collect()
+                fp = pics.FramePics(step["code"], tracer.FILENAME)
+                n = len(tracer.run_step(step["code"], max_frames=MAX_FRAMES, pics=fp))
+                if n == len(step["frames"]) and (pic := fp.finish(n)):
+                    step["pic"] = pic
     if not errs:
         errs += levels.sort_index("python", index)
     outputs["index.json"] = index
-    return {k: json.dumps(v, indent=1, ensure_ascii=False) + "\n" for k, v in outputs.items()}, errs
+    return {k: dump(v) + "\n" for k, v in outputs.items()}, errs
+
+
+def dump(v):
+    """Readable JSON, with each picture on one line."""
+    steps = v.get("steps", []) if isinstance(v, dict) else []
+    lines = {f'"@pic{n}"': json.dumps(s["pic"], ensure_ascii=False, separators=(",", ":")) for n, s in enumerate(steps) if "pic" in s}
+    for n, s in enumerate(steps):
+        if "pic" in s:
+            s["pic"] = f"@pic{n}"
+    text = json.dumps(v, indent=1, ensure_ascii=False)
+    for k, p in lines.items():
+        text = text.replace(k, p, 1)
+    return text
 
 
 def main():

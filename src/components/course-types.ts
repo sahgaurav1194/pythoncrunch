@@ -18,6 +18,7 @@ export interface SqlFrame {
   result: Result | null;
   error?: string;
   changed?: Record<string, number[]>;
+  groups?: number[];             // GROUP BY stage: which group each row is in
 }
 export interface SqlStep extends StepText { sql: string; frames: SqlFrame[] }
 
@@ -53,4 +54,4 @@ export interface IndexEntry { slug: string; part: number; order: number; title: 
 // ---- Code courses (Scikit-learn, PyTorch, Keras, Hugging Face, ML Coding) ----
 export interface CodeVar { n: string; t: string; v: string; ch: boolean }
 export interface CodeFrame { lines: number[]; say: string; out: string; vars: CodeVar[]; error?: boolean; fig?: string }
-export interface CodeStep extends StepText { code: string; frames: CodeFrame[] }
+export interface CodeStep extends StepText { code: string; frames: CodeFrame[]; pic?: import('./Picture').Pic }

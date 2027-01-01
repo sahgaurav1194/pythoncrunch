@@ -151,7 +151,7 @@ class CappedOutput(io.StringIO):
         return super().write(s)
 
 
-def run_step(code, max_frames=200, heap=None, buf=None, env=None, on_error=None):
+def run_step(code, max_frames=200, heap=None, buf=None, env=None, on_error=None, pics=None):
     """Run code under sys.settrace and return its frames.
 
     Lessons (the defaults) let exceptions propagate. The visualizer passes
@@ -163,7 +163,7 @@ def run_step(code, max_frames=200, heap=None, buf=None, env=None, on_error=None)
     compiled = compile(code, FILENAME, "exec")
     env = env if env is not None else {"__name__": "__main__"}
 
-    def record(frame, event):
+    def record(frame, event, arg=None):
         if len(frames) >= max_frames:
             raise TooManyFrames
         chain = []
@@ -187,10 +187,12 @@ def run_step(code, max_frames=200, heap=None, buf=None, env=None, on_error=None)
             "heap": heap.snapshot(roots),
             "stdout": buf.getvalue(),
         })
+        if pics is not None:
+            pics.record(frame, event, arg)
 
     def local_trace(frame, event, arg):
         if event == "line" or (event == "return" and frame.f_code.co_name != "<module>"):
-            record(frame, event)
+            record(frame, event, arg)
         return local_trace
 
     def global_trace(frame, event, arg):
@@ -249,6 +251,8 @@ def visualize(code):
     except SyntaxError as ex:
         return json.dumps({"frames": [], "error": f"SyntaxError on line {ex.lineno}: {ex.msg}"})
     heap, buf = Heap(max_items=24, max_objs=120), CappedOutput(4000)
+    draw = sys.modules.get("pics")  # viz-worker.mjs loads it next to this file
+    pics = draw.FramePics(code, FILENAME) if draw else None
     safe = dict(vars(builtins), input=_no_input)
     env = {"__name__": "__main__", "__builtins__": safe}
     result = {"error": None}
@@ -274,8 +278,12 @@ def visualize(code):
     old_limit = sys.getrecursionlimit()
     sys.setrecursionlimit(min(old_limit, 200))
     try:
-        frames = run_step(code, max_frames=VIZ_FRAMES, heap=heap, buf=buf, env=env, on_error=on_error)
+        frames = run_step(code, max_frames=VIZ_FRAMES, heap=heap, buf=buf, env=env, on_error=on_error, pics=pics)
     finally:
         sys.setrecursionlimit(old_limit)
     result["frames"] = frames
+    try:
+        result["pic"] = pics.finish(len(frames)) if pics else None
+    except Exception:  # noqa: BLE001 - the picture is an extra
+        result["pic"] = None
     return json.dumps(result)

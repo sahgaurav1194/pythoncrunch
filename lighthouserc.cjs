@@ -13,6 +13,7 @@ module.exports = {
         '/python/',
         '/python/names-are-labels/',
         '/sql/inner-join/',
+        '/dsa/binary-search/',
         '/system-design/sql-vs-nosql/',
         '/pytorch/',
         '/interview-questions/python-developer/',

@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import PlayerShell from './PlayerShell';
 import MemoryView, { objectSlots } from './MemoryView';
+import Picture from './Picture';
 import type { Lesson, Step } from './types';
 import { vizHref } from '../lib/visualize';
 
@@ -12,6 +13,7 @@ const printsAt = (s: Step, f: number) => f > 0 && s.frames[f].stdout !== s.frame
 export function Panes({ step, f, guess, edit = false }: { step: Step; f: number; guess: ReactNode | null; edit?: boolean }) {
   const frame = step.frames[f];
   const slots = useMemo(() => objectSlots(step), [step]);
+  const pic = useMemo(() => step.pic && { views: step.pic.views, ticks: step.pic.at.map((v) => ({ l: [], s: '', v })) }, [step]);
   const lines = step.code.replace(/\n$/, '').split('\n');
   const prevOut = f > 0 ? step.frames[f - 1].stdout : '';
   const fresh = frame.stdout.startsWith(prevOut) ? frame.stdout.slice(prevOut.length) : '';
@@ -24,6 +26,10 @@ export function Panes({ step, f, guess, edit = false }: { step: Step; f: number;
       : `Next line to run: ${frame.line}`;
   return (
     <div className="panes">
+      {pic && <div className="pane pic-pane">
+        <div className="pane-title">PICTURE</div>
+        <Picture pic={pic} f={guess && f > 0 ? f - 1 : f} />
+      </div>}
       <div className="pane">
         <div className="pane-title">CODE</div>
         <pre className="code">

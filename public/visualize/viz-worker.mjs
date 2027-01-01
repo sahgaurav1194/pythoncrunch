@@ -4,6 +4,8 @@ const BASE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const ready = (async () => {
   const { loadPyodide } = await import(BASE + 'pyodide.mjs');
   const py = await loadPyodide({ indexURL: BASE });
+  py.FS.writeFile('/home/pyodide/pics.py', await (await fetch(new URL('./pics.py', import.meta.url))).text());
+  py.runPython('import sys; sys.path.insert(0, "/home/pyodide"); import pics');
   const tracer = await (await fetch(new URL('./tracer.py', import.meta.url))).text();
   py.runPython(tracer);
   return py;

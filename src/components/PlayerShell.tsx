@@ -3,6 +3,7 @@
 // - autoplay through the whole lesson (Play keeps going into the next step) at 0.5x-2x speed
 // - a lesson-wide progress slider (ticks mark where each step starts)
 // - "predict the output": frames where `reveal` is true hide their new output until the learner taps Reveal
+// - "what happens next": frames where the player gives a `quiz` ask about the next move in the picture (src/lib/picQuiz.ts)
 // - a short slide-in when the step changes, swipe left/right on phones, a focus (full screen) view
 // - confetti when the last frame of the last step is reached
 // - predict choices: when the player gives `answer`, the learner picks from 2-3 outputs (the others come from other
@@ -38,7 +39,7 @@ function useStored<T extends string>(key: string, ok: (v: string) => boolean, fa
 const hash = (t: string) => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
 const tooBig = (t: string) => t.length > 220 || t.split('\n').length > 6;
 
-export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, answer, ask = 'What will this show?', part, delay = 1400, bare = false }: {
+export default function PlayerShell<S extends StepText>({ steps, frames, render, reveal, answer, quiz, ask = 'What will this show?', part, delay = 1400, bare = false }: {
   steps: S[];
   frames: (s: S) => number;
   /** Draws the canvas. `guess` is non-null while the frame's new output is hidden: show it in place of that output. */
@@ -47,6 +48,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   reveal?: (s: S, f: number) => boolean;
   /** The new output of a revealed frame as plain text, for multiple-choice predictions (null: no choices for this frame). */
   answer?: (s: S, f: number) => string | null;
+  /** A question about the frame's next move, with its own choices (the first is right). */
+  quiz?: (s: S, f: number) => { ask: string; list: string[] } | null;
   /** The question shown above the choices. */
   ask?: string;
   /** The lesson's part number in its course (0 = the first part, where Beginner mode hides the Interview angle). */
@@ -99,7 +102,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const pos = starts[stepIdx] + f;
   const atEnd = stepIdx === steps.length - 1 && f === last;
   const key = `${stepIdx}:${f}`;
-  const hidden = predict && !!reveal?.(step, f) && !shown.has(key);
+  const q = useMemo(() => quiz?.(step, f) ?? null, [step, f]);
+  const hidden = predict && (!!q || !!reveal?.(step, f)) && !shown.has(key);
   // every answer in the lesson: the pool other frames' choices are drawn from
   const pool = useMemo(() => {
     if (!answer || !reveal) return [] as string[];
@@ -108,6 +112,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     return [...all];
   }, [steps]);
   const choices = useMemo(() => {
+    if (hidden && q) return { right: q.list[0], list: [...q.list].sort((x, y) => hash(x + key) - hash(y + key)) };
     const right = hidden ? answer?.(step, f)?.trim() : null;
     if (!right || tooBig(right)) return null;
     const others = pool.filter((a) => a !== right)
@@ -115,7 +120,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
       .slice(0, 2);
     if (!others.length) return null;
     return { right, list: [right, ...others].sort((x, y) => hash(x + key) - hash(y + key)) };
-  }, [hidden, step, f, pool]);
+  }, [hidden, step, f, pool, q]);
 
   const clipUrl = () => `${voiceBase}${stepIdx}-${mode[0]}.mp3`; // b, i or h
   const playClip = (v = vol) => {
@@ -346,7 +351,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   const mine = picked[key];
   const guess = hidden ? (choices ? (
     <div className="guess guess-mc" role="group" aria-label="Predict the output">
-      <span><b>Predict:</b> {ask} Pick one.</span>
+      <span><b>{q ? 'What happens next?' : 'Predict:'}</b> {q ? <Inline text={q.ask} /> : `${ask} Pick one.`}</span>
       <div className="guess-choices">
         {choices.list.map((c) => (
           <button key={c} type="button" onClick={() => pick(c)} disabled={!!mine}
@@ -422,13 +427,14 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           </div>
         </div>}
         <div className="controls">
+          {f === last && !hidden && !gated && stepIdx < steps.length - 1 && <p className="next-name">Next: {steps[stepIdx + 1].title}</p>}
           <div className="ctl-row">
             <button onClick={prev} disabled={pos === 0} aria-label="Back">◀<span className="lbl"> Back</span></button>
             <button className="play" onClick={togglePlay} aria-label={counting ? 'Stay on this chapter' : playing ? 'Pause' : atEnd ? 'Replay chapter' : 'Play'}>
               {playing || counting ? '❚❚' : atEnd ? '↻' : '▶'}<span className="lbl">{counting ? ' Stay' : playing ? ' Pause' : atEnd ? ' Replay' : ' Play'}</span>
             </button>
             <button className={`next${atEnd && up ? ' go' : ''}`} onClick={next} disabled={gated || (atEnd && !hidden && !up)}>
-              {hidden ? 'Reveal' : atEnd && up ? <>{up.last ? 'Finish' : counting ? `Next (${count})` : 'Next chapter'}<span className="lbl"> ▶</span></> : <>Next<span className="lbl"> ▶</span></>}
+              {hidden ? 'Reveal' : atEnd && up ? <>{up.last ? 'Finish' : counting ? `Next (${count})` : 'Next chapter'}<span className="lbl"> ▶</span></> : <>Next<span className="lbl">{f === last && stepIdx < steps.length - 1 ? `: ${steps[stepIdx + 1].title}` : ''} ▶</span></>}
             </button>
             <label className="speed" title="Playback speed">
               <span className="sr">Speed</span>

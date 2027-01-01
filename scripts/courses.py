@@ -18,6 +18,7 @@ Two lesson kinds (see schema/sql-lesson.schema.json and schema/diagram-lesson.sc
 import hashlib
 import importlib.util
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -121,6 +122,100 @@ def run_query(db, sql):
     return {"cols": cols, "rows": rows[:MAX_ROWS], "total": len(rows)}
 
 
+CLAUSES = re.compile(r"\b(SELECT|FROM|(?:NATURAL\s+)?(?:LEFT\s+|RIGHT\s+|FULL\s+)?(?:OUTER\s+|INNER\s+|CROSS\s+)?JOIN|WHERE|GROUP\s+BY|HAVING|WINDOW|ORDER\s+BY|LIMIT|UNION|INTERSECT|EXCEPT)\b", re.I)
+
+
+def clauses(sql):
+    """Top-level clauses of one plain SELECT: [(name, text, start offset)], or None for anything fancier."""
+    flat, depth, n, quote = [], 0, 0, None
+    while n < len(sql):  # blank out strings, comments and everything in brackets, keeping positions
+        c = sql[n]
+        if quote:
+            flat.append(" ")
+            if c == quote:
+                quote = None
+        elif sql[n:n + 2] == "--":
+            end = sql.find("\n", n)
+            end = len(sql) if end < 0 else end
+            flat.append(" " * (end - n))
+            n = end
+            continue
+        elif c in "'\"":
+            quote = c
+            flat.append(" ")
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+            flat.append(" ")
+        else:
+            flat.append(c if depth == 0 or c == "\n" else " ")
+        n += 1
+    hits = list(CLAUSES.finditer("".join(flat)))
+    names = [" ".join(m.group(1).upper().split()) for m in hits]
+    if not hits or sql[:hits[0].start()].strip() or names[0] != "SELECT" or names.count("SELECT") > 1 or "FROM" not in names or {"UNION", "INTERSECT", "EXCEPT", "WINDOW"} & set(names):
+        return None
+    ends = [m.start() for m in hits[1:]] + [len(sql.rstrip().rstrip(";"))]
+    return [(name, sql[m.start():e].strip(), m.start()) for name, m, e in zip(names, hits, ends)]
+
+
+def auto_stages(db, sql, first_line):
+    """Show a SELECT clause by clause: FROM, each JOIN, WHERE, groups side by side, one row per group, then the rest."""
+    parts = clauses(sql)
+    if not parts or len(parts) < 3:
+        return []
+    lines = lambda p: list(range(first_line + sql[:p[2]].count("\n"), first_line + sql[:p[2]].count("\n") + p[1].count("\n") + 1))  # noqa: E731
+    by = {p[0]: p for p in parts}
+    joins = [p for p in parts if p[0] == "FROM" or p[0].endswith("JOIN")]
+    out, text = [], ""
+
+    def show(label, query, part, groups=0):
+        try:
+            res = run_query(db, query)
+        except sqlite3.Error:
+            return False
+        if res["total"] > MAX_ROWS or len(res["cols"]) > 12:
+            return False
+        f = {"label": label, "lines": lines(part), "result": res}
+        if groups:
+            keys, ids = [], []
+            for r in res["rows"]:
+                k = json.dumps(r[:groups])
+                if k not in keys:
+                    keys.append(k)
+                ids.append(keys.index(k))
+            f["result"] = {**res, "cols": res["cols"][groups:], "rows": [r[groups:] for r in res["rows"]]}
+            f["groups"] = ids
+        if out and not groups and json.dumps(out[-1]["result"]) == json.dumps(f["result"]):
+            return True
+        out.append(f)
+        return True
+    for p in joins:
+        text += " " + p[1]
+        name = re.sub(r"(?i)^(from|.*?join)\s+", "", p[1]).split()[0]
+        if not name.startswith("(") and not show(f"{p[0]} {name}", "SELECT *" + text, p):
+            return []
+    if "WHERE" in by:
+        text += " " + by["WHERE"][1]
+        show("WHERE: rows that fail the test go", "SELECT *" + text, by["WHERE"])
+    select = by["SELECT"][1]
+    if "GROUP BY" in by:
+        g = re.sub(r"(?i)^group\s+by\s+", "", by["GROUP BY"][1])
+        cols = [c.strip() for c in re.split(r",(?![^(]*\))", g)]
+        if not any(c.isdigit() for c in cols):
+            show("GROUP BY: same colour, same group", f"SELECT {', '.join(cols)}, *{text} ORDER BY {', '.join(cols)}", by["GROUP BY"], len(cols))
+        text += " " + by["GROUP BY"][1]
+        if "HAVING" in by or "ORDER BY" in by:
+            show("SELECT: one row for each group", select + text, by["SELECT"])
+        if "HAVING" in by:
+            text += " " + by["HAVING"][1]
+            if "ORDER BY" in by or "LIMIT" in by:
+                show("HAVING: groups that fail the test go", select + text, by["HAVING"])
+    elif "ORDER BY" in by:
+        show("SELECT: only the columns we ask for", select + text, by["SELECT"])
+    if "ORDER BY" in by and "LIMIT" in by:
+        show("ORDER BY", select + text + " " + by["ORDER BY"][1], by["ORDER BY"])
+    return out
+
+
 def build_sql_step(lesson, step, need, i):
     db = sqlite3.connect(":memory:", isolation_level=None)
     db.execute("PRAGMA foreign_keys = ON")
@@ -143,6 +238,10 @@ def build_sql_step(lesson, step, need, i):
         frames.append({"label": st["label"], "lines": st.get("lines", []), "tables": before, "result": res})
     for text, a, b in split_statements(code):
         prev = tables(db, only)
+        if not step.get("stages") and not step.get("expectError"):
+            auto = auto_stages(db, text, a)
+            if len(frames) + len(auto) < MAX_FRAMES - 2:
+                frames += [{**s, "tables": prev} for s in auto]
         frame = {"label": None, "lines": list(range(a, b + 1)), "result": None}
         try:
             frame["result"] = run_query(db, text)
@@ -166,10 +265,10 @@ def build_sql_step(lesson, step, need, i):
 
 # ---------- Diagram ----------
 
-def check_diagram_step(step, need, i):
+def check_diagram_step(step, need, i, most=MAX_FRAMES):
     scene, frames = step.get("scene"), step.get("frames")
     need(isinstance(scene, dict) and isinstance(scene.get("els"), list), f"step {i}: needs scene.els")
-    need(isinstance(frames, list) and 1 <= len(frames or []) <= MAX_FRAMES, f"step {i}: needs 1-{MAX_FRAMES} frames")
+    need(isinstance(frames, list) and 1 <= len(frames or []) <= most, f"step {i}: needs 1-{most} frames")
     if not scene or not frames:
         return
     ids = set()
@@ -200,6 +299,62 @@ def code_hash(lesson, step):  # keep in sync with scripts/run_code.py step_hash
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
+def pic_hash(lesson, step):  # keep in sync with scripts/pics.py pic_hash
+    return hashlib.sha256((code_hash(lesson, step) + json.dumps(step.get("pic"), sort_keys=True)).encode()).hexdigest()[:16]
+
+
+def add_pictures(key, step, need, i, pics, source):
+    """The moving picture recorded by scripts/pics.py; its ticks must print exactly what the step printed."""
+    got = pics["steps"][i - 1] if pics and len(pics["steps"]) >= i else None
+    if not got or got["hash"] != key:
+        need(False, f"step {i}: picture missing or stale (run `python scripts/pics.py`)")
+        return None
+    if "ticks" not in got:
+        return None
+    for j, f in enumerate(step["frames"]):
+        said = "".join(t.get("o", "") for t in got["ticks"] if t["fr"] == j)
+        need(said == f["out"], f"step {i}: the picture prints something else than part {j + 1}")
+    if "scene" in got:
+        check_diagram_step({"scene": got["scene"], "frames": [{"say": t["s"], "set": t.get("set", {}), "hot": t.get("hot", [])} for t in got["ticks"]]}, need, i, 16)
+        return {k: got[k] for k in ("scene", "ticks")}
+    return tidy_picture(got, step, source)
+
+
+def tidy_picture(got, step, source):
+    """Leave out what teaches nothing: a library's own attributes, rows of look-alike objects, pictures that never move."""
+    words = set(re.findall(r"\w+", source))
+
+    def ours(name):  # `layer.units` only when the chapter's code says `units`
+        return "." not in name or re.split(r"[.\[]", name)[-1].strip("]'\"") in words
+    views, new = [], {}
+    for j, v in enumerate(got["views"]):
+        cells = v.get("c") or []
+        if not ours(str(v.get("n") or "")) and v["k"] not in ("layers", "ten", "table"):
+            continue
+        if v["k"] == "vals":
+            cells = [c for c in cells if ours(c[0]) and not str(c[1]).startswith("/tmp/")]
+            if not cells:
+                continue
+            old = [c[0] for c in v["c"]]
+            v = {**v, "c": cells, **({"w": [w for w in ([c[0] for c in cells].index(old[x]) if old[x] in [c[0] for c in cells] else -1 for x in v["w"]) if w >= 0]} if "w" in v else {})}
+        if v["k"] == "arr" and len(cells) > 1 and len(set(map(str, cells))) == 1 and re.fullmatch(r"[A-Z][a-z]+\w*…?", str(cells[0])) and f'"{cells[0]}"' not in source:
+            continue
+        new[j] = len(views)
+        views.append(v)
+    ticks, held = [], []
+    for t in got["ticks"]:
+        v = [new[x] for x in t["v"] if x in new]
+        rich = [x for x in v if views[x]["k"] != "vals"]
+        held = rich or held
+        ticks.append({**t, "v": v or held})
+    seen = {tuple(t["v"]) for t in ticks if t["v"]}
+    if not seen or sum(not t["v"] for t in ticks) > 0.75 * len(ticks):
+        return None
+    if len(seen) == 1 and (any("fig" in f or "figs" in f for f in step["frames"]) or all(views[x]["k"] in ("vals", "arr", "map", "set", "box") for x in next(iter(seen)))):
+        return None
+    return {"views": views, "ticks": ticks}
+
+
 def build_code_step(lesson, step, need, i, rec):
     code = step.get("code", "")
     n = len(code.rstrip("\n").split("\n"))
@@ -224,6 +379,19 @@ def build_code_step(lesson, step, need, i, rec):
     step["frames"] = out
 
 
+def dump(v):
+    """Readable JSON, with each picture on one line (they are long and nobody edits them)."""
+    pics = {}
+    for n, s in enumerate(v.get("steps", []) if isinstance(v, dict) else []):
+        if "pic" in s:
+            pics[f'"@pic{n}"'] = json.dumps(s["pic"], ensure_ascii=False, separators=(",", ":"))
+            s["pic"] = f"@pic{n}"
+    text = json.dumps(v, indent=1, ensure_ascii=False)
+    for k, p in pics.items():
+        text = text.replace(k, p, 1)
+    return text
+
+
 # ---------- build ----------
 
 def build():
@@ -237,15 +405,21 @@ def build():
                 errs += e
                 continue
             lesson["kind"] = kind
-            rec = None
+            rec = pics = None
             if kind == "code":
+                pp = CONTENT / "_pics" / course / path.name
+                pics = json.loads(pp.read_text(encoding="utf-8")) if pp.exists() else None
                 rp = RUNS / course / path.name
                 rec = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else None
             for i, step in enumerate(lesson["steps"], 1):
                 if kind == "code":
+                    key = pic_hash(lesson, step)  # before the frames are rewritten
                     build_code_step(lesson, step, need, i, rec)
-                    for k in ("setup", "hide", "hideSetup"):
+                    pic = add_pictures(key, step, need, i, pics, "\n".join([lesson.get("setup", ""), step.get("setup", ""), step.get("code", "")])) if not e else None
+                    for k in ("setup", "hide", "hideSetup", "pic"):
                         step.pop(k, None)
+                    if pic:
+                        step["pic"] = pic
                 elif kind == "sql":
                     if "sql" not in step:
                         need(False, f"step {i}: missing 'sql'")
@@ -262,7 +436,7 @@ def build():
         if index and not errs:
             errs += levels.sort_index(course, index)
         outputs[f"{course}/index.json"] = index
-    return {k: json.dumps(v, indent=1, ensure_ascii=False) + "\n" for k, v in outputs.items()}, errs
+    return {k: dump(v) + "\n" for k, v in outputs.items()}, errs
 
 
 def main():
