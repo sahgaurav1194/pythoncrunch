@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The question and the text go in together. The model marks where the answer starts and where it stops.",
+    "beginner": "The question and the text go in together. The model doesn't write anything but points: the answer starts here, and it ends there. Highest start: word 11, \"nine\". Highest end: word 12, \"hours\".\n\nSo: nine hours.",
     "interview": "Input is [CLS] question [SEP] context [SEP]. The head is one linear layer with two outputs per token; the loss is the average of two cross-entropies (start and end position)."
    },
    "takeaway": "Extractive QA predicts a start and an end position inside the given text.",
    "interview": {
     "q": "How does BERT do extractive question answering?",
     "a": "It encodes question and context together, and a linear layer gives every token a start score and an end score. The answer is the span with the highest combined score."
-   }
+   },
+   "more": [
+    {
+     "h": "It can't make anything up",
+     "t": "The answer's always copied word for word from the text. That's an advantage over ChatGPT, for contracts or medicine for example. The disadvantage: it can't summarise and can't put two places together. The well-known data set for this is SQuAD. The model has only two scores per word, that's all its \"head\" does."
+    }
+   ]
   },
   {
    "title": "Only legal spans",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "We try every sensible pair of start and end, add the two scores, and keep the best ones.",
+    "beginner": "Taking the best start and the best end separately can go wrong: then the end's before the start. So we try out all sensible pairs, add the two up, and take the best. \"nine hours\": 6 + 6.5 = 12.5.\n\nNot allowed: backwards, inside the question, longer than five words.",
     "interview": "Taking the two argmaxes separately can give end < start or a span in the question. Real pipelines take the top 20 starts and ends, filter illegal pairs, and rank the sums."
    },
    "takeaway": "Search start-end pairs together and drop illegal spans; don't trust two separate argmaxes.",
    "interview": {
     "q": "Why not just take the argmax of the start and end scores?",
     "a": "The two are chosen independently, so the end can fall before the start, inside the question, or far away. Scoring valid pairs jointly avoids that."
-   }
+   },
+   "more": [
+    {
+     "h": "\"one hour\" is in the text too",
+     "t": "And was a real rival: 3 + 3 = 6. It answers how long charging takes. The gap between the first and second says how sure the model is. If it's small, be careful. In practice you only look at the 20 best starts and ends, not all of them, as that's quicker."
+    }
+   ]
   },
   {
    "title": "\"The text doesn't say\"",
@@ -58,14 +70,20 @@
     }
    ],
    "explain": {
-    "beginner": "The first token doubles as a \"no answer here\" button. If it scores higher than every span, the model says it does not know.",
+    "beginner": "The first word, [CLS], stands for \"it isn't in here\". It has 2.0, and our answer 12.5. So answer. If the answer were weaker by 11, it'd only have 1.5, and then we'd better say nothing.\n\nKnowing when you don't know is worth a lot.",
     "interview": "SQuAD 2.0 added unanswerable questions. Tune the threshold on (span score - null score) on a dev set to trade wrong answers against missed ones."
    },
    "takeaway": "Compare the best span with the no-answer score, and tune that margin.",
    "interview": {
     "q": "How can an extractive QA model say there is no answer?",
     "a": "It is trained with unanswerable questions whose target is the [CLS] position. At inference, if the [CLS] score beats the best span by a tuned margin, it returns no answer."
-   }
+   },
+   "more": [
+    {
+     "h": "How do you set the limit?",
+     "t": "In SQuAD 2.0 a third of the questions in the training have no answer, so that the model learns this. Then you move the limit until the mix of right answers and right silences is best, on your own data. What's worse: a wrong answer or none? With medicine you set it strictly, with film tips loosely."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\ntokens = (\"[CLS] how long does the battery last [SEP] the battery lasts \"\n          \"nine hours and charges in one hour [SEP]\").split()\nstart = np.array([1., 0, 0, 0, 0, 0, 0, 0, .5, .2, 1., 6., 1., 0, .5, 0, 3., .5, 0])\nend = np.array([1., 0, 0, 0, 0, 0, 0, 0, 0, .2, .5, 1.5, 6.5, 0, .2, 0, .5, 3., 0])\n"

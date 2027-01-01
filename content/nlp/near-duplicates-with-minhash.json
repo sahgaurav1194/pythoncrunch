@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We cut each text into overlapping three-word bits and see how many bits they share.",
+    "beginner": "We cut each text into bits of three words: \"the new phone\", \"new phone has\" and so on. Then: how many do the two share? A and B only differ by a \"very\": 0.62. The cake recipe: 0.\n\nShared bits divided by all bits. That's called Jaccard.",
     "interview": "Exact hashing only finds perfect copies; one changed word breaks it. Jaccard on shingles is robust to small edits."
    },
    "takeaway": "Jaccard similarity of shingles: shared pieces divided by all pieces.",
    "interview": {
     "q": "How do you measure near-duplicate text?",
     "a": "Split each document into word or character n-grams (shingles) and compute the Jaccard similarity: the intersection size over the union size."
-   }
+   },
+   "more": [
+    {
+     "h": "One word more, and only 0.62?",
+     "t": "Each word is in three bits. So a single change breaks several at once. Short texts react strongly to that, long ones hardly at all. Shorter bits are kinder, longer ones stricter. What does it do for language models? If the same page is in the training a thousand times, the model learns it by heart. So it's cleaned up first."
+    }
+   ]
   },
   {
    "title": "A short fingerprint",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Instead of keeping the whole text, we keep 64 numbers. Similar texts get many equal numbers.",
+    "beginner": "Instead of the whole text, we keep 64 numbers, a fingerprint. We then compare place by place: how many are the same? 0.625, and the real value was 0.62.\n\nWith the recipe, nothing matches.",
     "interview": "For a random hash, the chance that two sets have the same minimum equals their Jaccard similarity. More hashes give a better estimate: the error shrinks like 1/√k."
    },
    "takeaway": "The chance two MinHash slots match equals the Jaccard similarity.",
    "interview": {
     "q": "Why does MinHash estimate Jaccard similarity?",
     "a": "Under a random hash, each element of the union is equally likely to be the smallest. The minimums agree exactly when that element is in both sets, which has probability equal to the Jaccard similarity."
-   }
+   },
+   "more": [
+    {
+     "h": "Why does this work?",
+     "t": "For each place, all the bits are shuffled by a hash, and the smallest wins. The chance that the same one wins in both texts is exactly the share they have in common. That's a beautiful piece of maths. More numbers, more exact: with 64 you can be off by about 0.06, and with 256 by half that."
+    }
+   ]
   },
   {
    "title": "Only compare likely pairs",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Similar texts fall into the same box. We only compare texts that share a box.",
+    "beginner": "With a million texts, there'd be 500 billion pairs. So we cut the fingerprint into 16 strips of four. Whoever has the same strip lands in the same box. Only those in one box are compared.\n\nA and B are in one. C is alone.",
     "interview": "Locality-sensitive hashing: with b bands of r rows, a pair with similarity s collides with probability 1-(1-s^r)^b. Deduplicating pretraining data cuts memorisation and test-set leakage."
    },
    "takeaway": "LSH bands put similar documents in one bucket, so you skip most pairs.",
    "interview": {
     "q": "Why deduplicate a training corpus?",
     "a": "Repeated text wastes compute, makes models memorise and repeat it, and can leak evaluation data into training. MinHash with LSH finds near-duplicates at scale."
-   }
+   },
+   "more": [
+    {
+     "h": "You set how strict it is with r",
+     "t": "Longer strips: only very similar ones meet. Shorter: more are found, but there are more false alarms too. This is called LSH, and the library datasketch has it ready-made. \"How do you find doubles among a billion pages?\" is a popular question in system design: shingles, MinHash, LSH, and then check exactly."
+    }
+   ]
   }
  ],
  "setup": "import hashlib\nA = \"the new phone has a bright screen and a long battery life\"\nB = \"the new phone has a bright screen and a very long battery life\"\nC = \"add two eggs and stir the flour into the warm milk\"\ndef shingles(t, n=3):\n    w = t.split()\n    return {\" \".join(w[i:i + n]) for i in range(len(w) - n + 1)}\ndef h(s, seed):\n    return int(hashlib.md5(f\"{seed}:{s}\".encode()).hexdigest()[:8], 16)\ndef signature(t, k=64):\n    return [min(h(s, i) for s in shingles(t)) for i in range(k)]\n"

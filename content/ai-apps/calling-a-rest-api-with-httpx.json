@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "A client keeps settings like the base URL and timeout, then you call get or post.",
+    "beginner": "The client is set up once: this address, and wait 5 seconds at most. Then you only write the last part, /customers/42. Back comes customer 42, tier gold. Customer 7 doesn't exist: 404.\n\nThe server's only pretend, in our own program.",
     "interview": "Always set timeouts (httpx default is 5 s; requests has none). Reuse one Client for connection pooling."
    },
    "takeaway": "Reuse one httpx.Client with base_url and timeouts.",
    "interview": {
     "q": "Why reuse an HTTP client instead of creating one per request?",
     "a": "Clients pool connections, avoiding repeated TCP/TLS handshakes, which cuts latency and load."
-   }
+   },
+   "more": [
+    {
+     "h": "Why a client and not just httpx.get?",
+     "t": "It keeps the connection open, and with many calls that saves a lot of time. Never leave out the time limit: httpx has 5 seconds as its default, but the well-known requests library has none at all and can wait forever. Notice that a 404 doesn't raise an error by itself. That's what the next step is about."
+    }
+   ]
   },
   {
    "title": "raise_for_status and errors",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "raise_for_status turns a 4xx or 5xx reply into an exception.",
+    "beginner": "httpx only tells you the number. If you forget to look, your program goes on working with an error message as if it were a customer. raise_for_status turns it into a real error.\n\nAnd we catch that: HTTP 404, with the address.",
     "interview": "Distinguish 4xx (your bug or bad input, do not retry) from 5xx and timeouts (retry with backoff)."
    },
    "takeaway": "raise_for_status; retry 5xx/timeouts, not 4xx.",
    "interview": {
     "q": "Which HTTP errors should a client retry?",
     "a": "Timeouts, connection errors, 429 and most 5xx; not 4xx client errors like 400, 401, 403 or 404."
-   }
+   },
+   "more": [
+    {
+     "h": "Two families of errors",
+     "t": "HTTPStatusError: the server answered, but badly. RequestError: there was no answer at all, because of a time-out or no network. Only the second kind and 5xx and 429 are worth trying again. With 404 and 401, you'll get the same a hundred times over."
+    }
+   ]
   },
   {
    "title": "Async calls in parallel",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "The async client can send several requests at the same time.",
+    "beginner": "Three questions at once: 42, 7 and 42. gather sends them all off and waits until everyone's back. The answers come in the order you asked, not the order of arrival.\n\nSo you wait for the slowest, and not for the sum.",
     "interview": "Concurrency helps I/O-bound fan-out (enrichment, tool calls). Cap it with a semaphore to respect rate limits."
    },
    "takeaway": "AsyncClient + gather for concurrent I/O; cap with a semaphore.",
    "interview": {
     "q": "How do you limit concurrency of async HTTP calls?",
     "a": "Wrap calls in an asyncio.Semaphore (or use a connection limit) so only N requests run at once."
-   }
+   },
+   "more": [
+    {
+     "h": "Not a thousand at once",
+     "t": "The other side would block you, or fall over. Limit it: asyncio.Semaphore(10), or httpx.Limits. If one of them raises an error, gather raises it too, and you lose sight of the others. With return_exceptions=True, you get everything back, and can look at it in peace."
+    }
+   ]
   }
  ],
  "setup": "import httpx\ndef handler(request):\n    if request.url.path == \"/v1/customers/42\":\n        return httpx.Response(200, json={\"id\": 42, \"tier\": \"gold\"})\n    return httpx.Response(404, json={\"error\": \"not found\"})\ntransport = httpx.MockTransport(handler)\n"

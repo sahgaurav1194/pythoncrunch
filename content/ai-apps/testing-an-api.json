@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each test calls the API and checks the status code and response. A fake LLM keeps tests fast and free.",
+    "beginner": "The real language model is swapped for a small function that makes capitals. So the test costs nothing and always gives the same. First test: \"hi\" becomes \"HI\". Second: without text there's 422.\n\nassert means: that has to be right, otherwise alarm.",
     "interview": "Test contracts, not implementation: status codes, schemas, error shapes. Fake external services through dependency overrides."
    },
    "takeaway": "Fake external services; assert status codes and response shapes.",
    "interview": {
     "q": "How do you test an endpoint that calls an LLM?",
     "a": "Override the LLM dependency with a deterministic fake, and test success, validation errors and the LLM-failure path."
-   }
+   },
+   "more": [
+    {
+     "h": "What do you test, and what not?",
+     "t": "Your own code: are the inputs checked, is the answer built properly, are errors caught? Not whether the model is clever: that's what evaluations are for. In the setup there's a neat trick: the real get_llm raises an error. So no test can ever call the expensive model by accident."
+    }
+   ]
   },
   {
    "title": "Testing the failure path",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Also test what happens when the LLM fails, so users get a sensible error.",
+    "beginner": "Now the model breaks off: TimeoutError. What does the user get? 500, so \"something's broken with us\". The test shows that we haven't caught this yet.\n\nraise_server_exceptions=False makes sure we see the answer and not the error itself.",
     "interview": "Map upstream timeouts to 503/504 with retry hints; never leak stack traces."
    },
    "takeaway": "Test the unhappy path: upstream failures should become clean errors.",
    "interview": {
     "q": "What status should your API return when an upstream LLM times out?",
     "a": "503 Service Unavailable or 504 Gateway Timeout with a clear message, possibly Retry-After, rather than a raw 500."
-   }
+   },
+   "more": [
+    {
+     "h": "What would be better?",
+     "t": "503 or 504, with a friendly sentence and Retry-After. Or a second model that steps in. Language models fail more often than databases, so that's no rare case. Test the ugly things too: an empty answer, a broken JSON, half a stream. Write the test first and then the handler, and you'll see it turn from red to green."
+    }
+   ]
   },
   {
    "title": "Parametrized checks",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "A table of inputs and expected codes covers many cases with one test.",
+    "beginner": "Instead of three tests, a table: what goes in, what should come out. {\"text\": 5} is refused too: 5 is a number, and Pydantic doesn't quietly turn it into text.\n\nA new case is one more line.",
     "interview": "pytest.mark.parametrize gives each case its own pass/fail line."
    },
    "takeaway": "Table-driven tests cover many inputs cheaply.",
    "interview": {
     "q": "What does pytest.mark.parametrize do?",
     "a": "Runs one test function for each set of arguments, reporting each case separately."
-   }
+   },
+   "more": [
+    {
+     "h": "With pytest, each line becomes its own test",
+     "t": "@pytest.mark.parametrize(\"body, want\", cases). Then you see exactly which one failed, and the others still run. In a loop, an assert would stop at the first one. Add the nasty cases: empty text, a million characters, emoji. Every mistake that once happened gets a line, and then it won't come back."
+    }
+   ]
   }
  ],
  "setup": "from fastapi import FastAPI, Depends\nfrom fastapi.testclient import TestClient\nfrom pydantic import BaseModel\nclass Q(BaseModel):\n    text: str\ndef get_llm():\n    raise RuntimeError(\"real LLM not allowed in tests\")\napp = FastAPI()\n@app.post(\"/ask\")\ndef ask(q: Q, llm=Depends(get_llm)):\n    return {\"answer\": llm(q.text)}\n"

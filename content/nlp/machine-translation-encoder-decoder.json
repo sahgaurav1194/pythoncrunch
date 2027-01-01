@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "To learn writing, the decoder sees the words so far and must guess the next one.",
+    "beginner": "We practise with a made-up language: say everything backwards. 7 12 6 3 6 becomes 6 3 6 12 7. The 2 means \"the end\".\n\nWhen writing, the model sees the right words so far, moved one place, and has to guess the next. First it sees only the 2 as the start signal and should say 6.",
     "interview": "This is teacher forcing: the true previous tokens are fed in, not the model's own guesses, so all positions train in parallel. A causal mask hides the future."
    },
    "takeaway": "Teacher forcing feeds the true previous tokens: the target shifted right.",
    "interview": {
     "q": "What is teacher forcing?",
     "a": "During training the decoder receives the correct previous tokens instead of its own predictions. It speeds up and stabilises training, but inference then differs from training."
-   }
+   },
+   "more": [
+    {
+     "h": "Teacher forcing",
+     "t": "Even if it guesses wrongly, it gets the right word for the next step, like a teacher who corrects at once. That makes learning quick and everything can be calculated in one go. The downside: later it's on its own and builds on its own mistakes. This moving by one place is in every GPT as well."
+    }
+   ]
   },
   {
    "title": "Train on a toy language",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "Our \"language\" is simple: say the numbers in reverse. The model learns it from examples alone.",
+    "beginner": "400 rounds with 64 examples each. At the beginning the loss is 2.649, so pure guessing. After 200 rounds it's 0.003: it's got it.\n\nNobody told it the rule \"backwards\". It found it out by itself.",
     "interview": "Passing labels makes the model shift them itself and return cross-entropy. Pad positions in labels should be -100."
    },
    "takeaway": "Pass labels to a seq2seq model: it shifts them and returns the loss.",
    "interview": {
     "q": "What happens when you pass labels to a Hugging Face seq2seq model?",
     "a": "The model builds decoder_input_ids by shifting the labels right, runs encoder and decoder, and returns the cross-entropy loss; -100 labels are ignored."
-   }
+   },
+   "more": [
+    {
+     "h": "Check the start",
+     "t": "There are 14 possible symbols, and the logarithm of 14 is 2.64. So 2.649 is exactly what you'd expect from guessing. A real translator needs millions of pairs of sentences and weeks. But the code's the same. Toys like this are wonderful for testing whether your training works at all, before it gets expensive."
+    }
+   ]
   },
   {
    "title": "Translate something new",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "The decoder looks back at the source for every word it writes. That link is called cross-attention.",
+    "beginner": "Something new: 3 9 4 4 12. Out comes 12 4 4 9 3. Right! It writes one after another, and at the end the 2.\n\nWith each step it looks back at the original. That's the table 6 × 6.",
     "interview": "In cross-attention the queries come from the decoder, the keys and values from the encoder. The encoder runs once; the decoder runs once per new token."
    },
    "takeaway": "Cross-attention: queries from the decoder, keys and values from the encoder.",
    "interview": {
     "q": "How does cross-attention differ from self-attention?",
     "a": "In self-attention queries, keys and values come from the same sequence. In cross-attention the queries come from the decoder and the keys and values from the encoder's output."
-   }
+   },
+   "more": [
+    {
+     "h": "Three kinds of looking",
+     "t": "The encoder looks at all the input words among themselves. The decoder looks at what it's written so far. And cross-attention connects the two: which input word do I need now? In our case, the picture would be a diagonal from top right to bottom left. ChatGPT only has the decoder. T5, BART and Whisper have both. That's a favourite question."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom transformers import BartConfig, BartForConditionalGeneration\ntorch.manual_seed(0)\ncfg = BartConfig(attn_implementation=\"eager\", vocab_size=14, d_model=64, encoder_layers=1, decoder_layers=1,\n                 encoder_attention_heads=4, decoder_attention_heads=4, encoder_ffn_dim=128,\n                 decoder_ffn_dim=128, max_position_embeddings=32, pad_token_id=0, bos_token_id=1,\n                 eos_token_id=2, decoder_start_token_id=2, forced_eos_token_id=None, dropout=0.0)\nmodel = BartForConditionalGeneration(cfg)\ndef batch(n):\n    x = torch.randint(3, 13, (n, 5))\n    end = torch.full((n, 1), 2)\n    return torch.cat([x, end], 1), torch.cat([x.flip(1), end], 1)\n"

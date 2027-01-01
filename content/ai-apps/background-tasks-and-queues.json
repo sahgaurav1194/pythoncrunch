@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The user gets an answer straight away, and the email is sent just after.",
+    "beginner": "Asha signs up. She gets her answer straight away, and only then is the email sent. You can see it in the log: first responded, then emailed.\n\nShe doesn't have to wait for the mail server.",
     "interview": "BackgroundTasks run in the same process after the response; if the process dies, the task is lost. Fine for small, best-effort work."
    },
    "takeaway": "BackgroundTasks run after the response in the same process: best-effort only.",
    "interview": {
     "q": "When are FastAPI BackgroundTasks not enough?",
     "a": "For long, heavy or must-not-lose work; they run in the web process with no retries or persistence, so use a job queue (Celery, RQ, Arq, cloud queues)."
-   }
+   },
+   "more": [
+    {
+     "h": "What if the server restarts just then?",
+     "t": "Then the email's lost, as the task only existed in memory. So only use this for small things that aren't too bad. For payments, invoices or long jobs, you need a real queue that remembers them. That's the next step. And an error in the task isn't seen by the user, so log it."
+    }
+   ]
   },
   {
    "title": "A job queue with workers",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "The API drops jobs into a queue. Separate workers pick them up and do them.",
+    "beginner": "Three jobs are put into the queue. Two workers each take the next one as soon as they're free. w0 gets embed-1 and 3, w1 gets 2.\n\nLike the counter at the post office: one line, several windows.",
     "interview": "Real queues (Redis, SQS, RabbitMQ) persist jobs, retry with backoff, and send poison messages to a dead-letter queue. Workers scale independently of the API."
    },
    "takeaway": "Queues decouple producers and workers, with persistence, retries and dead-letter queues.",
    "interview": {
     "q": "What is a dead-letter queue?",
     "a": "Where messages go after failing a set number of times, so they don't block the queue and can be inspected or replayed."
-   }
+   },
+   "more": [
+    {
+     "h": "Here it's all in one program",
+     "t": "So it'd be gone after a crash. In real life, the line is in Redis, RabbitMQ or SQS, and the workers are programs of their own (Celery, RQ, Dramatiq). Then you can simply add more if the line gets long. Most queues deliver \"at least once\", so a job can come twice. It has to cope with that."
+    }
+   ]
   },
   {
    "title": "Job status pattern",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "For long jobs, reply with a job id right away and give the client a link to check progress.",
+    "beginner": "A report takes minutes. So you get a receipt at once: job1, and a link. Under that you can look at any time: queued or done?\n\nHere it's already finished when we ask, because the task is so small.",
     "interview": "The async request-reply pattern: 202 Accepted + status endpoint, or webhooks/SSE for push. Make jobs idempotent with client-supplied keys."
    },
    "takeaway": "Long work: return a job id, then poll a status endpoint or push via webhook.",
    "interview": {
     "q": "How should an API handle a request that takes minutes?",
     "a": "Accept it, enqueue the work, return 202 with a job id and status URL, and let the client poll or receive a webhook when done."
-   }
+   },
+   "more": [
+    {
+     "h": "How often should you ask?",
+     "t": "Not every 100 milliseconds. Every 2 seconds, then less often. Or the other way round: the server lets you know by webhook as soon as it's done. Don't forget the state \"failed\", with a reason, otherwise people wait forever. And 202 Accepted is the right code for it. jobs is only a dict here, and with two servers it has to be in a shared database."
+    }
+   ]
   }
  ],
  "setup": "import asyncio\nfrom fastapi import FastAPI, BackgroundTasks\nfrom fastapi.testclient import TestClient\n"

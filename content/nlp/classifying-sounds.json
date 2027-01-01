@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each clip becomes a fixed-size list of features, ready for any classifier.",
+    "beginner": "90 sounds, 30 each of whistling, humming and hissing. We've made them ourselves. Each becomes 26 numbers, as in the last chapter.\n\nSo it's now an ordinary table: one row per sound.",
     "interview": "Split by recording session or speaker, not by clip, to avoid leakage when clips come from the same source."
    },
    "takeaway": "Clip → pooled MFCC vector → classifier.",
    "interview": {
     "q": "What leakage risk exists when splitting audio datasets?",
     "a": "Clips cut from the same recording or speaker in both train and test inflate scores; split by source."
-   }
+   },
+   "more": [
+    {
+     "h": "Look at bincount",
+     "t": "30, 30, 30: equally many. If it were 80, 5, 5, then a model that always says \"whistle\" would be right nearly 90% of the time, and worthless. Recordings by the same person belong all in training or all in the test. Otherwise it recognises the voice or the microphone, and not the sound."
+    }
+   ]
   },
   {
    "title": "Train and evaluate",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "A plain classifier separates the three sound types from their features.",
+    "beginner": "Train with 70%, test with 30%. All 27 right: 1.0. And a fresh hum is recognised as \"hum\".\n\nThat's no wonder, as these three are easy to tell apart.",
     "interview": "For real data, CNNs on log-mel or pretrained audio embeddings (wav2vec 2.0, AST, CLAP) give big gains."
    },
    "takeaway": "Pooled MFCC + linear model is a quick audio baseline.",
    "interview": {
     "q": "How would you build a production sound classifier with little labelled data?",
     "a": "Use a pretrained audio model (AST, wav2vec 2.0 or CLAP embeddings), fine-tune or train a light head, and augment with noise and time shifts."
-   }
+   },
+   "more": [
+    {
+     "h": "1.0 should make you suspicious",
+     "t": "Here the task is childishly simple. With real data, ask first: has something leaked from the test? Real sounds overlap: dog, traffic and talking all at once. For that, people take a ready-trained network (such as YAMNet or AST) and train only the top layer. Look at a confusion matrix, too, and not just one number."
+    }
+   ]
   },
   {
    "title": "SpecAugment-style masking",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "During training, blank out random strips of the spectrogram so the model cannot rely on any single part.",
+    "beginner": "We cover stripes in the picture: two rows, so certain tones, and four columns, so a short moment. The model has to manage without them.\n\nSo it can't rely on a single spot, and learns to look at the whole.",
     "interview": "SpecAugment (frequency and time masking) is a cheap, strong regulariser for speech and audio models."
    },
    "takeaway": "SpecAugment masks frequency and time strips to regularise.",
    "interview": {
     "q": "What is SpecAugment?",
     "a": "A data augmentation that masks random frequency bands and time spans of the spectrogram (plus optional time warping) during training."
-   }
+   },
+   "more": [
+    {
+     "h": "It costs nothing and helps a lot",
+     "t": "The method's called SpecAugment and has been a standard in speech recognition since 2019. Cover new spots in each round. Only in training, never in the test! Other tricks: mix in noise, a little quicker, a little higher. But careful: change it only so much that a person would still give the same answer."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\nimport librosa\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nsr = 8_000\nrng = np.random.default_rng(0)\ndef clip(kind):\n    t = np.arange(sr // 2) / sr\n    f = rng.uniform(1500, 2500) if kind == 0 else rng.uniform(80, 200)\n    y = np.sin(2 * np.pi * f * t) if kind < 2 else rng.standard_normal(len(t))\n    return (y + 0.3 * rng.standard_normal(len(t))).astype(np.float32)\ndef feats(y):\n    m = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13, n_fft=256, hop_length=80)\n    return np.concatenate([m.mean(1), m.std(1)])\n"

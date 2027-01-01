@@ -20,14 +20,20 @@
     }
    ],
    "explain": {
-    "beginner": "The callback checks each message before the model sees it and can answer directly instead.",
+    "beginner": "Before the model sees the question, guard looks at it. \"password\" is in there, so it answers by itself, and the model's never asked. With refunds it returns None: nothing wrong, go on.\n\nLike the security check before the gate.",
     "interview": "before_model_callback returning an LlmResponse short-circuits the call (guardrail, cache hit); returning None proceeds. Deterministic checks are cheap first-line guards."
    },
    "takeaway": "before_model_callback can block or answer without calling the model.",
    "interview": {
     "q": "How can you add an input guardrail to an ADK agent?",
     "a": "Use a before_model_callback that inspects the request and returns a canned LlmResponse to block it, or None to let it continue."
-   }
+   },
+   "more": [
+    {
+     "h": "None means \"go on\"",
+     "t": "Forget that, and you're puzzled. A word list is a rough net: \"passwd\" or another language slips through, and \"I forgot my password\" is a perfectly good question. Real systems use a small model for it, and several layers. Above all, the agent simply shouldn't have any access to secrets, and then there's nothing to get out of it."
+    }
+   ]
   },
   {
    "title": "Edit the model's answer",
@@ -39,14 +45,20 @@
     }
    ],
    "explain": {
-    "beginner": "After the model answers, a second callback can clean up the answer, for example hiding email addresses.",
+    "beginner": "Now the other direction: the model's answered, and before it goes out, redact looks over it. Everything with an @ becomes [email].\n\nThe user only sees the cleaned version.",
     "interview": "Output guardrails: PII redaction, policy checks, format fixes. For strong guarantees, combine with a moderation model or a validator."
    },
    "takeaway": "after_model_callback can redact or replace the model's output.",
    "interview": {
     "q": "What would you use an after_model_callback for?",
     "a": "Output guardrails such as redacting PII, enforcing format or policy, or logging and metrics on responses."
-   }
+   },
+   "more": [
+    {
+     "h": "This is a simple way",
+     "t": "\"asha@example.com,\" with a comma is replaced including the comma, and \"asha at example dot com\" gets through. For real use, take a tested library such as Presidio. When streaming, the answer comes in pieces, and an address may be cut in two, so you have to collect first. That's a difficulty people like to overlook."
+    }
+   ]
   },
   {
    "title": "Count calls with state",
@@ -58,14 +70,20 @@
     }
    ],
    "explain": {
-    "beginner": "The callback keeps a counter in the session and stops answering after two calls.",
+    "beginner": "Before each call, we count. 1 and 2 go through, the third gets \"Daily limit reached\". The counter's in the notebook, so it's remembered.\n\nThe model isn't asked the third time, so it costs nothing either.",
     "interview": "CallbackContext.state is session state, so callbacks can rate-limit, cache by request hash or record metrics. Tool callbacks (before_tool_callback) can validate arguments or require approval."
    },
    "takeaway": "Callbacks can use session state for quotas, caching and metrics.",
    "interview": {
     "q": "How could you require approval before an ADK agent runs a risky tool?",
     "a": "Use a before_tool_callback that checks the tool name and arguments and returns a result (blocking it) unless approval is recorded in state."
-   }
+   },
+   "more": [
+    {
+     "h": "Is it really a daily limit?",
+     "t": "No, it's one per conversation. Somebody who opens a new one starts at 0. For a real one, use user: as the prefix and write the date with it. Notice also that a question with tools needs several model calls, so count what you mean: questions or calls. Small differences like this get noticed in code reviews."
+    }
+   ]
   }
  ],
  "setup": "import asyncio, logging\nlogging.disable(logging.CRITICAL)\nfrom google.adk.agents import LlmAgent\nfrom google.adk.agents.callback_context import CallbackContext\nfrom google.adk.models.base_llm import BaseLlm\nfrom google.adk.models.llm_request import LlmRequest\nfrom google.adk.models.llm_response import LlmResponse\nfrom google.adk.runners import InMemoryRunner\nfrom google.genai import types\nclass EchoLlm(BaseLlm):\n    model: str = \"echo\"\n    async def generate_content_async(self, llm_request, stream=False):\n        text = llm_request.contents[-1].parts[0].text\n        yield LlmResponse(content=types.Content(role=\"model\", parts=[types.Part(text=f\"Model saw: {text}\")]))\nasync def chat(agent, text):\n    r = InMemoryRunner(agent=agent, app_name=\"a\")\n    s = await r.session_service.create_session(app_name=\"a\", user_id=\"u\")\n    msg = types.Content(role=\"user\", parts=[types.Part(text=text)])\n    out = []\n    async for e in r.run_async(user_id=\"u\", session_id=s.id, new_message=msg):\n        if e.content and e.content.parts and e.content.parts[0].text:\n            out.append(e.content.parts[0].text)\n    return out[-1]\nasync def session(agent):\n    r = InMemoryRunner(agent=agent, app_name=\"a\")\n    return r, await r.session_service.create_session(app_name=\"a\", user_id=\"u\")\nasync def send(r, s, text):\n    m = types.Content(role=\"user\", parts=[types.Part(text=text)])\n    async for e in r.run_async(user_id=\"u\", session_id=s.id, new_message=m):\n        last = e.content.parts[0].text\n    return last\ndef say(text):\n    return LlmResponse(content=types.Content(role=\"model\", parts=[types.Part(text=text)]))\n"
