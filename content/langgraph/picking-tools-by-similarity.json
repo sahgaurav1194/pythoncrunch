@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Like a toolbox with labels: read the labels first, then take out two tools.",
+    "beginner": "There are six tools, but the model only gets the two that fit best. We compare the words of the question with the descriptions. \"money back order\" fits refund_order, \"delivery\" fits track_parcel.\n\nThe second place is often only filling up.",
     "interview": "Use an embedding model instead of TF-IDF in production, so \"send it back\" also finds refund. Tool descriptions are now search text: write them the way users speak."
    },
    "takeaway": "Retrieve tools by description, then bind only the top few.",
    "interview": {
     "q": "How do you let an agent use hundreds of tools?",
     "a": "Embed the tool descriptions, retrieve the top matches for the request and bind only those, or group tools into toolkits and choose a group first."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not simply all of them?",
+     "t": "With six, yes! With a hundred, each question costs thousands of tokens for descriptions alone, and the model picks the wrong one more often. Roughly from 20 to 30 tools on, it's worth it. Here we only compare words (TF-IDF). With embeddings, \"parcel\" and \"package\" would also be recognised as the same."
+    }
+   ]
   },
   {
    "title": "A node that chooses tools",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "The first step picks the tools, the second one uses them.",
+    "beginner": "Two stations. The first picks the tools and writes their names into the state. The second uses them. Here the best one is simply called directly: refund_order.\n\nIn a real agent the model would get both and decide.",
     "interview": "Keeping the names in state makes the choice visible in traces. A few always-on tools (search, ask the user) are a good safety net."
    },
    "takeaway": "Store the chosen tools in state, so traces show what the agent could see.",
    "interview": {
     "q": "What happens if tool retrieval misses the right tool?",
     "a": "The agent can't call it and picks a poor substitute. Track recall@k of tool retrieval, keep a few core tools always bound, and allow a second search."
-   }
+   },
+   "more": [
+    {
+     "h": "Always keep a few on the table",
+     "t": "Some tools should always be there, such as \"ask the user\" or \"hand over to a person\". And if during the conversation something new comes up, you have to choose again. Another idea: give the model a tool called search_tools with which it looks for what it needs. Some providers already have that built in."
+    }
+   ]
   },
   {
    "title": "Measure the picker alone",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Make a short list of requests with the right tool for each, and count how often it's found.",
+    "beginner": "Four questions, and for each we know the right tool. Three are found, so 0.75. \"my package never came\" isn't, because the word package is nowhere in the descriptions.\n\nEven with all six it stays at 0.75, as we only count tools with at least one matching word.",
     "interview": "A failed case tells you what to fix: add synonyms to the description, use embeddings, or raise k."
    },
    "takeaway": "Test tool retrieval with its own small labelled set.",
    "interview": {
     "q": "An agent often calls the wrong tool. How do you debug it?",
     "a": "Check whether the right tool was in the bound set, then whether two descriptions overlap, then the arguments; fix descriptions or retrieval before touching the main prompt."
-   }
+   },
+   "more": [
+    {
+     "h": "Measure the picker on its own",
+     "t": "If the right tool isn't there, even the best model can't choose it. So first look at this number. How do you mend it? Add words to the description that people really use: \"parcel, package, shipment\". Or take embeddings. Collect real questions from your users for it, as they phrase things quite differently from you."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\nfrom langchain_core.tools import tool\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\ndef make(name, doc):\n    def f(x: str) -> str:\n        return f\"{name}({x})\"\n    f.__name__ = name; f.__doc__ = doc\n    return tool(f)\ntools = [make(\"refund_order\", \"Refund an order and return money to the customer card\"),\n         make(\"track_parcel\", \"Track a parcel and show where the delivery is now\"),\n         make(\"reset_password\", \"Reset the login password of an account\"),\n         make(\"book_meeting\", \"Book a meeting in the calendar with a person\"),\n         make(\"convert_currency\", \"Convert an amount of money between currencies\"),\n         make(\"search_docs\", \"Search help pages and product documentation\")]\nvec = TfidfVectorizer(stop_words=\"english\")\nindex = vec.fit_transform([t.description for t in tools])\n"

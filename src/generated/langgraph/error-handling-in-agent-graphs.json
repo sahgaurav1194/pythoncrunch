@@ -64,7 +64,7 @@
     }
    ],
    "explain": {
-    "beginner": "Give a node a retry policy and short glitches are retried automatically.",
+    "beginner": "The first call takes too long, the second works. The rule is attached to the station itself: up to 3 tries, only for TimeoutError. The rest of the graph notices nothing.\n\ntries says it: 2 calls.",
     "interview": "Retry transient errors (timeouts, 429, 5xx) with exponential backoff and jitter; don't retry validation or auth errors."
    },
    "takeaway": "Retry transient errors with backoff; fail fast on permanent ones.",
@@ -72,6 +72,12 @@
     "q": "Which errors should an agent retry?",
     "a": "Transient ones like timeouts, rate limits (429) and server errors (5xx), with backoff; not permanent ones like bad requests or auth failures."
    },
+   "more": [
+    {
+     "h": "Three kinds of errors",
+     "t": "Passing ones: try again. Ones the model can mend (wrong input): send them back to it. Ones that only a person can solve (no permission): stop and ask. Sort your errors like this, and you've got a complete answer to \"How do you make an agent robust?\" Our pause of 0.01 seconds is only for practice; real ones start at one second."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"tries","c":[["n","0"]]},{"k":"arr","n":"pol","c":["0.01","2.0","128.0","3","True","TimeoutError"]},{"k":"map","n":"s","c":[["out","''"]]},{"k":"map","n":"tries","c":[["n","1"]],"w":[0]},{"k":"map","n":"tries","c":[["n","1"]],"r":[0]},{"k":"map","n":"tries","c":[["n","1"]]},{"k":"map","n":"tries","c":[["n","2"]],"w":[0]},{"k":"map","n":"tries","c":[["n","2"]],"r":[0]},{"k":"map","n":"tries","c":[["n","2"]]}],"ticks":[{"l":[3],"s":"`tries` is `{n: 0}`.","v":[0],"fr":0},{"l":[9],"s":"Run `g = StateGraph(S)`.","v":[0],"fr":0},{"l":[10,11],"s":"Run `pol = RetryPolicy(max_attempts=3, initial_interval=0.01, retry_…`.","v":[0],"fr":0},{"l":[10,11],"s":"`pol` now holds 6 items.","v":[0,1],"fr":0},{"l":[12],"s":"Run `g.add_node('api', call_api, retry_policy=pol)`.","v":[0,1],"fr":0},{"l":[13],"s":"Run `g.add_edge(START, 'api')`. Run `g.add_edge('api', END)`.","v":[0,1],"fr":0},{"l":[14],"s":"Call `call_api({out: ''})`.","v":[2,0],"fr":0},{"l":[5],"s":"`tries['n']` goes from `0` to `1`.","v":[2,3],"fr":0},{"l":[6],"s":"Is `tries['n'] < 2`? That is `1 < 2`. Yes.","v":[2,4],"fr":0},{"l":[7],"s":"`call_api()` is done.","v":[2,5],"fr":0},{"l":[14],"s":"Call `call_api({out: ''})`.","v":[2,5],"fr":0},{"l":[5],"s":"`tries['n']` goes from `1` to `2`.","v":[2,6],"fr":0},{"l":[6],"s":"Is `tries['n'] < 2`? That is `2 < 2`. No.","v":[2,7],"fr":0},{"l":[8],"s":"`call_api()` returns `{out: data}`.","v":[2,8],"fr":0},{"l":[14],"s":"Print the result.","v":[7,1],"o":"{'out': 'data'} 2\n","fr":0}]}
   },
   {
@@ -134,7 +140,7 @@
     }
    ],
    "explain": {
-    "beginner": "When a tool crashes, the error is sent back to the model as a message, so it can fix its call.",
+    "beginner": "1 divided by 0 crashes the tool. ToolNode catches it and makes a message of it: \"Error: ... Please fix\". The model reads that and can try something else.\n\nThe conversation goes on.",
     "interview": "With handle_tool_errors=True, ToolNode returns the error text as a ToolMessage (by default recent versions only catch bad-argument errors). Validate arguments with schemas and give helpful error messages."
    },
    "takeaway": "Return tool errors to the model as messages so it can self-correct.",
@@ -142,6 +148,12 @@
     "q": "How should an agent handle a tool that raises an exception?",
     "a": "Catch it and return the error as the tool result so the model can adjust its arguments or choose another approach, with a cap on retries."
    },
+   "more": [
+    {
+     "h": "Write the message yourself",
+     "t": "handle_tool_errors also takes a text or a function: \"City not found. Ask the user.\" That's better than the raw error. In newer versions, only wrong inputs are caught by default, so set it expressly. And count: after three failures with the same tool, it's time for another way, or the agent goes round in circles."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"tc","c":[["name","divide"],["args","{a: 1, b: 0}"],["id","x"]]},{"k":"chat","n":"out","c":[["ai calls","divide(a=1, b=0)"],["tool","Error: ZeroDivisionError('float division by zero')⏎ Please fix your mistakes."]]}],"ticks":[{"l":[1],"s":"","v":[],"fr":0},{"l":[5],"s":"Run `g = StateGraph(MessagesState)`.","v":[],"fr":0},{"l":[6],"s":"Run `g.add_node('tools', ToolNode([divide], handle_tool_errors=True))`.","v":[],"fr":0},{"l":[7],"s":"Run `g.add_edge(START, 'tools')`. Run `g.add_edge('tools', END)`.","v":[],"fr":0},{"l":[8],"s":"`tc` now holds 3 items.","v":[0],"fr":0},{"l":[9],"s":"`out` now holds 1 item.","v":[1],"f":[0,"compile → invoke",1],"fr":0},{"l":[10],"s":"Work out `out['messages'][-1].content[:60]` and print it.","v":[1],"o":"Error: ZeroDivisionError('float division by zero')\n Please f\n","fr":0}]}
   },
   {
@@ -186,14 +198,20 @@
     }
    ],
    "explain": {
-    "beginner": "If an agent keeps looping, the recursion limit stops it after a set number of steps.",
+    "beginner": "This station always leads back to itself. After 5 steps it's over, with an error.\n\nSo it can't go on forever, and nor can the bill.",
     "interview": "Set recursion_limit per run; also cap tool calls and tokens, and add a fallback answer or human handoff when limits hit."
    },
    "takeaway": "recursion_limit caps steps; add a graceful fallback when it triggers.",
    "interview": {
     "q": "How do you stop an agent from looping forever?",
     "a": "Set a recursion or step limit, cap tool calls and budget, detect repeated actions, and route to a fallback or human when limits are hit."
-   }
+   },
+   "more": [
+    {
+     "h": "A friendlier ending",
+     "t": "RemainingSteps in the state tells you how many are left. With 2 left, go to a station that says: \"This is what I've found out so far\". That's much better for the user than an error. Also set limits on money and time. An agent stuck in a loop over a weekend is a story many teams can tell."
+    }
+   ]
   }
  ],
  "kind": "code"

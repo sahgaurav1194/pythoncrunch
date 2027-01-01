@@ -20,14 +20,20 @@
     }
    ],
    "explain": {
-    "beginner": "Nobody wrote the answer down. But we can look up four numbers and work it out.",
+    "beginner": "\"Which one grew faster?\" isn't written anywhere: None. But four simple questions help: turnover of both companies in both years. Those can be looked up.\n\nSo we make four small questions out of one large one.",
     "interview": "In a real graph a model writes the sub-questions as structured output. Single-shot retrieval fails on comparisons and multi-hop questions because no single chunk holds the answer."
    },
    "takeaway": "Comparison questions need one look-up per item, not one search.",
    "interview": {
     "q": "What is query decomposition in RAG?",
     "a": "Splitting a complex question into simpler sub-questions, retrieving and answering each, then combining the results. It helps with comparisons and multi-hop questions."
-   }
+   },
+   "more": [
+    {
+     "h": "Why does a normal search fail here?",
+     "t": "It looks for a text that resembles the question. There's none that compares both. That's the best example when somebody asks where simple RAG reaches its limits. In real life a model splits it up, with structured output: a list of questions, each understandable on its own. \"And for Indus?\" wouldn't be."
+    }
+   ]
   },
   {
    "title": "Answer the parts in parallel",
@@ -39,14 +45,20 @@
     }
    ],
    "explain": {
-    "beginner": "Four helpers each fetch one number at the same time.",
+    "beginner": "Each small question gets its own helper, and all run at the same time. The rule collects the answers: 120, 150, 200, 210.\n\nEach helper only sees its one question.",
     "interview": "Parallel works only when the parts are independent. \"Who is the CEO of the company that bought X?\" needs the first answer before the second question."
    },
    "takeaway": "Independent parts fan out with Send; dependent parts run in order.",
    "interview": {
     "q": "Parallel or sequential sub-questions?",
     "a": "Parallel when they're independent, such as comparing two companies. Sequential when a later question needs an earlier answer (multi-hop)."
-   }
+   },
+   "more": [
+    {
+     "h": "And if one depends on another?",
+     "t": "\"Where was the boss of Kaveri born?\" First you need the name, and only then can you ask about the birthplace. Parallel won't work there, and it has to go one after another (multi-hop). So check which questions depend on each other. Set an upper limit on the number, or the model turns one question into twenty."
+    }
+   ]
   },
   {
    "title": "Combine, and show the working",
@@ -58,14 +70,20 @@
     }
    ],
    "explain": {
-    "beginner": "Put the numbers together and work out the answer. If one is missing, say so.",
+    "beginner": "Kaveri: from 120 to 150, so 25 percent more. Indus: from 200 to 210, so 5. Kaveri grew faster. And if a number's missing, that's said.\n\nIndus is larger, but that wasn't the question.",
     "interview": "Do arithmetic in code, not in the model. Pass sub-answers with their sources to the final prompt, so the reader can check them."
    },
    "takeaway": "Combine in code where you can, and name the parts you couldn't find.",
    "interview": {
     "q": "How does error compound in query decomposition?",
     "a": "If each of four sub-answers is right 90% of the time, all four are right only about 66% of the time. Verify sub-answers and keep the number of parts small."
-   }
+   },
+   "more": [
+    {
+     "h": "Let code do the sums",
+     "t": "The model fetches the numbers, and Python divides. Models get percentages wrong surprisingly often. Show the working too: \"120 to 150, source: annual report p. 12\". Then somebody can check it. A missing number has to be reported, as a guess looks just as convincing as a real one, and that's exactly what makes it dangerous."
+    }
+   ]
   }
  ],
  "setup": "from typing import TypedDict, Annotated\nimport operator\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.types import Send\nfacts = {\"revenue of Kaveri in 2024\": 120, \"revenue of Kaveri in 2025\": 150, \"revenue of Indus in 2024\": 200, \"revenue of Indus in 2025\": 210}\nclass S(TypedDict):\n    question: str\n    parts: list[str]\n    found: Annotated[list[tuple], operator.add]\n    answer: str\ndef split(s):\n    return {\"parts\": [f\"revenue of {c} in {y}\" for c in (\"Kaveri\", \"Indus\") for y in (2024, 2025)]}\ndef look_up(s):\n    return {\"found\": [(s[\"part\"], facts.get(s[\"part\"]))]}\ndef combine(s):\n    v = dict(s[\"found\"])\n    growth = {c: v[f\"revenue of {c} in 2025\"] / v[f\"revenue of {c} in 2024\"] - 1 for c in (\"Kaveri\", \"Indus\")}\n    best = max(growth, key=growth.get)\n    return {\"answer\": f\"{best} grew faster: {growth[best]:.0%}\"}\n"

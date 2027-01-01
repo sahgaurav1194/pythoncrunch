@@ -76,14 +76,20 @@
     }
    ],
    "explain": {
-    "beginner": "Write a normal function with types and a docstring, add @tool, and LangChain knows how to describe it to a model.",
+    "beginner": "A normal function with types and an explanation. With @tool on top, it becomes a tool. The name, the description and the list of inputs come from what you've already written.\n\nThe model reads only this, and not your code.",
     "interview": "For richer schemas pass args_schema=SomePydanticModel, or use Annotated[..., \"description\"] per argument. parse_docstring=True pulls per-arg descriptions from Google-style docstrings."
    },
    "takeaway": "@tool builds name, description and schema from the function.",
    "interview": {
     "q": "How does LangChain build a tool's schema?",
     "a": "From the function signature's type hints (via Pydantic), the docstring as description, or an explicit args_schema model; it becomes the JSON Schema sent to the model."
-   }
+   },
+   "more": [
+    {
+     "h": "The docstring is a prompt",
+     "t": "\"Look up the cheapest train fare between two cities\" says when to use it. \"Fare function\" doesn't. Say also when not to. Without a docstring, you get an error. With more than about 20 tools, models choose worse, so fewer and clearer ones are better. Return short texts, as the answer goes into the prompt too."
+    }
+   ]
   },
   {
    "title": "Run a tool call",
@@ -200,7 +206,7 @@
     }
    ],
    "explain": {
-    "beginner": "When the model asks for a tool, you run it and get a tool message to send back, labelled with the request's id.",
+    "beginner": "The model can't execute anything. It only says: \"please call get_fare with Pune and Mumbai, and my number for it is t1\". You run it, and send back a message with the same number.\n\nSo it knows which answer belongs to which request.",
     "interview": "Passing the full tool_call dict to tool.invoke returns a ToolMessage with tool_call_id set; passing just args returns the raw value. ToolNode in LangGraph does this for every call in the AI message, in parallel."
    },
    "takeaway": "tool.invoke(tool_call) returns a ToolMessage with the matching id.",
@@ -208,6 +214,12 @@
     "q": "What links a ToolMessage to the model's request?",
     "a": "tool_call_id: each tool call in the AIMessage has an id, and the ToolMessage carrying its result must reference it so the model can match results to calls."
    },
+   "more": [
+    {
+     "h": "The number is a must",
+     "t": "If you answer without the matching id, or leave one out, the provider refuses the next call. That's a common error message. Pass the whole call to invoke, and not only the args, and you get a finished ToolMessage. And remember: your program decides whether it's run. That's where permissions and limits belong."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"call","c":[["name","get_fare"],["args","{origin: Pune, dest: Mumbai}"],["id","t1"],["type","tool_call"]]},{"k":"vals","c":[["origin","Pune"],["dest","Mumbai"]]}],"ticks":[{"l":[1],"s":"","v":[],"fr":0},{"l":[6,7],"s":"Run `ai = AIMessage('', tool_calls=[{'name': 'get_fare', 'id': 't1',…`.","v":[],"fr":1},{"l":[6,7],"s":"Run `ai = AIMessage('', tool_calls=[{'name': 'get_fare', 'id': 't1',…`.","v":[],"fr":1},{"l":[8],"s":"`call` now holds 4 items.","v":[0],"fr":2},{"l":[9],"s":"Call `get_fare(Pune, Mumbai)`.","v":[1],"fr":2},{"l":[4],"s":"`f\"Rs 450 from {'Pune'} to {'Mumbai'}\"` is `'Rs 450 from Pune to Mumbai'`. `get_fare()` returns `'Rs 450 from Pune to Mumbai'`.","v":[1],"fr":2},{"l":[9],"s":"Run `result = get_fare.invoke(call)`.","v":[0],"fr":2},{"l":[10],"s":"Print the result.","v":[0],"o":"ToolMessage t1\n","fr":3},{"l":[11],"s":"Work out `result.content` and print it.","v":[0],"o":"Rs 450 from Pune to Mumbai\n","fr":3}]}
   },
   {
@@ -282,14 +294,20 @@
     }
    ],
    "explain": {
-    "beginner": "If a tool fails, do not crash. Send the error back to the model so it can try something else.",
+    "beginner": "Dividing by 0 doesn't work. Instead of crashing, the tool says what's wrong and what would help: \"ask the user for b\". That goes back to the model as a message.\n\nThe model reads it and can react.",
     "interview": "ToolNode has handle_tool_errors to do this automatically. Write error text for the model: what went wrong and what valid input looks like."
    },
    "takeaway": "Return tool errors to the model instead of crashing.",
    "interview": {
     "q": "How should a LangGraph agent handle exceptions in tools?",
     "a": "Catch them and return an error ToolMessage (ToolNode's handle_tool_errors does this) with a concise, actionable message so the model can retry or change approach."
-   }
+   },
+   "more": [
+    {
+     "h": "Good errors are instructions",
+     "t": "\"Error 500\" helps nobody. \"City not found, try the English spelling\" does. Don't send whole stack traces: they cost tokens and give away details about your system. And limit the number of tries, or the model tries the same thing ten times. ToolNode does this catching for you, as you'll see later."
+    }
+   ]
   }
  ],
  "kind": "code"

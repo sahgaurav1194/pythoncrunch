@@ -29,14 +29,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each token makes a query, a key and a value. It compares its query with every key, turns the scores into weights, and takes a weighted average of the values.",
+    "beginner": "Four words with 8 numbers each. Three tables turn them into a question, a label and a content. Compare each question with each label, turn it into shares, and mix the contents.\n\nThe second word takes 67 percent from the first. Each row adds up to 1.",
     "interview": "Dividing by √d keeps score variance near 1 so softmax does not saturate. Cost is O(n²·d) in sequence length n, the main bottleneck for long contexts."
    },
    "takeaway": "softmax(QKᵀ/√d)·V. O(n²d) time and O(n²) memory.",
    "interview": {
     "q": "Why divide by √d in attention?",
     "a": "Dot products of d-dimensional vectors have variance ~d; scaling by √d keeps scores near unit variance so softmax gradients do not vanish."
-   }
+   },
+   "more": [
+    {
+     "h": "Why / √d?",
+     "t": "The sum of d products grows with √d. Without dividing, softmax gets too sharp, and hardly any slope is left. The output has the shape (4, 8) again, the table of shares (4, 4): so the cost grows with the square of the length. These six lines are the most frequently asked coding question for LLM jobs."
+    }
+   ]
   },
   {
    "title": "Causal mask",
@@ -52,14 +58,20 @@
     }
    ],
    "explain": {
-    "beginner": "In a text generator, a word must not look at words that come after it. We set those scores to minus infinity so their weight becomes 0.",
+    "beginner": "Everything to the right of the diagonal becomes minus infinity. After the softmax there's exactly 0. So the first word only looks at itself, and the last at all four.\n\nOtherwise it would see the answer while learning.",
     "interview": "exp(−inf) = 0 after max subtraction (the diagonal is never masked, so rows are never all −inf). Padding masks work the same way."
    },
    "takeaway": "Causal mask: set scores above the diagonal to −inf before softmax.",
    "interview": {
     "q": "How do you implement a causal mask?",
     "a": "Add −inf (or a large negative number) to scores where key position > query position, using an upper-triangular mask, before the softmax."
-   }
+   },
+   "more": [
+    {
+     "h": "k=1 and not k=0",
+     "t": "triu with k=0 would also forbid the diagonal, and then the first word couldn't look at anything: all minus infinity, and softmax gives nan. The mask has to come before the softmax. If you set the shares to 0 afterwards, the rows no longer add up to 1. Those are the three typical slips."
+    }
+   ]
   },
   {
    "title": "Multiple heads",
@@ -79,14 +91,20 @@
     }
    ],
    "explain": {
-    "beginner": "Several smaller attentions run side by side, each free to focus on a different pattern, and their results are joined back together.",
+    "beginner": "The 8 numbers are split into two groups of 4. Each head does its attention alone. Afterwards everything's put back together and mixed once more.\n\nSo the shape in the middle is (2, 4, 4), and (4, 8) at the end.",
     "interview": "Reshape (n, d) → (h, n, d/h) and batch the matmuls; cost is the same as one big head. Interviewers check the transpose order when merging heads."
    },
    "takeaway": "Multi-head = reshape into heads, attend in parallel, concatenate, project.",
    "interview": {
     "q": "What does multi-head attention buy you over one head of the same size?",
     "a": "Each head can attend to different positions/relations with its own softmax, at the same compute; one head would average them into a single distribution."
-   }
+   },
+   "more": [
+    {
+     "h": "The transpose trips people up",
+     "t": "First reshape(n, h, d/h), then swap n and h. Writing reshape(h, n, d/h) straight away gives the same shape, but jumbled numbers! On the way back also transpose first and then reshape. More heads don't cost more: each is smaller. With a batch there's one more axis in front, and @ copes with that by itself."
+    }
+   ]
   }
  ]
 }

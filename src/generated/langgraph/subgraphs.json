@@ -80,14 +80,20 @@
     }
    ],
    "explain": {
-    "beginner": "A subgraph is a graph inside a graph, like a function that calls another function.",
+    "beginner": "The inner graph has two stations: tidy up and make capitals. The outer one uses it as a single station \"prep\", and then adds a signature.\n\n\"  hello  \" becomes \"HELLO -- bot\".",
     "interview": "With the same state keys, a compiled subgraph is added directly. With different schemas, call it inside a node function and map inputs and outputs. Subgraphs get their own checkpoint namespace."
    },
    "takeaway": "Add a compiled graph as a node to reuse it.",
    "interview": {
     "q": "How do you use a subgraph with a different state schema?",
     "a": "Wrap it in a node function that maps the parent state to the subgraph's input, invokes it, and maps its output back to parent keys."
-   }
+   },
+   "more": [
+    {
+     "h": "Why pack it up?",
+     "t": "For the same reason as functions: you can use it again, test it alone, and another team can build it. Here both have the same box, text, and so it goes straight in. A subgraph normally uses the checkpointer of the outer one, so don't give it one of its own. Two levels are fine, with four nobody can find their way any more."
+    }
+   ]
   },
   {
    "title": "Different schemas",
@@ -176,7 +182,7 @@
     }
    ],
    "explain": {
-    "beginner": "When the inner graph uses different names, write a small function that translates in both directions.",
+    "beginner": "The outer one says question and answer, the inner one q and a. So a small function translates: question to q, and a back to answer.\n\nabc becomes cba. Neither has to know how the other names things.",
     "interview": "This keeps team-level state private (scratch notes, tool chatter) and is the clean way to build hierarchical multi-agent systems."
    },
    "takeaway": "Wrap a subgraph in a node to map different state keys.",
@@ -184,6 +190,12 @@
     "q": "Why use subgraphs in multi-agent systems?",
     "a": "Each agent or team keeps private state and tools, can be developed and tested in isolation, and exposes a narrow input/output contract to the parent graph."
    },
+   "more": [
+    {
+     "h": "That's also good for keeping things separate",
+     "t": "The inner one only sees what you pass it. So a research agent doesn't get the whole conversation, only its task. That saves tokens, and private things stay where they are. In a multi-agent system that's the usual way: each has their own notepad, and only the result's passed on."
+    }
+   ],
    "pic": {"views":[{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["solve",1,0.0],["end",2,0.0]],"e":[[0,1],[1,2]]},{"k":"map","n":"s","c":[["question","abc"],["answer","''"]]},{"k":"map","n":"s","c":[["question","abc"],["answer","''"]],"r":[0]}],"ticks":[{"l":[1,2,3,4,5,6],"s":"","v":[],"o":"","fr":0},{"l":[8],"s":"Run `sub = StateGraph(Child)`.","v":[],"fr":1},{"l":[9],"s":"Run `sub.add_node('solve', lambda s: {'a': s['q'][::-1]})`.","v":[],"fr":1},{"l":[10],"s":"Run `sub.add_edge(START, 'solve')`. Run `sub.add_edge('solve', END)`.","v":[],"fr":1},{"l":[11],"s":"Run `solver = sub.compile()`.","v":[0],"fr":1},{"l":[12,13],"s":"","v":[0],"o":"","fr":2},{"l":[14],"s":"Call `call_child({quest…: abc, a…)`.","v":[0,1],"fr":3},{"l":[13],"s":"`call_child()` returns `{answer: cba}`.","v":[0,2],"fr":3},{"l":[14],"s":"Work out `call_child({'question': 'abc', 'answer': ''})` and print it.","v":[0],"o":"{'answer': 'cba'}\n","fr":3}]}
   },
   {
@@ -233,7 +245,7 @@
    ],
    "code": "for ns, update in app.stream({\"text\": \" hi \"}, stream_mode=\"updates\",\n                             subgraphs=True):\n    print(ns[0].split(\":\")[0] if ns else \"parent\", update)\n",
    "explain": {
-    "beginner": "Streaming with subgraphs on shows every inner step, so you can see what each team did.",
+    "beginner": "Normally you'd only see: prep is done. With subgraphs=True you also see what happens within it: first clean, then upper. In front it says where it comes from.\n\nAt the end comes the result of the whole station.",
     "interview": "The namespace tuple identifies the nested graph (node name plus task id). Essential for debugging hierarchical agents and for showing sub-agent progress in a UI."
    },
    "takeaway": "stream(..., subgraphs=True) reveals the inner steps.",
@@ -241,6 +253,12 @@
     "q": "How do you debug what happens inside a LangGraph subgraph?",
     "a": "Stream with subgraphs=True to get namespaced updates from nested graphs, use get_state(config, subgraphs=True) for their state, and inspect traces in LangSmith or Studio."
    },
+   "more": [
+    {
+     "h": "Useful for users and for you",
+     "t": "\"Searching... reading page 3... writing\" feels much quicker than a spinning circle, even if it takes just as long. Show only what makes sense to people, not every inner station. In the name there's also a long id, and that's why the code cuts it off at the colon. With several copies, you tell them apart by it."
+    }
+   ],
    "pic": {"views":[{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["prep",1,0.0],["end",2,0.0]],"e":[[0,1],[1,2]]},{"k":"rows","n":"ns","c":[["prep:5faa8073-0a90-1e8e-9061-345ac97e445f"]]},{"k":"map","n":"update","c":[["clean","{text: hi}"]]},{"k":"map","n":"update","c":[["upper","{text: HI}"]],"w":[0]},{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["prep",1,0.0],["end",2,0.0]],"e":[[0,1],[1,2]],"p":{"running":1}},{"k":"arr","n":"ns","c":[]},{"k":"map","n":"update","c":[["prep","{text: HI}"]],"w":[0]}],"ticks":[{"l":[2],"s":"","v":[0],"fr":0},{"l":[1,3],"s":"Next: `ns = (prep:5f…)`. Work out `ns[0].split(':')[0] if ns else 'parent'` and print it.","v":[0,1,2],"o":"prep {'clean': {'text': 'hi'}}\n","fr":0},{"l":[1,3],"s":"Next: `ns = (prep:5f…)`. Work out `ns[0].split(':')[0] if ns else 'parent'` and print it.","v":[0,1,3],"o":"prep {'upper': {'text': 'HI'}}\n","fr":0},{"l":[1,3],"s":"Next: `ns = ()`. Work out `ns[0].split(':')[0] if ns else 'parent'` and print it.","v":[4,5,6],"o":"parent {'prep': {'text': 'HI'}}\n","fr":0}]}
   }
  ],

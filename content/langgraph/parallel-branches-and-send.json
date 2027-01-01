@@ -29,7 +29,7 @@
     }
    ],
    "explain": {
-    "beginner": "Two nodes can run at the same time when they do not depend on each other. A later node can wait for both.",
+    "beginner": "From the start, two arrows leave at once: one to web, one to docs. Both work at the same time. merge waits until both are done, and then sees 2 notes.\n\nSo that neither overwrites the other, notes has the rule \"append\".",
     "interview": "Nodes in the same super-step run concurrently; their updates are applied together (hence reducers). add_edge([a, b], c) makes c wait for both a and b."
    },
    "takeaway": "Multiple edges out = parallel; a list of sources = wait for all.",
@@ -40,6 +40,12 @@
    "hide": [
     "START",
     "END"
+   ],
+   "more": [
+    {
+     "h": "The list in add_edge is important",
+     "t": "add_edge([\"web\", \"docs\"], \"merge\") means: wait for both. With two single arrows, merge would also run just once here, as both finish in the same step. But if one way is longer, it'd run twice. Use the list, and you're on the safe side. The order of the notes isn't a promise: if it matters, sort them."
+    }
    ]
   },
   {
@@ -64,7 +70,7 @@
    ],
    "code": "class State(TypedDict):\n    docs: list\n    summaries: Annotated[list, operator.add]\n\ndef fan_out(s):\n    return [Send(\"summarise\", {\"doc\": d}) for d in s[\"docs\"]]\ndef summarise(task):\n    return {\"summaries\": [task[\"doc\"][:4] + \"…\"]}\ng = StateGraph(State)\ng.add_node(\"summarise\", summarise)\ng.add_conditional_edges(START, fan_out, [\"summarise\"])\ng.add_edge(\"summarise\", END)\ndocs = [\"alpha doc\", \"beta doc\", \"gamma doc\"]\nprint(g.compile().invoke({\"docs\": docs, \"summaries\": []})[\"summaries\"])\n",
    "explain": {
-    "beginner": "Send lets you say \"run this node once for each item in my list\", even if you do not know how many items there will be until the run.",
+    "beginner": "Three documents, and each should get its own summary. fan_out returns one Send per document: \"run summarise with this one\". So three copies run at once, and the rule collects the results.\n\nWith 50 documents there'd be 50, without changing the code.",
     "interview": "Send(node, arg) delivers a custom payload (not the whole state) to each parallel invocation; results merge via reducers. This is how orchestrator-workers is built in LangGraph."
    },
    "takeaway": "Send fans out one node call per item at run time.",
@@ -75,6 +81,12 @@
    "hide": [
     "START",
     "END"
+   ],
+   "more": [
+    {
+     "h": "Map-reduce",
+     "t": "Hand out, work in parallel, collect. Each copy only gets what's in the Send, and not the whole state. That confuses people: s[\"topic\"] is missing if you didn't put it in. Very useful for long documents: each chapter on its own, then a summary of the summaries. And cheaper models are good enough for the individual parts."
+    }
    ]
   },
   {
@@ -95,7 +107,7 @@
     }
    ],
    "explain": {
-    "beginner": "When many copies run at once, limit how many run together, let each one report its own problem, and do not rely on the order they finish in.",
+    "beginner": "Number 2 goes wrong. Instead of crashing it reports that, and the other two are still there. And at most two run at the same time.\n\nSorted, so that the order's always the same.",
     "interview": "An uncaught exception in one branch fails the whole super-step. Catch per item and record status, add retry policies (add_node(..., retry_policy=RetryPolicy(...))) and cap concurrency for rate limits."
    },
    "takeaway": "Cap concurrency, catch errors per branch, sort the results.",
@@ -106,6 +118,12 @@
    "hide": [
     "START",
     "END"
+   ],
+   "more": [
+    {
+     "h": "One error would otherwise throw away everything",
+     "t": "If one of 50 raises an error, the whole step fails, including the 49 good ones. So catch it within the station. max_concurrency protects against \"too many requests\" from the provider. At the end, decide: are 48 of 50 enough? Say openly in the answer that two are missing."
+    }
    ]
   }
  ]

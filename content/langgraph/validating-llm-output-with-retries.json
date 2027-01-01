@@ -21,14 +21,20 @@
     }
    ],
    "explain": {
-    "beginner": "Ask for JSON, check it, and if it is wrong, tell the model exactly what was wrong and ask again.",
+    "beginner": "Ticket says how the answer must look: priority 1 to 3 and a team. extract asks the model, checks the answer, and returns it if it's right. If not, the error's added to the question and it asks again.\n\nAt most three times, then it gives up.",
     "interview": "Feeding back the specific validation message is what makes retries converge. Cap retries and log failures; repeated failures mean the prompt or schema needs work."
    },
    "takeaway": "Validate, feed the errors back, retry a few times.",
    "interview": {
     "q": "How do you handle an LLM returning invalid JSON?",
     "a": "Validate with a schema, and on failure re-prompt with the exact errors (re-asking), capped at a few attempts; also use native structured-output modes where available to reduce failures."
-   }
+   },
+   "more": [
+    {
+     "h": "The limit is important",
+     "t": "Without it, a stubborn model could ask forever, and you pay for each try. Sending the error along makes the difference: \"try again\" alone helps little, \"priority must be at most 3\" helps nearly always. Here we only send the first error. With several, better send all of them, or you'll need a round for each."
+    }
+   ]
   },
   {
    "title": "Watch it recover",
@@ -49,14 +55,20 @@
     }
    ],
    "explain": {
-    "beginner": "The first answer had priority 5, which is not allowed. After seeing the error, the second answer is valid.",
+    "beginner": "The model first says priority 5. Not allowed. It gets the error and says 1. That fits, and the ticket's ready.\n\nTwo calls instead of one. The user notices nothing, apart from a little waiting.",
     "interview": "In production also use provider structured outputs (JSON-schema constrained decoding) so most calls pass first time; keep validation as the safety net for semantic rules the decoder cannot enforce."
    },
    "takeaway": "Errors fed back let the model fix itself.",
    "interview": {
     "q": "If you use constrained decoding, do you still need validation?",
     "a": "Yes: constrained decoding guarantees the JSON shape, but not business rules (ranges, cross-field consistency, factual checks), so keep Pydantic validation and retries for those."
-   }
+   },
+   "more": [
+    {
+     "h": "Count this",
+     "t": "If 30 percent of your requests need a second try, something's wrong with the prompt or the schema, and it costs you 30 percent more. So write down the number of tries. Our model's only an actor here with two finished answers. That's how you test such code in a real project too: without costs, and always the same."
+    }
+   ]
   },
   {
    "title": "Native structured output",
@@ -69,14 +81,20 @@
    ],
    "setup": "class Ticket(BaseModel):\n    priority: int = Field(ge=1, le=3)\n    team: str\n",
    "explain": {
-    "beginner": "Newer model APIs can be given the schema and will only produce JSON that fits it, so the shape is always right.",
+    "beginner": "Many providers can do this themselves now. You hand over the schema, and the model can only write what fits it. Priority 1 to 3, and two boxes that are required.\n\nThen the shape is always right, and the loop's hardly needed.",
     "interview": "Constrained decoding masks invalid tokens at each step. Provider names vary (response_format json_schema, output_format/strict tool use); LangChain wraps them in with_structured_output."
    },
    "takeaway": "Pass the schema to the API to constrain the output shape.",
    "interview": {
     "q": "What is constrained decoding?",
     "a": "Restricting the model's next-token choices at each step to those that keep the output valid against a grammar or JSON Schema, guaranteeing syntactically valid structured output."
-   }
+   },
+   "more": [
+    {
+     "h": "Right shape, wrong content",
+     "t": "The model can still say \"priority 1, team infra\" when it was about a bill. The schema only guards the form. So you still need a test with real examples. How does it work? At each word, everything that doesn't fit the schema is barred. Very strict forms can make the answer a bit worse, because the model can't think first: put a field for reasoning at the front."
+    }
+   ]
   }
  ]
 }

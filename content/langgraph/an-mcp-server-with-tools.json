@@ -17,14 +17,20 @@
    ],
    "code": "server = MCPServer(\"tickets\")\n\n@server.tool()\ndef create_ticket(title: str, priority: int = 3) -> dict:\n    \"\"\"Open a support ticket. priority: 1 (urgent) to 4 (low).\"\"\"\n    return {\"id\": 101, \"title\": title, \"priority\": priority}\n\n@server.tool()\ndef close_ticket(ticket_id: int) -> str:\n    \"\"\"Close a ticket by id.\"\"\"\n    return f\"closed {ticket_id}\"\nprint(server.name)\n",
    "explain": {
-    "beginner": "An MCP server is a small program that offers tools. In Python you write normal functions and decorate them.",
+    "beginner": "Two normal functions: open a ticket, close a ticket. With @server.tool() on top, they become tools that any AI program can use that speaks MCP.\n\nMCP is like USB: one plug for everything, instead of a cable of its own for each device.",
     "interview": "SDK v2 renamed FastMCP to MCPServer (v1 code: from mcp.server.fastmcp import FastMCP; @mcp.tool()). server.run() would serve it over stdio or Streamable HTTP; here we connect in memory."
    },
    "takeaway": "@server.tool() turns a typed function into an MCP tool.",
    "interview": {
     "q": "How do you expose a Python function as an MCP tool?",
     "a": "Create a server with the official SDK (MCPServer, formerly FastMCP) and decorate the function with @server.tool(); the SDK builds the input schema from type hints and the description from the docstring, then serves it over stdio or HTTP."
-   }
+   },
+   "more": [
+    {
+     "h": "What does that solve?",
+     "t": "Ten AI apps and ten services would be a hundred connections. With MCP it's twenty: each only has to learn the one language. Types and docstring become the description here as well, as with @tool. In the official SDK this class is called FastMCP in version 1. In this chapter, it's the new name from version 2."
+    }
+   ]
   },
   {
    "title": "What a client sees",
@@ -37,14 +43,20 @@
    ],
    "code": "async def main():\n    async with Client(server) as c:\n        listed = await c.list_tools()\n        t = listed.tools[0]\n        print(t.name, \"|\", t.description)\n        print(t.input_schema[\"properties\"])\n        print(t.input_schema[\"required\"])\nasyncio.run(main())\n",
    "explain": {
-    "beginner": "A client asks the server what tools it has and gets back each tool's name, description and input rules.",
+    "beginner": "The client asks: what can you do? The server answers with a list: name, description, which inputs, which of them required. title has to be there, priority doesn't.\n\nThe AI program passes this list on to its model.",
     "interview": "That is tools/list over JSON-RPC after the initialize handshake. Hosts pass these schemas to the LLM as tool definitions."
    },
    "takeaway": "list_tools returns names, descriptions and input schemas.",
    "interview": {
     "q": "Where does an MCP tool's input schema come from in the Python SDK?",
     "a": "It is generated from the function's type hints (via Pydantic), with defaults marking optional fields, and returned to clients in tools/list as inputSchema."
-   }
+   },
+   "more": [
+    {
+     "h": "The order of a connection",
+     "t": "First they introduce themselves (initialize) and say which version they speak. Then tools/list, then tools/call. All of it is JSON-RPC: questions and answers with numbers. Locally that goes through stdin/stdout, over the network through HTTP. A print in a stdio server breaks the conversation, so write logs to stderr! A classic."
+    }
+   ]
   },
   {
    "title": "Call a tool",
@@ -57,14 +69,20 @@
    ],
    "code": "async def main():\n    async with Client(server) as c:\n        r = await c.call_tool(\"create_ticket\",\n                              {\"title\": \"VPN down\", \"priority\": 1})\n        print(r.is_error)\n        print(r.content[0].text)\n        print(r.structured_content)\nasyncio.run(main())\n",
    "explain": {
-    "beginner": "Calling a tool sends its name and arguments; the server runs your function and sends back the result.",
+    "beginner": "The client calls create_ticket with a title and priority 1. The server runs the function and sends back the result twice: as text for the model, and as real data for programs.\n\nis_error is False, so it worked.",
     "interview": "Results carry content blocks (text, image, resource links) for the model. Because this tool returns a Pydantic model, the SDK also publishes an output schema and fills structured_content, which code can use without parsing text."
    },
    "takeaway": "call_tool returns content for the model and structured data for code.",
    "interview": {
     "q": "What does an MCP tools/call result contain?",
     "a": "A list of content blocks (text, images, embedded resources), optional structuredContent matching the tool's outputSchema, and an isError flag for tool execution failures."
-   }
+   },
+   "more": [
+    {
+     "h": "Who presses the button?",
+     "t": "The model only suggests, and the client calls. In between there should be a person if it's about something important. The server has to check for itself who's calling and what they may do, as it can't trust what comes in. And return only what's needed: each word goes into the model's memory and costs money."
+    }
+   ]
   },
   {
    "title": "Bad arguments",
@@ -77,14 +95,20 @@
    ],
    "code": "async def main():\n    async with Client(server) as c:\n        r = await c.call_tool(\"close_ticket\", {\"ticket_id\": \"abc\"})\n        print(r.is_error)\n        print(r.content[0].text[:70])\nasyncio.run(main())\n",
    "explain": {
-    "beginner": "If the model sends a wrong argument, the server answers with an error message instead of crashing.",
+    "beginner": "\"abc\" isn't a number. The server doesn't crash, but sends back an answer with is_error True and the reason.\n\nThe model reads that and can try again with a number.",
     "interview": "Validation happens server-side from the schema; returning isError lets the LLM self-correct. Never trust arguments: validate, authorise and sanitise inside every tool."
    },
    "takeaway": "Bad arguments return an error result, not a crash.",
    "interview": {
     "q": "Should an MCP server trust tool arguments from the client?",
     "a": "No; validate types and ranges, check the caller is authorised for that resource, and sanitise anything used in queries, paths or shell commands, because arguments are produced by an LLM that may be manipulated."
-   }
+   },
+   "more": [
+    {
+     "h": "Two kinds of errors",
+     "t": "The tool ran and something went wrong: then is_error, and the model sees it. The request itself was broken, such as an unknown tool: depending on the version, that's a protocol error, and the program deals with that. Help the model with your texts: \"ticket_id must be a number like 101\" is better than a stack trace."
+    }
+   ]
   }
  ]
 }

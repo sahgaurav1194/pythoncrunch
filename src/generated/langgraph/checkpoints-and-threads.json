@@ -148,7 +148,7 @@
     }
    ],
    "explain": {
-    "beginner": "A checkpointer is a save file per conversation. Pass the same thread id and the graph picks up where it left off.",
+    "beginner": "After each step, the form's saved, under the name of the conversation. Asha writes twice under \"asha\", so there are 2 messages. Ravi has his own name and starts at 1.\n\nYou only send the new message, and the rest is fetched.",
     "interview": "InMemorySaver is for tests; production uses SqliteSaver, PostgresSaver or Redis savers. Each invoke only passes the new message; history comes from the checkpoint."
    },
    "takeaway": "A checkpointer + thread_id gives each conversation memory.",
@@ -156,6 +156,12 @@
     "q": "How does LangGraph persist conversation memory?",
     "a": "A checkpointer saves the graph state after every super-step, keyed by thread_id; invoking with the same thread_id loads that state, so only new input is passed."
    },
+   "more": [
+    {
+     "h": "InMemorySaver forgets when you restart",
+     "t": "Fine for trying things out, but for real use take PostgresSaver or SqliteSaver. Forget thread_id, and there's an error. And be careful: whoever guesses somebody else's thread_id reads their conversation. So check in your program who it belongs to. The saving also lets you carry on after a crash."
+    }
+   ],
    "pic": {"views":[{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["bot",1,0.0],["end",2,0.0]],"e":[[0,1],[1,2]]},{"k":"map","n":"a","c":[["configurable","{thread_id: asha}"]]},{"k":"map","n":"b","c":[["configurable","{thread_id: ravi}"]]},{"k":"chat","n":"out","c":[["human","hi"],["ai","You have sent 1 message(s)."],["human","again"],["ai","You have sent 2 message(s)."]]},{"k":"chat","n":"out","c":[["human","hello"],["ai","You have sent 1 message(s)."]]}],"ticks":[{"l":[1],"s":"Run `app = g.compile(checkpointer=InMemorySaver())`.","v":[0],"fr":0},{"l":[2],"s":"`a` now holds 1 item.","v":[0,1],"fr":1},{"l":[3],"s":"`b` now holds 1 item.","v":[0,1,2],"fr":1},{"l":[4],"s":"Run `app.invoke({'messages': [HumanMessage('hi')]}, a)`.","v":[0,1,2],"fr":2},{"l":[5],"s":"`out` now holds 1 item.","v":[3,0],"f":[0,"invoke",1],"fr":2},{"l":[6],"s":"Work out `out['messages'][-1].content` and print it.","v":[3,0],"o":"You have sent 2 message(s).\n","fr":2},{"l":[7],"s":"`out` now holds 1 item.","v":[4,0],"f":[0,"invoke",1],"fr":3},{"l":[8],"s":"Work out `out['messages'][-1].content` and print it.","v":[4,0],"o":"You have sent 1 message(s).\n","fr":3}]}
   },
   {
@@ -271,7 +277,7 @@
     }
    ],
    "explain": {
-    "beginner": "You can look inside a saved conversation and even see every earlier version of it.",
+    "beginner": "You can look into a saved conversation: 4 messages, and nothing left to do (next is empty). And there isn't only the last state but every one before it: 6 of them.\n\nSo you see how it came about.",
     "interview": "get_state_history enables time travel: invoke with a past checkpoint_id to replay or fork. update_state lets you edit state (e.g. fix a bad tool result) before resuming."
    },
    "takeaway": "get_state and get_state_history expose every checkpoint.",
@@ -279,6 +285,12 @@
     "q": "What is time travel in LangGraph?",
     "a": "Using get_state_history to pick an earlier checkpoint and invoking from its checkpoint_id to replay or fork the run, optionally after update_state edits."
    },
+   "more": [
+    {
+     "h": "Good for finding mistakes",
+     "t": "An agent did something silly at step 7? Look at the state at step 6, then you know what it saw. You can even go on from there with a change: that's time travel, and it has its own chapter. If next isn't empty, the graph is waiting for somebody, such as an approval. The history grows, so clear up old ones."
+    }
+   ],
    "pic": {"views":[{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["bot",1,0.0],["end",2,0.0]],"e":[[0,1],[1,2]]},{"k":"rows","n":"snap","c":[["{messages: [HumanMess…, AIMess…}"],["()"],["{configurable: {threa…: t1, check……}"],["{source: loop, step: 4, parents: {}}"],["2027-01-01T11:42:59.944177+00:00"],["{configurable: {threa…: t1, check……}"],["()"],["()"]]},{"k":"map","n":"cfg","c":[["configurable","{thread_id: t1}"]]},{"k":"rows","n":"history","c":[["{messa…: …","()","{confi…: …","{source: …","2027-01-0…","{confi…: …","()","()"],["{messa…: …","(bot)","{confi…: …","{source: …","2027-01-0…","{confi…: …","((9c9010…)","()"],["{messa…: …","(__start…)","{confi…: …","{source: …","2027-01-0…","{confi…: …","((17a321…)","()"],["{messa…: …","()","{confi…: …","{source: …","2027-01-0…","{confi…: …","()","()"],["{messa…: …","(bot)","{confi…: …","{source: …","2027-01-0…","{confi…: …","((2a9f55…)","()"],["{messa…: …","(__start…)","{confi…: …","{source: …","2027-01-0…","None","((6c852c…)","()"]]}],"ticks":[{"l":[1],"s":"`snap` now holds 8 items.","v":[0,1,2],"fr":0},{"l":[2],"s":"Work out `len(snap.values['messages'])` and print it.","v":[0,1,2],"o":"4 messages saved\n","fr":0},{"l":[3],"s":"Work out `snap.next` and print it.","v":[0,1,2],"o":"()\n","fr":1},{"l":[4],"s":"`history` now holds 6 items.","v":[0,1,2,3],"fr":2},{"l":[5],"s":"Work out `len(history)` and print it.","v":[0,1,2,3],"o":"6 checkpoints\n","fr":2}]}
   },
   {
@@ -338,14 +350,20 @@
     }
    ],
    "explain": {
-    "beginner": "Checkpoints remember one conversation. A store remembers facts about a user across all their conversations.",
+    "beginner": "There's a second memory that isn't tied to a conversation: the store. Here it says for Asha: language Python. Every new conversation can read that.\n\nThe first is the notepad for today, the second is the address book.",
     "interview": "Compile with store=... and nodes receive it to read or write memories; stores can be backed by Postgres and support semantic search over memories."
    },
    "takeaway": "Checkpointer = per-thread memory; Store = cross-thread memory.",
    "interview": {
     "q": "What is the difference between a LangGraph checkpointer and a store?",
     "a": "The checkpointer saves graph state per thread (short-term, conversation memory, resumability); the store is a namespaced key-value (optionally vector-searchable) memory shared across threads for long-term facts."
-   }
+   },
+   "more": [
+    {
+     "h": "The comparison that gets asked",
+     "t": "Checkpointer: one conversation, saved automatically, everything in it. Store: across conversations, and you write in it on purpose. Put the user in the name of the drawer, or else they'd get mixed up. What's stored about people has to be deletable, so think about that at the start and not when somebody asks."
+    }
+   ]
   }
  ],
  "kind": "code"
