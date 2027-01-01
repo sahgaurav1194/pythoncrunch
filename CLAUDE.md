@@ -44,7 +44,7 @@ Hub of free courses (`src/courses.ts`; `/` = hub, `/<key>/` = coming-soon outlin
 - Players: every player (incl. Python's `LessonPlayer`) sits on `PlayerShell.tsx`: autoplay across steps, speed 0.5x-2x (`pc-speed`), lesson-wide slider, predict-the-output (`reveal` prop; `pc-predict`), step slide-in, swipe, Focus view, confetti on finish (`src/lib/confetti.ts`, dynamic import; also on correct practice Submit). Hub demo is CSS-only (`.demo` in `global.css`).
 - Lessons flow on: `NextUp.astro` gives `PlayerShell` the next lesson; on the last frame Next becomes "Next lesson", an "Up next" card shows, and autoplay opens it after 8 s (`sessionStorage pc-flow` carries autoplay + Focus view over). The last lesson leads to the course home. The sale pill never shows on pages with a player.
 - Voice: every lesson has narration clips (`scripts/voice.py`, Kokoro `af_heart`, free, CPU; `public/voice/<course>/<slug>/<step>-b|i.mp3` + `src/generated/voice/manifest.json`). After editing a lesson's `explain` text, re-run `../voice-venv/bin/python -I scripts/voice.py <course>/<slug>` (or `--all --jobs 4`; only changed clips are re-made).
-- Speed: `.github/workflows/lighthouse.yml` + `lighthouserc.cjs` (mobile budgets) on every PR. Keep new JS lazy (`client:visible`, dynamic import) and tiny.
+- Speed: `.github/workflows/lighthouse.yml` + `lighthouserc.cjs` (mobile budgets) on every PR. Keep new JS lazy (`client:visible`, dynamic import) and tiny. Chapter players use `client:paint` (`src/lib/clientPaint.ts`): text first, then the player's code.
 
 ## Engagement (batch 3)
 - Daily interview question on `/practice/` (`DailyQuestion.astro`, `src/lib/daily.ts`; hash-shuffled order, day N shows `/daily/<N % len>.json`, answer in `pc-daily`).
