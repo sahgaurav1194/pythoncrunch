@@ -28,11 +28,12 @@ _lv = importlib.util.spec_from_file_location("levels", ROOT / "scripts" / "level
 levels = importlib.util.module_from_spec(_lv)
 _lv.loader.exec_module(levels)
 TooManyFrames = tracer.TooManyFrames
+TIMING = re.compile(r"thread|concurrent|multiprocessing|asyncio", re.I)  # what these show in memory can differ from run to run
 
 
-def load_pics():
-    """Loaded only after the first pass: even importing it moves objects around, and sets of objects print by address."""
-    spec = importlib.util.spec_from_file_location("pics", ROOT / "public" / "visualize" / "pics.py")
+def load_late(path):
+    """Loaded only after the first pass: even importing moves objects around, and sets of objects print by address."""
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -66,6 +67,18 @@ def validate(lesson, path):
     return errs
 
 
+def keep_recorded(slug, i, step):
+    """Keep the committed frames of a step with threads when this run took the same path, so the files don't change by chance."""
+    path = OUT / f"{slug}.json"
+    steps = json.loads(path.read_text(encoding="utf-8"))["steps"] if path.exists() else []
+    old = steps[i - 1] if len(steps) >= i else {}
+
+    def route(s):
+        return [s["code"], s.get("pic", {}).get("at"), [(f["line"], f["event"], len(f["stack"]), f["stdout"]) for f in s["frames"]]]
+    if old and route(old) == route(step):
+        step["frames"] = old["frames"]
+
+
 def build():
     outputs, index, errs = {}, [], []
     for path in sorted(LESSONS.glob("*.json")):
@@ -86,15 +99,27 @@ def build():
         index.append({k: lesson[k] for k in ("slug", "part", "order", "title", "summary", "minutes")})
     # Pictures come from a second run, after every chapter is traced: drawing takes time and memory, which would
     # change how threads and tasks take turns. Steps with threads or asyncio get no picture for the same reason.
-    pics = load_pics()
+    pics, drawn = load_late(ROOT / "public" / "visualize" / "pics.py"), load_late(ROOT / "scripts" / "pypics.py")
+    try:
+        scenes = drawn.load(ROOT / "content" / "python-pics")
+    except drawn.PicError as ex:
+        scenes = errs.append(str(ex)) or {}
     for lesson in [] if errs else outputs.values():
-        for step in lesson["steps"]:
-            if not re.search(r"thread|concurrent|multiprocessing|asyncio", step["code"], re.I):
+        for i, step in enumerate(lesson["steps"], 1):
+            if scene := scenes.pop((lesson["slug"], i), None):  # drawn by hand
+                try:
+                    step["frames"], step["pic"] = drawn.attach(scene, step["frames"])
+                except drawn.PicError as ex:
+                    errs.append(f"{lesson['slug']}: step {i}: {ex}")
+            if TIMING.search(step["code"]):
+                keep_recorded(lesson["slug"], i, step)
+            elif "pic" not in step:
                 gc.collect()
                 fp = pics.FramePics(step["code"], tracer.FILENAME)
                 n = len(tracer.run_step(step["code"], max_frames=MAX_FRAMES, pics=fp))
                 if n == len(step["frames"]) and (pic := fp.finish(n)):
                     step["pic"] = pic
+    errs += [] if errs else [f"content/python-pics: no step {n} in {slug!r}" for slug, n in scenes]
     if not errs:
         errs += levels.sort_index("python", index)
     outputs["index.json"] = index

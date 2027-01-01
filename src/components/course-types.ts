@@ -33,6 +33,7 @@ export interface El {
   label?: string; sub?: string; tone?: Tone; shape?: 'rect' | 'db' | 'user' | 'queue' | 'pill' | 'circle';
   value?: string; text?: string; size?: number; dim?: boolean; down?: boolean; anchor?: 'start' | 'middle';
   // edge
+  bg?: boolean; // drawn behind the arrows
   from?: string; to?: string; dash?: boolean; both?: boolean;
   // bars
   items?: [string, number][]; max?: number; fmt?: string;

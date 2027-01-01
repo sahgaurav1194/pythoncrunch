@@ -1,0 +1,608 @@
+# Part 6, descriptors and attribute lookup, part 12 and the hooks chapter of part 13
+
+=== classes-and-instances 1
+c 350,50 lav w170 | class Dog | the plan
+?r 180,180 blue w150 | name = 'Rex' | a Dog
+?f 520,180 peach w150 | name = 'Fido' | another Dog
+?n1 180,255 | rex
+?n2 520,255 | fido
+?edge c>r | makes
+?edge c>f | makes
+edge n1>r
+edge n2>f
+@ A class is a plan. It isn't a dog yet.
+@5 The plan is stored. Still no dog. | *c
+@6 `Dog('Rex')` builds a real object from the plan and fills in its name. | +r +c>r +n1
+@7 Call it again and you get a second object with its own name. | +f +c>f +n2
+@out Same plan, two dogs. | *r *f
+
+=== classes-and-instances 2
+d 540,70 lav w190 | class Dog | speak(self)
+r 160,70 blue w170 | rex | name = 'Rex'
+?call 160,190 yellow | rex.speak()
+?same 540,190 yellow | Dog.speak(rex)
+?edge r>d | is a
+?edge call>same | same as
+?edge same>d
+@ The method lives in the class. The name lives in the object.
+@8 `rex` knows which class it came from. | +r>d
+@5 You write `rex.speak()`, and Python puts `rex` into `self`. | +call
+@out So `self.name` is this dog's name. | *r
+@out `Dog.speak(rex)` does the same by hand. | +same +call>same +same>d
+
+=== classes-and-instances 3
+c 350,40 lav w170 | class Counter
+?a 180,140 blue w150 h60 | count = 0 | a
+?b 520,140 peach w150 h60 | count = 0 | b
+edge c>a
+edge c>b
+?k 350,240 yellow | a.click()
+?edge k>a
+?edge k>b
+@ One plan for counters.
+@8 The first counter gets its own `count`. | +a
+@9 The second one too. | +b
+@10 A click on `a` changes only `a`. | +k +k>a a=count~=~1
+@11 Once more. | *k *k>a a=count~=~2
+@12 This click goes to `b`. | k=b.click() -k>a +k>b b=count~=~1
+@out Two objects, two separate counts. | -k -k>b *a *b
+
+=== classes-and-instances 4
+n 110,110 | b
+o 350,110 w230 h150 bg blue |
+text t 350,62 | a Box object
+edge n>o
+?s1 350,105 yellow w160 | color = 'red'
+?s2 350,150 yellow w160 | size = 3
+?q 600,110 red w130 | weight? | not here
+@ An empty class can still make objects.
+@5 This one has nothing inside yet. | *o
+@6 Assigning to `b.color` puts a new slot in this object. | +s1
+@7 And one more. | +s2
+@out `vars(b)` shows all the slots. | *s1 *s2
+@out A slot that was never set isn't there. | +q
+
+=== inheritance-and-mro 1
+a 350,50 lav w230 | class Animal | __init__, speak
+c 350,140 blue w230 | class Cat | speak
+edge c>a | inherits
+?t 350,240 yellow w160 | Cat('Tom')
+?edge t>c | is a
+?text s1 600,145 | found here
+?text s2 600,55 | found here
+@ Cat is built on top of Animal. It writes its own `speak` and nothing else. | *c
+@3 `Cat('Tom')` needs `__init__`. Cat has none, so Python goes up to Animal. | +t +t>c +s2
+@9 `speak` is found in Cat already. Python stops there. | -s2 +s1
+@out Animal's `speak` is hidden behind the closer one. | *c
+@out A Cat is also an Animal, because the line goes up to it. | -s1 *c>a *a
+
+=== inheritance-and-mro 2
+a 350,60 lav | A
+b 220,140 blue | B
+c 480,140 peach | C
+d 350,220 sage | D
+edge b>a
+edge c>a
+edge d>b
+edge d>c
+?n1 430,220 yellow w40 h26 | 1
+?n2 140,140 yellow w40 h26 | 2
+?n3 560,140 yellow w40 h26 | 3
+?n4 430,60 yellow w40 h26 | 4
+@ D has two parents, and both come from A. Who answers first?
+@10 `D()` is asked for `hi`. D itself comes first. | +n1
+@4 D has no `hi`, so B is next: the first parent written in `class D(B, C)`. | +n2 *b *d>b
+@out B has one. The search stops. | *b
+@out The full order: D, B, C, A. A waits until both its children had a chance. | +n3 +n4 +n1 +n2
+
+=== inheritance-and-mro 3
+s 200,60 lav w250 | class Shape | describe(), area()
+q 200,180 blue w250 | class Square | area()
+edge q>s
+?o 540,180 yellow w160 | Square(3)
+?edge o>q
+?st 540,60 w190 | self.area() ?
+?edge s>st
+?edge st>o
+@ Shape describes any shape, but it can't know an area.
+@8 We make a Square. | +o +o>q
+@4 `describe` is found in Shape. It asks for `self.area()`. | *s +st +s>st
+@10 `self` is still the Square, so the search starts at the bottom again. | +st>o *q
+@out The parent's method used the child's area. | *s *q
+
+=== properties 1
+c 350,110 w260 h130 bg blue |
+text t 350,66 | c, a Circle
+r 350,110 yellow w130 | r = 2
+?g 580,110 lav w130 | area | computed
+?edge r>g
+?o 580,210 sage | 12.57
+?edge g>o
+@ A circle stores its radius.
+@9 Only `r` is stored. There is no `area` inside. | *r
+@6 Reading `c.area` runs a small function behind the dot. | +g +r>g
+@out It looks like data, but it was worked out just now. | +o +g>o
+@11 Change the radius. | r=r~=~3 -o
+@out The next read uses the new one, so `area` can't be out of date. | +o o=28.27 *g
+
+=== properties 2
+u 90,120 blue | t.celsius = 20
+g 350,120 yellow w170 | setter | v >= -273.15 ?
+s 600,120 sage w130 | _c | empty
+edge u>g
+?edge g>s | ok
+?no 350,220 red w190 | ValueError
+?edge g>no | too cold
+@ Every assignment has to pass a gate.
+@8 `Temp(20)` assigns `self.celsius`, and the setter steps in. | *g *u>g
+@9! 20 is fine, so it is stored. | +g>s s/20
+@11 Now someone tries -300. | u=t.celsius~=~-300 -g>s
+@12 The gate says no. | +no +g>no
+@out The stored value never changed. | *s
+
+=== properties 3
+n 350,60 lav w190 | name | property, getter only
+s 350,170 blue w190 | _name | 'ana'
+edge n>s
+?r 100,60 sage | read u.name
+?edge r>n
+?w 610,60 red | u.name = 'bo'
+?edge w>n | no setter
+@ The real value sits in `_name`. The property stands in front.
+@8 Reading goes through the getter. | +r +r>n
+@out It fetches `_name` for you. | *s *n>s
+@11 Writing would need a setter, and there is none. | +w +w>n
+@out So the value is safe from a careless change.
+
+=== classmethod-vs-staticmethod 1
+s 110,70 yellow w150 | '2026-12-13'
+f 350,70 lav w190 | from_string | cls = Date
+?p 350,160 w190 | 2026, 12, 13
+?o 350,250 blue w230 | Date(2026, 12, 13)
+edge s>f
+?edge f>p | split
+?edge p>o | cls(...)
+?n 590,250 | day
+edge n>o
+@ A date as text, and a second way to build a Date.
+@6 `Date.from_string` gets the class itself as `cls`, not an object. | *f *s>f
+@7 It takes the text apart. | +p +f>p
+@3 `cls(y, m, d)` calls the normal constructor. | +o +p>o +n
+@out You get a proper Date, made from text. | *o
+
+=== classmethod-vs-staticmethod 2
+i 130,60 blue w190 | normal method | gets self
+c 350,60 lav w190 | classmethod | gets cls
+s 570,60 sage w190 | staticmethod | gets nothing extra
+?a 330,170 yellow w150 | c_to_f(100)
+?edge a>s
+?o 570,170 | 212.0
+?edge s>o
+@ Three kinds of methods differ in what Python hands them first. | *i *c *s
+@4 A static method gets only what you pass in. | +a +a>s
+@out It works on the class. | +o +s>o
+@out And on an object, with the same result for the same input. | a=c_to_f(0) o=32.0
+@end It is a plain function that lives in the class because it belongs there. | *s
+
+=== classmethod-vs-staticmethod 3
+sh 190,70 lav w170 | Shape | sides = 0
+tr 190,190 blue w170 | Triangle | sides = 3
+edge tr>sh
+d 520,70 yellow w200 | describe(cls)
+edge sh>d | has
+?k 520,190 sage w200 | cls = Shape
+edge k>d
+@ Triangle inherits `describe` from Shape.
+@5 `Shape.describe()`: here `cls` is Shape. | +k *sh
+@out It reads Shape's `sides`.
+@5 `Triangle.describe()`: the same method, but `cls` is Triangle now. | k=cls~=~Triangle *tr
+@out It reads Triangle's own `sides`. | *tr
+
+=== slots 1
+p 110,110 blue | p
+d 400,110 w280 h150 bg lav |
+text t 400,60 | its __dict__
+x 400,100 yellow w170 | 'x': 1
+?y 400,150 red w170 | 'typo': 2
+edge p>d
+@ Every normal object carries a dict around.
+@6 Its attributes live in there. | *x
+@8 A dict takes any new key, so a typing mistake is stored without a word. | +y
+@out And each object pays for its own dict. | *t
+
+=== slots 2
+s 350,90 w300 h110 bg sage |
+text t 350,56 | s, a Slim object
+x 285,100 yellow w110 | x = 1
+y 415,100 yellow w110 | y = 2
+?z 350,210 red w110 | z = 3
+?edge z>s | no place
+@ `__slots__` gives an object fixed places and no dict.
+@7 One place for `x`, one for `y`. | *x *y
+@8 Now we try `z`. | +z
+@10 There is no place for it, and no dict to put it in. | +z>s
+@out The mistake shows up at once.
+@out `False`: this object really has no `__dict__`. | *t
+
+=== slots 3
+bars b 130,70 w460 h90 | Bytes for one object | Plain:0 Slim:0
+text t 360,210 | both hold the same x and y
+@ Two objects with the same two values. What does each one cost?
+@out The normal one pays for itself and for its dict. | b=Plain:344~Slim:0
+@out With slots there is no dict, so the same values need far less. | b=Plain:344~Slim:48
+@+ One object hardly matters. A million of them do.
+
+=== abcs-and-protocols 1
+s 350,60 lav w220 | Shape(ABC) | area: to be written
+?u 130,180 red w150 | Shape()
+?edge u>s | blocked
+@ An abstract class is a form with an empty field. | *s
+@8 `area` is marked as abstract, so Shape can't be used yet.
+@9 Trying to make one is stopped right away. | +u +u>s
+@out Python tells you which field is still empty.
+
+=== abcs-and-protocols 2
+s 350,60 lav w220 | Shape(ABC) | area: to be written
+?q 350,170 blue w220 | Square | area: s ** 2
+?edge q>s | fills it in
+?o 350,270 sage w150 | Square(4)
+?edge o>q
+@ The same contract.
+@12 Square writes the missing method, so its form is complete. | +q +q>s
+@10 Now objects can be made, and `area` works. | +o +o>q
+@out And `isinstance` says yes: a Square is a Shape. | *q>s *s
+
+=== abcs-and-protocols 3
+p 180,80 lav w200 | Speaker | needs speak()
+d 530,80 blue w200 | Duck | has speak()
+?m 355,190 sage w200 | it fits
+?edge p>m
+?edge d>m
+@ A Protocol is a list of what something must be able to do. | *p
+@11 Duck never mentions Speaker. There is no arrow between them. | *d
+@out But it has a `speak` method, so it counts. | +m +p>m +d>m
+@end Nobody asks who your parents are. Only what you can do.
+
+=== solid-and-composition 1
+r 180,80 blue w200 | Report | knows the numbers
+t 530,80 sage w200 | as_text | knows the layout
+edge t>r | total()
+?c1 180,180 yellow w200 | new tax rule?
+?c2 530,180 yellow w200 | new wording?
+?edge c1>r
+?edge c2>t
+@ Two jobs, two places. | *r *t
+@8 `as_text` asks the report for its total. | *t>r
+@out It only takes care of how that looks.
+@end Each kind of change now touches one place only. | +c1 +c1>r +c2 +c2>t
+
+=== solid-and-composition 2
+c 130,110 blue w180 | checkout | calls apply()
+n 520,50 sage w180 | NoDiscount
+t 520,120 sage w180 | TenPercent
+?x 520,190 yellow w180 | HalfPrice | next year
+?edge c>n
+?edge c>t
+?edge c>x
+@ `checkout` only needs something with an `apply` method. | *c
+@3 With `NoDiscount` the price stays. | +c>n *n
+@7 With `TenPercent` it drops. `checkout` didn't change. | -c>n +c>t *t
+@out Same function, two behaviours.
+@end A new discount is a new class. Nobody has to touch `checkout`. | -c>t +x +c>x
+
+=== solid-and-composition 3
+r 180,110 blue w130 h70 | 5 x 2
+text t 180,46 | Rect: set_width(5)
+s 510,120 peach w60 h60 | 2 x 2
+text u 510,46 | Square: set_width(5)
+?ok 180,220 sage | area 10
+?no 510,220 red | area 25
+@ A Rect user sets the width and expects the height to stay. | *r
+@9 A Square changes both sides, to stay a square. | *s
+@12 Now it is 5 by 5. | s=5~x~5
+@out The caller expected 10 and got 25. This child breaks its parent's promise. | +ok +no
+
+=== solid-and-composition 4
+w 130,110 blue | welcome()
+p 350,110 lav w150 | Sender | has send()
+e 570,110 sage | EmailSender
+edge w>p | needs
+edge e>p | fits
+?x 570,200 yellow | SmsSender
+?edge x>p | fits
+@ `welcome` depends on a small promise: something that can `send`. | *w *p
+@10 We hand it an EmailSender. | *e *e>p
+@out It works, and `welcome` never read the word email. | *w
+@end Anything else with a `send` fits in the same place. | +x +x>p
+
+=== solid-and-composition 5
+t 120,70 | the test
+w 350,70 blue | welcome()
+f 560,70 sage w200 | FakeSender | sent = [ ]
+edge t>w | calls
+edge w>f | send
+?m 580,170 dim | real email
+@ A test shouldn't send a real email.
+@11 So we pass a fake with the same `send` method. | *f +m
+@12 It sends nothing. It only writes down what it was asked. | *w>f f/sent~=~[('asha',~...)]
+@out The test reads the notes and sees that `welcome` did its job. | *f
+
+=== solid-and-composition 6
+c 350,120 w360 h150 bg blue |
+text t 350,68 | Car
+d 250,125 yellow w120 | drive()
+e 450,125 sage w130 | Engine | start()
+edge d>e | asks
+?x 450,250 peach w140 | electric motor
+?edge x>e dash | swap
+@ A Car isn't a kind of Engine. It has one.
+@12 The engine was made first and handed in. | *e
+@3 `drive` passes the work on to the part that knows how. | *d>e
+@out Then it adds its own bit. | *d
+@end Because it is a part, you can swap it without a new kind of Car. | +x +x>e
+
+=== descriptors 1
+u 110,80 | t.x
+t 350,80 blue w170 | t, a Thing | no x inside
+c 350,180 lav w170 | class Thing | x = Loud()
+edge u>t
+edge t>c
+?g 590,180 yellow w150 | Loud.__get__
+?edge c>g
+?o 590,80 sage | 'computed!'
+?edge g>o
+@ What happens behind the dot in `t.x`?
+@9 The object has no `x`, so Python looks in its class. | *u>t *t>c
+@3 There it finds an object with `__get__`. Python calls it. | +g +c>g
+@out Its return value is what you get. The object decided the answer. | +o +g>o
+
+=== descriptors 2
+i 110,90 blue w140 | item.price = 5
+d 350,90 lav w170 | Positive.__set__ | value > 0 ?
+s 600,90 sage w130 | _price | empty
+edge i>d
+?edge d>s | store
+?x 350,200 red w250 | price must be positive
+?edge d>x | refuse
+@ One small class guards a price.
+@7 The assignment goes to the descriptor first. | *i>d *d
+@11 5 is fine, so it stores it in the item. | +d>s s/5
+@7 Then -1 comes along. | i=item.price~=~-1 -d>s
+@12 Refused. | +x +d>x
+@out The old price is still there. Any class can reuse this guard. | *s
+
+=== descriptors 3
+c 180,70 lav w190 | Dog.__dict__ | bark: a function
+d 180,180 blue w190 | d
+?b 520,120 yellow w190 h70 | bound method | bark + self = d
+?edge c>b
+?edge d>b
+@ In the class, `bark` is a plain function.
+@7 `raw` is that function. It doesn't know any dog. | *c
+@8 `__get__` ties the two together. This is what `d.bark` does. | +b +c>b +d>b
+@out Call it without arguments, and `self` is already inside.
+@out The bound method remembers which dog it is for. | *d
+
+=== attribute-lookup 1
+o 200,70 blue w190 | object c | empty
+k 200,180 lav w190 | class Config | debug = False
+edge o>k | not here?
+?a 520,180 yellow w130 | False
+?edge k>a
+?b 520,70 yellow w130 | True
+?edge o>b
+@ Python looks in the object first, then in its class.
+@5 `c.debug`: the object has nothing... | *o
+@out ...so the class answers. | *o>k +a +k>a
+@7 The assignment puts `debug` into the object, not into the class. | o/debug~=~True -a -k>a
+@out Now the object answers first. The class value is only hidden. | +b +o>b
+@9 `del` removes the object's own value. | o/empty -b -o>b
+@out The class value shows through again. | +a +k>a *o>k
+
+=== attribute-lookup 2
+q 90,110 | f.known
+o 270,110 blue w110 | object f | empty
+c 430,110 lav w130 | class | known = 'yes'
+g 610,110 peach w140 | __getattr__ | the last resort
+edge q>o
+edge o>c
+?edge c>g
+?a 430,210 sage | 'yes'
+?edge c>a
+?z 610,210 sage | a default text
+?edge g>z
+@ Every name goes through the same stops.
+@7 `known` isn't in the object... | *q>o
+@out ...but the class has it. `__getattr__` isn't asked. | +a +c>a *o>c
+@4 `missing` isn't in either of them. | q=f.missing -a -c>a *q>o *o>c
+@r Only now does `__getattr__` get the question. | +c>g *g
+@out It makes up an answer. | +z +g>z
+
+=== attribute-lookup 3
+q 90,90 | nums.sort()
+l 320,90 blue w160 | Logged | no sort here
+t 580,90 lav w160 | the list | [3, 1, 2]
+edge q>l
+?edge l>t | getattr
+?o 320,180 yellow w160 | access sort
+?edge l>o | prints
+@ A wrapper stands in front of a list.
+@5 It has no `sort` of its own, so `__getattr__` is called. | *q>l *l
+@out It makes a note of the name... | +o +l>o
+@10 ...and passes the question on to the real list. | +l>t t/[1,~2,~3]
+@out The list did the sorting. The wrapper only watched. | *t
+
+=== operator-overloading 1
+e 350,50 yellow | tea + bun
+a 130,140 blue w150 | tea | paise = 2050
+b 570,140 peach w150 | bun | paise = 1500
+?m 350,140 lav w190 | tea.__add__(bun)
+?edge e>m
+?edge a>m
+?edge b>m
+?r 350,240 sage w190 | a new Money | paise = 3550
+?edge m>r
+@ Two amounts of money, each in its own object.
+@10 You write a plain `+`. | *e
+@5 Python turns it into a method call on the left one. | +m +e>m +a>m +b>m
+@7 The method makes a new Money. The old two stay as they were. | +r +m>r
+@out `__repr__` decides how it looks. | r/₹35.50
+
+=== operator-overloading 2
+e 350,40 yellow | Money(100) + 5
+l 160,130 blue w200 | Money.__add__ | can you add 5?
+r 540,130 peach w200 | int.__radd__ | can you add Money?
+?n1 160,230 w200 | NotImplemented
+?n2 540,230 w200 | NotImplemented
+edge e>l | 1. ask left
+?edge e>r | 2. ask right
+?edge l>n1
+?edge r>n2
+?t 350,300 red w150 | TypeError
+@ Money plus a plain number. Who knows how to do that?
+@5 The left side is asked first. | *e>l *l
+@r It says: not my type. That isn't an error yet. | +n1 +l>n1
+@10 Python asks the right side as well. It can't do it either. | +e>r *r +n2 +r>n2
+@out Only when both say no do you get a TypeError. | +t
+
+=== operator-overloading 3
+e 130,60 yellow w120 | v * 3
+f 130,180 yellow w120 | 3 * v
+m 430,60 blue w200 | Vec.__mul__(v, 3)
+?i 430,180 peach w200 | int.__mul__ | NotImplemented
+?rm 430,270 blue w200 | Vec.__rmul__(v, 3)
+edge e>m
+?edge f>i
+?edge i>rm | then
+@ The same sum, written both ways round.
+@5 `v * 3`: the vector is on the left, so its `__mul__` runs. | *e>m *m
+@5 `3 * v`: now the number is on the left. An int doesn't know vectors. | +i +f>i *f
+@r So Python tries the right side with `__rmul__`. | +rm +i>rm
+@out One line, `__rmul__ = __mul__`, makes both ways work. | *e *f
+
+=== equality-and-hashing 1
+a 160,60 blue | Seat('A', 1)
+b 540,60 blue | Seat('A', 1)
+?edge a>b both | equal
+s 350,215 w360 h110 bg lav |
+text t 350,260 | a set sorts things by their hash
+?h 350,200 red w200 | hash: removed
+?edge a>h
+@ Two seats with the same row and number.
+@out `__eq__` compares the fields, so they are equal. | +a>b
+@9 A set needs a hash to know where to put a seat. | *t
+@10 But writing `__eq__` alone switches the old hash off. | +h +a>h -a>b
+@out Python would rather stop than put equal seats in different places.
+
+=== equality-and-hashing 2
+a 100,50 blue w130 | Seat A1
+b 100,130 blue w130 | Seat A1
+c 100,210 peach w130 | Seat B4
+h 320,130 yellow w140 | hash | of (row, no)
+edge a>h
+edge b>h
+edge c>h
+b1 560,80 lav w170 | empty
+b2 560,180 lav w170 | empty
+?edge h>b1
+?edge h>b2
+@ Three seats, two of them equal. The set has places chosen by hash.
+@7 The first seat's hash picks a place. | *a>h +h>b1 b1=Seat~A1 -h>b2
+@7 The second seat is equal, so its hash is the same: same place. | *b>h *h>b1
+@5 The place is taken, so Python compares them. Equal: nothing is added. | *b1
+@7 The third seat gets another hash and another place. | *c>h -h>b1 +h>b2 b2=Seat~B4
+@out Two seats in the set, and looking one up goes straight to its place. | *b1 *b2
+
+=== equality-and-hashing 3
+t 110,80 blue w140 | Tag 'new' | hash 3
+cells p 270,80 55 | 0 1 2 3 4 5 6 7
+text n 460,40 | places in the set
+?in 435,150 sage w110 | the tag
+edge in>p3
+?look 435,230 yellow w190 | look at place 3
+?edge look>in
+?l7 620,190 yellow w160 | look at place 7
+?edge l7>p7
+@ This tag's hash is the length of its text: 3.
+@8 So the set keeps it at place 3. | +in
+@out Looking it up goes to place 3, and there it is. | +look +look>in
+@10 Now the text changes to 'reduced'. The tag itself stays at place 3. | t=Tag~'reduced' t/hash~7 -look -look>in
+@4 Its hash is 7 now, so Python looks somewhere else. | +l7 +l7>p7
+@out Not found, though it is still inside. Never change what the hash uses. | *in
+
+=== formatting-your-objects 1
+t 350,50 blue w130 | Temp(31.5)
+s 180,150 sage w190 | __str__ | for people
+r 520,150 lav w190 | __repr__ | for programmers
+edge t>s
+edge t>r
+?a 180,240 | 31.5°C
+?b 520,240 | Temp(31.5)
+edge s>a
+edge r>b
+@ One object, two ways to show itself.
+@4 `print` asks for the friendly one. | *t>s *s
+@out It is made for people. | +a
+@3 Inside a list, Python asks each item for its exact form. | *t>r *r
+@out That one tells you what the object is. | +b
+@out `{t}` uses the first, `{t!r}` uses the second. | *a *b
+
+=== formatting-your-objects 2
+f 110,70 yellow w130 | f'{t}'
+s 350,70 lav w200 | __format__ | spec = ''
+o 590,70 sage w120 | 31.5°C
+edge f>s
+?edge s>o
+@ Whatever you write after the colon goes to `__format__`. | *s
+@4 No colon, so the text is empty. | *f>s
+@out The method picks its own default. | +s>o
+@+ Next: `{t:.0f}`. | f=f'{t:.0f}' s/spec~=~'.0f' o=...
+@out It ends in `f`, and this class takes that as Fahrenheit. | o=89°F
+@+ Next: `{t:08.2f}`. | f=f'{t:08.2f}' s/spec~=~'08.2f' o=...
+@out The class decides what the text means. | o=00088.70°F
+
+=== hooks-for-subclasses 1
+e 130,70 lav w180 | Exporter | known = { }
+?c 130,180 blue w180 | CsvExporter
+?p 130,260 peach w180 | PdfExporter
+?h 470,120 yellow w220 | __init_subclass__ | runs by itself
+?edge c>h
+?edge p>h
+?edge h>e | writes down
+@ The parent keeps a list of its children, and it is empty.
+@7 A class that inherits from Exporter is being made. | +c
+@5 Python calls the parent's hook with the new class. | +h +c>h
+@8 The hook adds it to the list. | +h>e e/known~=~{csv}
+@10 The next class does the same. Nobody had to remember to register it. | +p +p>h -c>h e/known~=~{csv,~pdf}
+@out Now `'pdf'` leads to the right class. | *e *p
+
+=== hooks-for-subclasses 2
+g 350,90 yellow w230 | __init_subclass__ | is retries an int?
+b 110,90 blue w140 | Backup | retries = 3
+edge b>g
+?ok 610,90 sage w130 | class made
+?edge g>ok | yes
+?r 110,200 peach w140 | Report | retries = 'three'
+?edge r>g
+?no 610,200 red w130 | TypeError
+?edge g>no | no
+@ The parent class checks every new child at the door.
+@4 Backup has a whole number. | *b>g *g
+@7 It may come in. | +ok +g>ok
+@4 Report has text instead of a number. | +r +r>g -b>g -g>ok
+@10 It is turned away while the class is being made, long before anyone uses it. | +no +g>no
+@out The message says exactly what is wrong.
+
+=== hooks-for-subclasses 3
+u 110,90 blue w150 | class User | __init__
+d 350,90 yellow w150 | add_repr(cls)
+?r 590,90 sage w150 | class User | __init__, __repr__
+edge u>d
+?edge d>r
+?o 590,190 | User(name='Asha')
+?edge r>o
+@ A class decorator gets a finished class.
+@2 Python builds User and passes it in. | *u>d *u
+@6 The function hangs a new method on it... | *d
+@12 ...and gives the same class back. | +r +d>r
+@out Every User can now show itself nicely. | +o +r>o
