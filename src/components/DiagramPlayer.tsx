@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PlayerShell from './PlayerShell';
 import Inline from './Inline';
+import { Arrow, Doc, Zone, flyIn } from './DiagramParts';
 import type { CourseLesson, DiagramStep, El } from './course-types';
 
 const W = 720, H = 400;
@@ -52,10 +53,12 @@ function Box({ e, hot, measure }: { e: El; hot: boolean; measure?: boolean }) {
   }
   return (
     <g className={cls} {...at(e, measure)}>
+     <g {...flyIn(e, measure)}>
       {shape}
       <text className="d-label" y={(e.sub ? -4 : 5) + (e.shape === 'db' ? 5 : 0)} textAnchor="middle" style={e.size ? { fontSize: e.size } : undefined}>{e.label}</text>
       {e.sub && <text className="d-sub" y={e.shape === 'db' ? 18 : 13} textAnchor="middle">{e.sub}</text>}
       {e.down && <text className="d-x" x={w / 2 - 4} y={-h / 2 + 4} textAnchor="middle">✕</text>}
+     </g>
     </g>
   );
 }
@@ -108,7 +111,7 @@ function Plot({ e, hot }: { e: El; hot: boolean }) {
       {e.xlabel && <text className="d-sub" x={w / 2} y={h + 16} textAnchor="middle">{e.xlabel}</text>}
       {e.ylabel && <text className="d-sub" transform={`translate(-8,${h / 2}) rotate(-90)`} textAnchor="middle">{e.ylabel}</text>}
       {e.curve && <polyline className="d-curve" points={e.curve.map(([x, y]) => `${px(x)},${py(y)}`).join(' ')} />}
-      {(e.lines ?? []).map(([a, b, c, d, k], i) => (
+      {((e.lines ?? []) as [number, number, number, number, number?][]).map(([a, b, c, d, k], i) => (
         <line key={i} className="d-pline" x1={px(a)} y1={py(b)} x2={px(c)} y2={py(d)} style={{ stroke: CLS[k ?? 0] }} />
       ))}
       {(e.points ?? []).map(([x, y, k], i) => (
@@ -153,11 +156,14 @@ function Body({ m, hot, measure }: { m: Map<string, El>; hot: Set<string>; measu
   const els = [...m.values()].filter((e) => !e.hidden);
   return (
     <g>
+      {els.filter((e) => e.type === 'zone').map((e) => <Zone key={e.id} e={e} hot={hot.has(e.id)} />)}
       {els.filter((e) => e.type === 'edge').map((e) => <Edge key={e.id} e={e} m={m} hot={hot.has(e.id)} />)}
       {els.map((e) => {
         const on = hot.has(e.id);
         switch (e.type) {
-          case 'box': return <Box key={e.id} e={e} hot={on} measure={measure} />;
+          case 'box': return <Box key={`${e.id}:${e.v ?? ''}`} e={e} hot={on} measure={measure} />;
+          case 'doc': return <Doc key={`${e.id}:${e.v ?? ''}`} e={e} hot={on} place={at(e, measure)} measure={measure} />;
+          case 'arrow': return <Arrow key={e.id} e={e} hot={on} />;
           case 'chip': return (
             <g key={e.id} className={`d-chip${on ? ' hot' : ''}`} {...at(e, measure)}>
               <rect x={-(e.w ?? 150) / 2} y={-15} width={e.w ?? 150} height={30} rx={15} />
@@ -175,6 +181,8 @@ function Body({ m, hot, measure }: { m: Map<string, El>; hot: Set<string>; measu
   );
 }
 
+const windows = (step: Pick<DiagramStep, 'scene'>) => step.scene.els.some((e) => e.type === 'zone' || e.type === 'doc');
+
 // Fit the view to what the step ever shows (last frame with everything unhidden), so sparse scenes are not tiny.
 function useFit(step: Pick<DiagramStep, 'scene' | 'frames'>): [React.RefObject<SVGGElement | null>, string] {
   const ref = useRef<SVGGElement>(null);
@@ -186,7 +194,8 @@ function useFit(step: Pick<DiagramStep, 'scene' | 'frames'>): [React.RefObject<S
     let w = b.width + pad * 2, h = b.height + pad * 2, x = b.x - pad, y = b.y - pad;
     if (w < 520) { x -= (520 - w) / 2; w = 520; }
     if (h < 260) { y -= (260 - h) / 2; h = 260; }
-    if (w < h * 1.8) { x -= (h * 1.8 - w) / 2; w = h * 1.8; }
+    const wide = windows(step) ? 1.5 : 1.8; // windows hold small text: let them be taller
+    if (w < h * wide) { x -= (h * wide - w) / 2; w = h * wide; }
     setVb(`${Math.round(x)} ${Math.round(y)} ${Math.round(w)} ${Math.round(h)}`);
   }, [step]);
   return [ref, vb];
@@ -203,19 +212,31 @@ export function Scene({ step, f }: { step: Pick<DiagramStep, 'scene' | 'frames'>
   useEffect(() => {
     const el = svg.current, wrap = el?.parentElement;
     if (!el || !wrap || wrap.scrollWidth <= wrap.clientWidth + 4 || !hot.size) return;
-    const xs = [...hot].flatMap((id) => {
-      const e = m.get(id);
-      if (!e) return [];
-      if (e.type === 'edge') return [m.get(e.from!)?.x, m.get(e.to!)?.x].filter((v): v is number => v != null);
-      return e.x != null ? [e.x + (e.type === 'bars' || e.type === 'plot' || e.type === 'grid' ? (e.w ?? 0) / 2 : 0)] : [];
-    });
-    if (!xs.length) return;
     const [vx, , vw] = vb.split(' ').map(Number);
-    const px = (((Math.min(...xs) + Math.max(...xs)) / 2 - vx) / vw) * el.clientWidth;
-    wrap.scrollTo({ left: px - wrap.clientWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const k = el.clientWidth / vw, view = wrap.clientWidth;
+    const marked = Object.entries(step.frames[f].set ?? {}).filter(([, d]) => d.on?.length).map(([id]) => id);
+    const spans = [...new Set([...hot, ...marked])].flatMap((id) => {
+      const e = m.get(id);
+      if (!e || e.hidden) return [];
+      const xs = e.type === 'edge' ? [m.get(e.from!)?.x ?? 0, m.get(e.to!)?.x ?? 0] : e.type === 'arrow' ? [e.x!, e.x2!]
+        : e.x == null ? [] : ['bars', 'plot', 'grid', 'doc', 'zone'].includes(e.type) ? [e.x, e.x + (e.w ?? 300)] : [e.x - (e.w ?? 124) / 2, e.x + (e.w ?? 124) / 2];
+      return xs.length ? [[(Math.min(...xs) - vx) * k, (Math.max(...xs) - vx) * k]] : [];
+    }).sort((p, q) => p[0] - q[0]);
+    // Parts that do not fit on the screen together are shown one after the other, from left to right.
+    const stops: number[][] = [];
+    for (const [l, r] of spans) {
+      const last = stops.at(-1);
+      if (last && Math.max(last[1], r) - last[0] <= view) last[1] = Math.max(last[1], r);
+      else stops.push([l, r]);
+    }
+    const max = wrap.scrollWidth - view;
+    const lefts = stops.map(([l, r]) => Math.min(max, Math.max(0, r - l > view ? l - 8 : (l + r - view) / 2))).filter((x, i, all) => !i || Math.abs(x - all[i - 1]) > 24);
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const;
+    const timers = lefts.map((left, i) => setTimeout(() => wrap.scrollTo({ left, behavior }), i * 2200));
+    return () => timers.forEach(clearTimeout);
   }, [step, f, vb]);
   return (
-    <svg ref={svg} className="scene" viewBox={vb} role="img" aria-label={step.frames[f].say}>
+    <svg ref={svg} className={`scene${windows(step) ? ' win' : ''}`} viewBox={vb} role="img" aria-label={step.frames[f].say}>
       <defs>
         <marker id="d-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" className="d-arrow-head" />
@@ -231,14 +252,16 @@ function Stage({ step, f }: { step: DiagramStep; f: number }) {
   return (
     <div className="panes diagram">
       <div className="pane">
-        <div className="pane-title">DIAGRAM</div>
+        <p className="say" aria-live="polite"><span className="say-n">{f + 1} of {step.frames.length}</span><span><Inline text={step.frames[f].say} /></span></p>
         <div className="scene-wrap"><Scene step={step} f={f} /></div>
-        <p className="say"><Inline text={step.frames[f].say} /></p>
       </div>
     </div>
   );
 }
 
+// Autoplay leaves each caption on screen long enough to read it and look at the picture.
+const readTime = (s: DiagramStep, f: number) => Math.max(1800, 1200 + s.frames[f].say.split(' ').length * 260);
+
 export default function DiagramPlayer({ lesson }: { lesson: CourseLesson<DiagramStep> }) {
-  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Stage step={s} f={f} />} delay={1800} part={lesson.part} />;
+  return <PlayerShell steps={lesson.steps} frames={(s) => s.frames.length} render={(s, f) => <Stage step={s} f={f} />} delay={readTime} part={lesson.part} />;
 }

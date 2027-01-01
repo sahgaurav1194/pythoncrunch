@@ -54,7 +54,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
   ask?: string;
   /** The lesson's part number in its course (0 = the first part, where Beginner mode hides the Interview angle). */
   part?: number;
-  delay?: number;
+  /** Milliseconds a frame stays on screen in autoplay (a function can give each frame its own time). */
+  delay?: number | ((s: S, f: number) => number);
   /** One step with no lesson around it (the visualizer): no step list, level toggle, share, cards or progress tracking. */
   bare?: boolean;
 }) {
@@ -275,7 +276,8 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     if (!playing || hidden) return;
     if (atEnd && !up) { setPlaying(false); return; }
     if (f === last && voice && !heard) return; // let the voice finish the step first
-    const wait = (f < last ? delay : delay * 1.6) / speed;
+    const ms = typeof delay === 'function' ? delay(step, f) : delay;
+    const wait = (f < last ? ms : ms * 1.6) / speed;
     const t = setTimeout(() => atEnd ? (setPlaying(false), !up!.last && !join && setCount(UP_SECS)) : (f < last ? setFrameIdx(f + 1) : goStep(stepIdx + 1, true)), wait);
     return () => clearTimeout(t);
   }, [playing, hidden, stepIdx, f, last, delay, speed, atEnd, voice, heard, up]);
@@ -421,7 +423,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
             <p className="gate-note">Already have an account? The same button signs you in.</p>
           </div>
         ) : <div className="step-anim" key={stepIdx}>
-          {step.explain[mode] && <p className="explain" lang={mode === 'hinglish' ? 'hi-Latn' : undefined}><Inline text={step.explain[mode]!} /></p>}
+          {step.explain[mode]?.split('\n\n').map((t, i) => <p key={i} className="explain" lang={mode === 'hinglish' ? 'hi-Latn' : undefined}><Inline text={t} /></p>)}
           <div className="canvas-wrap" ref={canvasRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             {render(step, f, guess)}
           </div>
@@ -488,6 +490,14 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
           <button type="button" className="up-go" onClick={() => import('../lib/account').then((m) => m.openSignIn())}>Sign up free</button>
           <button type="button" className="u" onClick={() => setJoin(false)}>Not now</button>
         </div>}
+        {!bare && !gated && step.more && <section className="more" aria-label="In detail">
+          <h3>IN DETAIL</h3>
+          {step.more.map((m) => <div key={m.h}>
+            <h4>{m.h}</h4>
+            <p><Inline text={m.t} /></p>
+            {m.code && <pre>{m.code}</pre>}
+          </div>)}
+        </section>}
         {!bare && !gated && <div className={`cards${simple ? ' one' : ''}`}>
           <div className="card takeaway"><h3>TAKEAWAY</h3><p><Inline text={(mode === 'hinglish' && step.takeawayHi) || step.takeaway} /></p></div>
           {simple ? <p className="iq-later">Getting ready for interviews? Switch to <button type="button" className="u" onClick={() => setMode('interview')}>Interview prep</button> to see the interview angle.</p>

@@ -41,7 +41,7 @@ MAX_CODE_LINES = 14
 MAX_LINES = 12
 MAX_ROWS = 40
 MAX_FRAMES = 14
-EL_TYPES = {"box", "edge", "chip", "text", "bars", "plot", "grid"}
+EL_TYPES = {"box", "edge", "chip", "text", "bars", "plot", "grid", "doc", "zone", "arrow"}
 
 
 def common_errors(lesson, path):
@@ -61,6 +61,8 @@ def common_errors(lesson, path):
         for key in ("title", "explain", "takeaway", "interview"):
             need(key in s, f"step {i}: missing '{key}'")
         need(set(s.get("explain", {})) == {"beginner", "interview"}, f"step {i}: explain needs beginner + interview")
+        for m in s.get("more", []):
+            need({"h", "t"} <= set(m) <= {"h", "t", "code"} and m["h"] and m["t"], f"step {i}: 'more' notes need h + t")
         need(len(s.get("takeaway", "")) <= 160, f"step {i}: takeaway > 160 chars")
         need(set(s.get("interview", {})) == {"q", "a"}, f"step {i}: interview needs q + a")
     return errs, need
