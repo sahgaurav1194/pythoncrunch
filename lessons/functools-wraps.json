@@ -10,40 +10,59 @@
       "title": "The wrapper steals the identity",
       "code": "def logged(func):\n    def wrapper(*args):\n        return func(*args)\n    return wrapper\n\n@logged\ndef add(a, b):\n    'Add two numbers.'\n    return a + b\n\nprint(add.__name__)\nprint(add.__doc__)",
       "explain": {
-        "beginner": "After decorating, `add` is really `wrapper`, so its name and description are wrong. That confuses error messages, documentation tools and debugging.",
+        "beginner": "After wrapping, the name add is stuck on wrapper. So if you ask what it's called, it says wrapper. And the description \"Add two numbers.\" is gone.\n\nThe calculating still works. But in error messages and in the help, every function that's been decorated is suddenly called wrapper.",
         "interview": "Decorated functions expose the wrapper's metadata: `__name__`, `__doc__`, `__module__`, `__qualname__`, annotations. Introspection-based tools (pytest, Sphinx, Flask endpoints) break."
       },
       "takeaway": "A plain wrapper hides the original function's name and docstring.",
       "interview": {
         "q": "Why do decorated functions sometimes show the name 'wrapper'?",
         "a": "The decorator returned the wrapper function, whose metadata is its own. functools.wraps copies the original's metadata onto it."
-      }
+      },
+      "more": [
+        {
+          "h": "Does that really matter?",
+          "t": "Yes. If 30 functions in the log are called wrapper, you can't find anything. And some frameworks go by the name: two pages with the same name, and the second one gets an error or overwrites the first."
+        }
+      ]
     },
     {
       "title": "@wraps copies it back",
       "code": "from functools import wraps\ndef logged(func):\n    @wraps(func)\n    def wrapper(*args):\n        return func(*args)\n    return wrapper\n@logged\ndef add(a, b):\n    'Add two numbers.'\n    return a + b\n\nprint(add.__name__, '|', add.__doc__)",
       "explain": {
-        "beginner": "Put `@wraps(func)` on the wrapper and it copies the original name and docstring across. Now `add` looks like `add` again.",
+        "beginner": "One line helps: `@wraps(func)` over the wrapper. It copies the name and the description from the original. Now add is called add again.\n\nAnd yes, that's a decorator on the function inside a decorator. You only have to write it, and it does its work.",
         "interview": "wraps calls `functools.update_wrapper`: copies `__module__`, `__name__`, `__qualname__`, `__doc__`, `__dict__`, and sets `__wrapped__` to the original."
       },
       "takeaway": "Always put `@wraps(func)` on your wrapper.",
       "interview": {
         "q": "What does functools.wraps do?",
         "a": "It copies metadata (name, qualname, doc, module, dict) from the wrapped function to the wrapper and sets __wrapped__ so tools can reach the original."
-      }
+      },
+      "more": [
+        {
+          "h": "Get used to it",
+          "t": "Put it in every decorator, without thinking. This is the template for all the ones you'll ever write.",
+          "code": "def deco(func):\n    @wraps(func)\n    def wrapper(*args, **kwargs):\n        # before\n        result = func(*args, **kwargs)\n        # after\n        return result\n    return wrapper"
+        }
+      ]
     },
     {
       "title": "Reaching the original",
       "code": "from functools import wraps\ndef logged(func):\n    @wraps(func)\n    def wrapper(*args):\n        return func(*args)\n    return wrapper\n\n@logged\ndef add(a, b):\n    return a + b\n\nprint(add.__wrapped__(2, 3))",
       "explain": {
-        "beginner": "`wraps` also leaves a pointer to the original function in `__wrapped__`, so you can call it without the extra behaviour, which is handy in tests.",
+        "beginner": "wraps leaves something else behind: a pointer to the real function, in `__wrapped__`. Like a flap in the wrapping paper.\n\nSo you can call add without what's been added. Here that's 5, both ways. But if the decorator asked for a login or waited for a second, it'd make a difference.",
         "interview": "`__wrapped__` lets `inspect.signature` report the real signature and lets tests bypass decorators. `inspect.unwrap` follows the chain."
       },
       "takeaway": "`func.__wrapped__` gives you the undecorated original.",
       "interview": {
         "q": "How can you call the undecorated version of a function decorated with wraps?",
         "a": "Through func.__wrapped__, or inspect.unwrap(func) to follow multiple layers."
-      }
+      },
+      "more": [
+        {
+          "h": "Handy when testing",
+          "t": "You want to test the calculation, and not the login in front of it. Or with lru_cache: with __wrapped__ you get past the memory, and it really calculates."
+        }
+      ]
     }
   ]
 }

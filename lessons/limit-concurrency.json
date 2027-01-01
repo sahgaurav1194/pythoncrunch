@@ -10,40 +10,60 @@
       "title": "A semaphore is a set of tickets",
       "code": "import asyncio\nrunning = peak = 0\nasync def fetch(i, gate):\n    global running, peak\n    async with gate:\n        running += 1; peak = max(peak, running)\n        await asyncio.sleep(0.01)\n        running -= 1\nasync def main():\n    gate = asyncio.Semaphore(2)\n    await asyncio.gather(*(fetch(i, gate) for i in range(5)))\nasyncio.run(main()); print('most at once:', peak)",
       "explain": {
-        "beginner": "There are two tickets. A job takes one, works, and gives it back. The other jobs wait at the gate. Five jobs run, but never more than two at a time.",
+        "beginner": "Five jobs, but only two tickets. Whoever has one may go in. Whoever's finished gives it back, and the next one goes in. Like the changing rooms in a shop.\n\nWe count along: there were never more than 2 inside at the same time.",
         "interview": "Create one semaphore and share it: a new one per call limits nothing. A semaphore limits concurrency, not the rate per second. For \"100 calls a minute\" you need a rate limiter as well."
       },
       "takeaway": "`async with semaphore` lets only N tasks into a block at the same time.",
       "interview": {
         "q": "How do you call an API for 10,000 items without overloading it?",
         "a": "Bound the concurrency with one shared semaphore or a fixed number of workers reading from a queue, add timeouts and retries with backoff, and respect the provider's rate limit."
-      }
+      },
+      "more": [
+        {
+          "h": "Why slow yourself down?",
+          "t": "Because the other side can't take any more. With 1,000 requests at once, a server sends you 429, too many, or locks you out. Begin with 5 to 10. And make only one Semaphore for all of them, not one in each job."
+        }
+      ]
     },
     {
       "title": "Take results as they come in",
       "code": "import asyncio\nasync def fetch(name, delay):\n    await asyncio.sleep(delay)\n    return name\n\nasync def main():\n    jobs = [fetch('slow', 0.06), fetch('quick', 0.01), fetch('middle', 0.03)]\n    for next_done in asyncio.as_completed(jobs):\n        print(await next_done)\n\nasyncio.run(main())",
       "explain": {
-        "beginner": "`gather` gives you everything at the end, in the order you asked. `as_completed` hands over whichever job is finished first, so you can already show or save something.",
+        "beginner": "Three jobs: slow, quick, middle. as_completed gives you whoever's finished first: quick, middle, slow.\n\nSo you can show the first answer already, while the others are still on their way.",
         "interview": "Good for progress bars and for \"use the first good answer\". The items don't tell you which job they came from, so return an id with the result. `asyncio.wait` with FIRST_COMPLETED gives more control."
       },
       "takeaway": "gather keeps your order; as_completed gives results in finishing order.",
       "interview": {
         "q": "gather vs as_completed?",
         "a": "gather waits for all and returns results in input order. as_completed yields awaitables in the order they finish, so you can process early results and show progress."
-      }
+      },
+      "more": [
+        {
+          "h": "But which one is it?",
+          "t": "You no longer know which question the answer belongs to. So let the job bring its name along, as here. With gather, the order's the same as your questions, and you get everything at the end.",
+          "code": "async def fetch(name, url):\n    return name, await get(url)"
+        }
+      ]
     },
     {
       "title": "Send blocking work to a thread",
       "code": "import asyncio, time\ndef old_library(x):\n    time.sleep(0.01)      # blocks its thread\n    return x * 10\n\nasync def main():\n    answers = await asyncio.gather(\n        asyncio.to_thread(old_library, 1),\n        asyncio.to_thread(old_library, 2))\n    print(answers)\n\nasyncio.run(main())",
       "explain": {
-        "beginner": "Some libraries know nothing about async and simply block. `to_thread` runs them in a side thread, so the event loop keeps serving everyone else.",
+        "beginner": "An old library that knows nothing about async: time.sleep really blocks. If you called it directly, everything would stand still.\n\nto_thread puts it aside into a thread. Two at once, and they take as long as one.",
         "interview": "It suits blocking I/O. For heavy calculation the GIL still gets in the way: use a process pool with `loop.run_in_executor`. The default thread pool is limited, so slow calls can queue up."
       },
       "takeaway": "`await asyncio.to_thread(f, x)` runs a blocking function without stopping the loop.",
       "interview": {
         "q": "You must call a blocking library from async code. What do you do?",
         "a": "Run it with asyncio.to_thread, or in an executor, so that it doesn't block the event loop. For CPU-heavy work use a process pool. Prefer an async library if there is one."
-      }
+      },
+      "more": [
+        {
+          "h": "How do I notice that something's blocking?",
+          "t": "Switch on debug mode, then asyncio grumbles about everything that takes longer than a tenth of a second. For things that really calculate, a thread doesn't help, and you need a process.",
+          "code": "asyncio.run(main(), debug=True)\n# Executing <Task ...> took 0.512 seconds"
+        }
+      ]
     }
   ]
 }

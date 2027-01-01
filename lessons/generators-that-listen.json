@@ -10,40 +10,58 @@
       "title": "send puts a value in",
       "code": "def meter():\n    total, best = 0, 0\n    while True:\n        km = yield total, best\n        total += km\n        best = max(best, km)\n\nm = meter()\nnext(m)\nprint(m.send(12))\nprint(m.send(40))\nprint(m.send(5))",
       "explain": {
-        "beginner": "The generator stops at `yield` and waits. `send(12)` wakes it up and `yield` turns into the value 12. It then runs round to the next `yield` and hands back the total distance and the longest trip.",
+        "beginner": "So far, yield only handed something out. With send you can also put something in. `km = yield ...` means: hand this out, wait, and what comes in is called km.\n\n12 goes in: 12 altogether, and the longest is 12. 40 goes in: 52 and 40. 5 goes in: 57, and the longest stays 40.",
         "interview": "`next(m)` first is called priming: it runs up to the first yield, because there must be a paused yield to receive the value. The state lives in local variables, without a class."
       },
       "takeaway": "`x = yield y` hands y out and receives the next sent value as x.",
       "interview": {
         "q": "What does generator.send(value) do?",
         "a": "It resumes the generator, makes the paused yield expression evaluate to value, runs to the next yield and returns what that yields. The generator must be primed with next() first."
-      }
+      },
+      "more": [
+        {
+          "h": "What's the next(m) at the beginning for?",
+          "t": "The generator has to get to its first yield before it can listen. Without it, there's \"can't send non-None value to a just-started generator\". Today one seldom writes this oneself. A class with a method is easier to read."
+        }
+      ]
     },
     {
       "title": "close cleans up",
       "code": "def writer(log):\n    try:\n        while True: log.append((yield))\n    finally: log.append('closed')\n\nlines = []\nw = writer(lines)\nnext(w)\nw.send('one'); w.send('two')\nw.close()\nprint(lines)",
       "explain": {
-        "beginner": "`close()` tells the generator it's over. Python raises a special exception at the paused `yield`, so the `finally` part runs and tidies up.",
+        "beginner": "The writer waits for lines for ever. With close you say: that's it. At the place where it's waiting, an exception is raised (GeneratorExit), and the finally gets its turn: 'closed'.\n\nSo files and connections can be closed properly, even though the loop never ends by itself.",
         "interview": "`close()` throws GeneratorExit at the yield. `throw(exc)` raises any exception there. `@contextmanager` is built on exactly this: it resumes the generator, or throws into it, at the end of the `with` block."
       },
       "takeaway": "close() ends a paused generator and runs its finally block.",
       "interview": {
         "q": "How does @contextmanager run your cleanup code?",
         "a": "It advances the generator to its yield on entry. On exit it resumes it, or throws the exception into it at the yield, so the code after yield or in finally runs."
-      }
+      },
+      "more": [
+        {
+          "h": "That also happens without close",
+          "t": "If you leave a `for` over a generator with break, it's closed when nobody needs it any more. In CPython that's straight away. So put try/finally around a yield whenever something has to be tidied up."
+        }
+      ]
     },
     {
       "title": "await is yield from in new clothes",
       "code": "class Pause:\n    def __await__(self):\n        reply = yield 'please wait'\n        return reply\nasync def job():\n    got = await Pause()\n    return got * 2\nc = job()\nprint(c.send(None))\ntry: c.send(21)\nexcept StopIteration as done:\n    print(done.value)",
       "explain": {
-        "beginner": "Here we play the event loop by hand. The coroutine runs until something says \"please wait\", and hands control to us. We send the answer back, it goes on and returns 42.",
+        "beginner": "Here you're the loop yourself. You wake the job up with send(None). It runs as far as the await and says 'please wait'. Then it stands still.\n\nYou send it the answer, 21. It goes on, doubles it, and it's finished: 42. The result's in the StopIteration.",
         "interview": "A coroutine has `send`, `throw` and `close`, like a generator, and its return value travels in StopIteration. `asyncio` does what we did: it keeps many paused coroutines and sends to each when its I/O is ready."
       },
       "takeaway": "An event loop drives coroutines with send(); await passes the pause up to it.",
       "interview": {
         "q": "What does an event loop do with a coroutine?",
         "a": "It calls send(None) to run it until it awaits something unfinished, remembers what it waits for, runs others, and calls send again when that thing is ready. StopIteration carries the final result."
-      }
+      },
+      "more": [
+        {
+          "h": "That's all asyncio does",
+          "t": "Only that it has hundreds of jobs, and 'please wait' means \"wake me when the network answers\". If you've understood this step, async isn't magic any more. In real programs, of course, take asyncio.run."
+        }
+      ]
     }
   ]
 }

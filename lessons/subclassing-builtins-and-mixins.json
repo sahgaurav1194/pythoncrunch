@@ -10,40 +10,58 @@
       "title": "The trap: update ignores you",
       "code": "class LowerDict(dict):\n    def __setitem__(self, key, value):\n        super().__setitem__(key.lower(), value)\n\nd = LowerDict()\nd['Name'] = 'Asha'\nd.update({'City': 'Pune'})\nprint(d)",
       "explain": {
-        "beginner": "Setting one item works: 'Name' became 'name'. But `update` put 'City' in with its capital letter. It never called our method.",
+        "beginner": "We'd like a dictionary that always writes its keys in small letters. d['Name'] is fine. But then comes update, and 'City' is in there with its large letter.\n\nThe built-in dict is written in C and takes a short cut. It doesn't ask whether you've got a `__setitem__` of your own.",
         "interview": "The C code of `dict` calls its own internal functions and not your overridden `__setitem__`. The same goes for `__init__`, `setdefault` and for `list.append`. It's an implementation detail of CPython, so you can't rely on it either way."
       },
       "takeaway": "Methods of built-in types don't call your overridden methods.",
       "interview": {
         "q": "Why is subclassing dict or list risky?",
         "a": "Built-in methods written in C bypass overridden special methods, so update() or __init__ may ignore your __setitem__. Use collections.UserDict or UserList, or composition."
-      }
+      },
+      "more": [
+        {
+          "h": "That goes for all the built-in ones",
+          "t": "With list and str too. It's not a bug, it's for speed. But it means: overriding a method of dict only works when it's called directly. So better not inherit from dict if you want to change how it behaves."
+        }
+      ]
     },
     {
       "title": "UserDict does what you expect",
       "code": "from collections import UserDict\n\nclass LowerDict(UserDict):\n    def __setitem__(self, key, value):\n        super().__setitem__(key.lower(), value)\n\nd = LowerDict({'ID': 7})\nd.update({'City': 'Pune'})\nprint(d)\nprint(isinstance(d, dict), d.data)",
       "explain": {
-        "beginner": "UserDict is written in Python and keeps a normal dictionary inside, called `data`. Every way of adding something goes through your one method.",
+        "beginner": "UserDict is made for exactly this. It has a normal dictionary inside, and everything goes through your method: also update, and also what you hand over at the beginning.\n\nIt isn't a real dict, though, so isinstance says False.",
         "interview": "UserDict inherits from `MutableMapping`, whose `update` and constructor call `__setitem__`. It isn't a `dict`, so a strict isinstance check or `json.dumps` needs `d.data`."
       },
       "takeaway": "Inherit from UserDict or UserList when you want your own dict or list.",
       "interview": {
         "q": "What is collections.UserDict for?",
         "a": "It's a base class for custom dictionaries: a pure Python wrapper around a real dict in .data, where all writes go through __setitem__, so one override is enough."
-      }
+      },
+      "more": [
+        {
+          "h": "And json?",
+          "t": "json.dumps only knows real dictionaries, so hand it d.data. There's UserList and UserString as well. If you only need a few methods, then a normal class with a dictionary inside is often the clearest."
+        }
+      ]
     },
     {
       "title": "A mixin adds one skill",
       "code": "import json\n\nclass JsonMixin:\n    def to_json(self):\n        return json.dumps(vars(self), sort_keys=True)\n\nclass Order(JsonMixin):\n    def __init__(self, id, total):\n        self.id, self.total = id, total\n\nprint(Order(7, 250).to_json())\nprint([c.__name__ for c in Order.__mro__])",
       "explain": {
-        "beginner": "A mixin is a small class that is never used alone. Any class that lists it as a parent gets the extra skill, here turning itself into JSON.",
+        "beginner": "JsonMixin has only one trick: turn me into JSON. On its own it's no use to anybody. But everybody who lists it in their brackets can do it: here Order.\n\nvars(self) fetches all the fields, and dumps makes text out of them.",
         "interview": "Mixins hold no state of their own, call `super()` if they override something, and go before the main base class so that they come first in the method order. Name them ...Mixin."
       },
       "takeaway": "A mixin is a small parent class that adds one ability and is never used on its own.",
       "interview": {
         "q": "What makes a good mixin?",
         "a": "One clear ability, no instance state, a name ending in Mixin, cooperative super() calls, and a place before the concrete base class in the list of parents."
-      }
+      },
+      "more": [
+        {
+          "h": "Where do you see that?",
+          "t": "In Django, such as LoginRequiredMixin: a page that can only be seen if you're signed in. The mixin goes on the left, in front of the real parent, so that it's asked first. And keep them small: one skill each."
+        }
+      ]
     }
   ]
 }

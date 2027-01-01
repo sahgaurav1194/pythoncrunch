@@ -10,53 +10,80 @@
       "title": "yield pauses the function",
       "code": "def three():\n    print('start')\n    yield 1\n    print('middle')\n    yield 2\n\ng = three()\nprint(next(g))\nprint(next(g))",
       "explain": {
-        "beginner": "Calling `three()` doesn't run it. It gives you a generator. Each `next` runs the function until the next `yield`, hands out that value, and pauses right there, with its local names kept, until you ask again.",
+        "beginner": "If there's a `yield` in a function, then `three()` doesn't run it. You get a generator, and it's waiting. Only with `next` does it begin: 'start', then it gets to the yield, hands out the 1, and stands still.\n\nIt isn't finished, only paused, like a film. With the next `next` it goes on exactly there: 'middle', then the 2. It still knows all its names.",
         "interview": "A function containing yield returns a generator object on call. The frame is suspended at each yield and resumed by `__next__`, preserving locals and instruction pointer. Returning raises StopIteration."
       },
       "takeaway": "`yield` hands out a value and pauses the function until the next `next()`.",
       "interview": {
         "q": "What happens when you call a generator function?",
         "a": "Nothing in the body runs yet. It returns a generator object; the body runs only when next() is called, up to each yield."
-      }
+      },
+      "more": [
+        {
+          "h": "What happens the third time?",
+          "t": "It goes on after the second yield, gets to the end, and that means StopIteration. In a `for` loop you don't notice. The difference from return: return ends the function, yield only pauses it."
+        }
+      ]
     },
     {
       "title": "Generators in a for loop",
       "code": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n\nfor x in countdown(3):\n    print(x)\nprint(list(countdown(4)))",
       "explain": {
-        "beginner": "A generator works anywhere a loop does. This is the same countdown as a hand-written iterator class, in four lines.",
+        "beginner": "The same countdown as before, without a class. The loop gives out n, pauses, makes it one smaller, and gives it out again.\n\n`for` does the asking for you, and stops by itself when there's nothing left. And with `list(...)` you get them all at once.",
         "interview": "Generators implement the iterator protocol automatically. They're the idiomatic way to write custom iterators."
       },
       "takeaway": "A generator function is the easiest way to make an iterator.",
       "interview": {
         "q": "Why are generators preferred over iterator classes?",
         "a": "They implement __iter__ and __next__ automatically, keep state in local variables, and handle StopIteration for you."
-      }
+      },
+      "more": [
+        {
+          "h": "Where's that useful?",
+          "t": "With large files. You read a line, hand it out, and the next one's only read when somebody wants it. So a file of 50 GB fits through a small laptop.",
+          "code": "def rows(path):\n    with open(path) as f:\n        for line in f:\n            yield line.strip()"
+        }
+      ]
     },
     {
       "title": "Infinite and lazy",
       "code": "def naturals():\n    n = 1\n    while True:\n        yield n\n        n += 1\n\ngen = naturals()\nfirst = [next(gen) for _ in range(5)]\nprint(first)",
       "explain": {
-        "beginner": "This generator never ends, but that's fine: it only makes a number when asked. We take the first five and stop.",
+        "beginner": "`while True` without an end: normally that's a mistake. Here it isn't, because the function stands still after each number. It only works when somebody asks.\n\nWe ask five times and get 1 to 5. Then we simply stop. It doesn't mind, and goes on waiting.",
         "interview": "Laziness means O(1) memory regardless of sequence length, and infinite streams are possible. Use `itertools.islice` to take a bounded prefix."
       },
       "takeaway": "Generators make values only when asked, so they can even be infinite.",
       "interview": {
         "q": "How do you take the first n items of an infinite generator?",
         "a": "itertools.islice(gen, n), or call next() n times. Never call list() on it."
-      }
+      },
+      "more": [
+        {
+          "h": "Just never do this",
+          "t": "`list(naturals())` wants them all, and there's no \"all\" here. It runs until the memory's full. For taking a few of them, there's `islice`, and it's coming up in this part.",
+          "code": "from itertools import islice\nlist(islice(naturals(), 5))   # [1, 2, 3, 4, 5]"
+        }
+      ]
     },
     {
       "title": "Generators keep their state",
       "code": "def running_total(nums):\n    total = 0\n    for n in nums:\n        total += n\n        yield total\n\nprint(list(running_total([5, 3, 2])))",
       "explain": {
-        "beginner": "Between yields the generator remembers its own variables, like `total`. That makes running totals and similar pipelines easy.",
+        "beginner": "total stays there from one yield to the next. So the function can keep count: 5, then 8, then 10. After each number, it tells you where it stands.\n\nYou don't have to wait for the end. That's the nice thing if the numbers come in bit by bit.",
         "interview": "State lives in the suspended frame. Pipelines of generators process streams item by item, with constant memory, which is ideal for large logs or files."
       },
       "takeaway": "A paused generator keeps all its local variables.",
       "interview": {
         "q": "Why are generators good for processing large files?",
         "a": "They yield one item at a time, so memory stays constant regardless of file size, and stages can be chained into a pipeline."
-      }
+      },
+      "more": [
+        {
+          "h": "Putting several together",
+          "t": "Generators can be put one behind the other like pipes. Each one only does one thing, and only one row at a time flows through.",
+          "code": "lines  = rows('sales.txt')\nprices = (float(x) for x in lines)\nfor t in running_total(prices):\n    print(t)"
+        }
+      ]
     }
   ]
 }

@@ -10,7 +10,7 @@
    "title": "An async generator",
    "code": "import asyncio\nasync def pages(n):\n    for i in range(1, n + 1):\n        await asyncio.sleep(0)   # a slow request\n        yield f'page {i}'\n\nasync def main():\n    async for p in pages(3):\n        print('got', p)\n\nasyncio.run(main())",
    "explain": {
-    "beginner": "Each page takes a moment to arrive. `async for` waits for the next one and lets other work run in the meantime. The function that produces them mixes `await` and `yield`.",
+    "beginner": "Pages come from the web one after another, and each one takes a moment. `async for` waits for the next, and in the meantime the others can work.\n\nThe function has both in it: await for waiting, and yield for handing out. That makes it an async generator.",
     "interview": "`async for` calls `__anext__` and awaits it, ending on StopAsyncIteration. It doesn't fetch pages at the same time: it's one after another, only without blocking the loop."
    },
    "takeaway": "`async for` waits politely for each next item; it isn't parallel.",
@@ -18,6 +18,12 @@
     "q": "Does async for run the iterations concurrently?",
     "a": "No. It awaits each item in turn. Other tasks can run during the waits, but the loop body is sequential. For concurrency, create tasks or use a TaskGroup."
    },
+   "more": [
+    {
+     "h": "It doesn't get the pages all at once",
+     "t": "They still come one after the other. The time's only used by other jobs. If you want all three at the same moment, take gather. You'll see `async for` with language models, when the answer arrives word by word."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -1008,7 +1014,7 @@
    "title": "async with for connections",
    "code": "import asyncio\nfrom contextlib import asynccontextmanager\n@asynccontextmanager\nasync def connect(name):\n    await asyncio.sleep(0); print('open', name)\n    try:\n        yield name.upper()\n    finally:\n        await asyncio.sleep(0); print('close', name)\nasync def main():\n    async with connect('db') as c: print('using', c)\nasyncio.run(main())",
    "explain": {
-    "beginner": "Opening and closing a connection both take time, so both must be awaited. `async with` does that and still closes when something goes wrong in the middle.",
+    "beginner": "Opening a connection takes time, and so does closing it. So both are awaited. In front of the yield: open. After it, in the finally: close.\n\nIn between, you use it. Even if something breaks there, it's closed.",
     "interview": "It calls `__aenter__` and `__aexit__` and awaits them. HTTP clients, database pools and locks in asyncio all use this. A plain `with` can't await, so it raises an error for such objects."
    },
    "takeaway": "`async with` awaits the set-up and the clean-up of a resource.",
@@ -1016,6 +1022,12 @@
     "q": "Why do async libraries need async with and not plain with?",
     "a": "Because opening or closing may need network I/O, which has to be awaited. __enter__ and __exit__ are plain functions and can't await."
    },
+   "more": [
+    {
+     "h": "The normal with isn't enough here",
+     "t": "It can't wait. So you'll see `async with` at every async library: httpx, asyncpg, aiohttp. If you forget the async, you get a TypeError saying that it doesn't support the context manager protocol."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -1486,7 +1498,7 @@
    "title": "Async comprehensions",
    "code": "import asyncio\nasync def prices():\n    for p in [120, 80, 300]:\n        await asyncio.sleep(0)\n        yield p\n\nasync def main():\n    cheap = [p async for p in prices() if p < 200]\n    total = sum([p async for p in prices()])\n    print(cheap, total)\n\nasyncio.run(main())",
    "explain": {
-    "beginner": "The short form works too: put `async for` inside the brackets. The list is ready once the last item has arrived.",
+    "beginner": "The short form also works with async. The first takes only the cheap ones, 120 and 80. The second adds them all up: 500.\n\nInside the brackets it waits for each one.",
     "interview": "`sum(p async for p in …)` doesn't work: that makes an async generator, and `sum` can't await. Build the list first. Leave an async generator early, and its cleanup runs later: wrap it in `contextlib.aclosing` when timing matters."
    },
    "takeaway": "`[x async for x in source]` collects items from an async source.",
@@ -1494,6 +1506,12 @@
     "q": "Why does sum(x async for x in agen()) fail?",
     "a": "The expression is an async generator and sum needs a normal iterable. Collect with an async list comprehension first, then sum it."
    },
+   "more": [
+    {
+     "h": "sum without the square brackets doesn't work",
+     "t": "`sum(p async for p in prices())` is an async generator, and sum can't wait: \"'async_generator' object is not iterable\". So first make a list, then add up. And this is only allowed inside an async def."
+    }
+   ],
    "frames": [
     {
      "line": 1,

@@ -10,40 +10,58 @@
       "title": "Instance first, then class",
       "code": "class Config:\n    debug = False\n\nc = Config()\nprint(c.debug)\nc.debug = True\nprint(c.debug, Config.debug)\ndel c.debug\nprint(c.debug)",
       "explain": {
-        "beginner": "Python checks the object first, then its class. Setting `c.debug` puts a value on the object that hides the class value. Delete it and the class value shows through again.",
+        "beginner": "c has no debug of its own. So Python looks on the class and finds False. Then you put one on c, and that one hides the other: True. The class still says False.\n\nDelete yours, and the class one is visible again. It was there the whole time.",
         "interview": "For ordinary attributes: instance `__dict__`, then class MRO. `object.__getattribute__` implements the full algorithm, including descriptors."
       },
       "takeaway": "Python looks for attributes on the object first, then on its class.",
       "interview": {
         "q": "What's the full attribute lookup order for obj.x?",
         "a": "Data descriptors in type(obj).__mro__, then obj.__dict__, then non-data descriptors and class attributes in the MRO, then __getattr__ if defined."
-      }
+      },
+      "more": [
+        {
+          "h": "The whole order",
+          "t": "First properties and the like on the class, then the object itself, then the class and its parents, and at the very end `__getattr__`, if there is one. If nobody answers: AttributeError."
+        }
+      ]
     },
     {
       "title": "__getattr__ is the fallback",
       "code": "class Flexible:\n    known = 'yes'\n    def __getattr__(self, name):\n        return f'no attribute {name!r}, using default'\n\nf = Flexible()\nprint(f.known)\nprint(f.missing)",
       "explain": {
-        "beginner": "`__getattr__` only runs when normal lookup fails. `known` is found normally; `missing` isn't, so the fallback answers instead of raising an error.",
+        "beginner": "`__getattr__` is the last resort. known is there, so it isn't asked. missing isn't there, and instead of an error, its answer comes.\n\nIt's like the lady at the information desk. You only go to her if you couldn't find it on your own.",
         "interview": "`__getattr__` is called only after the normal lookup raises AttributeError. `__getattribute__` runs on every access and is easy to make recursive; prefer `__getattr__`."
       },
       "takeaway": "`__getattr__` runs only for attributes that normal lookup can't find.",
       "interview": {
         "q": "What's the difference between __getattr__ and __getattribute__?",
         "a": "__getattribute__ is called for every attribute access; __getattr__ only when normal lookup fails. Overriding __getattribute__ is rarely needed and easy to break."
-      }
+      },
+      "more": [
+        {
+          "h": "Don't mix them up",
+          "t": "`__getattribute__` is called every time, for every name. You nearly never need that. And be careful with friendly answers: if every typing mistake gets an answer, you don't find a single one. So for unknown names, still raise an AttributeError."
+        }
+      ]
     },
     {
       "title": "Delegating with __getattr__",
       "code": "class Logged:\n    def __init__(self, target):\n        self._target = target\n    def __getattr__(self, name):\n        print('access', name)\n        return getattr(self._target, name)\n\nnums = Logged([3, 1, 2])\nnums.sort()\nprint(nums._target)",
       "explain": {
-        "beginner": "This wrapper passes any unknown attribute through to the list inside it. Calling `sort` goes through `__getattr__`, gets logged, then reaches the real list.",
+        "beginner": "Logged has a list inside. If you ask it for sort, it doesn't know it. So `__getattr__` writes a line and fetches it from the list.\n\nAnd the real list gets sorted: 1, 2, 3. Without having to write down all the methods of a list.",
         "interview": "Delegation via `__getattr__` builds proxies and adapters. Dunder methods aren't looked up this way (implicit special method lookup goes to the type), so `len(nums)` wouldn't be forwarded."
       },
       "takeaway": "`__getattr__` can forward unknown attributes to a wrapped object.",
       "interview": {
         "q": "Why doesn't len(proxy) use the proxy's __getattr__?",
         "a": "Implicit special method lookup goes straight to the type and skips instance __getattr__, so dunders must be defined on the proxy class explicitly."
-      }
+      },
+      "more": [
+        {
+          "h": "What doesn't come through",
+          "t": "`len(nums)` doesn't work here! For things with double underlines, Python looks straight on the class and skips `__getattr__`. Those you have to write yourself. That's a favourite question for advanced people."
+        }
+      ]
     }
   ]
 }

@@ -10,7 +10,7 @@
    "title": "A computed attribute",
    "code": "class Circle:\n    def __init__(self, r):\n        self.r = r\n    @property\n    def area(self):\n        return round(3.14159 * self.r ** 2, 2)\n\nc = Circle(2)\nprint(c.area)\nc.r = 3\nprint(c.area)",
    "explain": {
-    "beginner": "`area` looks like a plain attribute (no brackets), but it's calculated fresh every time you read it. Change the radius and the area follows.",
+    "beginner": "c.area looks like a normal field, without brackets. But in truth a function runs each time. That's what `@property` does.\n\nSo the area always fits. You make the radius 3, and the area's 28.27. If you'd stored it, it'd still say 12.57, and would be wrong.",
     "interview": "property is a data descriptor on the class. Reading `c.area` calls the getter. Use it for cheap derived values; expensive ones may want `functools.cached_property`."
    },
    "takeaway": "`@property` makes a method readable like an attribute, computed on access.",
@@ -18,6 +18,12 @@
     "q": "What's the difference between property and cached_property?",
     "a": "property recomputes on every access. cached_property computes once and stores the result in the instance __dict__, so later reads are plain attribute lookups."
    },
+   "more": [
+    {
+     "h": "Keep it light",
+     "t": "Whoever reads c.area thinks: that costs nothing. So don't ask a database in there. If it takes a long time, make it a method with brackets, or keep the result with `functools.cached_property`."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -657,7 +663,7 @@
    "title": "Validating with a setter",
    "code": "class Temp:\n    def __init__(self, c):\n        self.celsius = c\n    @property\n    def celsius(self): return self._c\n    @celsius.setter\n    def celsius(self, v):\n        if v < -273.15: raise ValueError('below absolute zero')\n        self._c = v\nt = Temp(20)\ntry: t.celsius = -300\nexcept ValueError as err: print(err, '| still', t.celsius)",
    "explain": {
-    "beginner": "A setter runs whenever someone assigns the attribute, even inside `__init__`. It checks the value first, so `-300` is rejected and the old value stays. The real number is stored in `_c`; callers only ever use `celsius`.",
+    "beginner": "Now with a guard at the door. Whenever somebody sets celsius, the second function runs first. -300 degrees doesn't exist, so: error, and it stays at 20.\n\nThe real value's in `_c`, with an underline at the front. From the outside, you always go through the door.",
     "interview": "The leading underscore marks `_c` as internal by convention. Properties let you start with a plain attribute and add validation later without changing any caller."
    },
    "takeaway": "A property setter can check values before storing them.",
@@ -665,6 +671,12 @@
     "q": "Why are getters and setters less common in Python than in Java?",
     "a": "You can start with a public attribute and later swap in a property without changing the calling code, so boilerplate getters aren't needed up front."
    },
+   "more": [
+    {
+     "h": "Why not _celsius = celsius in the setter?",
+     "t": "Mind the name: if you write `self.celsius = v` inside the setter, it calls itself, over and over: RecursionError. That's why there's a second name. And the nice thing: you can add this later, without anybody having to change their code."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -1574,7 +1586,7 @@
    "title": "Read-only properties",
    "code": "class User:\n    def __init__(self, name):\n        self._name = name\n    @property\n    def name(self):\n        return self._name\nu = User('ana')\nprint(u.name)\ntry:\n    u.name = 'bo'\nexcept AttributeError as err:\n    print(err)",
    "explain": {
-    "beginner": "Leave out the setter and the property becomes read-only. Reading `u.name` works; assigning to it raises an error.",
+    "beginner": "Without a setter there's only a way out, and none in. Reading works: ana. Writing gives an AttributeError.\n\nThat's good for things that should never change, like a number given to a customer once.",
     "interview": "A property without a setter raises AttributeError on assignment. Determined callers can still change `_name`: Python relies on convention, not enforcement."
    },
    "takeaway": "A property with no setter is read-only.",
@@ -1582,6 +1594,12 @@
     "q": "How do you make a read-only attribute?",
     "a": "Define a property with only a getter. Assigning to it raises AttributeError."
    },
+   "more": [
+    {
+     "h": "It isn't a safe",
+     "t": "`u._name = 'bo'` still works. The underline is an agreement among programmers: hands off. Python trusts you. If you want it strict, take a frozen dataclass."
+    }
+   ],
    "frames": [
     {
      "line": 1,

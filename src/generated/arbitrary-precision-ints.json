@@ -10,7 +10,7 @@
    "title": "Ints just keep growing",
    "code": "big = 2 ** 64\nprint(big)\nhuge = 2 ** 200\nprint(huge)\nprint(len(str(huge)))",
    "explain": {
-    "beginner": "In many languages a whole number has a fixed size and wraps around or crashes when it gets too big. Python's `int` simply grows. `2 ** 200` is a 61-digit number, and Python stores every digit exactly.",
+    "beginner": "In many languages a whole number has a fixed amount of room, like a mileage counter with six places. At 999999 it jumps back to zero. Python isn't like that: the number simply gets more places.\n\n`2 ** 200` means 2 times itself, 200 times over. That's a number with 61 digits, and every single one is right.",
     "interview": "CPython ints are arbitrary precision: stored as an array of 30-bit digits, so size grows with magnitude. There is no overflow, no `long` type (removed in Python 3), and no need for big-integer libraries."
    },
    "takeaway": "Python ints have no maximum. They grow as large as memory allows and stay exact.",
@@ -18,6 +18,12 @@
     "q": "Can a Python int overflow?",
     "a": "No. ints are arbitrary precision and grow as needed. Overflow only appears at boundaries with C, like numpy int64 arrays or some struct packing."
    },
+   "more": [
+    {
+     "h": "Does that cost anything?",
+     "t": "With everyday numbers you don't notice. With thousands of digits it gets slower. And there's a brake: turning a number with more than 4,300 digits into text gives a ValueError. That protects servers from people who'd like to keep them busy with giant numbers."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -171,7 +177,7 @@
    "title": "Exact math with huge numbers",
    "code": "a = 10 ** 20 + 1\nb = 10 ** 20\nprint(a - b)\nfact = 1\nfor n in range(1, 21):\n    fact *= n\nprint(fact)",
    "explain": {
-    "beginner": "Because ints are exact, subtracting two giant numbers gives exactly the right answer, here `1`. Multiplying 1 to 20 gives 20 factorial with every digit correct. No rounding happens with whole numbers.",
+    "beginner": "Take a 1 with twenty zeros and add 1. Subtract the large one again. Exactly 1 is left. A float would've lost that 1, because it only remembers about 16 digits.\n\nBelow that, 1 times 2 times 3 and so on up to 20. That's 2432902008176640000, without any rounding.",
     "interview": "Integer arithmetic is exact at any size, unlike float, which keeps 53 bits of precision. That's why Python is popular for combinatorics, cryptography and exact counting problems."
    },
    "takeaway": "Whole-number math in Python is exact at any size. Rounding only creeps in with floats.",
@@ -179,6 +185,13 @@
     "q": "Why is `10**20 + 1 - 10**20` exactly 1 in Python but not in float math?",
     "a": "ints are exact, arbitrary-precision integers. As floats, 1e20 + 1 rounds back to 1e20 because a float only holds about 15 to 17 significant digits."
    },
+   "more": [
+    {
+     "h": "With a float it looks like this",
+     "t": "The 1 disappears without a word. So account numbers, IDs and amounts in paise should stay whole numbers.",
+     "code": "print(1e20 + 1 - 1e20)        # 0.0\nprint(10**20 + 1 - 10**20)    # 1"
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -2238,7 +2251,7 @@
    "title": "Bigger numbers use more memory",
    "code": "import sys\nprint(sys.getsizeof(1))\nprint(sys.getsizeof(2 ** 30))\nprint(sys.getsizeof(2 ** 60))\nprint(sys.getsizeof(2 ** 200))",
    "explain": {
-    "beginner": "Bigger numbers take more room. A small int uses 28 bytes (most of that is bookkeeping every object carries). Each extra chunk of 30 bits adds 4 more bytes.",
+    "beginner": "A small 1 takes up 28 bytes. That's a lot! Most of it is the packaging that every object has: what kind it is, and how many names point at it.\n\nThe larger the number, the more room for the digits: 32, 36, 52. Python stores them in portions of 30 bits, and each portion costs 4 bytes more.",
     "interview": "An int object has a header (refcount, type pointer, size) plus 30-bit digits. `getsizeof` grows in 4-byte steps per digit. Arithmetic on big ints is O(n) for addition and roughly O(n^1.58) for multiplication (Karatsuba)."
    },
    "takeaway": "An int's size grows with its value: about 4 bytes per 30 bits, on top of a 28-byte base.",
@@ -2246,6 +2259,12 @@
     "q": "Why is `sys.getsizeof(1)` 28 bytes and not 4 or 8?",
     "a": "Every int is a full object: reference count, type pointer and a digit count, plus the digits. That header is why Python ints are much heavier than C ints."
    },
+   "more": [
+    {
+     "h": "That's why NumPy exists",
+     "t": "A list of a million numbers needs 8 MB just for the pointers, and the numbers on top of that. A NumPy array packs them tightly side by side, 8 bytes each, with no packaging. The price: there, a number has a fixed size again and can run over."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -2326,7 +2345,7 @@
    "title": "Integer division and modulo",
    "code": "print(7 // 2)\nprint(-7 // 2)\nprint(-7 % 2)\nprint(divmod(17, 5))",
    "explain": {
-    "beginner": "`//` divides and rounds down to a whole number. Rounding down for negatives means `-7 // 2` is `-4`, not `-3`. `%` gives the remainder that matches, and `divmod` returns both at once.",
+    "beginner": "Two slashes share out whole things. 7 sweets among 2 children: 3 each. And with minus? Python always rounds down, towards the smaller number. -3.5 becomes -4, and not -3.\n\n% gives the remainder, and it always fits: -4 times 2 is -8, plus 1 is -7. divmod gives you both at once: 17 by 5 is 3, remainder 2.",
     "interview": "Python floors (rounds toward negative infinity), so `a == (a // b) * b + a % b` always holds and `a % b` has the sign of b. C and Java truncate toward zero instead, which is a common porting bug."
    },
    "takeaway": "`//` rounds down, even for negatives. `%` follows, so the result of `x % n` with positive n is never negative.",
@@ -2334,6 +2353,13 @@
     "q": "What is `-7 // 2` in Python, and why?",
     "a": "-4. Python's floor division rounds toward negative infinity, so the identity (a // b) * b + a % b == a holds with a % b == 1."
    },
+   "more": [
+    {
+     "h": "What's the remainder good for?",
+     "t": "For everything that goes round in circles. After position 4 of 5, it starts again at 0. And because the remainder is never negative here, going backwards works too.",
+     "code": "(4 + 1) % 5       # 0, round again\n(0 - 1) % 5       # 4, back to the end\ndivmod(200, 60)   # (3, 20): 3 min 20 s"
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -2402,7 +2428,7 @@
    "title": "Converting strings and bases",
    "code": "n = int('1010', 2)\nprint(n)\nprint(bin(10))\nprint(hex(255))\nprint(int('ff', 16))\nprint(1_000_000 + 1)",
    "explain": {
-    "beginner": "`int()` can read text written in other bases: `'1010'` in base 2 is ten. `bin` and `hex` go the other way. Underscores in number literals, like `1_000_000`, are just for readability.",
+    "beginner": "Computers like to count with only two digits, 0 and 1. `int('1010', 2)` reads such a text: 8 + 2 is 10. `bin` goes the other way, and 0b at the front says: what follows is in twos.\n\nHex uses 16 digits, 0 to 9 and then a to f. ff is 255. You know that from colours on web pages. And the underlines in 1_000_000 are only there for your eyes.",
     "interview": "`int(s, base)` parses bases 2 to 36; `bin`, `oct`, `hex` format with prefixes. Since 3.11, converting very large strings to int is capped (4300 digits by default) to prevent denial-of-service; raise it with `sys.set_int_max_str_digits`."
    },
    "takeaway": "`int(text, base)` reads other bases; `bin()` and `hex()` write them. Use `_` in long literals to keep them readable.",
@@ -2410,6 +2436,13 @@
     "q": "Why might `int('9' * 5000)` raise ValueError in Python 3.11+?",
     "a": "Converting huge decimal strings is quadratic, so CPython limits it to 4300 digits by default to block denial-of-service input. `sys.set_int_max_str_digits()` changes the limit."
    },
+   "more": [
+    {
+     "h": "bin and hex give you text",
+     "t": "So you can't calculate with the result. And often you don't want the 0b at the front. f-strings can do that, and fill up with zeros too.",
+     "code": "f'{10:b}'       # '1010'\nf'{10:08b}'     # '00001010'\nf'{255:x}'      # 'ff'"
+    }
+   ],
    "frames": [
     {
      "line": 1,

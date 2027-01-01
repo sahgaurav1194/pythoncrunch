@@ -10,7 +10,7 @@
    "title": "await runs one after another",
    "code": "import asyncio\n\nasync def step(name):\n    print('start', name)\n    await asyncio.sleep(0)\n    print('end', name)\n\nasync def main():\n    await step('a')\n    await step('b')\n\nasyncio.run(main())",
    "explain": {
-    "beginner": "Awaiting a coroutine directly runs it to the end before moving on. So `a` finishes completely before `b` starts. No overlap.",
+    "beginner": "`await step('a')` means: do a, and I'll wait here until it's finished. Only then comes b. So start, end, start, end.\n\nThere's async everywhere, and still nothing overlaps! If each took a second, it'd be two seconds.",
     "interview": "Awaiting a bare coroutine is like a function call; concurrency only comes from tasks (create_task, gather, TaskGroup)."
    },
    "takeaway": "Awaiting coroutines one by one runs them in sequence, not concurrently.",
@@ -18,6 +18,12 @@
     "q": "Does `await a(); await b()` run a and b concurrently?",
     "a": "No. Each await waits for completion. Wrap them in tasks or use gather to overlap them."
    },
+   "more": [
+    {
+     "h": "The most common disappointment",
+     "t": "\"I've written async everywhere, and it isn't faster.\" Then it's nearly always like this: one await after the other. The time's only saved if several are on the way at the same moment. How that's done comes next."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -452,7 +458,7 @@
    "title": "create_task runs them together",
    "code": "import asyncio\nasync def step(name):\n    print('start', name)\n    await asyncio.sleep(0)\n    print('end', name)\nasync def main():\n    ta = asyncio.create_task(step('a'))\n    tb = asyncio.create_task(step('b'))\n    await ta\n    await tb\n\nasyncio.run(main())",
    "explain": {
-    "beginner": "`create_task` schedules the coroutine to run on the loop straight away. Both tasks start, then both finish: now they overlap.",
+    "beginner": "create_task says: start this already, I'll come back for it later. So both have been sent off before we wait for the first. Start a, start b, and then both ends.\n\nIf each waited a second for the network, it'd be one second altogether, and not two.",
     "interview": "Tasks start running at the next loop iteration. Keep a reference to tasks: the loop holds only weak references, so unreferenced tasks can be garbage-collected mid-flight."
    },
    "takeaway": "`create_task` starts a coroutine running concurrently; await the task to get its result.",
@@ -460,6 +466,12 @@
     "q": "Why should you keep a reference to tasks created with create_task?",
     "a": "The event loop keeps only weak references to tasks, so a task with no other references may be garbage-collected before it finishes."
    },
+   "more": [
+    {
+     "h": "Hold on to the task",
+     "t": "If you write create_task without giving the result a name, Python may clear the job away in the middle of its work. So always keep it, in a name or in a set. Or take a TaskGroup, it does that for you."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -948,7 +960,7 @@
    "title": "TaskGroup (3.11+)",
    "code": "import asyncio\n\nasync def fetch(n):\n    await asyncio.sleep(0)\n    return n * 10\n\nasync def main():\n    async with asyncio.TaskGroup() as tg:\n        tasks = [tg.create_task(fetch(n)) for n in range(3)]\n    print([t.result() for t in tasks])\n\nasyncio.run(main())",
    "explain": {
-    "beginner": "A TaskGroup starts tasks and waits for all of them when the `async with` block ends. If one fails, the others are cancelled for you.",
+    "beginner": "A group of jobs. Everything you start inside the block belongs to it. At the end of the block, it waits for all of them: 0, 10, 20.\n\nAnd if one breaks, the others are called off, and you get the error. Nobody's left running around unnoticed.",
     "interview": "TaskGroup provides structured concurrency: no task outlives the block, and failures are raised as an ExceptionGroup. Preferred over bare gather in new code."
    },
    "takeaway": "`async with asyncio.TaskGroup()` runs tasks together and waits for all of them.",
@@ -956,6 +968,12 @@
     "q": "What advantage does TaskGroup have over gather?",
     "a": "Structured concurrency: if any task fails, the rest are cancelled and all errors are reported together as an ExceptionGroup; no tasks are left running."
    },
+   "more": [
+    {
+     "h": "TaskGroup or gather?",
+     "t": "For new code, TaskGroup: all or nothing, and tidy. gather is good if you'd like to have the good answers even though some failed. From the group, errors come as an ExceptionGroup, so catch them with `except*`."
+    }
+   ],
    "frames": [
     {
      "line": 1,

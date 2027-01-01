@@ -10,40 +10,59 @@
       "title": "Predict: the lost update",
       "code": "import threading\nbalance = 0\nboth_read = threading.Barrier(2)\ndef deposit():\n    global balance\n    current = balance\n    both_read.wait()\n    balance = current + 100\nts = [threading.Thread(target=deposit) for _ in range(2)]\nfor t in ts: t.start()\nfor t in ts: t.join()\nprint(balance)",
       "explain": {
-        "beginner": "Predict first: two deposits of 100 should make 200. It prints 100. Both threads read 0 before either writes (the barrier forces that timing), so the second write overwrites the first.",
+        "beginner": "Two people each pay in 100. 200 should come out, and it's 100. What's happened? Both look at the balance: 0. Then both calculate: 0 plus 100. And both write 100.\n\nThe second one has overwritten the first. (The Barrier makes sure here that both really do read at the same time. In real life, it happens once in ten thousand, and that's the nasty part.)",
         "interview": "Read-modify-write without synchronization is a race. The barrier makes the interleaving deterministic for the demo; in real code it happens rarely and randomly, which makes it hard to debug."
       },
       "takeaway": "When threads read and then write shared data, updates can be lost.",
       "interview": {
         "q": "What is a race condition?",
         "a": "A bug where the result depends on the timing of threads, such as two threads reading the same value and both writing back, losing one update."
-      }
+      },
+      "more": [
+        {
+          "h": "Why your test doesn't find it",
+          "t": "Because it nearly always goes well. Look for the pattern instead: read, calculate, write back, and more than one can do it. `x += 1` is that pattern too! It's called a race condition."
+        }
+      ]
     },
     {
       "title": "Fix: a Lock around the update",
       "code": "import threading\nbalance = 0\nlock = threading.Lock()\ndef deposit():\n    global balance\n    with lock:\n        current = balance\n        balance = current + 100\nts = [threading.Thread(target=deposit) for _ in range(2)]\nfor t in ts: t.start()\nfor t in ts: t.join()\nprint(balance)",
       "explain": {
-        "beginner": "A lock lets only one thread inside the `with lock:` block at a time. The second thread waits until the first has finished reading and writing, so both deposits count.",
+        "beginner": "A lock, like on a changing room. Only one may go in. Whoever comes second waits outside until the first one's finished with reading AND writing.\n\nSo the second one sees 100, and makes 200 of it. With `with lock:` it's opened again by itself, even if something breaks.",
         "interview": "Lock makes the read-modify-write a critical section. Keep critical sections short. RLock allows re-entry by the same thread; Condition and Semaphore build on locks."
       },
       "takeaway": "Wrap read-then-write updates in `with lock:` so only one thread does them at a time.",
       "interview": {
         "q": "What's the difference between Lock and RLock?",
         "a": "A Lock can't be acquired twice, even by the thread holding it (it deadlocks). An RLock can be re-acquired by its owner and must be released the same number of times."
-      }
+      },
+      "more": [
+        {
+          "h": "How large should the changing room be?",
+          "t": "As small as possible, but reading and writing have to be in it together. If you lock only the writing, nothing's gained. And never wait for the network inside, or everybody waits with you. Often there's a better way: put the jobs in a queue.Queue, and only one person writes."
+        }
+      ]
     },
     {
       "title": "Deadlock: two locks, opposite order",
       "code": "import threading\na, b = threading.Lock(), threading.Lock()\n\ndef safe_transfer():\n    first, second = sorted([a, b], key=id)\n    with first:\n        with second:\n            return 'transferred'\n\nprint(safe_transfer())",
       "explain": {
-        "beginner": "If one thread grabs lock A then waits for B, while another grabs B then waits for A, both wait forever: a deadlock. The fix is to always take locks in the same agreed order.",
+        "beginner": "Two locks. One takes A and waits for B. The other has B, and waits for A. Both wait for ever. No error, no crash, only silence.\n\nThe way out: everybody always takes them in the same order. Here we sort them. Then nobody can have the second one without the first.",
         "interview": "Deadlock needs circular wait. Consistent global lock ordering, timeouts (`acquire(timeout=...)`) or a single coarser lock prevent it. Prefer queue.Queue to share work instead of shared state."
       },
       "takeaway": "Always acquire multiple locks in the same order to avoid deadlocks.",
       "interview": {
         "q": "How do you prevent deadlocks?",
         "a": "Acquire locks in a consistent global order, hold them briefly, use timeouts, or avoid shared state with message passing (queue.Queue)."
-      }
+      },
+      "more": [
+        {
+          "h": "If it's happened",
+          "t": "A program that's hanging can be asked where it is. With py-spy you can look in from outside, without changing anything. And a lock with a limit at least doesn't wait for ever.",
+          "code": "py-spy dump --pid 4321\nlock.acquire(timeout=5)     # False if it didn't work"
+        }
+      ]
     }
   ]
 }
