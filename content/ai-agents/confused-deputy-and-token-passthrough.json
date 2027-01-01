@@ -4,89 +4,220 @@
  "order": 5,
  "title": "Confused deputy and token passthrough",
  "summary": "Two classic MCP security bugs: a proxy server tricked into using its own authority for an attacker, and servers forwarding tokens that were not issued for them.",
- "minutes": 6,
+ "minutes": 5,
  "steps": [
   {
    "title": "The confused deputy",
    "scene": {
     "els": [
      {
-      "id": "at",
+      "id": "u",
       "type": "box",
-      "label": "Attacker",
-      "x": 160,
-      "y": 200,
-      "tone": "red",
-      "shape": "user"
+      "x": 110,
+      "y": 40,
+      "label": "You",
+      "tone": "yellow",
+      "w": 110
      },
      {
       "id": "p",
       "type": "box",
-      "label": "MCP proxy",
-      "x": 360,
-      "y": 200,
-      "tone": "yellow",
-      "sub": "static client id",
+      "x": 380,
+      "y": 40,
+      "label": "MCP server",
+      "sub": "in between",
+      "tone": "blue",
       "w": 150
      },
      {
-      "id": "api",
+      "id": "f",
       "type": "box",
-      "label": "Third-party API",
-      "x": 560,
-      "y": 200,
-      "tone": "peach",
-      "w": 180
+      "x": 650,
+      "y": 40,
+      "label": "File service",
+      "tone": "sage",
+      "w": 150
      },
      {
       "type": "edge",
-      "from": "at",
+      "from": "u",
       "to": "p",
-      "label": "crafted link",
-      "hidden": true
+      "id": "u>p",
+      "label": ""
      },
      {
       "type": "edge",
       "from": "p",
-      "to": "api",
-      "label": "uses saved consent",
+      "to": "f",
+      "id": "p>f",
+      "label": ""
+     },
+     {
+      "id": "x",
+      "type": "box",
+      "x": 110,
+      "y": 130,
+      "label": "Attacker",
+      "tone": "red",
+      "w": 120,
       "hidden": true
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 180,
+      "w": 760,
+      "kind": "page",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 128
      }
     ]
    },
    "frames": [
     {
-     "say": "An MCP proxy uses one static client id with a third-party API.",
+     "say": "An MCP server stands between you and a file service. You have allowed it once.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "you: \"yes, this server may use my files\""
+       ]
+      }
+     },
      "hot": [
-      "p"
+      "u",
+      "u>p",
+      "p>f",
+      "d"
      ]
     },
     {
-     "say": "An attacker sends the user a crafted authorization link.",
+     "say": "The file service remembers that. It will not ask you about this server again.",
      "set": {
-      "at>p": {
-       "hidden": false
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "you: \"yes, this server may use my files\"",
+        "file service remembers: yes"
+       ]
       }
      },
-     "hot": []
+     "hot": [
+      "f",
+      "d"
+     ]
     },
     {
-     "say": "The API sees the earlier consent cookie and skips the consent screen: the code goes to the attacker.",
+     "say": "Now an attacker sends you a link. It looks like a normal sign-in to this server.",
      "set": {
-      "p>api": {
+      "x": {
        "hidden": false
       },
-      "api": {
-       "tone": "red"
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "you: \"yes, this server may use my files\"",
+        "file service remembers: yes",
+        "link from the attacker, answer goes to: evil.example"
+       ]
       }
      },
-     "hot": []
+     "hot": [
+      "x",
+      "x",
+      "d"
+     ]
+    },
+    {
+     "say": "You click on it. The file service recognises the server and does not ask again.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ]
+      }
+     },
+     "hot": [
+      "u",
+      "f"
+     ]
+    },
+    {
+     "say": "So the code for your files goes to the attacker.",
+     "set": {
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "you: \"yes, this server may use my files\"",
+        "file service remembers: yes",
+        "link from the attacker, answer goes to: evil.example",
+        "✗ code → evil.example"
+       ]
+      }
+     },
+     "hot": [
+      "x",
+      "d"
+     ]
+    },
+    {
+     "say": "The server was not evil. It was tricked into using your \"yes\" for somebody else.",
+     "hot": [
+      "p"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "The solution: it asks you again itself for every new app, and sends answers only to addresses it knows.",
+     "set": {
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "you: \"yes, this server may use my files\"",
+        "file service remembers: yes",
+        "link from the attacker, answer goes to: evil.example",
+        "✓ \"evil.example wants your files. Allow?\"   → no"
+       ]
+      }
+     },
+     "hot": [
+      "p",
+      "d"
+     ]
     }
    ],
    "explain": {
-    "beginner": "A trusted middleman (the deputy) is tricked into using its own permissions for someone else.",
+    "beginner": "You tell the porter: \"The parcel service may come up.\" Later a stranger says: \"I am with the parcel service,\" and the porter lets them in, because you said so.\n\nThe porter is honest. They were just confused about whom the permission was for. This is what the name means: confused deputy.",
     "interview": "The MCP security best practices require proxy servers to get per-client user consent before forwarding to third-party authorization, validate redirect URIs exactly, and protect against CSRF with state."
    },
+   "more": [
+    {
+     "h": "Who has to take care of this?",
+     "t": "Whoever builds an MCP server that signs in to another service on behalf of its users. If you only use servers, take one thing with you: look at who wants something before you click yes."
+    },
+    {
+     "h": "Exactly, not roughly",
+     "t": "The address for the answer has to match letter by letter. \"Begins with notes.example\" is not enough: notes.example.evil.com begins like that as well."
+    }
+   ],
    "takeaway": "Proxies must get per-client consent, not reuse old consent.",
    "interview": {
     "q": "What is the confused deputy problem in MCP?",
@@ -100,69 +231,213 @@
      {
       "id": "c",
       "type": "box",
-      "x": 140,
-      "y": 200,
-      "label": "Client",
-      "tone": "yellow",
+      "x": 110,
+      "y": 45,
+      "label": "App",
+      "tone": "blue",
       "w": 110
      },
      {
       "id": "m",
       "type": "box",
-      "x": 360,
-      "y": 200,
+      "x": 380,
+      "y": 45,
       "label": "MCP server",
-      "tone": "peach",
-      "w": 140
+      "tone": "sage",
+      "w": 150
      },
      {
-      "id": "d",
+      "id": "b",
       "type": "box",
-      "x": 600,
-      "y": 200,
-      "label": "Downstream API",
-      "tone": "lav",
-      "w": 170
+      "x": 650,
+      "y": 45,
+      "label": "Bank",
+      "tone": "peach",
+      "w": 130
      },
      {
       "type": "edge",
       "from": "c",
       "to": "m",
-      "label": "token for API",
-      "tone": "red"
+      "id": "c>m",
+      "label": ""
      },
      {
       "type": "edge",
       "from": "m",
-      "to": "d",
-      "label": "forwards it",
-      "tone": "red"
+      "to": "b",
+      "id": "m>b",
+      "label": ""
+     },
+     {
+      "id": "t",
+      "type": "doc",
+      "x": 0,
+      "y": 100,
+      "w": 375,
+      "kind": "page",
+      "label": "The pass",
+      "lines": [
+       "made for: bank"
+      ],
+      "h": 92
+     },
+     {
+      "id": "r",
+      "type": "doc",
+      "x": 385,
+      "y": 100,
+      "w": 375,
+      "kind": "page",
+      "label": "Log of the bank",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "s",
+      "type": "text",
+      "x": 380,
+      "y": 225,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "A client sends a token meant for some other API.",
+     "say": "The app has a pass for the bank. It sends it to the MCP server, which is supposed to ask the bank something.",
+     "set": {
+      "t": {
+       "on": [
+        1
+       ]
+      }
+     },
      "hot": [
+      "c",
       "c>m"
      ]
     },
     {
-     "say": "The MCP server forwards it unchanged.",
-     "hot": [
-      "m>d"
-     ],
+     "say": "The server simply passes it on. That works, and it looks practical.",
      "set": {
-      "m": {
-       "tone": "red"
+      "t": {
+       "on": [
+        1
+       ]
+      },
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "10:02 somebody asks for the balance"
+       ]
+      }
+     },
+     "hot": [
+      "m",
+      "m>b",
+      "r"
+     ]
+    },
+    {
+     "say": "But whoever steals any pass for the bank can now use this server as well. It does not check whether the pass is for it.",
+     "set": {
+      "s": {
+       "text": "✗ \"made for: bank\", but this is not the bank"
+      },
+      "t": {
+       "on": []
+      },
+      "r": {
+       "on": []
+      }
+     },
+     "hot": [
+      "m"
+     ]
+    },
+    {
+     "say": "And in the log of the bank it looks as if the app had come itself. Nobody can trace it.",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ]
+      },
+      "s": {
+       "text": "✗ who was it really?"
       }
      }
+    },
+    {
+     "say": "So it is done properly: the server accepts only passes that are made for it.",
+     "set": {
+      "t": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "made for: MCP server"
+       ]
+      },
+      "s": {
+       "text": "✓"
+      },
+      "r": {
+       "on": []
+      }
+     },
+     "hot": [
+      "c>m",
+      "m",
+      "t"
+     ]
+    },
+    {
+     "say": "And for the bank it gets its own. Two lines, two passes.",
+     "set": {
+      "t": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "made for: MCP server",
+        "second pass, made for: bank"
+       ]
+      },
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "10:02 MCP server, for Asha: balance"
+       ]
+      }
+     },
+     "hot": [
+      "m>b",
+      "t",
+      "r"
+     ]
     }
    ],
    "explain": {
-    "beginner": "An MCP server must only accept tokens made for it. Passing other tokens through breaks audit trails and lets clients skip the server's checks.",
+    "beginner": "You give your identity card to a friend so that they can pick something up for you. The person at the counter sees your card and another face. Either they turn your friend away, or nobody knows afterwards who was there.\n\nIt is better if your friend goes with their own card and a letter from you.",
     "interview": "The spec forbids token passthrough: servers must validate the audience and, for downstream calls, obtain their own token (e.g. token exchange or their own OAuth client), never forward the inbound one."
    },
+   "more": [
+    {
+     "h": "How does the server get its own?",
+     "t": "For example through a token exchange: it shows the sign-in server your pass and gets one that says \"server, on behalf of Asha\"."
+    },
+    {
+     "h": "This is not a recommendation",
+     "t": "The MCP specification expressly forbids passing tokens on. In interviews this is a popular question."
+    }
+   ],
    "takeaway": "Accept only tokens issued for you; never forward them.",
    "interview": {
     "q": "Why is token passthrough an anti-pattern?",
@@ -174,43 +449,207 @@
    "scene": {
     "els": [
      {
-      "id": "s",
-      "type": "chip",
-      "x": 360,
-      "y": 140,
-      "label": "Session id",
-      "value": "secure random, bound to user",
-      "w": 380
+      "id": "a",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Asha's request",
+      "lines": [
+       ""
+      ],
+      "h": 92
      },
      {
-      "id": "n",
-      "type": "chip",
-      "x": 360,
-      "y": 250,
-      "label": "Never",
-      "value": "use a session id as auth",
-      "w": 320
+      "id": "b",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Request of the thief",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "s",
+      "type": "doc",
+      "x": 0,
+      "y": 110,
+      "w": 760,
+      "kind": "page",
+      "label": "The server",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "Session ids must be unguessable and tied to the user.",
+     "say": "Asha is working with a server. Her conversation has a number, so that the server finds its way around.",
+     "set": {
+      "a": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "session: 7f3a"
+       ]
+      },
+      "s": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "7f3a = conversation with Asha"
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "s"
+     ]
+    },
+    {
+     "say": "A thief gets hold of this number, from a log for example.",
+     "set": {
+      "b": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "session: 7f3a"
+       ]
+      },
+      "s": {
+       "on": []
+      },
+      "a": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "If the server looks only at the number, it thinks: Ah, Asha.",
+     "set": {
+      "s": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "7f3a = conversation with Asha",
+        "✗ \"Hello Asha!\""
+       ]
+      },
+      "b": {
+       "on": []
+      }
+     },
      "hot": [
       "s"
      ]
     },
     {
-     "say": "Authorization comes from the token on every request, not the session.",
+     "say": "But a number only says which conversation it is about. It does not say who is speaking.",
+     "set": {
+      "a": {
+       "on": [
+        1
+       ]
+      },
+      "b": {
+       "on": [
+        1
+       ]
+      },
+      "s": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "So each request also needs the pass. The thief does not have it.",
+     "set": {
+      "a": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "session: 7f3a",
+        "pass: Asha ✓"
+       ]
+      },
+      "b": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "session: 7f3a",
+        "pass: ✗"
+       ]
+      },
+      "s": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "7f3a = conversation with Asha",
+        "✓ 401 for the thief"
+       ]
+      }
+     },
      "hot": [
-      "n"
+      "a",
+      "b",
+      "s"
+     ]
+    },
+    {
+     "say": "And the server remembers: this conversation belongs to Asha. Even with another valid pass, nobody else gets in.",
+     "set": {
+      "s": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "7f3a = conversation with Asha, only with Asha's pass",
+        "✓ 401 for the thief"
+       ]
+      },
+      "b": {
+       "on": []
+      },
+      "a": {
+       "on": []
+      }
+     },
+     "hot": [
+      "s"
      ]
     }
    ],
    "explain": {
-    "beginner": "A session id only says \"which conversation\". It must never be treated as proof of who you are.",
+    "beginner": "A table number in a restaurant says where the food should go. If somebody calls out \"table 12\", it does not prove that they are sitting there. And certainly not that they are the one who pays.",
     "interview": "Bind session ids to user identity (e.g. userId:sessionId), use secure random ids, and verify the token on all inbound requests."
    },
+   "more": [
+    {
+     "h": "What should such a number look like?",
+     "t": "Long and random, so that nobody can guess it. 1, 2, 3 would be an invitation."
+    },
+    {
+     "h": "Remember",
+     "t": "The session says \"which conversation\". The token says \"who, and with what rights\". Do not mix them up."
+    }
+   ],
    "takeaway": "Session ids identify, tokens authorise.",
    "interview": {
     "q": "How do you prevent MCP session hijacking?",
