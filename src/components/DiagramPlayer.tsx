@@ -212,11 +212,11 @@ export function Scene({ step, f }: { step: Pick<DiagramStep, 'scene' | 'frames'>
   // On phones the scene is wider than the screen: scroll it so the highlighted part is in view.
   useEffect(() => {
     const el = svg.current, wrap = el?.parentElement;
-    if (!el || !wrap || wrap.scrollWidth <= wrap.clientWidth + 4 || !hot.size) return;
+    if (!el || !wrap || wrap.scrollWidth <= wrap.clientWidth + 4 || (!hot.size && f)) return;
     const [vx, , vw] = vb.split(' ').map(Number);
     const k = el.clientWidth / vw, view = wrap.clientWidth;
     const marked = Object.entries(step.frames[f].set ?? {}).filter(([, d]) => d.on?.length).map(([id]) => id);
-    const spans = [...new Set([...hot, ...marked])].flatMap((id) => {
+    const spans = [...new Set(hot.size ? [...hot, ...marked] : m.keys())].flatMap((id) => {
       const e = m.get(id);
       if (!e || e.hidden) return [];
       const xs = e.type === 'edge' ? [m.get(e.from!)?.x ?? 0, m.get(e.to!)?.x ?? 0] : e.type === 'arrow' ? [e.x!, e.x2!]
@@ -230,6 +230,7 @@ export function Scene({ step, f }: { step: Pick<DiagramStep, 'scene' | 'frames'>
       if (last && Math.max(last[1], r) - last[0] <= view) last[1] = Math.max(last[1], r);
       else stops.push([l, r]);
     }
+    if (!hot.size) stops.splice(1); // nothing highlighted at the start: just show where the picture begins
     const max = wrap.scrollWidth - view;
     const lefts = stops.map(([l, r]) => Math.min(max, Math.max(0, r - l > view ? l - 8 : (l + r - view) / 2))).filter((x, i, all) => !i || Math.abs(x - all[i - 1]) > 24);
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const;
