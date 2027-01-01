@@ -1,0 +1,41 @@
+---
+// The owner's totals: chapters started and finished, first-timers, sign-ups, checkouts and payments (worker/counts.ts).
+// The page itself holds no numbers; the API answers only the owner's account. Not linked anywhere, noindex.
+import '../styles/home.css';
+import Base from '../layouts/Base.astro';
+import { COURSES } from '../courses';
+---
+<Base title="Numbers · PapaCode" description="Totals for the owner of PapaCode." noindex ask={false}>
+  <div class="pg" data-names={JSON.stringify(Object.fromEntries(COURSES.map((c) => [c.key, c.name])))} id="nums">
+    <div class="pg-top"><div><h1>Numbers</h1><p class="sub" id="n-msg">Loading…</p></div>
+      <div class="chips" role="group" aria-label="Period">{[7, 30, 90, 365].map((d) => <button type="button" data-d={d} aria-pressed={d === 30 ? 'true' : 'false'}>{d === 365 ? '1 year' : `${d} days`}</button>)}</div></div>
+    <div id="n-out"></div>
+  </div>
+</Base>
+<style is:global>
+  .n-table { width: 100%; border-collapse: collapse; margin-top: 14px; } .n-table th, .n-table td { padding: 10px 8px; border-bottom: 1px solid var(--soft); text-align: left; } .n-table :is(th, td):not(:first-child) { text-align: right; }
+</style>
+<script>
+  const root = document.getElementById('nums')!, msg = document.getElementById('n-msg')!, out = document.getElementById('n-out')!;
+  const names: Record<string, string> = JSON.parse(root.dataset.names!);
+  const fmt = (n: number) => n.toLocaleString('en-IN');
+  const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : '–');
+  async function load(days: number) {
+    msg.textContent = 'Loading…'; out.innerHTML = '';
+    const r = await fetch(`/api/count?days=${days}`).catch(() => null);
+    if (!r?.ok) { msg.textContent = r?.status === 401 ? 'Only the owner can see this page. Sign in with the address that receives the support emails.' : 'The numbers could not be loaded. Please try again.'; return; }
+    const { from, totals: t, courses } = await r.json();
+    msg.textContent = `Since ${from}, by Indian time. Chapter counts began when this page went live.`;
+    const rows: [string, number, string][] = [
+      ['People who started their first chapter', t.firstStart, ''], ['People who finished their first chapter', t.firstFinish, `${pct(t.firstFinish, t.firstStart)} of first starts`],
+      ['Chapters started', t.start, ''], ['Chapters finished', t.finish, `${pct(t.finish, t.start)} of starts`],
+      ['Accounts created', t.signup, ''], ['Payment pages opened', t.checkout, ''], ['Certificate orders paid', t.paid, `₹${fmt(t.rupees)}`]];
+    const keys = [...new Set([...Object.keys(courses.start), ...Object.keys(courses.finish)])].sort((a, b) => (courses.start[b] || 0) - (courses.start[a] || 0));
+    out.innerHTML = `<table class="n-table"><tbody>${rows.map(([a, n, x]) => `<tr><td>${a}</td><td><b>${fmt(n)}</b></td><td>${x}</td></tr>`).join('')}</tbody></table>`
+      + (keys.length ? `<h2 style="margin-top:34px">By course</h2><table class="n-table"><thead><tr><th>Course</th><th>Started</th><th>Finished</th></tr></thead><tbody>${keys.map((k) => `<tr><td>${names[k] ?? k}</td><td>${fmt(courses.start[k] || 0)}</td><td>${fmt(courses.finish[k] || 0)}</td></tr>`).join('')}</tbody></table>` : '')
+      + '<p class="note">"People" means browsers: someone who uses a phone and a laptop counts twice. Browsers that ask not to be tracked are left out.</p>';
+  }
+  const chips = [...root.querySelectorAll<HTMLButtonElement>('[data-d]')];
+  chips.forEach((b) => b.addEventListener('click', () => { chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b))); load(+b.dataset.d!); }));
+  load(30);
+</script>

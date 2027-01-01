@@ -1,75 +1,134 @@
 ---
-// One 30-day plan. "Start" stores today's date in localStorage 'pc-paths' ({ slug: 'YYYY-MM-DD' }) so the page can
-// point at "today"; finished lessons come from 'pc-progress' (src/lib/progress.ts).
+// One 30-day career path: 4 or 5 stages, each with a goal, a project and its days (folded, the current one open).
+// "Start" stores today's date in localStorage 'pc-paths' ({ slug: 'YYYY-MM-DD' }) so the page can point at "today";
+// finished projects are ticked by the learner ('pc-path-projects': { '<slug>/<stage>': 1 }); finished chapters come from
+// 'pc-progress' (src/lib/progress.ts).
+import '../../styles/home.css';
 import Base from '../../layouts/Base.astro';
-import { course } from '../../courses';
-import { PATHS, plan, type PathDef } from '../../lib/paths';
+import { PATHS, pathCourses, pathStages, DAYS, type PathDef } from '../../lib/paths';
+import { PROJECTS, projectHref } from '../../lib/projects';
+import { ic, type Hue } from '../../lib/icons';
 import { SITE_NAME, abs } from '../../site';
 
 export function getStaticPaths() { return PATHS.map((p) => ({ params: { path: p.slug }, props: { p } })); }
 const { p } = Astro.props as { p: PathDef };
-const days = plan(p);
-const n = days.reduce((a, d) => a + d.lessons.length, 0);
-const avg = Math.round(days.reduce((a, d) => a + d.minutes, 0) / days.length);
-const title = `${p.title}: a free 30-day learning path | ${SITE_NAME}`;
-const description = `${p.blurb} ${n} short animated chapters over 30 days, about ${avg} minutes a day.`;
+const stages = pathStages(p), courses = pathCourses(p);
+const n = stages.reduce((a, s) => a + s.lessons.length, 0), mins = stages.reduce((a, s) => a + s.minutes, 0);
+const avg = Math.round(mins / DAYS);
+const HUES: Hue[] = ['teal', 'blue', 'purple', 'pink', 'gold'];
+const guide = (slug?: string) => PROJECTS.find((x) => x.slug === slug);
+const title = `${p.title}: a free 30-day career path | ${SITE_NAME}`;
+const description = `${p.blurb} ${stages.length} stages, each with a goal and a project: ${n} short animated chapters, about ${avg} minutes a day.`;
 const jsonLd = { '@context': 'https://schema.org', '@type': 'ItemList', name: `${p.title} 30-day path`, url: abs(`/paths/${p.slug}/`),
-  itemListElement: p.items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: course(it.key).name, url: abs(`/${it.key}/`) })) };
+  itemListElement: courses.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: abs(`/${c.key}/`) })) };
 ---
 <Base title={title} description={description} jsonLd={jsonLd}>
-  <section class="iq path" data-slug={p.slug}>
-    <nav class="iq-crumbs"><a href="/paths/">← All paths</a></nav>
-    <header class="iq-head" style="--card:var(--yellow-soft)">
-      <h1>{p.title} in 30 days</h1>
-      <p>{p.blurb} {n} chapters, about {avg} minutes a day: {p.items.map((it) => course(it.key).name).join(', ')}.</p>
-      <div class="pbar big" id="path-bar"><i></i></div>
-      <div class="iq-bar">
-        <span class="pill" id="path-status" role="status">0 of {n} chapters done</span>
-        <button type="button" class="iq-btn" id="path-start">Start today</button>
-        <a class="pill" id="path-today" href="#day-1">Jump to today →</a>
-      </div>
-    </header>
-    <ol class="path-days">
-      {days.map((d) => (
-        <li class="path-day" id={`day-${d.day}`} data-keys={d.lessons.map((l) => l.key).join(' ')}>
-          <div class="path-day-head"><b>Day {d.day}</b><span class="pill">{d.minutes} min</span><span class="path-tick" aria-hidden="true"></span></div>
-          <ul class="lesson-list">
-            {d.lessons.map((l) => <li><a href={l.href}><span class="n">{l.course}</span><span><strong>{l.title}</strong><em>{l.minutes} min</em></span></a></li>)}
-          </ul>
+  <div class="pg path" data-slug={p.slug}>
+    <nav class="iq-crumbs"><a href="/paths/">← All career paths</a></nav>
+    <h1>{p.title} in 30 days</h1>
+    <p class="sub">{p.blurb}</p>
+    <p class="sub">{stages.length} stages, {n} chapters, about {avg} minutes a day plus project time. {p.stages[0].items[0].key === 'python' ? 'Starts from zero: no coding needed before day 1.' : `Uses ${courses.map((c) => c.name).join(', ')}.`}</p>
+    <div class="path-top tcard">
+      <span class="pbar" id="path-bar"><i></i></span>
+      <span id="path-status" role="status">0 of {n} chapters, 0 of {stages.length} projects done</span>
+      <button type="button" class="btn" id="path-start">Start today</button>
+      <a class="btn ol" id="path-today" href="#stage-1" hidden>Go to today</a>
+    </div>
+    <ol class="stages">
+      {stages.map((s, i) => {
+        const g = guide(s.project.guide);
+        return (
+        <li class={`stage-c tcard t-${HUES[i]}`} id={`stage-${s.n}`} data-n={s.n} data-from={s.from} data-to={s.to} data-keys={s.lessons.map((l) => l.key).join(' ')}>
+          <div class="st-head">
+            <span class="tag">Stage {s.n}</span><span class="st-now" hidden>You are here</span>
+            <span class="st-when">Days {s.from} to {s.to} · {s.minutes >= 90 ? `${Math.round(s.minutes / 60)} hours` : `${s.minutes} min`}</span>
+          </div>
+          <h2>{s.title}</h2>
+          <span class="pbar"><i></i></span>
+          <span class="st-count">0 of {s.lessons.length} chapters done</span>
+          <div class="st-two">
+            <div><h3>By the end you can</h3><ul>{s.can.map((c) => <li><Fragment set:html={ic('check', 18)} />{c}</li>)}</ul></div>
+            <div class="st-proj">
+              <h3>Project: {s.project.title}</h3>
+              <p>{s.project.text}{g && <> <a class="u" href={projectHref(g)}>Step-by-step guide</a> ({g.time})</>}</p>
+              <label><input type="checkbox" data-proj={`${p.slug}/${s.n}`} /> I finished this project</label>
+            </div>
+          </div>
+          <details class="st-days">
+            <summary>Chapters, day by day</summary>
+            <ol class="path-days">
+              {s.days.map((d) => (
+                <li class="path-day" id={`day-${d.day}`} data-day={d.day} data-keys={d.lessons.map((l) => l.key).join(' ')}>
+                  <div class="path-day-head"><b>Day {d.day}</b><span class="pill">{d.minutes} min</span><span class="path-tick" aria-hidden="true"></span></div>
+                  <ul class="lesson-list">
+                    {d.lessons.map((l) => <li><a href={l.href}><span class="n">{l.course}</span><span><strong>{l.title}</strong><em>{l.minutes} min</em></span></a></li>)}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </details>
         </li>
-      ))}
+        );
+      })}
     </ol>
-  </section>
+    <p class="note">Chapters tick themselves off as you finish them. A path teaches the skills and gives you work to show. It can't promise a job or a salary.</p>
+  </div>
   <script>
     const root = document.querySelector<HTMLElement>('.path')!, slug = root.dataset.slug!;
-    let done: Record<string, 1> = {}, starts: Record<string, string> = {};
-    try { done = JSON.parse(localStorage.getItem('pc-progress') || '{}').done || {}; starts = JSON.parse(localStorage.getItem('pc-paths') || '{}'); } catch {}
+    const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
+    const done: Record<string, 1> = read('pc-progress').done || {}, starts: Record<string, string> = read('pc-paths'), proj: Record<string, 0 | 1> = read('pc-path-projects');
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const days = [...root.querySelectorAll<HTMLElement>('.path-day')];
-    let all = 0, got = 0;
+    const stages = [...root.querySelectorAll<HTMLElement>('.stage-c')], days = [...root.querySelectorAll<HTMLElement>('.path-day')];
+    const boxes = [...root.querySelectorAll<HTMLInputElement>('[data-proj]')];
+    const tally = (el: HTMLElement) => { const ks = el.dataset.keys!.split(' ').filter(Boolean); return [ks.filter((x) => done[x]).length, ks.length]; };
     days.forEach((d) => {
-      const ks = d.dataset.keys!.split(' ').filter(Boolean), k = ks.filter((x) => done[x]).length;
-      all += ks.length; got += k;
-      d.classList.toggle('done', ks.length > 0 && k === ks.length);
-      d.querySelector('.path-tick')!.textContent = k === ks.length ? '✓ done' : k ? `${k}/${ks.length}` : '';
+      const [k, n] = tally(d);
+      d.classList.toggle('done', n > 0 && k === n);
+      d.querySelector('.path-tick')!.textContent = k === n ? '✓ done' : k ? `${k}/${n}` : '';
     });
-    (document.querySelector('#path-bar i') as HTMLElement).style.width = `${(got / all) * 100}%`;
-    document.getElementById('path-status')!.textContent = `${got} of ${all} chapters done`;
+    let all = 0, got = 0;
+    stages.forEach((s) => {
+      const [k, n] = tally(s);
+      all += n; got += k;
+      (s.querySelector('.pbar') as HTMLElement).style.setProperty('--done', `${(k / n) * 100}%`);
+      s.querySelector('.st-count')!.textContent = `${k} of ${n} chapters done`;
+    });
+    (document.getElementById('path-bar') as HTMLElement).style.setProperty('--done', `${(got / all) * 100}%`);
     const btn = document.getElementById('path-start')!, today = document.getElementById('path-today') as HTMLAnchorElement;
+    const paint = () => {
+      document.getElementById('path-status')!.textContent = `${got} of ${all} chapters, ${boxes.filter((b) => b.checked).length} of ${boxes.length} projects done`;
+      stages.forEach((s) => { const [k, n] = tally(s); s.classList.toggle('done', k === n && !!s.querySelector<HTMLInputElement>('[data-proj]')?.checked); });
+    };
+    boxes.forEach((b) => {
+      b.checked = !!proj[b.dataset.proj!];
+      b.addEventListener('change', () => {
+        proj[b.dataset.proj!] = b.checked ? 1 : 0;
+        try { localStorage.setItem('pc-path-projects', JSON.stringify(proj)); } catch {}
+        paint();
+      });
+    });
     const show = () => {
       const s = starts[slug];
-      today.hidden = !s; btn.textContent = s ? 'Restart from today' : 'Start today';
-      if (!s) return;
+      today.hidden = !s; btn.textContent = s ? 'Restart from today' : 'Start today'; btn.classList.toggle('ol', !!s); today.classList.toggle('ol', !s);
+      if (!s) { stages[0].querySelector('details')!.open = true; return; }
       const n = Math.floor((new Date(iso(new Date())).getTime() - new Date(s).getTime()) / 864e5) + 1;
       const day = Math.min(Math.max(n, 1), days.length);
-      days.forEach((d, i) => d.classList.toggle('today', i + 1 === day));
-      today.href = `#day-${day}`; today.textContent = `Today is day ${day} →`;
+      days.forEach((d) => d.classList.toggle('today', +d.dataset.day! === day));
+      stages.forEach((st) => {
+        const now = day >= +st.dataset.from! && day <= +st.dataset.to!;
+        st.querySelector<HTMLElement>('.st-now')!.hidden = !now;
+        st.querySelector('details')!.open = now;
+      });
+      today.href = `#day-${day}`; today.textContent = `Go to day ${day}`;
     };
     btn.addEventListener('click', () => {
       starts[slug] = iso(new Date());
       try { localStorage.setItem('pc-paths', JSON.stringify(starts)); } catch {}
-      show(); location.hash = 'day-1';
+      show(); location.hash = 'stage-1';
     });
-    show();
+    paint(); show();
+    // a link to a day (#day-12) opens its stage first
+    const toDay = () => { const d = document.getElementById(location.hash.slice(1)); if (!d?.matches('.path-day')) return; d.closest('details')!.open = true; d.scrollIntoView({ block: 'start' }); };
+    toDay(); addEventListener('hashchange', toDay);
   </script>
 </Base>

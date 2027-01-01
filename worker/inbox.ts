@@ -69,7 +69,7 @@ export async function saveCopy(env: SupportEnv, m: NewMessage) {
   } catch (err) { console.log('support: copy not saved', String(err)); }
 }
 
-async function allowed(request: Request, env: SupportEnv): Promise<boolean> {
+export async function allowed(request: Request, env: SupportEnv): Promise<boolean> {
   const want = env.SUPPORT_READ_KEY || '', got = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (want.length < 24 || !got) return false;
   const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));

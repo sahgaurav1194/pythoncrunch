@@ -84,6 +84,11 @@ export class Certs extends DurableObject<CertEnv> {
     return this.ctx.storage.sql.exec<CertRow>('SELECT id, order_id, course, name, status, paid, issued, mode FROM certs WHERE id = ?', id).toArray()[0] || null;
   }
 
+  /** Real (live mode) orders paid since `since`; refunded ones don't count. */
+  paidSince(since: number): { orders: number; rupees: number } {
+    return this.ctx.storage.sql.exec<{ orders: number; rupees: number }>("SELECT COUNT(*) AS orders, COALESCE(SUM(amount), 0) AS rupees FROM orders WHERE status = 'paid' AND mode = 'live' AND paid >= ?", since).one();
+  }
+
   /** Marks an order and its certificates paid, once. Holds back (and logs) a payment smaller than the order. */
   markPaid(orderId: string, p: PaidInfo): 'paid' | 'unknown' | 'short' {
     const found = this.order(orderId);
@@ -145,6 +150,7 @@ export class Certs extends DurableObject<CertEnv> {
 // ---------- helpers ----------
 
 const store = (env: CertEnv) => env.CERTS.get(env.CERTS.idFromName('certs'));
+export const paidOrders = (env: CertEnv, since: number) => store(env).paidSince(since);
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 

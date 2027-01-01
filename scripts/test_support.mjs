@@ -1,4 +1,4 @@
-// Runs the Worker locally and checks refunds (signed Dodo webhooks) and the saved support messages end to end.
+// Runs the Worker locally and checks refunds (signed Dodo webhooks), saved support messages, reviews and key-step counts.
 // Usage: npm run build, then node scripts/test_support.mjs
 import { spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -82,7 +82,24 @@ try {
   assert.equal((await get('/api/support/inbox', auth)).messages.length, 0);
   ({ messages } = await get('/api/support/inbox?status=all', auth));
   assert.equal(messages.length, 1);
-  console.log('support and refunds: ok');
+
+  // Reviews need the name and the permission; both reach the saved copy.
+  const review = { kind: 'review', message: 'The memory pictures finally made lists click for me.', name: 'Asha', role: 'Student' };
+  assert.equal((await post('/api/support', review)).status, 400);
+  assert.equal((await post('/api/support', { ...review, publish: true })).status, 200);
+  assert.match((await get('/api/support/inbox', auth)).messages[0].text, /Show as: Asha, Student\nMay be published: yes/);
+
+  // Key-step counts: only known courses, only the owner reads them.
+  const before = (await get('/api/count', auth)).totals;
+  for (const b of [{ e: 'start', c: 'sql', first: true }, { e: 'start', c: 'sql' }, { e: 'finish', c: 'sql', first: true }]) assert.equal((await post('/api/count', b)).status, 200);
+  for (const b of [{ e: 'start', c: 'nope' }, { e: 'checkout', c: 'sql' }, null]) assert.equal((await post('/api/count', b)).status, 400);
+  assert.equal((await post('/api/count', { e: 'start', c: 'sql' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await get('/api/count')).code, 401);
+  const { totals: t, courses } = await get('/api/count?days=7', auth);
+  assert.deepEqual([t.firstStart, t.start, t.firstFinish, t.finish], [1, 2, 1, 1]);
+  assert.deepEqual(courses, { start: { sql: 2 }, finish: { sql: 1 } });
+  assert.ok(before.checkout >= 3, 'each checkout is counted');
+  console.log('support, refunds, reviews and counts: ok');
 } catch (e) { console.error(e, log.slice(-1500)); process.exitCode = 1; } finally {
   try { process.kill(-w.pid); } catch {}
   setTimeout(() => { rmSync(dir, { recursive: true, force: true }); process.exit(); }, 500);

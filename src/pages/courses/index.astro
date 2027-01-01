@@ -5,7 +5,7 @@ import '../../styles/home.css';
 import Base from '../../layouts/Base.astro';
 import Signup from '../../components/Signup.astro';
 import { COURSES, GROUPS, type Course } from '../../courses';
-import { lessonCount, totalLessons } from '../../lib/hubStats';
+import { courseHours, lessonCount, totalLessons } from '../../lib/hubStats';
 import { COURSE_LOOK, gl, ic, look } from '../../lib/icons';
 import { PATHS } from '../../lib/paths';
 import { SITE_NAME, abs } from '../../site';
@@ -14,6 +14,8 @@ const jsonLd = {
   itemListElement: COURSES.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: abs(`/${c.key}/`) })),
 };
 const search = (c: Course) => [c.name, c.subject, c.tagline, c.blurb, ...c.outline.flatMap((p) => [p.title, ...p.topics])].join(' ').toLowerCase();
+// The level is where the course starts; inside, every course runs from Basic to Advanced (src/levels.json).
+const levelName = (l?: string) => (l === 'Beginner' ? 'Basic' : l);
 const SHORT: Record<string, string> = { foundations: 'Foundations', data: 'Data', ai: 'AI and ML', production: 'Production and cloud', frameworks: 'Frameworks', craft: 'Craft and career', interview: 'Interview' };
 ---
 <Base title={`All ${COURSES.length} free courses | ${SITE_NAME}`} description={`${COURSES.length} free animated courses: Python, SQL, machine learning, generative AI, cloud, data and interview prep. Search by topic and start with chapter one.`} jsonLd={jsonLd}>
@@ -21,7 +23,7 @@ const SHORT: Record<string, string> = { foundations: 'Foundations', data: 'Data'
     <div class="pg-top">
       <div>
         <h1>Courses</h1>
-        <p class="sub">{COURSES.length} free courses, {totalLessons.toLocaleString('en-US')} animated chapters. Not sure where to start? Follow one of {PATHS.length} <a class="u" href="/paths/">30-day paths</a>.</p>
+        <p class="sub">{COURSES.length} free courses, {totalLessons.toLocaleString('en-US')} animated chapters. Not sure where to start? Follow one of {PATHS.length} <a class="u" href="/paths/">career paths</a>.</p>
       </div>
       <label class="find-box"><Fragment set:html={ic('search')} /><input class="find" id="find" type="search" placeholder="Search courses" aria-label="Search courses and topics" /></label>
     </div>
@@ -29,19 +31,24 @@ const SHORT: Record<string, string> = { foundations: 'Foundations', data: 'Data'
       <button type="button" data-g="all" aria-pressed="true">All</button>
       {GROUPS.map((g) => <button type="button" id={`g-${g.key}`} data-g={g.key} aria-pressed="false">{SHORT[g.key] ?? g.title}</button>)}
     </div>
+    <div class="chips lv" role="group" aria-label="Level">
+      <button type="button" data-lv="all" aria-pressed="true">Any level</button>
+      {(['Beginner', 'Intermediate', 'Advanced'] as const).map((l) => <button type="button" data-lv={l} aria-pressed="false">{levelName(l)}</button>)}
+    </div>
     <p class="note" id="count" aria-live="polite">Showing {COURSES.length} courses</p>
     <ul class="tgrid cards-c">
       {COURSES.map((c) => (
-        <li data-search={search(c)} data-group={c.group}>
+        <li data-search={search(c)} data-group={c.group} data-level={c.level}>
           <a class={`tcard up t-${look(COURSE_LOOK, c.key)[1]}`} href={`/${c.key}/`} data-key={c.key}>
             <span class="tc-top"><Fragment set:html={gl(...look(COURSE_LOOK, c.key), 50)} />{c.key === 'python' && <span class="tag lilac">Start here</span>}</span>
             <b>{c.name}</b><small>{c.short ?? c.tagline}</small>
-            <span class="tc-foot"><span>{c.status === 'live' ? `${lessonCount(c)} chapters` : 'Coming soon'}</span><span>{c.level}</span></span>
+            <span class="tc-foot"><span>{c.status === 'live' ? `${lessonCount(c)} chapters · ${courseHours(c)} hours` : 'Coming soon'}</span><span>{levelName(c.level)}</span></span>
+            <small class="tc-done" data-progress={c.key} data-total={lessonCount(c)} hidden></small>
           </a>
         </li>
       ))}
     </ul>
-    <p class="sub" id="none" hidden>No course matches that. Try a shorter word.</p>
+    <p class="sub" id="none" hidden>No course matches that. Try a shorter word, or another topic or level.</p>
     <div class="install" id="pc-install" role="region" aria-label="Install the app" hidden>
       <p class="install-text"><b>Get the PapaCode app.</b> Opens full screen, keeps your saved courses offline.</p>
       <button type="button" class="iq-btn install-go">Install</button>
@@ -51,15 +58,15 @@ const SHORT: Record<string, string> = { foundations: 'Foundations', data: 'Data'
   </div>
   <script>
     const q = document.getElementById('find') as HTMLInputElement;
-    const chips = [...document.querySelectorAll<HTMLButtonElement>('.chips button')];
+    const chips = [...document.querySelectorAll<HTMLButtonElement>('[data-g]')], levels = [...document.querySelectorAll<HTMLButtonElement>('[data-lv]')];
     const cards = [...document.querySelectorAll<HTMLElement>('li[data-search]')];
     const empty = document.getElementById('none')!, count = document.getElementById('count')!;
-    let group = 'all';
+    let group = 'all', level = 'all';
     function apply() {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
       let shown = 0;
       for (const li of cards) {
-        const ok = (group === 'all' || li.dataset.group === group) && words.every((w) => li.dataset.search!.includes(w));
+        const ok = (group === 'all' || li.dataset.group === group) && (level === 'all' || li.dataset.level === level) && words.every((w) => li.dataset.search!.includes(w));
         li.hidden = !ok;
         if (ok) shown++;
       }
@@ -69,6 +76,11 @@ const SHORT: Record<string, string> = { foundations: 'Foundations', data: 'Data'
     chips.forEach((b) => b.addEventListener('click', () => {
       group = b.dataset.g!;
       chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+      apply();
+    }));
+    levels.forEach((b) => b.addEventListener('click', () => {
+      level = b.dataset.lv!;
+      levels.forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
       apply();
     }));
     q.addEventListener('input', apply);

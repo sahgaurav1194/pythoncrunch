@@ -18,7 +18,7 @@
 //   UP_SECS and opens it by itself. sessionStorage pc-flow carries autoplay and the focus view to that page.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import Inline from './Inline';
-import { finishLesson, visitLesson } from '../lib/progress';
+import { finishLesson, startLesson, visitLesson } from '../lib/progress';
 import { gateAllows, gateOff, signedIn } from '../lib/gate';
 import type { StepText } from './course-types';
 
@@ -252,6 +252,7 @@ export default function PlayerShell<S extends StepText>({ steps, frames, render,
     window.addEventListener('focus', recheck);
     return () => { window.removeEventListener('pc-auth', recheck); window.removeEventListener('focus', recheck); };
   }, [gated]);
+  useEffect(() => { if (!bare && !gated && pos > 0) startLesson(); }, [pos > 0, gated]);
   useEffect(() => { if (!bare && !gated && stepIdx === steps.length - 1) finishLesson(); }, [stepIdx, gated]);
   useEffect(() => {
     if (bare || !atEnd || cheered.current) return;

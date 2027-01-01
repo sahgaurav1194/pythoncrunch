@@ -158,7 +158,8 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
 
   let aura = null, auraKey = '';
   // Adaptive quality: slow frames thin out the point cloud; if frames stay slow the brain freezes on a still frame.
-  let stride = 1, slow = 0, quick = 0;
+  // Phones start thin and fill in within a second or so while frames are quick, so a busy phone is never blocked first.
+  let stride = lite && !opts.capture ? 4 : 1, slow = 0, quick = 0, ramp = lite;
   let T = 0, rotY = 1.57, rotX = -0.18, nextFire = 0;
   function project(x, y, z, cy, sy, cx, sx) {
     let X = x * cy + z * sy, Z = -x * sy + z * cy;
@@ -296,9 +297,9 @@ export function startBrain(cv: HTMLCanvasElement, labelsEl: HTMLElement, COURSES
     done.port1.onmessage = () => {
       const busy = performance.now() - began;
       // A frame that alone uses up a whole 60 fps slot thins the cloud at once (it grows back on quick frames); freezing still takes three slow frames.
-      if (busy > 16 && stride < 4) { slow = 0; quick = 0; stride *= 2; }
-      else if (gap > 45 || busy > (stride >= 4 ? 12 : 10)) { quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
-      else if (gap < 38) { slow = Math.max(0, slow - 1); if (stride > 1 && busy < 5 && ++quick > 180) { quick = 0; stride /= 2; } }
+      if (busy > 16 && stride < 4) { ramp = false; slow = 0; quick = 0; stride *= 2; }
+      else if (gap > 45 || busy > (stride >= 4 ? 12 : 10)) { ramp = false; quick = 0; if (++slow >= 3) { slow = 0; if (stride >= 4) { running = false; frozen = true; } else stride *= 2; } }
+      else if (gap < 38) { slow = Math.max(0, slow - 1); if (stride > 1 && busy < 5 && ++quick > (ramp ? 30 : 180)) { quick = 0; stride /= 2; } }
     };
     done.port2.postMessage(0);
     requestAnimationFrame(loop);
