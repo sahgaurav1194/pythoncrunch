@@ -1,325 +1,628 @@
 {
-  "slug": "rate-limiting",
-  "part": 6,
-  "order": 1,
-  "title": "Rate limiting",
-  "summary": "Cap how many requests a client can make so one user or bot cannot overwhelm everyone. Token bucket, sliding windows, and where to enforce limits.",
-  "minutes": 6,
-  "steps": [
-    {
-      "title": "Token bucket",
-      "scene": {
-        "els": [
-          {
-            "id": "c",
-            "type": "box",
-            "x": 100,
-            "y": 200,
-            "label": "Client",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "b",
-            "type": "box",
-            "x": 330,
-            "y": 200,
-            "label": "Bucket",
-            "sub": "tokens: 5 / 5",
-            "tone": "sage",
-            "w": 150
-          },
-          {
-            "id": "api",
-            "type": "box",
-            "x": 570,
-            "y": 200,
-            "label": "API",
-            "tone": "blue"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "b"
-          },
-          {
-            "type": "edge",
-            "from": "b",
-            "to": "api"
-          },
-          {
-            "id": "r",
-            "type": "chip",
-            "x": 330,
-            "y": 330,
-            "label": "last response",
-            "value": "—",
-            "w": 200
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "A burst of 5 requests: each takes a token.",
-          "set": {
-            "b": {
-              "sub": "tokens: 0 / 5"
-            },
-            "r": {
-              "value": "200 OK"
-            }
-          },
-          "hot": [
-            "c>b",
-            "b>api"
-          ]
-        },
-        {
-          "say": "A 6th request finds the bucket empty.",
-          "set": {
-            "r": {
-              "value": "429"
-            },
-            "b": {
-              "tone": "red"
-            }
-          },
-          "hot": [
-            "c>b",
-            "r"
-          ]
-        },
-        {
-          "say": "One second later, 2 tokens have refilled.",
-          "set": {
-            "b": {
-              "sub": "tokens: 2 / 5",
-              "tone": "sage"
-            }
-          },
-          "hot": [
-            "b"
-          ]
-        },
-        {
-          "say": "Requests are allowed again.",
-          "set": {
-            "r": {
-              "value": "200 OK"
-            },
-            "b": {
-              "sub": "tokens: 1 / 5"
-            }
-          },
-          "hot": [
-            "b>api"
-          ]
-        }
+ "slug": "rate-limiting",
+ "part": 6,
+ "order": 1,
+ "title": "Rate limiting",
+ "summary": "One customer sends ten thousand requests a second, and everybody else suffers. How you slow them down without annoying the nice ones.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Token bucket",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Coins in the bucket",
+      "items": [
+       [
+        "coins",
+        5
+       ]
       ],
-      "explain": {
-        "beginner": "Each client has a bucket of tokens that refills at a steady rate, say 2 per second, up to 5. Every request spends one token. Empty bucket? The request is rejected with 429 Too Many Requests.",
-        "interview": "Token bucket allows short bursts (bucket size) while enforcing an average rate (refill). Leaky bucket smooths output to a constant rate. Both are O(1) per request with two numbers per key."
-      },
-      "takeaway": "Token bucket: tokens refill steadily; each request spends one; empty means 429.",
-      "interview": {
-        "q": "How does a token bucket rate limiter work?",
-        "a": "Store tokens and last refill time per key. On each request add rate × elapsed (capped at capacity); if tokens ≥ 1, spend one and allow, else reject with 429 and Retry-After."
-      }
+      "max": 5
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 90,
+      "w": 500,
+      "kind": "term",
+      "label": "Requests",
+      "lines": [
+       ""
+      ],
+      "h": 128
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each customer gets a bucket with 5 coins. Every second, 2 new ones fall in. When it is full, nothing more goes in.",
+     "hot": [
+      "b"
+     ]
     },
     {
-      "title": "Fixed vs sliding windows",
-      "scene": {
-        "els": [
-          {
-            "id": "w",
-            "type": "bars",
-            "x": 150,
-            "y": 120,
-            "items": [
-              [
-                "0:00-0:59",
-                100
-              ],
-              [
-                "1:00-1:59",
-                100
-              ]
-            ],
-            "w": 460,
-            "h": 90,
-            "max": 200,
-            "fmt": "int",
-            "label": "FIXED WINDOWS (limit 100)"
-          }
+     "say": "Each request costs one coin. The first one: 4 left.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "coins",
+         4.0
         ]
+       ]
       },
-      "frames": [
-        {
-          "say": "Each calendar minute stays under 100. Looks fine.",
-          "hot": [
-            "w"
-          ]
-        },
-        {
-          "say": "But 0:59 to 1:01 saw 200 requests.",
-          "set": {
-            "w": {
-              "label": "ANY 60 s SPAN",
-              "items": [
-                [
-                  "0:59-1:01",
-                  200
-                ],
-                [
-                  "limit",
-                  100
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "w"
-          ]
-        },
-        {
-          "say": "A sliding window counts the real last 60 s and blocks the second burst.",
-          "set": {
-            "w": {
-              "label": "SLIDING WINDOW",
-              "items": [
-                [
-                  "0:59-1:01",
-                  100
-                ],
-                [
-                  "limit",
-                  100
-                ]
-              ]
-            }
-          }
-        }
-      ],
-      "explain": {
-        "beginner": "A fixed window counts requests per calendar minute. A client can send 100 at 0:59 and 100 more at 1:00: 200 in two seconds. A sliding window looks at the last 60 seconds wherever 'now' is.",
-        "interview": "Fixed window: simplest (INCR + EXPIRE) but allows 2× bursts at edges. Sliding log: exact but stores every timestamp. Sliding window counter: weighted mix of current and previous window, a good approximation with two counters."
-      },
-      "takeaway": "Fixed windows allow double bursts at the edges; sliding windows fix that.",
-      "interview": {
-        "q": "Compare fixed window and sliding window rate limiting.",
-        "a": "Fixed window resets on boundaries, so a client can burst up to 2× the limit around a reset. Sliding log or sliding window counters measure any rolling interval and avoid that, at slightly more cost."
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "10:00:00   request 1    ✓"
+       ]
       }
+     },
+     "hot": [
+      "b",
+      "b",
+      "d"
+     ]
     },
     {
-      "title": "Where to enforce limits",
-      "scene": {
-        "els": [
-          {
-            "id": "c",
-            "type": "box",
-            "x": 90,
-            "y": 200,
-            "label": "Clients",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "g1",
-            "type": "box",
-            "x": 300,
-            "y": 120,
-            "label": "Gateway 1",
-            "tone": "lav"
-          },
-          {
-            "id": "g2",
-            "type": "box",
-            "x": 300,
-            "y": 280,
-            "label": "Gateway 2",
-            "tone": "lav"
-          },
-          {
-            "id": "r",
-            "type": "box",
-            "x": 520,
-            "y": 200,
-            "label": "Redis",
-            "sub": "counters",
-            "tone": "sage"
-          },
-          {
-            "id": "api",
-            "type": "box",
-            "x": 520,
-            "y": 350,
-            "label": "Services",
-            "tone": "blue"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "g1"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "g2"
-          },
-          {
-            "type": "edge",
-            "from": "g1",
-            "to": "r"
-          },
-          {
-            "type": "edge",
-            "from": "g2",
-            "to": "r"
-          },
-          {
-            "type": "edge",
-            "from": "g1",
-            "to": "api"
-          },
-          {
-            "type": "edge",
-            "from": "g2",
-            "to": "api"
-          }
+     "say": "The app loads a page, and needs four more at once. Allowed! The bucket is now empty.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "coins",
+         0.0
         ]
+       ]
       },
-      "frames": [
-        {
-          "say": "Requests reach any gateway.",
-          "hot": [
-            "c>g1",
-            "c>g2"
-          ]
-        },
-        {
-          "say": "Each gateway checks and updates the shared counter.",
-          "hot": [
-            "g1>r",
-            "g2>r"
-          ]
-        },
-        {
-          "say": "Only allowed requests reach the services.",
-          "hot": [
-            "g1>api",
-            "g2>api"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Limits usually live at the edge (API gateway) so bad traffic is stopped early. With many gateway servers, they share counters in a fast store like Redis.",
-        "interview": "Distributed limiting: central Redis with atomic Lua scripts (accurate, extra hop), or local per-node limits of limit/N (fast, approximate). Key by API key, user, IP or endpoint; return 429 with Retry-After and rate-limit headers."
-      },
-      "takeaway": "Enforce limits at the gateway, sharing counters in a fast central store.",
-      "interview": {
-        "q": "How do you rate limit across 20 API gateway instances?",
-        "a": "Keep counters in a shared store (Redis) updated atomically per request, or give each node limit/20 locally if approximate is acceptable. Key by client identity and return 429 with Retry-After."
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "10:00:00   request 1    ✓",
+        "10:00:00   requests 2-5 ✓"
+       ]
       }
+     },
+     "hot": [
+      "b",
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "A sixth. No coin left: \"Too many requests, try again in a moment.\"",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "10:00:00   request 1    ✓",
+        "10:00:00   requests 2-5 ✓",
+        "10:00:00   request 6    ✗ 429"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "One second later, two new coins are there.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "coins",
+         2.0
+        ]
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "So it can carry on.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "coins",
+         1.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "10:00:00   request 1    ✓",
+        "10:00:00   requests 2-5 ✓",
+        "10:00:00   request 6    ✗ 429",
+        "10:00:01   request 7    ✓"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "In the long run, nobody gets more than 2 per second. But a short rush of 5 is allowed. That is how people really use an app.",
+     "set": {
+      "d": {
+       "on": [
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "Pocket money. Every day you get a little, and you may save it up, but only up to 5 coins. So now and then you can buy something bigger. But if you spend everything at once, you have to wait.\n\nTwo numbers describe it: how quickly it refills (2 per second) and how much fits in (5). The first protects your server in the long run, and the second decides how much of a rush is all right.",
+    "interview": "Token bucket allows short bursts (bucket size) while enforcing an average rate (refill). Leaky bucket smooths output to a constant rate. Both are O(1) per request with two numbers per key."
+   },
+   "more": [
+    {
+     "h": "Do you need somebody to throw in coins?",
+     "t": "No. You remember only two things: how many were left, and when that was. With the next request you calculate how many have been added since."
+    },
+    {
+     "h": "What does the customer hear?",
+     "t": "Status 429, and in a header (Retry-After) how many seconds to wait. A good app then waits, instead of knocking straight away again."
+    }
+   ],
+   "takeaway": "Token bucket: tokens refill steadily; each request spends one; empty means 429.",
+   "interview": {
+    "q": "How does a token bucket rate limiter work?",
+    "a": "Store tokens and last refill time per key. On each request add rate × elapsed (capped at capacity); if tokens ≥ 1, spend one and allow, else reject with 429 and Retry-After."
+   }
+  },
+  {
+   "title": "Fixed vs sliding windows",
+   "scene": {
+    "els": [
+     {
+      "id": "m",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Requests, counted per clock minute",
+      "items": [
+       [
+        "10:00",
+        0
+       ],
+       [
+        "10:01",
+        0
+       ]
+      ],
+      "max": 200
+     },
+     {
+      "id": "w",
+      "type": "bars",
+      "x": 200,
+      "y": 110,
+      "w": 380,
+      "label": "In the last 60 seconds",
+      "items": [
+       [
+        "last 60 s",
+        0
+       ]
+      ],
+      "max": 200
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 185,
+      "w": 500,
+      "kind": "term",
+      "label": "Limit: 100 per minute",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The simplest way: for each minute on the clock, one tally. At most 100.",
+     "hot": [
+      "m"
+     ]
+    },
+    {
+     "say": "At 10:00:59, somebody sends 100. Allowed.",
+     "set": {
+      "m": {
+       "on": [
+        1
+       ],
+       "items": [
+        [
+         "10:00",
+         100.0
+        ],
+        [
+         "10:01",
+         0.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "10:00:59   100 requests  ✓"
+       ]
+      }
+     },
+     "hot": [
+      "m",
+      "d"
+     ]
+    },
+    {
+     "say": "At 10:01:00, a new minute starts. The tally is at zero, and they send 100 more. Allowed as well!",
+     "set": {
+      "m": {
+       "on": [
+        2
+       ],
+       "items": [
+        [
+         "10:00",
+         100.0
+        ],
+        [
+         "10:01",
+         100.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "10:00:59   100 requests  ✓",
+        "10:01:00   100 requests  ✓"
+       ]
+      }
+     },
+     "hot": [
+      "m",
+      "d"
+     ]
+    },
+    {
+     "say": "Every minute is within the limit. But within two seconds, 200 came in.",
+     "hot": [
+      "m"
+     ],
+     "set": {
+      "m": {
+       "on": []
+      },
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "So do not look at the clock but back: how many in the last 60 seconds?",
+     "set": {
+      "w": {
+       "items": [
+        [
+         "last 60 s",
+         100.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "w",
+      "w"
+     ]
+    },
+    {
+     "say": "At 10:01:00 there are already 100 in there. So: no.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "10:00:59   100 requests  ✓",
+        "10:01:00   100 requests  ✗ 429"
+       ]
+      },
+      "m": {
+       "items": [
+        [
+         "10:00",
+         100.0
+        ],
+        [
+         "10:01",
+         0.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "w",
+      "d",
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "\"No more than two sweets a day,\" says Mum. The child eats two at one minute to midnight, and two at one minute past. Strictly speaking, it is right.\n\n\"No more than two within 24 hours\" cannot be got round like this. But you have to remember when each sweet was, instead of just a tally.",
+    "interview": "Fixed window: simplest (INCR + EXPIRE) but allows 2× bursts at edges. Sliding log: exact but stores every timestamp. Sliding window counter: weighted mix of current and previous window, a good approximation with two counters."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "Fixed window and sliding window."
+    },
+    {
+     "h": "A cheap way in between",
+     "t": "You do not remember every moment but only two tallies: this minute and the last one. At 10:01:15, a quarter of the minute has passed, so you count three quarters of the last one as well. Almost exact, and it only needs two numbers."
+    }
+   ],
+   "takeaway": "Fixed windows allow double bursts at the edges; sliding windows fix that.",
+   "interview": {
+    "q": "Compare fixed window and sliding window rate limiting.",
+    "a": "Fixed window resets on boundaries, so a client can burst up to 2× the limit around a reset. Sliding log or sliding window counters measure any rolling interval and avoid that, at slightly more cost."
+   }
+  },
+  {
+   "title": "Where to enforce limits",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "x": 80,
+      "y": 100,
+      "label": "Customer",
+      "tone": "blue",
+      "w": 120
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "x": 290,
+      "y": 50,
+      "label": "Gate 1",
+      "sub": "",
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 290,
+      "y": 150,
+      "label": "Gate 2",
+      "sub": "",
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 290,
+      "y": 250,
+      "label": "Shared tally",
+      "sub": "",
+      "tone": "sage",
+      "w": 170,
+      "hidden": true
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 620,
+      "y": 100,
+      "label": "Your services",
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "a",
+      "id": "u>a",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "b",
+      "id": "u>b",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "s",
+      "id": "a>s",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "s",
+      "id": "b>s",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "r",
+      "id": "b>r",
+      "label": "",
+      "hidden": true
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 560,
+      "y": 250,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Where do you stop somebody who wants too much? As early as possible: at the gate, before they make any work.",
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "You have two gates, and the limit is 100. Gate 1 counts 100, and then says stop.",
+     "set": {
+      "a": {
+       "sub": "100 of 100"
+      }
+     },
+     "hot": [
+      "u>a",
+      "a"
+     ]
+    },
+    {
+     "say": "The next 100 end up at gate 2. It starts at zero!",
+     "set": {
+      "b": {
+       "sub": "100 of 100"
+      },
+      "t": {
+       "text": "200 got through ✗"
+      }
+     },
+     "hot": [
+      "u>b",
+      "b"
+     ]
+    },
+    {
+     "say": "So they must not count separately. One tally for both, in a very fast store.",
+     "set": {
+      "r": {
+       "hidden": false,
+       "sub": "0 of 100"
+      },
+      "b>r": {
+       "hidden": false
+      },
+      "a": {
+       "sub": ""
+      },
+      "b": {
+       "sub": ""
+      },
+      "t": {
+       "text": "both ask here"
+      }
+     },
+     "hot": [
+      "r",
+      "b>r",
+      "r"
+     ]
+    },
+    {
+     "say": "Each gate adds 1 and sees straight away whether there is still room. That takes half a millisecond.",
+     "set": {
+      "r": {
+       "sub": "100 of 100"
+      },
+      "t": {
+       "text": ""
+      }
+     },
+     "hot": [
+      "r",
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "And number 101 is turned away, no matter at which gate. Your services do not notice any of it.",
+     "set": {
+      "t": {
+       "text": "101 → 429"
+      }
+     },
+     "hot": [
+      "u",
+      "a",
+      "b",
+      "s",
+      "r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A club with two entrances, and at most 100 people may go in. If each doorman counts for himself, there will be 200 inside. So they have one counter between them, connected by radio.\n\nAnd the doormen are at the door, not at the bar. Anybody who only finds out inside that there are too many people already has the trouble.",
+    "interview": "Distributed limiting: central Redis with atomic Lua scripts (accurate, extra hop), or local per-node limits of limit/N (fast, approximate). Key by API key, user, IP or endpoint; return 429 with Retry-After and rate-limit headers."
+   },
+   "more": [
+    {
+     "h": "Limit whom?",
+     "t": "Logged-in users by their account, everybody else by their IP address. But careful: behind one address, there can be a whole university."
+    },
+    {
+     "h": "And at the services as well?",
+     "t": "Yes, a coarse limit there too. Your own programs can also run wild, for example with an endless loop."
+    }
+   ],
+   "takeaway": "Enforce limits at the gateway, sharing counters in a fast central store.",
+   "interview": {
+    "q": "How do you rate limit across 20 API gateway instances?",
+    "a": "Keep counters in a shared store (Redis) updated atomically per request, or give each node limit/20 locally if approximate is acceptable. Key by client identity and return 429 with Retry-After."
+   }
+  }
+ ]
 }

@@ -1,313 +1,634 @@
 {
-  "slug": "idempotency-and-retries",
-  "part": 4,
-  "order": 3,
-  "title": "Idempotency and retries",
-  "summary": "Networks fail, so clients retry. Make operations safe to repeat with idempotency keys, and retry politely with timeouts, backoff and jitter.",
-  "minutes": 6,
-  "steps": [
-    {
-      "title": "The timeout problem",
-      "scene": {
-        "els": [
-          {
-            "id": "u",
-            "type": "box",
-            "x": 100,
-            "y": 200,
-            "label": "Client",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "p",
-            "type": "box",
-            "x": 400,
-            "y": 200,
-            "label": "Payments",
-            "tone": "blue"
-          },
-          {
-            "id": "l",
-            "type": "box",
-            "x": 620,
-            "y": 200,
-            "label": "Ledger",
-            "sub": "charges: 0",
-            "shape": "db"
-          },
-          {
-            "type": "edge",
-            "from": "u",
-            "to": "p",
-            "label": "charge ₹500"
-          },
-          {
-            "type": "edge",
-            "from": "p",
-            "to": "l"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Client sends \"charge ₹500\".",
-          "hot": [
-            "u>p"
-          ]
-        },
-        {
-          "say": "The charge is recorded.",
-          "set": {
-            "l": {
-              "sub": "charges: 1"
-            }
-          },
-          "hot": [
-            "p>l"
-          ]
-        },
-        {
-          "say": "The reply is lost; the client times out.",
-          "set": {
-            "u>p": {
-              "down": true
-            }
-          }
-        },
-        {
-          "say": "It retries... and is charged twice.",
-          "set": {
-            "u>p": {
-              "down": false
-            },
-            "l": {
-              "sub": "charges: 2",
-              "tone": "red"
-            }
-          },
-          "hot": [
-            "u>p",
-            "l"
-          ]
-        }
+ "slug": "idempotency-and-retries",
+ "part": 4,
+ "order": 3,
+ "title": "Idempotency and retries",
+ "summary": "No answer came. Did it work or not? How to try again without paying twice, and without finishing off a server that is already struggling.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "The timeout problem",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "x": 90,
+      "y": 50,
+      "label": "Ana's phone",
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 660,
+      "y": 50,
+      "label": "Bank",
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "a1",
+      "type": "arrow",
+      "x": 165,
+      "y": 42,
+      "x2": 590,
+      "y2": 42,
+      "label": "pay ₹500",
+      "hidden": true
+     },
+     {
+      "id": "a2",
+      "type": "arrow",
+      "x": 590,
+      "y": 60,
+      "x2": 165,
+      "y2": 60,
+      "label": "✗ lost",
+      "hidden": true
+     },
+     {
+      "id": "k",
+      "type": "doc",
+      "x": 130,
+      "y": 110,
+      "w": 500,
+      "kind": "file",
+      "label": "At the bank",
+      "lines": [
+       ""
       ],
-      "explain": {
-        "beginner": "You pay for an order, but the response gets lost. Did the payment go through? If you retry blindly, you might be charged twice.",
-        "interview": "A timeout does not mean failure: the request may have succeeded. Retries are only safe for idempotent operations. This is the core reason distributed systems need idempotency."
-      },
-      "takeaway": "A timeout means \"unknown\", not \"failed\". Blind retries can do things twice.",
-      "interview": {
-        "q": "Why is it dangerous to retry a POST /payments after a timeout?",
-        "a": "The first request may have succeeded and only the response was lost; retrying would charge again. Make it idempotent with an idempotency key."
+      "h": 92
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 230,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ana pays 500 rupees. Her phone sends it to the bank.",
+     "set": {
+      "a1": {
+       "hidden": false
       }
+     },
+     "hot": [
+      "p",
+      "a1",
+      "a1"
+     ]
     },
     {
-      "title": "Idempotency keys",
-      "scene": {
-        "els": [
-          {
-            "id": "u",
-            "type": "box",
-            "x": 100,
-            "y": 200,
-            "label": "Client",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "p",
-            "type": "box",
-            "x": 400,
-            "y": 200,
-            "label": "Payments",
-            "tone": "blue"
-          },
-          {
-            "id": "l",
-            "type": "box",
-            "x": 620,
-            "y": 120,
-            "label": "Ledger",
-            "sub": "charges: 0",
-            "shape": "db"
-          },
-          {
-            "id": "k",
-            "type": "box",
-            "x": 620,
-            "y": 290,
-            "label": "Keys",
-            "sub": "empty",
-            "shape": "db",
-            "tone": "sage"
-          },
-          {
-            "type": "edge",
-            "from": "u",
-            "to": "p",
-            "label": "key=abc"
-          },
-          {
-            "type": "edge",
-            "from": "p",
-            "to": "l"
-          },
-          {
-            "type": "edge",
-            "from": "p",
-            "to": "k"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "First request with key abc: charge and save the key.",
-          "set": {
-            "l": {
-              "sub": "charges: 1"
-            },
-            "k": {
-              "sub": "abc → ok"
-            }
-          },
-          "hot": [
-            "u>p",
-            "p>l",
-            "p>k"
-          ]
-        },
-        {
-          "say": "The reply is lost; the client retries with the same key.",
-          "hot": [
-            "u>p"
-          ]
-        },
-        {
-          "say": "Key abc is known: return the saved result. Still one charge.",
-          "hot": [
-            "p>k",
-            "l"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "The client makes a unique key for this payment and sends it each time. The server remembers keys it has processed. A retry with the same key gets the saved answer instead of a second charge.",
-        "interview": "Store key → result with a unique constraint, atomically with the side effect (same transaction). Keys expire after a window (e.g. 24 h). Stripe-style APIs require an Idempotency-Key header on POST."
-      },
-      "takeaway": "Same idempotency key = same result. The second request is answered, not re-run.",
-      "interview": {
-        "q": "How do you implement idempotency keys safely?",
-        "a": "Insert the key with a unique constraint in the same transaction as the effect; on conflict return the stored response. Handle in-flight duplicates (lock or 409) and expire old keys."
+     "say": "The bank takes the money from the account, and writes it down.",
+     "set": {
+      "k": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "10:00:01   Ana  −500"
+       ]
       }
+     },
+     "hot": [
+      "b",
+      "k"
+     ]
     },
     {
-      "title": "Retry politely: backoff and jitter",
-      "scene": {
-        "els": [
-          {
-            "id": "b",
-            "type": "bars",
-            "x": 160,
-            "y": 100,
-            "items": [
-              [
-                "try 1",
-                0
-              ],
-              [
-                "try 2",
-                0.1
-              ],
-              [
-                "try 3",
-                0.2
-              ],
-              [
-                "try 4",
-                0.4
-              ]
-            ],
-            "w": 460,
-            "h": 150,
-            "max": 1,
-            "label": "WAIT BEFORE RETRY (s)"
-          }
-        ]
+     "say": "\"Done!\" it answers. But Ana is just going into a tunnel. The answer gets lost.",
+     "set": {
+      "a1": {
+       "hidden": true
       },
-      "frames": [
-        {
-          "say": "Without backoff every retry is instant: a storm.",
-          "hot": [
-            "b"
-          ]
-        },
-        {
-          "say": "Exponential backoff doubles the wait each time.",
-          "set": {
-            "b": {
-              "items": [
-                [
-                  "try 1",
-                  0
-                ],
-                [
-                  "try 2",
-                  0.2
-                ],
-                [
-                  "try 3",
-                  0.4
-                ],
-                [
-                  "try 4",
-                  0.8
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "b"
-          ]
-        },
-        {
-          "say": "Jitter randomises each wait so clients spread out.",
-          "set": {
-            "b": {
-              "items": [
-                [
-                  "try 1",
-                  0
-                ],
-                [
-                  "try 2",
-                  0.13
-                ],
-                [
-                  "try 3",
-                  0.31
-                ],
-                [
-                  "try 4",
-                  0.72
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "b"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "If a service is struggling and every client retries instantly, the extra traffic finishes it off. Wait longer after each failure (backoff) and add randomness (jitter) so clients do not retry in sync.",
-        "interview": "Exponential backoff (100 ms, 200, 400...) with full jitter, a max retry count, retry budgets, and timeouts on every call. Only retry retryable errors (timeouts, 503, 429), not 400s."
+      "a2": {
+       "hidden": false
       },
-      "takeaway": "Retry with exponential backoff, random jitter and a limit. Never retry in a tight loop.",
-      "interview": {
-        "q": "What is a retry storm and how do you prevent it?",
-        "a": "Many clients retrying at once multiply load on a failing service. Prevent with exponential backoff and jitter, retry budgets, circuit breakers and limiting retries to one layer."
+      "k": {
+       "on": []
       }
+     },
+     "hot": [
+      "a2",
+      "a2"
+     ]
+    },
+    {
+     "say": "Her phone waits. 10 seconds. Nothing. What has happened? It cannot know!",
+     "set": {
+      "a2": {
+       "hidden": true
+      },
+      "t": {
+       "text": "not arrived? or only the answer not arrived?"
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Perhaps the bank never heard about it. So it tries again.",
+     "set": {
+      "a1": {
+       "hidden": false
+      },
+      "t": {
+       "text": ""
+      }
+     },
+     "hot": [
+      "a1",
+      "a1"
+     ]
+    },
+    {
+     "say": "The bank thinks: another payment. And takes another 500.",
+     "set": {
+      "k": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "10:00:01   Ana  −500",
+        "10:00:12   Ana  −500   ✗"
+       ]
+      },
+      "t": {
+       "text": "paid twice"
+      }
+     },
+     "hot": [
+      "b",
+      "k"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "You send a letter: \"Please send me ten chairs.\" No answer. Did your letter get lost, or only the reply? If you write again, you may get twenty chairs. If you do not, perhaps none.\n\nOn a network you can never rule this out. No answer does not mean \"no\". It means \"I don't know\". That is one of the most important sentences in this course.",
+    "interview": "A timeout does not mean failure: the request may have succeeded. Retries are only safe for idempotent operations. This is the core reason distributed systems need idempotency."
+   },
+   "more": [
+    {
+     "h": "How do you notice it?",
+     "t": "Your program has a time limit (timeout). When it has expired, you only know that the time has run out."
+    },
+    {
+     "h": "So never try again?",
+     "t": "Yes, do. Almost everything that fails briefly works the second time. You only have to make sure that twice does no harm. The next step shows how."
+    }
+   ],
+   "takeaway": "A timeout means \"unknown\", not \"failed\". Blind retries can do things twice.",
+   "interview": {
+    "q": "Why is it dangerous to retry a POST /payments after a timeout?",
+    "a": "The first request may have succeeded and only the response was lost; retrying would charge again. Make it idempotent with an idempotency key."
+   }
+  },
+  {
+   "title": "Idempotency keys",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "box",
+      "x": 90,
+      "y": 50,
+      "label": "Ana's phone",
+      "tone": "blue",
+      "w": 140
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "x": 660,
+      "y": 50,
+      "label": "Bank",
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "a1",
+      "type": "arrow",
+      "x": 165,
+      "y": 42,
+      "x2": 590,
+      "y2": 42,
+      "label": "pay ₹500, no. k7f3",
+      "hidden": true
+     },
+     {
+      "id": "a2",
+      "type": "arrow",
+      "x": 590,
+      "y": 60,
+      "x2": 165,
+      "y2": 60,
+      "label": "✗ lost",
+      "hidden": true
+     },
+     {
+      "id": "k",
+      "type": "doc",
+      "x": 0,
+      "y": 110,
+      "w": 375,
+      "kind": "file",
+      "label": "At the bank",
+      "lines": [
+       ""
+      ],
+      "h": 74
+     },
+     {
+      "id": "n",
+      "type": "doc",
+      "x": 385,
+      "y": 110,
+      "w": 375,
+      "kind": "file",
+      "label": "Numbers I know",
+      "lines": [
+       ""
+      ],
+      "h": 74
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 212,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "This time, the phone thinks up a number for this one payment: k7f3.",
+     "set": {
+      "a1": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "p",
+      "a1",
+      "a1"
+     ]
+    },
+    {
+     "say": "The bank looks: do I know this number? No. So it takes the money, and writes down the number and its answer.",
+     "set": {
+      "k": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Ana  −500"
+       ]
+      },
+      "n": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "k7f3 → 'paid'"
+       ]
+      }
+     },
+     "hot": [
+      "k",
+      "n"
+     ]
+    },
+    {
+     "say": "Again, the answer gets lost in the tunnel.",
+     "set": {
+      "a1": {
+       "hidden": true
+      },
+      "a2": {
+       "hidden": false
+      },
+      "n": {
+       "on": []
+      },
+      "k": {
+       "on": []
+      }
+     },
+     "hot": [
+      "a2",
+      "a2"
+     ]
+    },
+    {
+     "say": "The phone tries again. With the same number! That is the trick.",
+     "set": {
+      "a2": {
+       "hidden": true
+      },
+      "a1": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "a1",
+      "a1",
+      "p"
+     ]
+    },
+    {
+     "say": "The bank looks it up: k7f3, I have already done that. It takes nothing, and simply gives the same answer again.",
+     "set": {
+      "n": {
+       "on": [
+        1
+       ]
+      },
+      "t": {
+       "text": "already done → send the answer again"
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "The phone could ask ten times. The money only goes once.",
+     "set": {
+      "k": {
+       "on": [
+        1
+       ]
+      },
+      "t": {
+       "text": "✓ paid exactly once"
+      },
+      "n": {
+       "on": []
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You write on your letter: \"Order number 7: ten chairs.\" No answer, so you write again: \"Order number 7: ten chairs.\" The shop looks: number 7, we already have that one. And it sends ten chairs, not twenty.\n\nImportant: a new purchase gets a new number. If you try the same thing again, take the old one. The phone decides this, because only the phone knows which of the two it is.",
+    "interview": "Store key → result with a unique constraint, atomically with the side effect (same transaction). Keys expire after a window (e.g. 24 h). Stripe-style APIs require an Idempotency-Key header on POST."
+   },
+   "more": [
+    {
+     "h": "The name",
+     "t": "Idempotent means: doing it several times is the same as doing it once. \"Set the light to on\" is. \"Press the switch\" is not."
+    },
+    {
+     "h": "Two at the same moment?",
+     "t": "If both arrive at the same time, neither may find the number in the list. So the number has to be unique in the database: then the second one fails to write it down, and knows that it is late."
+    }
+   ],
+   "takeaway": "Same idempotency key = same result. The second request is answered, not re-run.",
+   "interview": {
+    "q": "How do you implement idempotency keys safely?",
+    "a": "Insert the key with a unique constraint in the same transaction as the effect; on conflict return the stored response. Handle in-flight duplicates (lock or 409) and expire old keys."
+   }
+  },
+  {
+   "title": "Retry politely: backoff and jitter",
+   "scene": {
+    "els": [
+     {
+      "id": "r",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Requests in this second",
+      "items": [
+       [
+        "second 0",
+        1000
+       ],
+       [
+        "second 1",
+        0
+       ],
+       [
+        "second 2",
+        0
+       ],
+       [
+        "second 3",
+        0
+       ],
+       [
+        "second 4",
+        0
+       ]
+      ],
+      "max": 3000
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 230,
+      "w": 500,
+      "kind": "term",
+      "label": "How long do I wait?",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The bank is just starting up again. 1,000 phones get no answer.",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ]
+      }
+     }
+    },
+    {
+     "say": "All of them try again straight away. And the next 1,000 are already there as well.",
+     "set": {
+      "r": {
+       "items": [
+        [
+         "second 0",
+         1000.0
+        ],
+        [
+         "second 1",
+         2000.0
+        ],
+        [
+         "second 2",
+         3000.0
+        ],
+        [
+         "second 3",
+         3000.0
+        ],
+        [
+         "second 4",
+         3000.0
+        ]
+       ],
+       "on": []
+      }
+     },
+     "hot": [
+      "r",
+      "r"
+     ]
+    },
+    {
+     "say": "It keeps getting more and more. It never gets a chance to stand up again!",
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "So wait, and longer each time: 1 second, then 2, then 4.",
+     "set": {
+      "d": {
+       "on": [
+        1,
+        2,
+        3
+       ],
+       "lines": [
+        "1st try    wait 1 s",
+        "2nd try    wait 2 s",
+        "3rd try    wait 4 s"
+       ]
+      },
+      "r": {
+       "items": [
+        [
+         "second 0",
+         1000.0
+        ],
+        [
+         "second 1",
+         1000.0
+        ],
+        [
+         "second 2",
+         0.0
+        ],
+        [
+         "second 3",
+         1000.0
+        ],
+        [
+         "second 4",
+         0.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "d",
+      "d",
+      "r"
+     ]
+    },
+    {
+     "say": "Better. But they all come back at exactly the same second. So add a bit of chance.",
+     "set": {
+      "d": {
+       "on": [
+        1,
+        2,
+        3
+       ],
+       "lines": [
+        "1st try    wait 1 s ± random",
+        "2nd try    wait 2 s ± random",
+        "3rd try    wait 4 s ± random"
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "d",
+      "d"
+     ]
+    },
+    {
+     "say": "Now they are spread out, and the bank can deal with them. After 5 attempts, stop and tell the user honestly.",
+     "set": {
+      "r": {
+       "items": [
+        [
+         "second 0",
+         1000.0
+        ],
+        [
+         "second 1",
+         480.0
+        ],
+        [
+         "second 2",
+         310.0
+        ],
+        [
+         "second 3",
+         130.0
+        ],
+        [
+         "second 4",
+         60.0
+        ]
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "r",
+      "r"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Somebody has fallen over, and everybody is pulling at them at the same time: \"Get up! Get up!\" It is better to take a step back, wait a moment, and come back one by one.\n\nTrying again is helpful if one person does it. If a thousand do it at the same time, it is an attack.",
+    "interview": "Exponential backoff (100 ms, 200, 400...) with full jitter, a max retry count, retry budgets, and timeouts on every call. Only retry retryable errors (timeouts, 503, 429), not 400s."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "Waiting longer each time is called exponential backoff. The random part is jitter."
+    },
+    {
+     "h": "What must not be repeated?",
+     "t": "If the answer is \"400, your request is wrong\", it will still be wrong the tenth time. Only repeat what can pass: no answer, 503, 429."
+    },
+    {
+     "h": "A trap",
+     "t": "If three services in a row each try three times, 27 requests arrive at the last one. So only repeat in one place."
+    }
+   ],
+   "takeaway": "Retry with exponential backoff, random jitter and a limit. Never retry in a tight loop.",
+   "interview": {
+    "q": "What is a retry storm and how do you prevent it?",
+    "a": "Many clients retrying at once multiply load on a failing service. Prevent with exponential backoff and jitter, retry budgets, circuit breakers and limiting retries to one layer."
+   }
+  }
+ ]
 }

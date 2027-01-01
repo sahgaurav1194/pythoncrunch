@@ -3,8 +3,8 @@
  "part": 10,
  "order": 8,
  "title": "Design ticket booking",
- "summary": "Booking seats for a hot concert means preventing double booking under huge spikes: hold seats briefly, confirm with payment, and queue users fairly.",
- "minutes": 6,
+ "summary": "Seat A12 exists once. 100,000 people want it at the same moment. Who gets it, and how does the system survive?",
+ "minutes": 5,
  "steps": [
   {
    "title": "No double booking",
@@ -13,71 +13,218 @@
      {
       "id": "a",
       "type": "box",
-      "x": 120,
-      "y": 120,
-      "label": "User A",
-      "sub": "seat 12F",
-      "tone": "blue"
+      "x": 80,
+      "y": 40,
+      "label": "Ana",
+      "tone": "blue",
+      "w": 110
      },
      {
       "id": "b",
       "type": "box",
-      "x": 120,
-      "y": 290,
-      "label": "User B",
-      "sub": "seat 12F",
-      "tone": "blue"
+      "x": 80,
+      "y": 120,
+      "label": "Ben",
+      "tone": "blue",
+      "w": 110
      },
      {
-      "id": "db",
-      "type": "box",
-      "x": 430,
-      "y": 200,
-      "label": "UPDATE seats SET held_by=A",
-      "sub": "WHERE id=12F AND status='free'",
-      "tone": "lav",
-      "w": 320
+      "id": "s",
+      "type": "doc",
+      "x": 250,
+      "y": 0,
+      "w": 220,
+      "kind": "file",
+      "label": "Seats",
+      "lines": [
+       "A11   sold",
+       "A12   free",
+       "A13   free"
+      ],
+      "h": 92
      },
      {
-      "type": "edge",
-      "from": "a",
-      "to": "db",
-      "id": "a>db"
+      "id": "d",
+      "type": "doc",
+      "x": 490,
+      "y": 0,
+      "w": 270,
+      "kind": "term",
+      "label": "Database",
+      "lines": [
+       ""
+      ],
+      "h": 128
      },
      {
-      "type": "edge",
-      "from": "b",
-      "to": "db",
-      "id": "b>db"
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 205,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Two users click the same seat at the same moment.",
+     "say": "Ana and Ben see: A12 is free. Both press.",
+     "set": {
+      "s": {
+       "on": [
+        2
+       ]
+      }
+     },
      "hot": [
       "a",
       "b"
      ]
     },
     {
-     "say": "A conditional update succeeds for only one: the row must still be free.",
+     "say": "The obvious way: first look whether it is free, then write your name.",
+     "set": {
+      "d": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "Ana: free? yes",
+        "Ben: free? yes"
+       ]
+      },
+      "s": {
+       "on": []
+      }
+     },
      "hot": [
-      "db",
-      "a>db"
+      "d",
+      "d"
      ]
     },
     {
-     "say": "The other gets \"seat taken\" and picks again.",
+     "say": "Both have looked before either of them wrote. Now it is sold twice!",
+     "set": {
+      "d": {
+       "on": [
+        3,
+        4
+       ],
+       "lines": [
+        "Ana: free? yes",
+        "Ben: free? yes",
+        "Ana: write",
+        "Ben: write  ✗"
+       ]
+      },
+      "t": {
+       "text": "A12 sold twice"
+      }
+     },
      "hot": [
-      "b"
+      "d",
+      "d"
+     ]
+    },
+    {
+     "say": "So look and write in a single step: \"Make it Ana's, if it is still free.\"",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Ana: take, if free",
+        "",
+        "",
+        ""
+       ]
+      },
+      "t": {
+       "text": ""
+      }
+     },
+     "hot": [
+      "a",
+      "d",
+      "d",
+      "d",
+      "d"
+     ]
+    },
+    {
+     "say": "The database does one after the other. With Ana: 1 row changed.",
+     "set": {
+      "s": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "A11   sold",
+        "A12   Ana",
+        "A13   free"
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Ana: take, if free → 1 row",
+        "",
+        "",
+        ""
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "s",
+      "d"
+     ]
+    },
+    {
+     "say": "With Ben: it is not free any more, 0 rows. So he knows at once.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "Ana: take, if free → 1 row",
+        "Ben: take, if free → 0 rows",
+        "",
+        ""
+       ]
+      },
+      "t": {
+       "text": "Ben: 'Sorry, just gone'"
+      },
+      "s": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b",
+      "d"
      ]
     }
    ],
    "explain": {
-    "beginner": "The database only lets the seat change from free to held once, so only one person can grab it.",
+    "beginner": "The last cake in the shop. Two people ask at the same time: \"Is there still one?\" and both hear \"yes\". If they now both pay, one of them has a problem.\n\nIt is better to ask: \"Give me the last cake, if it is still there.\" Then the seller reaches into the counter once. Whoever was a tiny bit later gets a clear no, and not an invoice without a cake.",
     "interview": "Options: conditional updates (optimistic), SELECT ... FOR UPDATE (pessimistic), or a distributed lock per seat in Redis. Strong consistency matters here; availability can wait."
    },
+   "more": [
+    {
+     "h": "In SQL",
+     "t": "The whole solution is in the WHERE. Then look at how many rows were changed.",
+     "code": "UPDATE seats SET owner = 'ana'\nWHERE id = 'A12' AND owner IS NULL;"
+    },
+    {
+     "h": "The other way",
+     "t": "Lock the row while you think (SELECT ... FOR UPDATE). This is fine too, but everybody else has to wait for so long. With a rush, the short way is better."
+    }
+   ],
    "takeaway": "Use an atomic conditional update or lock so only one booking can claim a seat.",
    "interview": {
     "q": "How do you prevent double booking?",
@@ -89,90 +236,261 @@
    "scene": {
     "els": [
      {
-      "id": "fr",
+      "id": "f",
       "type": "box",
+      "x": 120,
+      "y": 50,
       "label": "Free",
-      "x": 185,
-      "y": 200.0,
-      "tone": "blue",
+      "tone": "sage",
       "w": 130
      },
      {
-      "id": "hd",
+      "id": "h",
       "type": "box",
+      "x": 380,
+      "y": 50,
       "label": "Held",
-      "sub": "10 min TTL",
-      "x": 360,
-      "y": 200.0,
-      "tone": "blue",
-      "w": 130
-     },
-     {
-      "id": "pd",
-      "type": "box",
-      "label": "Paid",
-      "sub": "booked",
-      "x": 535,
-      "y": 200.0,
-      "tone": "blue",
-      "w": 130
-     },
-     {
-      "type": "edge",
-      "from": "fr",
-      "to": "hd",
-      "id": "fr>hd"
-     },
-     {
-      "type": "edge",
-      "from": "hd",
-      "to": "pd",
-      "id": "hd>pd"
-     },
-     {
-      "id": "ex",
-      "type": "box",
-      "x": 360,
-      "y": 320,
-      "label": "TTL expires -> back to free",
       "tone": "peach",
-      "w": 260
+      "w": 130
+     },
+     {
+      "id": "v",
+      "type": "box",
+      "x": 640,
+      "y": 50,
+      "label": "Sold",
+      "tone": "peach",
+      "w": 130
      },
      {
       "type": "edge",
-      "from": "hd",
-      "to": "ex",
-      "id": "hd>ex"
+      "from": "f",
+      "to": "h",
+      "id": "f>h",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "h",
+      "to": "v",
+      "id": "h>v",
+      "label": ""
+     },
+     {
+      "id": "z",
+      "type": "arrow",
+      "x": 380,
+      "y": 92,
+      "x2": 120,
+      "y2": 92,
+      "label": "time's up",
+      "hidden": true
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 130,
+      "w": 440,
+      "kind": "file",
+      "label": "A12",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     },
+     {
+      "id": "u",
+      "type": "bars",
+      "x": 460,
+      "y": 140,
+      "w": 300,
+      "label": "Minutes left",
+      "items": [
+       [
+        "A12",
+        0
+       ]
+      ],
+      "max": 10
      }
     ]
    },
    "frames": [
     {
-     "say": "Picking a seat holds it for 10 minutes.",
+     "say": "Ana has A12. But paying takes time: find the card, wait for the code ...",
      "hot": [
-      "hd",
-      "fr>hd"
+      "f"
      ]
     },
     {
-     "say": "Paying within the window confirms it.",
+     "say": "So she gets it for 10 minutes. It is called \"held\".",
+     "set": {
+      "h": {
+       "tone": "yellow"
+      },
+      "f": {
+       "tone": "peach"
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "held by Ana until 10:10"
+       ]
+      },
+      "u": {
+       "items": [
+        [
+         "A12",
+         10.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "pd",
-      "hd>pd"
+      "f>h",
+      "h",
+      "d",
+      "u",
+      "u"
      ]
     },
     {
-     "say": "If the hold expires, the seat is released for others.",
+     "say": "Everybody else sees grey. They can't press on it.",
      "hot": [
-      "ex",
-      "hd>ex"
+      "h"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "She pays within 7 minutes: sold.",
+     "set": {
+      "v": {
+       "tone": "sage"
+      },
+      "h": {
+       "tone": "peach"
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "held by Ana until 10:10",
+        "10:07  paid → sold"
+       ]
+      },
+      "u": {
+       "items": [
+        [
+         "A12",
+         3.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "h>v",
+      "v",
+      "d",
+      "u",
+      "u"
+     ]
+    },
+    {
+     "say": "Another case: Dev has A13. He is called to dinner.",
+     "set": {
+      "h": {
+       "tone": "yellow"
+      },
+      "v": {
+       "tone": "peach"
+      },
+      "d": {
+       "label": "A13",
+       "on": [
+        1
+       ],
+       "lines": [
+        "held by Dev until 10:10",
+        ""
+       ]
+      },
+      "u": {
+       "items": [
+        [
+         "A13",
+         4
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "h",
+      "d",
+      "d",
+      "u",
+      "u"
+     ]
+    },
+    {
+     "say": "10:10. Nobody has paid. The seat is free again, without anybody doing anything.",
+     "set": {
+      "z": {
+       "hidden": false
+      },
+      "f": {
+       "tone": "sage"
+      },
+      "h": {
+       "tone": "peach"
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "held by Dev until 10:10",
+        "10:10  time's up → free"
+       ]
+      },
+      "u": {
+       "items": [
+        [
+         "A13",
+         0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "z",
+      "f",
+      "d",
+      "u"
      ]
     }
    ],
    "explain": {
-    "beginner": "Your seat is saved for a few minutes while you pay; if you leave, someone else can have it.",
+    "beginner": "In the shop, you ask the assistant to put a jacket aside for you, until six. If you come back in time, it is yours. If not, it goes back on the rail. Without the \"until six\", it would hang in the back for ever, and nobody could buy it.\n\nAnd in the other direction: without putting it aside, somebody could snatch the seat from under your nose while you are typing in your card number.",
     "interview": "Store holds with expiry (Redis TTL or a held_until column with a sweeper). Make payment idempotent and confirm the hold is still yours before charging."
    },
+   "more": [
+    {
+     "h": "How does it become free by itself?",
+     "t": "Write the time next to it: \"held until 10:10\". Whoever wants it checks whether this time is over. Then nobody has to clean up on time."
+    },
+    {
+     "h": "The nasty case",
+     "t": "Dev pays at 10:09:59, and the confirmation comes at 10:10:05. By then, the seat might belong to somebody else. So either keep a small reserve at the back, or give the money back immediately."
+    }
+   ],
    "takeaway": "Temporary holds with a TTL, confirmed by payment, keep seats from being locked forever.",
    "interview": {
     "q": "What if payment succeeds just after the hold expired?",
@@ -184,92 +502,212 @@
    "scene": {
     "els": [
      {
-      "id": "u",
+      "id": "p",
       "type": "box",
-      "label": "Millions",
-      "sub": "of fans",
-      "x": 98,
-      "y": 200.0,
-      "tone": "lav",
-      "w": 140
+      "x": 100,
+      "y": 50,
+      "label": "100,000 people",
+      "tone": "blue",
+      "w": 160
      },
      {
-      "id": "wr",
+      "id": "w",
       "type": "box",
+      "x": 380,
+      "y": 50,
       "label": "Waiting room",
-      "sub": "virtual queue",
-      "x": 272,
-      "y": 200.0,
-      "tone": "lav",
-      "w": 140
+      "sub": "",
+      "tone": "yellow",
+      "w": 170
      },
      {
-      "id": "ap",
+      "id": "b",
       "type": "box",
-      "label": "Booking app",
-      "sub": "controlled rate",
-      "x": 448,
-      "y": 200.0,
-      "tone": "lav",
-      "w": 140
-     },
-     {
-      "id": "db",
-      "type": "box",
-      "label": "Seat DB",
-      "x": 622,
-      "y": 200.0,
-      "tone": "lav",
-      "w": 140
+      "x": 650,
+      "y": 50,
+      "label": "Booking",
+      "sub": "",
+      "tone": "sage",
+      "w": 160
      },
      {
       "type": "edge",
-      "from": "u",
-      "to": "wr",
-      "id": "u>wr"
+      "from": "p",
+      "to": "w",
+      "id": "p>w",
+      "label": ""
      },
      {
       "type": "edge",
-      "from": "wr",
-      "to": "ap",
-      "id": "wr>ap"
+      "from": "w",
+      "to": "b",
+      "id": "w>b",
+      "label": ""
      },
      {
-      "type": "edge",
-      "from": "ap",
-      "to": "db",
-      "id": "ap>db"
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 120,
+      "w": 375,
+      "kind": "page",
+      "label": "Ana sees",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "r",
+      "type": "bars",
+      "x": 385,
+      "y": 130,
+      "w": 375,
+      "label": "Requests per second",
+      "items": [
+       [
+        "normal",
+        1000
+       ],
+       [
+        "10:00",
+        0
+       ]
+      ],
+      "max": 100000
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 250,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "At sale time, traffic is 100 times normal.",
+     "say": "Normally, a thousand requests a second. At 10:00 sharp, the concert is on sale ...",
      "hot": [
-      "u"
+      "r"
      ]
     },
     {
-     "say": "A virtual waiting room admits users at a rate the system can handle.",
+     "say": "... a hundred times as many. At once. No database can do that.",
+     "set": {
+      "r": {
+       "items": [
+        [
+         "normal",
+         1000.0
+        ],
+        [
+         "10:00",
+         100000.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "wr",
-      "u>wr",
-      "wr>ap"
+      "p",
+      "r",
+      "r"
      ]
     },
     {
-     "say": "Seat maps are cached; only writes hit the database.",
+     "say": "So put a room in front of it. Everybody gets a number.",
+     "set": {
+      "w": {
+       "sub": "99,000 waiting"
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "You are number 41,207"
+       ]
+      }
+     },
      "hot": [
-      "ap",
-      "db",
-      "ap>db"
+      "p>w",
+      "w",
+      "d"
+     ]
+    },
+    {
+     "say": "And only as many go in as the booking can handle.",
+     "set": {
+      "b": {
+       "sub": "1,000 inside"
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "w>b",
+      "b"
+     ]
+    },
+    {
+     "say": "If one comes out, the next one goes in. Ana sees that it is moving.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "You are number 41,207",
+        "about 20 minutes"
+       ]
+      }
+     },
+     "hot": [
+      "w>b",
+      "d"
+     ]
+    },
+    {
+     "say": "And the map with the seats? It comes from a cache, and may be 2 seconds old.",
+     "set": {
+      "t": {
+       "text": "looking: cache. booking: database."
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Only the press on \"take\" goes to the real database. There, the rule from step 1 applies.",
+     "set": {
+      "t": {
+       "text": "if it's gone, she sees it then"
+      }
+     },
+     "hot": [
+      "b"
      ]
     }
    ],
    "explain": {
-    "beginner": "A waiting room lets people in a few at a time so the booking system doesn't collapse.",
+    "beginner": "A small shop on the first day of the sale. If everybody is let in, nobody can move, nobody can pay, and in the end the shelf falls over. So there is somebody at the door who only lets people in when others come out. It takes longer, but it works, and it is fair.\n\nAn honest \"you are number 41,207\" is much better than a page that does not load. Whoever sees a number waits. Whoever sees nothing presses the button again and again, and makes everything worse.",
     "interview": "Also: bot detection, per-user limits, pre-scaling, and read-only seat maps from cache with short TTL. Fairness: random order for those arriving before the start, then FIFO."
    },
+   "more": [
+    {
+     "h": "Who is first?",
+     "t": "Often everybody who was there before 10:00 is shuffled at random. Otherwise the fastest programs win and not the people."
+    },
+    {
+     "h": "Bots",
+     "t": "A large part of the rush is programs for reselling. Against this: a limit of 4 tickets per person, a login, a check at the entrance to the waiting room."
+    }
+   ],
    "takeaway": "A virtual waiting room meters traffic; cache reads, protect the write path.",
    "interview": {
     "q": "How do you handle a flash crowd for a ticket sale?",

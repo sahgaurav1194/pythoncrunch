@@ -1,438 +1,835 @@
 {
-  "slug": "sharding-and-consistent-hashing",
-  "part": 2,
-  "order": 4,
-  "title": "Sharding and consistent hashing",
-  "summary": "Split data across machines so each holds a slice. See hash vs range sharding, the hot-shard problem, and how consistent hashing avoids reshuffling everything.",
-  "minutes": 7,
-  "steps": [
-    {
-      "title": "Split the data: shards",
-      "scene": {
-        "els": [
-          {
-            "id": "r",
-            "type": "box",
-            "x": 120,
-            "y": 200,
-            "label": "Router",
-            "sub": "user_id → shard",
-            "tone": "lav",
-            "w": 150
-          },
-          {
-            "id": "s0",
-            "type": "box",
-            "x": 470,
-            "y": 90,
-            "label": "Shard 0",
-            "shape": "db"
-          },
-          {
-            "id": "s1",
-            "type": "box",
-            "x": 470,
-            "y": 200,
-            "label": "Shard 1",
-            "shape": "db"
-          },
-          {
-            "id": "s2",
-            "type": "box",
-            "x": 470,
-            "y": 310,
-            "label": "Shard 2",
-            "shape": "db"
-          },
-          {
-            "type": "edge",
-            "from": "r",
-            "to": "s0"
-          },
-          {
-            "type": "edge",
-            "from": "r",
-            "to": "s1"
-          },
-          {
-            "type": "edge",
-            "from": "r",
-            "to": "s2"
-          },
-          {
-            "id": "k",
-            "type": "chip",
-            "x": 120,
-            "y": 320,
-            "label": "user",
-            "value": "42",
-            "w": 110
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "A request for user 42 arrives.",
-          "hot": [
-            "r",
-            "k"
-          ]
-        },
-        {
-          "say": "hash(42) mod 3 = 0, so it goes to Shard 0.",
-          "hot": [
-            "r>s0",
-            "s0"
-          ]
-        },
-        {
-          "say": "User 7 hashes to Shard 1. Each shard holds a third of users.",
-          "set": {
-            "k": {
-              "value": "7"
-            }
-          },
-          "hot": [
-            "r>s1"
-          ]
-        }
+ "slug": "sharding-and-consistent-hashing",
+ "part": 2,
+ "order": 4,
+ "title": "Sharding and consistent hashing",
+ "summary": "Too much for one machine? Then split it up. But how, so that not everything has to move house when you add a machine?",
+ "minutes": 6,
+ "steps": [
+  {
+   "title": "Split the data: shards",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "chip",
+      "x": 110,
+      "y": 40,
+      "label": "user",
+      "value": "42",
+      "w": 140
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 380,
+      "y": 40,
+      "label": "42 mod 3 = ?",
+      "tone": "yellow",
+      "w": 200
+     },
+     {
+      "id": "a",
+      "type": "doc",
+      "x": 0,
+      "y": 100,
+      "w": 240,
+      "kind": "file",
+      "label": "Shard 0",
+      "lines": [
+       ""
       ],
-      "explain": {
-        "beginner": "One machine cannot hold or write everything. Sharding splits rows across several databases by a key, like user id. Each shard holds a slice and handles its own writes.",
-        "interview": "Sharding (horizontal partitioning) scales writes and storage. The shard key decides everything: queries on the key hit one shard, queries without it fan out to all. Cross-shard joins and transactions are hard; design around them."
-      },
-      "takeaway": "Sharding splits rows across machines by a key. Pick the key carefully.",
-      "interview": {
-        "q": "What makes a good shard key?",
-        "a": "High cardinality, even spread of data and traffic, and present in most queries so they hit a single shard. Avoid monotonically increasing keys for range sharding (hot tail) and skewed keys (celebrities)."
-      }
+      "h": 92
+     },
+     {
+      "id": "b",
+      "type": "doc",
+      "x": 260,
+      "y": 100,
+      "w": 240,
+      "kind": "file",
+      "label": "Shard 1",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "c",
+      "type": "doc",
+      "x": 520,
+      "y": 100,
+      "w": 240,
+      "kind": "file",
+      "label": "Shard 2",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "n",
+      "type": "bars",
+      "x": 200,
+      "y": 220,
+      "w": 380,
+      "label": "Writes per second and machine",
+      "items": [
+       [
+        "before",
+        9000
+       ],
+       [
+        "now",
+        0
+       ]
+      ],
+      "max": 9000
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "300 million users, 9,000 writes a second. Copies do not help here, because each copy has to write everything too.",
+     "hot": [
+      "n"
+     ]
     },
     {
-      "title": "Adding a shard with mod N reshuffles everything",
-      "scene": {
-        "els": [
-          {
-            "id": "m",
-            "type": "bars",
-            "x": 150,
-            "y": 120,
-            "items": [
-              [
-                "keys staying",
-                0.25
-              ],
-              [
-                "keys moving",
-                0.75
-              ]
-            ],
-            "w": 460,
-            "h": 90,
-            "max": 1,
-            "fmt": "pct",
-            "label": "3 → 4 SHARDS WITH mod N"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Grow from 3 to 4 shards with mod N.",
-          "hot": [
-            "m"
-          ]
-        },
-        {
-          "say": "About 75% of keys land on a different shard.",
-          "hot": [
-            "m"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "With `hash mod 3`, going to 4 shards changes the answer for most keys. Almost every user would have to move to a different machine.",
-        "interview": "With modulo hashing, changing N remaps about (N−1)/N of keys. Range sharding avoids that but risks hot ranges. Consistent hashing or a fixed large number of virtual partitions assigned to nodes keeps moves small."
-      },
-      "takeaway": "hash mod N breaks when N changes: most keys move.",
-      "interview": {
-        "q": "Why is hash(key) mod N a poor sharding scheme for growing systems?",
-        "a": "When N changes, most keys map to a different shard, forcing a massive data migration and cache misses. Consistent hashing or fixed partitions move only about 1/N of keys."
-      }
+     "say": "So split them: each machine only gets a third. But who goes where?",
+     "hot": [
+      "a",
+      "b",
+      "c"
+     ]
     },
     {
-      "title": "Consistent hashing: a ring",
-      "scene": {
-        "els": [
-          {
-            "id": "ring",
-            "type": "box",
-            "x": 360,
-            "y": 210,
-            "label": "",
-            "shape": "circle",
-            "w": 300,
-            "h": 300,
-            "dim": true
-          },
-          {
-            "id": "A",
-            "type": "box",
-            "x": 360,
-            "y": 60,
-            "label": "A",
-            "shape": "circle",
-            "w": 50,
-            "h": 50,
-            "tone": "blue"
-          },
-          {
-            "id": "B",
-            "type": "box",
-            "x": 490,
-            "y": 285,
-            "label": "B",
-            "shape": "circle",
-            "w": 50,
-            "h": 50,
-            "tone": "sage"
-          },
-          {
-            "id": "Cn",
-            "type": "box",
-            "x": 230,
-            "y": 285,
-            "label": "C",
-            "shape": "circle",
-            "w": 50,
-            "h": 50,
-            "tone": "peach"
-          },
-          {
-            "id": "D",
-            "type": "box",
-            "x": 466,
-            "y": 104,
-            "label": "D",
-            "shape": "circle",
-            "w": 50,
-            "h": 50,
-            "tone": "yellow",
-            "hidden": true
-          },
-          {
-            "id": "k1",
-            "type": "box",
-            "x": 411,
-            "y": 69,
-            "label": "k1",
-            "w": 40,
-            "h": 26
-          },
-          {
-            "id": "k2",
-            "type": "box",
-            "x": 510,
-            "y": 210,
-            "label": "k2",
-            "w": 40,
-            "h": 26
-          },
-          {
-            "id": "k3",
-            "type": "box",
-            "x": 360,
-            "y": 360,
-            "label": "k3",
-            "w": 40,
-            "h": 26
-          },
-          {
-            "id": "k4",
-            "type": "box",
-            "x": 230,
-            "y": 135,
-            "label": "k4",
-            "w": 40,
-            "h": 26
-          },
-          {
-            "type": "edge",
-            "from": "k1",
-            "to": "B",
-            "dash": true
-          },
-          {
-            "type": "edge",
-            "from": "k2",
-            "to": "B",
-            "dash": true
-          },
-          {
-            "type": "edge",
-            "from": "k3",
-            "to": "Cn",
-            "dash": true
-          },
-          {
-            "type": "edge",
-            "from": "k4",
-            "to": "A",
-            "dash": true
-          },
-          {
-            "type": "edge",
-            "from": "k1",
-            "to": "D",
-            "hidden": true
-          }
-        ]
+     "say": "Simple: divide the number by 3, and take what is left over. 42 divides exactly: 0.",
+     "set": {
+      "r": {
+       "label": "42 mod 3 = 0"
       },
-      "frames": [
-        {
-          "say": "Servers A, B, C sit on a ring. Keys belong to the next server clockwise.",
-          "hot": [
-            "A",
-            "B",
-            "Cn"
-          ]
-        },
-        {
-          "say": "k1 and k2 go to B, k3 to C, k4 to A.",
-          "hot": [
-            "k1>B",
-            "k2>B",
-            "k3>Cn",
-            "k4>A"
-          ]
-        },
-        {
-          "say": "Add server D between A and B.",
-          "set": {
-            "D": {
-              "hidden": false
-            }
-          },
-          "hot": [
-            "D"
-          ]
-        },
-        {
-          "say": "Only k1 moves (to D). Everything else stays.",
-          "set": {
-            "k1>D": {
-              "hidden": false
-            },
-            "k1>B": {
-              "hidden": true
-            }
-          },
-          "hot": [
-            "k1>D"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Put servers and keys on a circle. Each key belongs to the next server clockwise. Add a server and it takes over only the keys just before it; everything else stays put.",
-        "interview": "Consistent hashing moves ~K/N keys when a node joins or leaves. Virtual nodes (many points per server) smooth out load and let bigger machines take more. Used in Dynamo, Cassandra, memcached clients and CDNs."
-      },
-      "takeaway": "Consistent hashing: keys go to the next server clockwise; adding one moves only nearby keys.",
-      "interview": {
-        "q": "What are virtual nodes in consistent hashing for?",
-        "a": "Each server is placed at many points on the ring, so keys spread evenly, a failed server's load spreads over many others, and heavier machines can own more points."
+      "a": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "user 42"
+       ]
       }
+     },
+     "hot": [
+      "u",
+      "r",
+      "a"
+     ]
     },
     {
-      "title": "Hot shards",
-      "scene": {
-        "els": [
-          {
-            "id": "ld",
-            "type": "bars",
-            "x": 140,
-            "y": 110,
-            "items": [
-              [
-                "Shard 0",
-                0.2
-              ],
-              [
-                "Shard 1",
-                0.25
-              ],
-              [
-                "Shard 2",
-                0.22
-              ]
-            ],
-            "w": 460,
-            "h": 110,
-            "max": 1,
-            "fmt": "pct",
-            "label": "LOAD PER SHARD"
-          }
-        ]
+     "say": "User 7: 7 minus 6 leaves 1. Machine 1.",
+     "set": {
+      "u": {
+       "value": "7"
       },
-      "frames": [
-        {
-          "say": "Normal day: load is even.",
-          "hot": [
-            "ld"
-          ]
-        },
-        {
-          "say": "A celebrity on Shard 1 goes viral.",
-          "set": {
-            "ld": {
-              "items": [
-                [
-                  "Shard 0",
-                  0.2
-                ],
-                [
-                  "Shard 1",
-                  0.97
-                ],
-                [
-                  "Shard 2",
-                  0.22
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "ld"
-          ]
-        },
-        {
-          "say": "Split the hot key across shards: load evens out.",
-          "set": {
-            "ld": {
-              "items": [
-                [
-                  "Shard 0",
-                  0.5
-                ],
-                [
-                  "Shard 1",
-                  0.45
-                ],
-                [
-                  "Shard 2",
-                  0.48
-                ]
-              ]
-            }
-          }
-        }
-      ],
-      "explain": {
-        "beginner": "Even with good hashing, one key can be extremely popular, like a celebrity's account. Its shard gets hammered while others sit idle.",
-        "interview": "Mitigations: split the hot key (key#1..key#N with scatter-gather reads), cache it aggressively, give it a dedicated partition, or rate-limit. Monitor per-shard load; rebalancing on the fly needs splittable partitions."
+      "r": {
+       "label": "7 mod 3 = 1"
       },
-      "takeaway": "One very popular key can overload its shard. Split it, cache it, or isolate it.",
-      "interview": {
-        "q": "One user generates 30% of writes and overloads a shard. What do you do?",
-        "a": "Salt the key into several sub-keys spread across shards and merge on read, front reads with a cache, or move that key to a dedicated partition."
+      "b": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "user 7"
+       ]
+      },
+      "a": {
+       "on": []
       }
+     },
+     "hot": [
+      "u",
+      "r",
+      "b"
+     ]
+    },
+    {
+     "say": "User 11 leaves 2.",
+     "set": {
+      "u": {
+       "value": "11"
+      },
+      "r": {
+       "label": "11 mod 3 = 2"
+      },
+      "c": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "user 11"
+       ]
+      },
+      "b": {
+       "on": []
+      }
+     },
+     "hot": [
+      "u",
+      "r",
+      "c"
+     ]
+    },
+    {
+     "say": "If you are looking for somebody, you calculate the same thing, and know straight away where to ask.",
+     "set": {
+      "u": {
+       "value": "42"
+      },
+      "r": {
+       "label": "42 mod 3 = 0"
+      },
+      "a": {
+       "on": [
+        1
+       ]
+      },
+      "c": {
+       "on": []
+      }
+     },
+     "hot": [
+      "r"
+     ]
+    },
+    {
+     "say": "Each one now only writes 3,000. And nobody has to know the whole.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "before",
+         9000.0
+        ],
+        [
+         "now",
+         3000.0
+        ]
+       ]
+      },
+      "a": {
+       "on": []
+      }
+     },
+     "hot": [
+      "n",
+      "n",
+      "a",
+      "b",
+      "c"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "One huge filing cabinet for 300 million files? No. Three rooms, and a rule on the door: the last digit decides. Anybody who knows the rule goes straight to the right room.\n\nWhat you split by is called the shard key. Choose it so that almost every question can be answered in a single room. Otherwise you have to run through all three each time.",
+    "interview": "Sharding (horizontal partitioning) scales writes and storage. The shard key decides everything: queries on the key hit one shard, queries without it fan out to all. Cross-shard joins and transactions are hard; design around them."
+   },
+   "more": [
+    {
+     "h": "What gets difficult?",
+     "t": "A question across all users (\"who is the oldest?\") has to go to every shard. And a change that affects two users in different shards is no longer one simple transaction."
+    },
+    {
+     "h": "By range instead",
+     "t": "You can also split by alphabet: A to H, I to P, Q to Z. Good for \"everybody from A to C\", but the rooms fill up unevenly."
+    }
+   ],
+   "takeaway": "Sharding splits rows across machines by a key. Pick the key carefully.",
+   "interview": {
+    "q": "What makes a good shard key?",
+    "a": "High cardinality, even spread of data and traffic, and present in most queries so they hit a single shard. Avoid monotonically increasing keys for range sharding (hot tail) and skewed keys (celebrities)."
+   }
+  },
+  {
+   "title": "Adding a shard with mod N reshuffles everything",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "With 3 machines: mod 3",
+      "lines": [
+       "6 → 0",
+       "7 → 1",
+       "8 → 2",
+       "9 → 0",
+       "12 → 0"
+      ],
+      "h": 128
+     },
+     {
+      "id": "b",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "With 4 machines: mod 4",
+      "lines": [
+       ""
+      ],
+      "h": 128
+     },
+     {
+      "id": "m",
+      "type": "bars",
+      "x": 200,
+      "y": 150,
+      "w": 380,
+      "label": "Users that have to move, in %",
+      "items": [
+       [
+        "move",
+        0
+       ],
+       [
+        "stay",
+        100
+       ]
+      ],
+      "max": 100
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Three machines are full. Buy a fourth. Then the rule is: divide by 4 instead of 3.",
+     "set": {
+      "a": {
+       "on": [
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      }
+     }
+    },
+    {
+     "say": "User 6: was on 0. Now 6 mod 4 = 2. Has to move!",
+     "set": {
+      "a": {
+       "on": [
+        1
+       ]
+      },
+      "b": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "6 → 2   moves"
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "7 was on 1, and now goes to 3. 8 from 2 to 0. 9 from 0 to 1.",
+     "set": {
+      "a": {
+       "on": [
+        2,
+        3,
+        4
+       ]
+      },
+      "b": {
+       "on": [
+        2,
+        3,
+        4
+       ],
+       "lines": [
+        "6 → 2   moves",
+        "7 → 3   moves",
+        "8 → 0   moves",
+        "9 → 1   moves"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "12 is lucky: 0 before, 0 now.",
+     "set": {
+      "a": {
+       "on": [
+        5
+       ]
+      },
+      "b": {
+       "on": [
+        5
+       ],
+       "lines": [
+        "6 → 2   moves",
+        "7 → 3   moves",
+        "8 → 0   moves",
+        "9 → 1   moves",
+        "12 → 0  stays"
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Out of all the users, three quarters have to move! To fill one new machine.",
+     "set": {
+      "m": {
+       "items": [
+        [
+         "move",
+         75.0
+        ],
+        [
+         "stay",
+         25.0
+        ]
+       ]
+      },
+      "a": {
+       "on": []
+      },
+      "b": {
+       "on": []
+      }
+     },
+     "hot": [
+      "m",
+      "m"
+     ]
+    },
+    {
+     "say": "Hours of copying, while the site is running. And only a quarter of them should really have moved.",
+     "hot": [
+      "m"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A school sorts its pupils into three rooms by \"number divided by 3\". Then a fourth room is opened, and it is now \"divided by 4\". Suddenly almost everybody has to pack their things, even though you only wanted to take a few out of each room.\n\nThe rule is simple and fair. But it depends on the number of rooms, and this is exactly what changes.",
+    "interview": "With modulo hashing, changing N remaps about (N−1)/N of keys. Range sharding avoids that but risks hot ranges. Consistent hashing or a fixed large number of virtual partitions assigned to nodes keeps moves small."
+   },
+   "more": [
+    {
+     "h": "Why three quarters?",
+     "t": "Of 12 numbers in a row, only 0, 1 and 2 leave the same remainder with 3 and with 4. 3 out of 12 stay, 9 out of 12 move."
+    },
+    {
+     "h": "With a cache it's even worse",
+     "t": "There, \"moving\" means: not found. Three quarters of all questions suddenly land on the database at the same moment."
+    }
+   ],
+   "takeaway": "hash mod N breaks when N changes: most keys move.",
+   "interview": {
+    "q": "Why is hash(key) mod N a poor sharding scheme for growing systems?",
+    "a": "When N changes, most keys map to a different shard, forcing a massive data migration and cache misses. Consistent hashing or fixed partitions move only about 1/N of keys."
+   }
+  },
+  {
+   "title": "Consistent hashing: a ring",
+   "scene": {
+    "els": [
+     {
+      "id": "ring",
+      "type": "box",
+      "x": 360,
+      "y": 210,
+      "label": "",
+      "shape": "circle",
+      "w": 300,
+      "h": 300,
+      "dim": true
+     },
+     {
+      "id": "A",
+      "type": "box",
+      "x": 360,
+      "y": 60,
+      "label": "A",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "blue"
+     },
+     {
+      "id": "B",
+      "type": "box",
+      "x": 490,
+      "y": 285,
+      "label": "B",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "sage"
+     },
+     {
+      "id": "Cn",
+      "type": "box",
+      "x": 230,
+      "y": 285,
+      "label": "C",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "peach"
+     },
+     {
+      "id": "D",
+      "type": "box",
+      "x": 466,
+      "y": 104,
+      "label": "D",
+      "shape": "circle",
+      "w": 50,
+      "h": 50,
+      "tone": "yellow",
+      "hidden": true
+     },
+     {
+      "id": "k1",
+      "type": "box",
+      "x": 411,
+      "y": 69,
+      "label": "k1",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "id": "k2",
+      "type": "box",
+      "x": 510,
+      "y": 210,
+      "label": "k2",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "id": "k3",
+      "type": "box",
+      "x": 360,
+      "y": 360,
+      "label": "k3",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "id": "k4",
+      "type": "box",
+      "x": 230,
+      "y": 135,
+      "label": "k4",
+      "w": 40,
+      "h": 26
+     },
+     {
+      "type": "edge",
+      "from": "k1",
+      "to": "B",
+      "dash": true,
+      "id": "k1>B"
+     },
+     {
+      "type": "edge",
+      "from": "k2",
+      "to": "B",
+      "dash": true,
+      "id": "k2>B"
+     },
+     {
+      "type": "edge",
+      "from": "k3",
+      "to": "Cn",
+      "dash": true,
+      "id": "k3>Cn"
+     },
+     {
+      "type": "edge",
+      "from": "k4",
+      "to": "A",
+      "dash": true,
+      "id": "k4>A"
+     },
+     {
+      "type": "edge",
+      "from": "k1",
+      "to": "D",
+      "hidden": true,
+      "id": "k1>D"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Imagine a clock face. The machines A, B and C are somewhere on the edge, and so are the users (k1 to k4).",
+     "hot": [
+      "A",
+      "B",
+      "Cn"
+     ]
+    },
+    {
+     "say": "The rule: start at the user and walk clockwise. The first machine you come across is theirs. So k1 and k2 belong to B, k3 to C, and k4 to A.",
+     "hot": [
+      "k1>B",
+      "k2>B",
+      "k3>Cn",
+      "k4>A"
+     ]
+    },
+    {
+     "say": "Now put a new machine D on the edge, between A and B.",
+     "set": {
+      "D": {
+       "hidden": false
+      },
+      "k1>D": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "D"
+     ]
+    },
+    {
+     "say": "Who notices? Only k1: walking clockwise, they now meet D before B. Everybody else meets the same machine as before. Nobody else has to move!",
+     "set": {
+      "k1>D": {
+       "hidden": false
+      },
+      "k1>B": {
+       "hidden": true
+      }
+     },
+     "hot": [
+      "k1>D"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Houses on a ring road, and everybody posts their letters in the next letterbox clockwise. If a new letterbox is put up, only those few who live just before it change. For everybody else nothing changes.\n\nThis is the whole trick: a new machine only takes something from its neighbour. It does not upset everybody. With 4 machines, only about a quarter move, and that is exactly the quarter that the new one is supposed to get.",
+    "interview": "Consistent hashing moves ~K/N keys when a node joins or leaves. Virtual nodes (many points per server) smooth out load and let bigger machines take more. Used in Dynamo, Cassandra, memcached clients and CDNs."
+   },
+   "more": [
+    {
+     "h": "Not quite fair yet",
+     "t": "With four dots on a ring, the gaps are of different sizes. So each machine gets a hundred dots instead of one (virtual nodes). Then it evens out, and a stronger machine simply gets more."
+    },
+    {
+     "h": "What if one breaks down?",
+     "t": "Then its people simply walk on to the next one. That is why copies are often kept on the next two machines on the ring."
+    }
+   ],
+   "takeaway": "Consistent hashing: keys go to the next server clockwise; adding one moves only nearby keys.",
+   "interview": {
+    "q": "What are virtual nodes in consistent hashing for?",
+    "a": "Each server is placed at many points on the ring, so keys spread evenly, a failed server's load spreads over many others, and heavier machines can own more points."
+   }
+  },
+  {
+   "title": "Hot shards",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Requests per second",
+      "items": [
+       [
+        "shard 0",
+        3000
+       ],
+       [
+        "shard 1",
+        3100
+       ],
+       [
+        "shard 2",
+        2900
+       ]
+      ],
+      "max": 100000
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 155,
+      "w": 500,
+      "kind": "term",
+      "label": "Where is the star?",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Each machine has a third of the users. Evenly distributed, everything calm.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "On shard 1 there is a film star. She posts a photo, and 90 million people want to see it.",
+     "set": {
+      "s": {
+       "items": [
+        [
+         "shard 0",
+         3000.0
+        ],
+        [
+         "shard 1",
+         95000.0
+        ],
+        [
+         "shard 2",
+         2900.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "star: shard 1"
+       ]
+      }
+     },
+     "hot": [
+      "s",
+      "s",
+      "d"
+     ]
+    },
+    {
+     "say": "The users are evenly distributed. But the traffic is not! Another machine would not help: she is still only on one.",
+     "set": {
+      "s": {
+       "on": [
+        2
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "So give this one key several names, and spread them out.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "star: shard 1",
+        "star#0 → shard 0   star#1 → shard 1   star#2 → shard 2"
+       ]
+      },
+      "s": {
+       "on": []
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Each reader draws one at random.",
+     "set": {
+      "s": {
+       "items": [
+        [
+         "shard 0",
+         33000.0
+        ],
+        [
+         "shard 1",
+         33100.0
+        ],
+        [
+         "shard 2",
+         32900.0
+        ]
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "s",
+      "s"
+     ]
+    },
+    {
+     "say": "For writing, this is a nuisance: three places instead of one. So only do it for the few stars, not for everybody.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "star: shard 1",
+        "star#0 → shard 0   star#1 → shard 1   star#2 → shard 2",
+        "only for stars: writing now takes 3 times"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Three tills, and the customers are evenly distributed. Then a film star sits down at till 2. Opening another till does not help, because everybody wants to go to her.\n\nWhat helps: three doubles. One at each till, and everybody gets an autograph. But they all have to sign the same way.",
+    "interview": "Mitigations: split the hot key (key#1..key#N with scatter-gather reads), cache it aggressively, give it a dedicated partition, or rate-limit. Monitor per-shard load; rebalancing on the fly needs splittable partitions."
+   },
+   "more": [
+    {
+     "h": "How do you notice it?",
+     "t": "Look not only at the total but at each machine on its own. An average of 34 percent load looks healthy, even if one of them is at 100."
+    },
+    {
+     "h": "Another way",
+     "t": "Put the star's photo in a cache in front of the database. For reading, this is usually the simplest solution."
+    }
+   ],
+   "takeaway": "One very popular key can overload its shard. Split it, cache it, or isolate it.",
+   "interview": {
+    "q": "One user generates 30% of writes and overloads a shard. What do you do?",
+    "a": "Salt the key into several sub-keys spread across shards and merge on read, front reads with a cache, or move that key to a dedicated partition."
+   }
+  }
+ ]
 }

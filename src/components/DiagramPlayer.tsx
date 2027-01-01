@@ -138,7 +138,7 @@ function Grid({ e, hot }: { e: El; hot: boolean }) {
           {e.rows?.[i] && <text className="d-sub" x={lw - 6} y={i * c + c / 2 + 4} textAnchor="end">{e.rows[i]}</text>}
           {row.map((v, j) => (
             <g key={j} transform={`translate(${lw + j * c},${i * c})`}>
-              <rect className="d-cell" width={c - 2} height={c - 2} rx={4} style={{ fillOpacity: 0.12 + 0.88 * Math.min(1, Math.abs(v) / max) }} />
+              <rect className={`d-cell${e.lit?.some(([r, k]) => r === i && k === j) ? ' lit' : ''}`} width={c - 2} height={c - 2} rx={4} style={{ fillOpacity: 0.12 + 0.88 * Math.min(1, Math.abs(v) / max) }} />
               <text className={`d-cell-num${Math.abs(v) / max > 0.45 ? ' on' : ''}`} x={(c - 2) / 2} y={(c - 2) / 2 + 4} textAnchor="middle">{fmtNum(v, e.fmt)}</text>
             </g>
           ))}

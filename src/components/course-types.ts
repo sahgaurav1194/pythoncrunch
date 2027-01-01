@@ -42,7 +42,7 @@ export interface El {
   points?: [number, number, number?][]; lines?: [number, number, number, number, number?][] | string[]; curve?: [number, number][];
   marks?: [number, number, string][];
   // grid
-  rows?: string[]; cols?: string[]; values?: number[][]; cell?: number;
+  rows?: string[]; cols?: string[]; values?: number[][]; /** highlighted cells of a grid: [row, column] */ lit?: [number, number][]; cell?: number;
   // doc (src/components/DiagramParts.tsx): a window with lines of text; `on` = marked lines, `n` = lines shown
   kind?: 'term' | 'file' | 'page' | 'diff'; on?: number[]; n?: number; state?: string;
   // doc and box: where it flies in from when it appears; a new `v` makes it fly in again

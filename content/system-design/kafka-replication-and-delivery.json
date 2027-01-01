@@ -3,88 +3,202 @@
  "part": 8,
  "order": 5,
  "title": "Kafka replication and delivery",
- "summary": "Each partition is copied to several brokers. Producer acks, in-sync replicas and offset commits decide whether you get at-most-once, at-least-once or exactly-once.",
- "minutes": 6,
+ "summary": "How safe is an event after you have sent it? That depends on a small setting, and on when you put in the bookmark.",
+ "minutes": 5,
  "steps": [
   {
    "title": "Leaders and followers",
    "scene": {
     "els": [
      {
-      "id": "ld",
-      "type": "box",
-      "x": 360,
-      "y": 100,
-      "label": "Broker 1",
-      "tone": "yellow",
-      "sub": "leader p0"
+      "id": "a",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 240,
+      "kind": "file",
+      "label": "Machine 1 (leader)",
+      "lines": [
+       ""
+      ],
+      "h": 56
      },
      {
-      "id": "f1",
-      "type": "box",
-      "x": 200,
-      "y": 280,
-      "label": "Broker 2",
-      "tone": "plain",
-      "sub": "follower p0"
+      "id": "b",
+      "type": "doc",
+      "x": 260,
+      "y": 0,
+      "w": 240,
+      "kind": "file",
+      "label": "Machine 2 (copy)",
+      "lines": [
+       ""
+      ],
+      "h": 56
      },
      {
-      "id": "f2",
-      "type": "box",
+      "id": "c",
+      "type": "doc",
       "x": 520,
-      "y": 280,
-      "label": "Broker 3",
-      "tone": "plain",
-      "sub": "follower p0"
+      "y": 0,
+      "w": 240,
+      "kind": "file",
+      "label": "Machine 3 (copy)",
+      "lines": [
+       ""
+      ],
+      "h": 56
      },
      {
-      "id": "pd",
-      "type": "box",
-      "x": 120,
-      "y": 100,
-      "label": "Producer",
-      "tone": "lav"
+      "id": "s",
+      "type": "doc",
+      "x": 130,
+      "y": 80,
+      "w": 500,
+      "kind": "page",
+      "label": "Who is up to date?",
+      "lines": [
+       ""
+      ],
+      "h": 74
      },
      {
-      "type": "edge",
-      "from": "pd",
-      "to": "ld"
-     },
-     {
-      "type": "edge",
-      "from": "ld",
-      "to": "f1"
-     },
-     {
-      "type": "edge",
-      "from": "ld",
-      "to": "f2"
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 190,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Writes go to the partition leader.",
+     "say": "Each part exists three times, on three machines. One of them is the leader.",
      "hot": [
-      "pd",
-      "ld",
-      "pd>ld"
+      "a",
+      "b",
+      "c"
      ]
     },
     {
-     "say": "Followers copy the leader; in-sync followers form the ISR.",
+     "say": "All the writing goes to the leader.",
+     "set": {
+      "a": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "0  1  2  3"
+       ]
+      }
+     },
      "hot": [
-      "f1",
-      "f2",
-      "ld>f1",
-      "ld>f2"
+      "a"
+     ]
+    },
+    {
+     "say": "The other two constantly ask: \"Anything new?\" and copy it.",
+     "set": {
+      "b": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "0  1  2  3"
+       ]
+      },
+      "c": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "0  1"
+       ]
+      },
+      "a": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b",
+      "c"
+     ]
+    },
+    {
+     "say": "Machine 3 is slow. So there is a list of who is keeping up.",
+     "set": {
+      "s": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "up to date: 1, 2"
+       ]
+      },
+      "c": {
+       "on": []
+      },
+      "b": {
+       "on": []
+      }
+     },
+     "hot": [
+      "c",
+      "s"
+     ]
+    },
+    {
+     "say": "The leader falls over. Who takes over? Only somebody from the list.",
+     "set": {
+      "a": {
+       "state": "✗"
+      },
+      "s": {
+       "on": [
+        1
+       ]
+      }
+     },
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "Machine 2. Nothing is lost. Machine 3 would have been missing two events.",
+     "set": {
+      "b": {
+       "state": "leader"
+      },
+      "s": {
+       "lines": [
+        "up to date: 2"
+       ],
+       "on": []
+      },
+      "t": {
+       "text": ""
+      }
+     },
+     "hot": [
+      "b",
+      "s"
      ]
     }
    ],
    "explain": {
-    "beginner": "Each page of the notebook has a main copy and backups on other machines.",
+    "beginner": "The boss has two deputies. One has been at every meeting, the other was on holiday for two weeks. If the boss falls ill, you do not simply take the next one in line. You take the one who knows what is going on.\n\nThe list of those who are up to date is the heart of it. It decides who may take over, and when an event counts as safe.",
     "interview": "Replication factor 3 is typical. If the leader fails, an in-sync follower is elected leader (KRaft controller in modern Kafka)."
    },
+   "more": [
+    {
+     "h": "The name",
+     "t": "This list is called ISR, in-sync replicas."
+    },
+    {
+     "h": "And if nobody on the list is alive?",
+     "t": "Then you have to choose: wait until one comes back, or take one that is missing something. The second is called unclean leader election, and is switched off by default."
+    }
+   ],
    "takeaway": "Replication factor and ISR protect against broker loss.",
    "interview": {
     "q": "What is the ISR in Kafka?",
@@ -96,68 +210,232 @@
    "scene": {
     "els": [
      {
-      "id": "a0",
+      "id": "p",
       "type": "box",
-      "label": "acks=0",
-      "x": 160,
-      "y": 160,
-      "tone": "plain",
-      "sub": "fire and forget",
-      "w": 140
+      "label": "Shop",
+      "x": 83,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 150
      },
      {
-      "id": "a1",
+      "id": "a",
       "type": "box",
-      "label": "acks=1",
-      "x": 360,
-      "y": 160,
+      "label": "Leader",
+      "x": 268,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Copy 1",
+      "x": 452,
+      "y": 40.0,
       "tone": "lav",
-      "sub": "leader only"
+      "w": 150
      },
      {
-      "id": "aa",
+      "id": "c",
       "type": "box",
-      "label": "acks=all",
-      "x": 560,
-      "y": 160,
-      "tone": "sage",
-      "sub": "all ISR"
+      "label": "Copy 2",
+      "x": 637,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 150
      },
      {
-      "id": "mi",
-      "type": "chip",
-      "x": 360,
-      "y": 300,
-      "label": "min.insync.replicas",
-      "value": "2"
+      "type": "edge",
+      "from": "p",
+      "to": "a",
+      "id": "p>a",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c",
+      "label": "",
+      "hidden": true
+     },
+     {
+      "id": "t",
+      "type": "bars",
+      "x": 200,
+      "y": 95,
+      "w": 380,
+      "label": "Waits, in milliseconds (an example)",
+      "items": [
+       [
+        "acks",
+        0
+       ]
+      ],
+      "max": 10
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 170,
+      "w": 500,
+      "kind": "page",
+      "label": "When do I say 'sent'?",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "acks=0 is fastest but can lose data silently.",
+     "say": "The shop sends an order to Kafka. When may it cross it off? You choose.",
      "hot": [
-      "a0"
+      "p"
+     ],
+     "set": {
+      "b>c": {
+       "hidden": false
+      }
+     }
+    },
+    {
+     "say": "acks=0: do not wait at all. Throw it in and go. If the leader has just fallen over, it is gone, and nobody notices.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "acks=0     after throwing    → may be lost"
+       ]
+      }
+     },
+     "hot": [
+      "p>a",
+      "d"
      ]
     },
     {
-     "say": "acks=1 loses data if the leader dies before followers copy it.",
+     "say": "acks=1: wait until the leader has it. But if it falls over before a copy has it: gone.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "acks=0     after throwing    → may be lost",
+        "acks=1     the leader has it  → small risk"
+       ]
+      },
+      "t": {
+       "items": [
+        [
+         "acks",
+         2.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "a1"
+      "a",
+      "d",
+      "t"
      ]
     },
     {
-     "say": "acks=all with min.insync.replicas=2 survives a broker loss.",
+     "say": "acks=all: wait until all who are up to date have it.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "acks=0     after throwing    → may be lost",
+        "acks=1     the leader has it  → small risk",
+        "acks=all   everybody has it   → safe"
+       ]
+      },
+      "t": {
+       "items": [
+        [
+         "acks",
+         8.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "aa",
-      "mi"
+      "a",
+      "b",
+      "c",
+      "d",
+      "t"
+     ]
+    },
+    {
+     "say": "A trap: if only the leader is up to date, \"all\" means just the leader!",
+     "set": {
+      "b": {
+       "tone": "red",
+       "sub": "behind"
+      },
+      "c": {
+       "tone": "red",
+       "sub": "behind"
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "So also say: at least two. Otherwise Kafka would rather refuse the order.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "acks=0     after throwing    → may be lost",
+        "acks=1     the leader has it  → small risk",
+        "acks=all + at least 2  → really safe"
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "a"
      ]
     }
    ],
    "explain": {
-    "beginner": "The producer chooses how many copies must be saved before a write counts as done.",
+    "beginner": "You hand in an important letter. You can throw it in the letterbox and go. You can wait until the lady at the counter has stamped it. Or you wait until the copy is in the archive.\n\nFor a birthday card, the letterbox is enough. For a contract it is not.",
     "interview": "Kafka 3+ defaults: acks=all and enable.idempotence=true, so retries don't create duplicates within a partition."
    },
+   "more": [
+    {
+     "h": "The usual recommendation",
+     "t": "Three copies, acks=all, and min.insync.replicas=2. Then one machine may fall over without losing anything and without having to stop."
+    },
+    {
+     "h": "And sending twice?",
+     "t": "If the answer gets lost, the shop sends again. With enable.idempotence=true, Kafka notices this and only writes it down once."
+    }
+   ],
    "takeaway": "acks=all + min ISR 2 + idempotent producer = durable writes.",
    "interview": {
     "q": "How do you configure Kafka for no data loss?",
@@ -169,61 +447,213 @@
    "scene": {
     "els": [
      {
-      "id": "am",
-      "type": "box",
-      "label": "At-most-once",
-      "x": 160,
-      "y": 150,
-      "tone": "plain",
-      "sub": "commit, then process",
-      "w": 180
+      "id": "l",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "part 0",
+      "lines": [
+       "0  1  2"
+      ],
+      "h": 56
      },
      {
-      "id": "al",
-      "type": "box",
-      "label": "At-least-once",
-      "x": 360,
-      "y": 150,
-      "tone": "lav",
-      "sub": "process, then commit",
-      "w": 180
+      "id": "o",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Bookmark",
+      "lines": [
+       "next: 2"
+      ],
+      "h": 56
      },
      {
-      "id": "eo",
-      "type": "box",
-      "label": "Exactly-once",
-      "x": 560,
-      "y": 150,
-      "tone": "sage",
-      "sub": "transactions",
-      "w": 150
+      "id": "w",
+      "type": "doc",
+      "x": 130,
+      "y": 75,
+      "w": 500,
+      "kind": "term",
+      "label": "The reader",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 215,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Commit before processing: a crash skips messages.",
+     "say": "The reader gets event 2. It has to do two things: process it, and move the bookmark.",
+     "set": {
+      "l": {
+       "on": [
+        1
+       ]
+      },
+      "o": {
+       "on": [
+        1
+       ]
+      }
+     }
+    },
+    {
+     "say": "Bookmark first, then work. It crashes in between ...",
+     "set": {
+      "w": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "bookmark → 3",
+        "✗ crash"
+       ]
+      },
+      "o": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "next: 3"
+       ]
+      },
+      "l": {
+       "on": []
+      }
+     },
      "hot": [
-      "am"
+      "w",
+      "w",
+      "o"
      ]
     },
     {
-     "say": "Process before committing: a crash replays them (duplicates).",
+     "say": "... and the next one starts at 3. Number 2 was never done.",
+     "set": {
+      "o": {
+       "on": [
+        1
+       ]
+      },
+      "t": {
+       "text": "0 or 1 times: may be lost"
+      },
+      "w": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "The other way round: work first, then the bookmark.",
+     "set": {
+      "w": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "process 2 ✓",
+        "✗ crash"
+       ]
+      },
+      "o": {
+       "lines": [
+        "next: 2"
+       ],
+       "on": []
+      },
+      "t": {
+       "text": ""
+      }
+     },
      "hot": [
-      "al"
+      "w",
+      "w",
+      "o"
      ]
     },
     {
-     "say": "Kafka transactions write outputs and offsets atomically (read-process-write).",
+     "say": "The next one starts at 2 again. So it is done twice.",
+     "set": {
+      "w": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "process 2 ✓",
+        "✗ crash",
+        "new reader: process 2 again"
+       ]
+      },
+      "t": {
+       "text": "1 or more times: may be repeated"
+      }
+     },
      "hot": [
-      "eo"
+      "w"
+     ]
+    },
+    {
+     "say": "Third: result and bookmark in one go, if both are in Kafka. Or in the same database.",
+     "set": {
+      "w": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "in one go: result + bookmark",
+        "",
+        ""
+       ]
+      },
+      "o": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "next: 3"
+       ]
+      },
+      "t": {
+       "text": "has an effect exactly once ✓"
+      }
+     },
+     "hot": [
+      "w",
+      "w",
+      "w",
+      "o"
      ]
     }
    ],
    "explain": {
-    "beginner": "The order of \"do the work\" and \"save my place\" decides whether a crash loses messages or repeats them.",
+    "beginner": "You read a cookery book and cook along. If you put the bookmark in before cooking and then the phone rings, you skip a step. If you put it in afterwards, you may salt the soup twice.\n\nYou know these three from the chapter \"Exactly-once is a myth\". In Kafka, it only depends on one thing: when do you move the bookmark?",
     "interview": "Exactly-once holds inside Kafka (transactions + idempotent producer); with external side effects you still need idempotent sinks or dedupe keys."
    },
+   "more": [
+    {
+     "h": "What do most people do?",
+     "t": "Work first, then the bookmark. And they make sure that twice does no harm, for example with \"insert or overwrite\" instead of \"insert\"."
+    },
+    {
+     "h": "A common mistake",
+     "t": "By default, the bookmark moves by itself every 5 seconds (enable.auto.commit). If you process in the background, it may already be past something that is not finished yet."
+    }
+   ],
    "takeaway": "Most pipelines are at-least-once + idempotent consumers.",
    "interview": {
     "q": "Compare at-most-once, at-least-once and exactly-once delivery.",
