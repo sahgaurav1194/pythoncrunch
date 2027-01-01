@@ -4,16 +4,28 @@ import { useMemo, type ReactNode } from 'react';
 import PlayerShell from './PlayerShell';
 import MemoryView, { objectSlots } from './MemoryView';
 import Picture from './Picture';
-import type { Lesson, Step } from './types';
+import { Scene } from './DiagramPlayer';
+import Inline from './Inline';
+import type { Lesson, ScenePic, Step } from './types';
 import { vizHref } from '../lib/visualize';
 
 // a frame is worth predicting when the program has printed something new by then
 const printsAt = (s: Step, f: number) => f > 0 && s.frames[f].stdout !== s.frames[f - 1].stdout;
 
+/** A hand-drawn picture with its caption; a guess holds it back one beat. */
+function Drawn({ pic, f, guess }: { pic: ScenePic; f: number; guess: boolean }) {
+  const scene = useMemo(() => ({ scene: pic.scene, frames: pic.beats }), [pic]);
+  const b = pic.at[f];
+  return <>
+    <div className="scene-wrap"><Scene step={scene} f={b} /></div>
+    <p className="say">{guess ? <em>Make your guess below, then see what happens.</em> : <Inline text={pic.beats[b].say} />}</p>
+  </>;
+}
+
 export function Panes({ step, f, guess, edit = false }: { step: Step; f: number; guess: ReactNode | null; edit?: boolean }) {
   const frame = step.frames[f];
   const slots = useMemo(() => objectSlots(step), [step]);
-  const pic = useMemo(() => step.pic && { views: step.pic.views, ticks: step.pic.at.map((v) => ({ l: [], s: '', v })) }, [step]);
+  const pic = useMemo(() => step.pic && 'views' in step.pic && { views: step.pic.views, ticks: step.pic.at.map((v) => ({ l: [], s: '', v })) }, [step]);
   const lines = step.code.replace(/\n$/, '').split('\n');
   const prevOut = f > 0 ? step.frames[f - 1].stdout : '';
   const fresh = frame.stdout.startsWith(prevOut) ? frame.stdout.slice(prevOut.length) : '';
@@ -24,11 +36,16 @@ export function Panes({ step, f, guess, edit = false }: { step: Step; f: number;
     : frame.event === 'return'
       ? `Returning from ${frame.stack[frame.stack.length - 1].name}()`
       : `Next line to run: ${frame.line}`;
+  const shown = guess && f > 0 ? f - 1 : f;
   return (
     <div className="panes">
+      {step.pic && 'scene' in step.pic && <div className="pane pic-pane">
+        <div className="pane-title">PICTURE</div>
+        <Drawn pic={step.pic} f={shown} guess={!!guess} />
+      </div>}
       {pic && <div className="pane pic-pane">
         <div className="pane-title">PICTURE</div>
-        <Picture pic={pic} f={guess && f > 0 ? f - 1 : f} />
+        <Picture pic={pic} f={shown} />
       </div>}
       <div className="pane">
         <div className="pane-title">CODE</div>
@@ -52,7 +69,7 @@ export function Panes({ step, f, guess, edit = false }: { step: Step; f: number;
       </div>
       <div className="pane">
         <div className="pane-title">MEMORY: NAMES → OBJECTS</div>
-        <MemoryView frame={guess && f > 0 ? step.frames[f - 1] : frame} slots={slots} />
+        <MemoryView frame={step.frames[shown]} slots={slots} />
       </div>
     </div>
   );
