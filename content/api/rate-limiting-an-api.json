@@ -3,7 +3,7 @@
  "part": 4,
  "order": 0,
  "title": "Rate limiting",
- "summary": "A limit protects the API from one greedy or broken client. Tell callers the limit, and tell them when to come back.",
+ "summary": "One single customer with a broken program can take your whole API down. So everybody gets a limit. Let's see how that works.",
  "minutes": 5,
  "steps": [
   {
@@ -11,75 +11,187 @@
    "scene": {
     "els": [
      {
-      "id": "g",
-      "type": "grid",
-      "x": 235.0,
-      "y": 95.0,
-      "label": "bucket: 5 tokens, refills 1 per second",
-      "values": [
+      "id": "b",
+      "type": "bars",
+      "x": 180,
+      "y": 0,
+      "w": 420,
+      "label": "Tokens in the bucket (holds 10, gets 1 a second)",
+      "items": [
        [
-        1,
-        1,
-        1,
-        1,
-        1
+        "bucket",
+        10
        ]
       ],
-      "cell": 50
+      "max": 11.5
      },
      {
-      "id": "a",
-      "type": "box",
-      "label": "a call takes one token",
-      "x": 203,
-      "y": 270.0,
-      "w": 250
+      "id": "q",
+      "type": "doc",
+      "x": 0,
+      "y": 75,
+      "w": 760,
+      "kind": "term",
+      "label": "What comes in",
+      "lines": [
+       ""
+      ],
+      "h": 128
      },
      {
-      "id": "b",
-      "type": "box",
-      "label": "empty bucket: 429",
-      "x": 517,
-      "y": 270.0,
-      "w": 250
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 235,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "The bucket starts full. Each call takes one token.",
+     "say": "Each customer has a bucket with 10 tokens.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "A request comes in. It costs one token.",
      "set": {
-      "a": {
-       "tone": "sage"
+      "q": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "10:00:00   1 request     200"
+       ]
+      },
+      "b": {
+       "items": [
+        [
+         "bucket",
+         9.0
+        ]
+       ]
       }
      },
      "hot": [
-      "g",
-      "a"
+      "q",
+      "b",
+      "b"
      ]
     },
     {
-     "say": "A short burst of five is fine.",
+     "say": "Suddenly nine at once. That's fine! That's what the supply's for.",
+     "set": {
+      "q": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "10:00:00   1 request     200",
+        "10:00:00   9 more        200 200 200 ..."
+       ]
+      },
+      "b": {
+       "items": [
+        [
+         "bucket",
+         0.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "g"
+      "q",
+      "b",
+      "b"
      ]
     },
     {
-     "say": "When it is empty, calls are refused until it refills.",
+     "say": "One more. The bucket's empty. Please wait.",
+     "set": {
+      "q": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "10:00:00   1 request     200",
+        "10:00:00   9 more        200 200 200 ...",
+        "10:00:00   1 more        429 too many"
+       ]
+      }
+     },
+     "hot": [
+      "q",
+      "b"
+     ]
+    },
+    {
+     "say": "Every second, a new token drops in.",
      "set": {
       "b": {
-       "tone": "red"
+       "items": [
+        [
+         "bucket",
+         3.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "3 seconds later"
+      },
+      "q": {
+       "on": []
       }
      },
      "hot": [
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "So in the long run it's one a second. And now and then, a small rush.",
+     "set": {
+      "q": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "10:00:00   1 request     200",
+        "10:00:00   9 more        200 200 200 ...",
+        "10:00:00   1 more        429 too many",
+        "10:00:03   3 requests    200 200 200"
+       ]
+      },
+      "b": {
+       "items": [
+        [
+         "bucket",
+         0.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "average: 1 a second · short rush: up to 10"
+      }
+     },
+     "hot": [
+      "q",
+      "b",
       "b"
      ]
     }
    ],
    "explain": {
-    "beginner": "You get a handful of coins. Each call costs one, and new coins arrive steadily.",
+    "beginner": "Pocket money in a jar. Every day a coin drops in, and there's room for ten at most. You can buy one sweet every day, or ten at the fair. But if the jar's empty, it's empty.",
     "interview": "A token bucket allows bursts but holds the average. A fixed window is simpler, but lets double the limit through around the window's edge."
    },
+   "more": [
+    {
+     "h": "The simpler way, and its catch",
+     "t": "\"100 per minute, then the counter goes back to zero.\" Then somebody sends 100 at 10:00:59, and another 100 at 10:01:00. That's 200 in two seconds."
+    }
+   ],
    "takeaway": "A token bucket permits short bursts while it holds the average rate.",
    "interview": {
     "q": "What is the problem with a fixed one-minute window?",
@@ -91,64 +203,233 @@
    "scene": {
     "els": [
      {
-      "id": "k1",
-      "type": "text",
-      "x": 40,
-      "y": 90,
-      "text": "HTTP/1.1 429 Too Many Requests",
-      "anchor": "start"
+      "id": "r",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "term",
+      "label": "The answer",
+      "lines": [
+       ""
+      ],
+      "h": 128
      },
      {
-      "id": "k2",
-      "type": "text",
-      "x": 40,
-      "y": 126,
-      "text": "Retry-After: 12",
-      "anchor": "start"
+      "id": "c",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "The caller's program",
+      "lines": [
+       ""
+      ],
+      "h": 128
      },
      {
-      "id": "k3",
-      "type": "text",
-      "x": 40,
-      "y": 162,
-      "text": "Content-Type: application/problem+json",
-      "anchor": "start"
+      "id": "n",
+      "type": "bars",
+      "x": 180,
+      "y": 150,
+      "w": 420,
+      "label": "Calls in the next 12 seconds",
+      "items": [
+       [
+        "no hint",
+        0
+       ],
+       [
+        "with hint",
+        0
+       ]
+      ],
+      "max": 1150
      },
      {
-      "id": "k4",
+      "id": "t",
       "type": "text",
-      "x": 40,
-      "y": 198,
-      "text": "{\"title\": \"Rate limit reached\", \"detail\": \"100 calls per minute\"}",
-      "anchor": "start"
+      "x": 380,
+      "y": 245,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "429 says: too fast.",
+     "say": "Too many requests. What do you say? \"Error\"?",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "500 error"
+       ]
+      },
+      "c": {
+       "on": [
+        1,
+        2,
+        3
+       ],
+       "lines": [
+        "try again at once",
+        "and again",
+        "and again ..."
+       ]
+      }
+     },
      "hot": [
-      "k1"
+      "r",
+      "c",
+      "c",
+      "c"
      ]
     },
     {
-     "say": "Retry-After says how many seconds to wait.",
+     "say": "Then the program tries again and again. It makes it even worse!",
+     "set": {
+      "c": {
+       "on": [
+        3
+       ]
+      },
+      "n": {
+       "items": [
+        [
+         "no hint",
+         1000.0
+        ],
+        [
+         "with hint",
+         0.0
+        ]
+       ]
+      },
+      "r": {
+       "on": []
+      }
+     },
      "hot": [
-      "k2"
+      "n",
+      "n"
      ]
     },
     {
-     "say": "The body explains the limit.",
+     "say": "429 says: that was too much. Nothing's broken.",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "429 Too Many Requests"
+       ]
+      },
+      "c": {
+       "on": []
+      }
+     },
      "hot": [
-      "k3",
-      "k4"
+      "r"
+     ]
+    },
+    {
+     "say": "And when should they come back? Tell them that as well.",
+     "set": {
+      "r": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "429 Too Many Requests",
+        "Retry-After: 12"
+       ]
+      },
+      "c": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "wait 12 seconds",
+        "then once more",
+        ""
+       ]
+      }
+     },
+     "hot": [
+      "r",
+      "c",
+      "c",
+      "c"
+     ]
+    },
+    {
+     "say": "One single call, and it works.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "no hint",
+         1000.0
+        ],
+        [
+         "with hint",
+         1.0
+        ]
+       ]
+      },
+      "r": {
+       "on": []
+      },
+      "c": {
+       "on": []
+      }
+     },
+     "hot": [
+      "c",
+      "n",
+      "n"
+     ]
+    },
+    {
+     "say": "Nicer still: always say along with it how much is left. Then it doesn't get that far.",
+     "set": {
+      "r": {
+       "on": [
+        3,
+        4
+       ],
+       "lines": [
+        "429 Too Many Requests",
+        "Retry-After: 12",
+        "X-RateLimit-Limit: 100",
+        "X-RateLimit-Remaining: 7"
+       ]
+      },
+      "t": {
+       "text": "'7 left, I'd better slow down'"
+      }
+     },
+     "hot": [
+      "r",
+      "r"
      ]
     }
    ],
    "explain": {
-    "beginner": "Do not just slam the door. Say \"come back in 12 seconds\".",
+    "beginner": "The doctor's surgery is full. Don't just slam the door. \"Please come back at ten past four.\" Then nobody stands there ringing the bell every ten seconds.",
     "interview": "Many APIs also send the remaining quota on every response. Header names vary, X-RateLimit-Remaining is common; an IETF standard for them was still a draft in late 2026."
    },
+   "more": [
+    {
+     "h": "What a polite program does",
+     "t": "It reads Retry-After, and waits exactly that long. If the number isn't there, it waits a little longer each time. And it never simply tries again in a loop."
+    }
+   ],
    "takeaway": "Reply 429 with Retry-After, and show the remaining quota on normal responses.",
    "interview": {
     "q": "How should a client react to a 429?",
@@ -162,92 +443,243 @@
      {
       "id": "a",
       "type": "box",
-      "label": "By API key or user",
-      "sub": "fair",
-      "x": 110,
-      "y": 130.0,
+      "label": "Server 1",
+      "x": 146,
+      "y": 40.0,
       "tone": "blue",
-      "w": 205
+      "w": 150
      },
      {
       "id": "b",
       "type": "box",
-      "label": "By IP address",
-      "sub": "before login",
+      "label": "Server 2",
       "x": 360,
-      "y": 130.0,
+      "y": 40.0,
       "tone": "blue",
-      "w": 205
+      "w": 150
      },
      {
       "id": "c",
       "type": "box",
-      "label": "By cost",
-      "sub": "heavy calls count more",
-      "x": 610,
-      "y": 130.0,
+      "label": "Server 3",
+      "x": 574,
+      "y": 40.0,
       "tone": "blue",
-      "w": 205
+      "w": 150
      },
      {
       "id": "r",
       "type": "box",
-      "label": "Shared counter, such as Redis",
-      "x": 360,
-      "y": 280.0,
-      "tone": "lav",
-      "w": 280
+      "x": 380,
+      "y": 140,
+      "label": "Counter (Redis)",
+      "sub": "shop-7: 0",
+      "tone": "yellow",
+      "w": 210
      },
      {
       "type": "edge",
       "from": "a",
       "to": "r",
-      "id": "a>r"
+      "id": "a>r",
+      "label": "",
+      "hidden": true
      },
      {
       "type": "edge",
       "from": "b",
       "to": "r",
-      "id": "b>r"
+      "id": "b>r",
+      "label": "",
+      "hidden": true
      },
      {
       "type": "edge",
       "from": "c",
       "to": "r",
-      "id": "c>r"
+      "id": "c>r",
+      "label": "",
+      "hidden": true
+     },
+     {
+      "id": "n",
+      "type": "bars",
+      "x": 180,
+      "y": 191,
+      "w": 420,
+      "label": "Calls that shop-7 got through (limit 100)",
+      "items": [
+       [
+        "now",
+        0
+       ]
+      ],
+      "max": 340
+     },
+     {
+      "id": "x",
+      "type": "doc",
+      "x": 100,
+      "y": 261,
+      "w": 560,
+      "kind": "page",
+      "label": "Count what?",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "Per key is fair: one client cannot use up another's share.",
+     "say": "The limit's 100 a minute. And there are three servers. Each counts for itself.",
+     "set": {
+      "a": {
+       "sub": "100"
+      },
+      "b": {
+       "sub": "100"
+      },
+      "c": {
+       "sub": "100"
+      }
+     },
      "hot": [
-      "a"
-     ]
-    },
-    {
-     "say": "Per IP helps before login, but one office can share a single IP.",
-     "hot": [
-      "b"
-     ]
-    },
-    {
-     "say": "Heavy endpoints can cost more tokens.",
-     "hot": [
+      "a",
+      "b",
       "c"
      ]
     },
     {
-     "say": "With many servers the counter must be shared.",
+     "say": "So shop-7 gets through 300!",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "now",
+         300.0
+        ]
+       ]
+      }
+     },
      "hot": [
+      "n",
+      "n"
+     ]
+    },
+    {
+     "say": "So one counter for all of them. Each one asks there.",
+     "set": {
+      "a>r": {
+       "hidden": false
+      },
+      "b>r": {
+       "hidden": false
+      },
+      "c>r": {
+       "hidden": false
+      },
+      "r": {
+       "sub": "shop-7: 100"
+      },
+      "n": {
+       "items": [
+        [
+         "now",
+         100.0
+        ]
+       ]
+      },
+      "a": {
+       "sub": ""
+      },
+      "b": {
+       "sub": ""
+      },
+      "c": {
+       "sub": ""
+      }
+     },
+     "hot": [
+      "a>r",
+      "b>r",
+      "c>r",
+      "a>r",
+      "b>r",
+      "c>r",
+      "r",
+      "n",
+      "n"
+     ]
+    },
+    {
+     "say": "And count by what? By the address of the computer? A whole office sits behind a single one.",
+     "set": {
+      "x": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "per IP:        1,000 people in one office = 1 IP"
+       ]
+      }
+     },
+     "hot": [
+      "x"
+     ]
+    },
+    {
+     "say": "Better by customer. By key.",
+     "set": {
+      "x": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "per IP:        1,000 people in one office = 1 IP",
+        "per customer:  fair, and you know whom to call"
+       ]
+      }
+     },
+     "hot": [
+      "x",
       "r"
+     ]
+    },
+    {
+     "say": "And if the counter itself breaks down? Decide that beforehand.",
+     "set": {
+      "r": {
+       "tone": "red"
+      },
+      "x": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "per IP:        1,000 people in one office = 1 IP",
+        "per customer:  fair, and you know whom to call",
+        "counter down:  let all in? or none? write it down"
+       ]
+      }
+     },
+     "hot": [
+      "r",
+      "x"
      ]
     }
    ],
    "explain": {
-    "beginner": "Count per customer, not per computer, and keep the count where all your servers can see it.",
+    "beginner": "Three entrances to the swimming pool, and 100 people may go in. If each entrance counts to 100 by itself, there are 300 in the water. So: one clicker for all of them.",
     "interview": "Decide what happens when the counter store is down: fail open keeps customers happy, fail closed protects a fragile backend. Say which and why."
    },
+   "more": [
+    {
+     "h": "So that nobody gets in between",
+     "t": "Looking and adding one have to happen in one step. Otherwise two servers both read 99, and both let one in. Redis can do that with a small script."
+    }
+   ],
    "takeaway": "Limit per client, weigh expensive calls more, and keep counters in a shared store.",
    "interview": {
     "q": "How do you rate-limit across 20 API servers?",
