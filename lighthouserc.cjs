@@ -23,6 +23,7 @@ module.exports = {
         '/paths/machine-learning-engineer/',
         '/interview-questions/mock/',
         '/python/visualize/',
+        '/sql/playground/',
         '/games/',
         '/games/scope-escape/',
         '/games/bias-variance/',
