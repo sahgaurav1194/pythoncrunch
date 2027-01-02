@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "You send JSON to the endpoint by name and read the prediction from the response.",
+    "beginner": "A model for spotting fraud is running at Amazon under the name fraud-v3. We send a payment as JSON and get back a number: 0.93, so very suspicious.\n\nThe answer's a stream: you have to read it first and then turn it into a dict.",
     "interview": "The endpoint runs your container (or a built-in one) on instances you choose; autoscaling and A/B variants are endpoint config. Callers need sagemaker:InvokeEndpoint permission."
    },
    "takeaway": "invoke_endpoint(EndpointName, Body, ContentType) → read Body stream.",
    "interview": {
     "q": "What are SageMaker's main inference options?",
     "a": "Real-time endpoints for low latency, serverless inference for spiky traffic, asynchronous inference for large payloads, and batch transform for offline scoring."
-   }
+   },
+   "more": [
+    {
+     "h": "read() only works once",
+     "t": "The second time you get nothing, and then wonder about an empty answer. So store the result. 0.93 isn't a decision yet: from when on do you block the payment? That's the business's choice, and depends on what a mistake costs. An endpoint like this costs money as long as it's running, even if nobody asks."
+    }
+   ]
   },
   {
    "title": "A small client wrapper",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Wrap the endpoint in a tiny class so the rest of your code just calls score().",
+    "beginner": "We hide all of that in a small class. From outside there's only score(payment), and a number comes back: 0.1, harmless.\n\nNobody else has to know anything about JSON, streams or endpoint names.",
     "interview": "Injecting the client makes it testable and swappable (local model, other cloud). Add timeouts and fallbacks for when the endpoint is down."
    },
    "takeaway": "Wrap cloud endpoints behind a small, injectable client.",
    "interview": {
     "q": "How do you make code that calls a cloud model endpoint testable?",
     "a": "Wrap it in a class that receives the SDK client, then pass a stubbed or fake client in tests."
-   }
+   },
+   "more": [
+    {
+     "h": "The payoff comes later",
+     "t": "If you change to another provider, you change one class and not thirty places. In tests, you hand in a fake one. And time limits, retries and logging have their place here. Notice that rt comes in from outside (dependency injection): if the class made it itself, we couldn't test it like this."
+    }
+   ]
   },
   {
    "title": "Variants and the response header",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "One endpoint can host two versions of a model and route traffic between them.",
+    "beginner": "Two versions of the model can live behind one address. Normally a few percent of the requests go to the new one. With TargetVariant we ask for it directly.\n\nAnd the answer says who replied: canary.",
     "interview": "Production variants with weights enable canary releases and A/B tests; log which variant answered for analysis."
    },
    "takeaway": "Production variants split traffic for canaries and A/B tests.",
    "interview": {
     "q": "How would you roll out a new model version safely on SageMaker?",
     "a": "Add it as a production variant with a small traffic weight (or shadow test), monitor metrics, then shift weights, keeping the old variant for rollback."
-   }
+   },
+   "more": [
+    {
+     "h": "Like the canary in the mine",
+     "t": "The new version first gets 5% of the traffic. If the errors go up, you turn it back, and hardly anybody's noticed. Always write the variant in the log, or you can't compare later. There's also the shadow test: the new one gets everything too, but its answers aren't used, only compared."
+    }
+   ]
   }
  ],
  "setup": "import io, json\nimport boto3\nfrom botocore.stub import Stubber\nfrom botocore.response import StreamingBody\nsm = boto3.client(\"sagemaker-runtime\", region_name=\"us-east-1\",\n                  aws_access_key_id=\"test\", aws_secret_access_key=\"test\")\ndef body(obj):\n    raw = json.dumps(obj).encode()\n    return StreamingBody(io.BytesIO(raw), len(raw))\n"

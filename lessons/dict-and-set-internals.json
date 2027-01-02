@@ -10,40 +10,59 @@
       "title": "From hash to slot",
       "code": "size = 8\nfor key in ['ant', 'bee', 'cat']:\n    h = hash(len(key) * 1000 + ord(key[0]))\n    slot = h % size\n    print(key, h, 'slot', slot)",
       "explain": {
-        "beginner": "A dict keeps a table of slots. It turns each key into a number (its hash) and uses the remainder after dividing by the table size to pick a slot. Same key, same slot, every time. (Real string hashes change between runs, so this demo hashes a number built from each word.)",
+        "beginner": "A row of 8 drawers. From the word, a number's made, and the remainder when divided by 8 is the drawer. 3097 divided by 8 leaves 1: drawer 1.\n\nIf you look for ant later, the same number comes out again, and so the same drawer. One reach, and you've got it. Nobody has to search.",
         "interview": "CPython masks the hash with (size - 1) for power-of-two tables (equivalent to % size). The index table points into a compact, insertion-ordered entries array. Tables resize at about 2/3 full."
       },
       "takeaway": "A key's hash decides which slot of the table it goes in.",
       "interview": {
         "q": "Why do dicts resize before they are full?",
         "a": "Open addressing slows down sharply as the table fills, because probe sequences get longer. CPython keeps the load factor under about 2/3."
-      }
+      },
+      "more": [
+        {
+          "h": "And when the drawers fill up?",
+          "t": "At about two thirds full, Python fetches a larger cupboard and sorts everything in again. That costs something once, and then it's quick again. That's also why a dictionary needs more room than a list."
+        }
+      ]
     },
     {
       "title": "Collisions still work",
       "code": "class Key:\n    eq_calls = 0\n    def __init__(self, name): self.name = name\n    def __hash__(self): return 42\n    def __eq__(self, other):\n        Key.eq_calls += 1\n        return self.name == other.name\n\nd = {Key('a'): 1, Key('b'): 2, Key('c'): 3}\nprint(d[Key('c')], 'eq calls:', Key.eq_calls)",
       "explain": {
-        "beginner": "Every key here has the same hash, 42, so they all want the same slot. Python handles it by probing for other slots, but now it must compare keys with `==` to find the right one. Correct, just slower.",
+        "beginner": "We play a nasty trick: every key has the same number, 42. So they all want to go in the same drawer. Python then tries other drawers, in a fixed order.\n\nThe right thing comes out, 3. But now it has to ask each time \"is it you?\", six times altogether. That's why a good hash matters: it spreads them out.",
         "interview": "On collision CPython uses open addressing with a perturbed probe sequence. Lookup compares hash first, then identity, then `__eq__`. All-colliding keys degrade lookups to O(n)."
       },
       "takeaway": "Colliding hashes still work, but each lookup needs extra `==` checks.",
       "interview": {
         "q": "What happens when two keys have the same hash?",
         "a": "The dict probes other slots (open addressing). On lookup it compares stored hashes and then uses == to find the matching key. Many collisions degrade lookups toward O(n)."
-      }
+      },
+      "more": [
+        {
+          "h": "So a dictionary isn't always quick?",
+          "t": "In nearly all cases O(1), in the very worst one O(n), when everybody's in the same drawer. That's what they want to hear in an interview. With text and numbers, it doesn't happen in practice."
+        }
+      ]
     },
     {
       "title": "Why hash randomization exists",
       "code": "import sys\nprint(sys.flags.hash_randomization)\nprint(hash(1), hash(2), hash(-1))\nprint(hash(1.0) == hash(1))",
       "explain": {
-        "beginner": "String hashes change every time Python starts, so attackers can't craft many keys that collide on purpose. Number hashes are fixed: an int hashes to itself, except -1.",
+        "beginner": "Start Python twice, and hash('ant') is a different number. That's on purpose. Otherwise somebody could send your server thousands of words that all want the same drawer, and it'd be stuck.\n\nWith whole numbers, it's simpler: 5 gives 5. Only -1 gives -2, because -1 means \"error\" on the inside.",
         "interview": "PYTHONHASHSEED randomizes str/bytes hashing (SipHash) to stop collision-based denial-of-service. `hash(-1)` is -2 because -1 signals an error in the C API. Equal numbers hash equal across types."
       },
       "takeaway": "String hashes are randomized per run; ints hash to themselves.",
       "interview": {
         "q": "Why does hash(-1) == -2 in CPython?",
         "a": "In the C API, -1 is reserved to signal an error from a hash function, so CPython maps a hash of -1 to -2."
-      }
+      },
+      "more": [
+        {
+          "h": "What follows from that",
+          "t": "Never save a hash, for example in a file: tomorrow it's a different one. And don't rely on the order in a set of texts, either. If you need a number that always stays the same, take hashlib.",
+          "code": "import hashlib\nhashlib.sha256(b'ant').hexdigest()"
+        }
+      ]
     }
   ]
 }

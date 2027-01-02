@@ -10,7 +10,7 @@
    "title": "A hook that sees every subclass",
    "code": "class Exporter:\n    known = {}\n    def __init_subclass__(cls, ext, **kw):\n        super().__init_subclass__(**kw)\n        Exporter.known[ext] = cls\n\nclass CsvExporter(Exporter, ext='csv'): pass\nclass PdfExporter(Exporter, ext='pdf'): pass\n\nprint({k: v.__name__ for k, v in Exporter.known.items()})\nprint(Exporter.known['pdf']().__class__.__name__)",
    "explain": {
-    "beginner": "The moment Python finishes reading `class CsvExporter(...)`, it calls the parent's `__init_subclass__`. Ours writes the new class in a dictionary, under the ending given in brackets.",
+    "beginner": "As soon as Python has read the class CsvExporter, it calls `__init_subclass__` in the parent. In the brackets there's ext='csv', and that's handed in too.\n\nSo each one enters itself in known. Later you look up 'pdf', and get the right class.",
     "interview": "It's an implicit class method, called on the parent for each subclass, and it gets keyword arguments from the class line. It runs at import time, before any object exists."
    },
    "takeaway": "`__init_subclass__` runs on the parent each time a subclass is defined.",
@@ -18,6 +18,12 @@
     "q": "How can a base class keep a registry of its subclasses without a metaclass?",
     "a": "Define __init_subclass__ in the base class and add cls to a dict there. Python calls it whenever a subclass is created."
    },
+   "more": [
+    {
+     "h": "Without this hook",
+     "t": "You'd have to keep a list by hand, and somebody would forget it. Call super().__init_subclass__ as well, so that it still works with several parents. And cls is the new class, not an object: there isn't one yet."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -798,7 +804,7 @@
    "title": "Check the rules early",
    "code": "class Job:\n    def __init_subclass__(cls, **kw):\n        super().__init_subclass__(**kw)\n        if not isinstance(getattr(cls, 'retries', None), int):\n            raise TypeError(f'{cls.__name__} needs an int \"retries\"')\nclass Backup(Job): retries = 3\ntry:\n    class Report(Job): retries = 'three'\nexcept TypeError as e:\n    print(e)\nprint(Backup.retries)",
    "explain": {
-    "beginner": "A wrong setting is found when the program starts, not at three in the morning when the job runs. The class with the mistake is never created.",
+    "beginner": "Every job needs a number of tries. Report has written 'three' as a word. At the moment the class is read, there's an error, with its name and what's missing.\n\nSo the program doesn't even start. That sounds strict, but it's a favour.",
     "interview": "Django models and many config libraries check class bodies like this. Keep the check quick and the message exact, because it runs on every import."
    },
    "takeaway": "Check class attributes in `__init_subclass__` so mistakes show up at import time.",
@@ -806,6 +812,12 @@
     "q": "Why validate at class-definition time and not in __init__?",
     "a": "The error appears as soon as the module is imported, for example in CI, and not only when somebody creates an instance. It also runs once per class and not per object."
    },
+   "more": [
+    {
+     "h": "The earlier, the cheaper",
+     "t": "In the editor is best, when starting is good, while it's running is bad, and at night when a customer's waiting is worst. With ABC you can only demand methods. This way, you can check any rule you like."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -1555,7 +1567,7 @@
    "title": "A class decorator edits after the fact",
    "code": "def add_repr(cls):\n    def __repr__(self):\n        fields = ', '.join(f'{k}={v!r}' for k, v in vars(self).items())\n        return f'{cls.__name__}({fields})'\n    cls.__repr__ = __repr__\n    return cls\n\n@add_repr\nclass User:\n    def __init__(self, name): self.name = name\n\nprint(User('Asha'))",
    "explain": {
-    "beginner": "A class decorator receives the finished class, adds something to it and hands it back. This one gives any class a readable text form. `@dataclass` works in the same way, only with more methods.",
+    "beginner": "add_repr gets the finished class, puts a method on it, and hands it back. So User suddenly shows what's in it.\n\nIt's the same as with functions, only that here a class goes in and comes out.",
     "interview": "Order of power: class decorator, then `__init_subclass__`, then metaclass. A decorator affects one class and isn't inherited; `__init_subclass__` reaches all subclasses. Choose the simplest one that does the job."
    },
    "takeaway": "A class decorator takes a class, changes it and returns it, like @dataclass.",
@@ -1563,6 +1575,12 @@
     "q": "Class decorator, __init_subclass__ or metaclass?",
     "a": "Decorator for one class at a time, __init_subclass__ for all subclasses of a base, a metaclass only if you must control class creation itself, such as the namespace or isinstance behaviour."
    },
+   "more": [
+    {
+     "h": "Hook or decorator?",
+     "t": "The decorator only works for the class it stands above. The hook works for all the children, without their having to do anything. So: want to add something to a single class? Decorator. Want to watch over a whole family? Hook."
+    }
+   ],
    "frames": [
     {
      "line": 1,

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We cover some words and ask the model to guess them. Every page of your own text becomes practice.",
+    "beginner": "We hide words, and the model has to guess them: \"the ___ crashed on ___\". The right answer's in the text itself. So nobody has to label anything.\n\nWords that weren't hidden get −100: don't count them.",
     "interview": "BERT-style masking picks 15% of tokens (80% become [MASK], 10% random, 10% unchanged). DataCollatorForLanguageModeling does it for you. Hidden positions change every epoch."
    },
    "takeaway": "Masked language modelling turns unlabelled text into training data.",
    "interview": {
     "q": "What is domain adaptation of a language model?",
     "a": "Continuing the model's original pretraining objective (masked or causal language modelling) on unlabelled text from your domain, before fine-tuning on your task."
-   }
+   },
+   "more": [
+    {
+     "h": "That's how BERT learned to read",
+     "t": "There it's 15% of the words, here 30, as our sentences are so short. And not every one is replaced by [MASK]: one in ten gets a random word, and one in ten stays as it is. Hugging Face has DataCollatorForLanguageModeling for that. Your company certainly has thousands of texts without labels, and they're suddenly worth something."
+    }
+   ]
   },
   {
    "title": "Continue the pretraining",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "The more of your text it reads, the better it guesses your special words.",
+    "beginner": "300 rounds with our sentences about servers. At the beginning it guesses blindly: 2.94. At the end 0.08. Now it knows that pods crash and deploys fail.\n\nhide[0, 1] = True makes sure that at least one word's always hidden.",
     "interview": "In practice you load a pretrained checkpoint and train a few epochs. Watch perplexity on held-out domain text; it should fall."
    },
    "takeaway": "Keep training on domain text until held-out perplexity stops falling.",
    "interview": {
     "q": "How do you know domain adaptation worked?",
     "a": "Perplexity on held-out domain text falls, and the downstream task improves over fine-tuning the original checkpoint at the same label count."
-   }
+   },
+   "more": [
+    {
+     "h": "When's it worth it?",
+     "t": "If your language is very special: medicine, law, server logs. A normal BERT hardly knows \"pod\" as a program. For everyday emails it brings little. You need many texts, rather ten thousand than a hundred, and a small learning rate so that it doesn't forget its normal English. Test on texts that it hasn't read."
+    }
+   ]
   },
   {
    "title": "Reuse the body for the task",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "We keep the part that learned the jargon and put a small new \"decision\" layer on top.",
+    "beginner": "We save the model that's read a lot, and load it again with a new top layer for two groups. The body's the same: True. Only the top layer, 2 × 48, is still empty.\n\nNow it needs just a few labelled examples.",
     "interview": "The masked-LM head is dropped and the classifier starts random. This recipe pays off with much unlabelled text and few labels."
    },
    "takeaway": "Adapt the body on unlabelled text, then swap the head and fine-tune.",
    "interview": {
     "q": "You have 200 labels and a million unlabelled tickets. What do you do?",
     "a": "Adapt a pretrained encoder with masked language modelling on the tickets, then fine-tune the classifier on the 200 labels, and compare it with embeddings plus kNN."
-   }
+   },
+   "more": [
+    {
+     "h": "The full recipe in three steps",
+     "t": "A general model (somebody else has paid for that), then your texts without labels, then your few labels. The name for it is ULMFiT, from 2018, and it's still the basic idea. The warning that the classifier is new isn't an error. And compare honestly: is it better than without step two? Sometimes it isn't worth it."
+    }
+   ]
   }
  ],
  "setup": "import torch, random\nfrom transformers import BertConfig, BertForMaskedLM, BertForSequenceClassification\ntorch.manual_seed(0); random.seed(0)\nwords = \"[PAD] [MASK] the pod crashed node restarted after deploy failed on cluster pull image error user likes blue theme\".split()\nV = {w: i for i, w in enumerate(words)}\nsents = [\"the pod crashed on node\", \"the pod restarted after deploy\", \"deploy failed on cluster\",\n         \"pull image error on node\", \"the node restarted after error\", \"the user likes blue theme\"]\nids = torch.tensor([([V[w] for w in s.split()] + [0] * 6)[:6] for s in sents])\ncfg = BertConfig(vocab_size=len(V), hidden_size=48, num_hidden_layers=2, num_attention_heads=4,\n                 intermediate_size=96, max_position_embeddings=16, hidden_dropout_prob=0.0, attention_probs_dropout_prob=0.0)\n"

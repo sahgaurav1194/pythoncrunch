@@ -10,7 +10,7 @@
    "title": "A decision function",
    "code": "def pick(work, many_connections=False):\n    if work == 'cpu':\n        return 'multiprocessing / ProcessPoolExecutor'\n    if many_connections:\n        return 'asyncio'\n    return 'threads / ThreadPoolExecutor'\n\nprint(pick('cpu'))\nprint(pick('io'))\nprint(pick('io', many_connections=True))",
    "explain": {
-    "beginner": "A simple rule of thumb: heavy computing wants processes. Waiting for lots of network connections wants asyncio. A moderate amount of waiting is easiest with threads.",
+    "beginner": "Two questions are enough. Does it calculate? Then processes. Does it wait? Then how many at a time? With thousands of connections, asyncio. With a few dozen, threads.\n\nThe function here is just those questions, written down.",
     "interview": "asyncio scales to thousands of sockets cheaply but needs async libraries end to end. Threads work with blocking libraries but cost memory per thread. Processes add pickling and startup cost."
    },
    "takeaway": "CPU-bound: processes. Many network connections: asyncio. Some blocking I/O: threads.",
@@ -18,6 +18,12 @@
     "q": "When would you choose asyncio over threads?",
     "a": "For very many concurrent I/O operations (thousands of sockets) when async libraries exist; it avoids per-thread memory and race conditions between awaits."
    },
+   "more": [
+    {
+     "h": "Why not always asyncio?",
+     "t": "Because it goes right through your program: whoever calls an async function has to be async too. Threads can be put into old code without rebuilding everything. So for \"fetch these 30 files\", a ThreadPoolExecutor is often the nicest answer."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -599,7 +605,7 @@
    "title": "Mixing models",
    "code": "import asyncio\n\ndef blocking_lookup(key):\n    return key.upper()\n\nasync def main():\n    result = await asyncio.to_thread(blocking_lookup, 'db-row')\n    print(result)\n\nasyncio.run(main())",
    "explain": {
-    "beginner": "Real programs mix models. Inside asyncio, `to_thread` runs an old-style blocking function in a thread so the event loop stays responsive.",
+    "beginner": "You're in asyncio, but need an old function that blocks. If you called it directly, everything would stand still. So: into a thread with it, and await only waits for the answer.\n\nMeanwhile the loop can look after the others.",
     "interview": "asyncio.to_thread (3.9+) and loop.run_in_executor bridge sync code into async. For CPU work, pass a ProcessPoolExecutor to run_in_executor."
    },
    "takeaway": "Use `asyncio.to_thread` to call blocking code from async code.",
@@ -607,6 +613,13 @@
     "q": "How do you call a blocking library from async code?",
     "a": "await asyncio.to_thread(func, *args), or loop.run_in_executor with a thread or process pool."
    },
+   "more": [
+    {
+     "h": "For calculating, a process",
+     "t": "to_thread helps with waiting. If the function really calculates, it holds on to the key, and the loop gets stuck again. Then it has to go in a pool of processes.",
+     "code": "loop = asyncio.get_running_loop()\nwith ProcessPoolExecutor() as pool:\n    r = await loop.run_in_executor(pool, crunch, data)"
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -789,7 +802,7 @@
    "title": "Maybe you don't need concurrency",
    "code": "data = list(range(10))\ntotal = sum(n * n for n in data)\nprint(total)",
    "explain": {
-    "beginner": "Often the fastest fix is a better algorithm or a built-in function, not more threads. Concurrency adds bugs; reach for it only when measurements show waiting or many cores would help.",
+    "beginner": "The third answer's the most common: none of them. Here a simple sum is enough.\n\nBefore you share out the work among eight helpers, look whether it can be done with less work.",
     "interview": "Measure first (cProfile, py-spy). Vectorize with numpy, cache results, batch I/O. Amdahl's law limits speedup to the parallel fraction of the work."
    },
    "takeaway": "Measure before adding concurrency; a better algorithm often wins.",
@@ -797,6 +810,12 @@
     "q": "What does Amdahl's law say?",
     "a": "Speedup from parallelism is limited by the serial part: with fraction p parallelizable on n workers, speedup = 1 / ((1 - p) + p / n)."
    },
+   "more": [
+    {
+     "h": "What usually brings more",
+     "t": "A set instead of a list. One question to the database instead of a thousand. NumPy instead of a loop. Remembering an answer. That can make something a hundred times faster, and eight cores only eight times. So measure first, then look for the largest piece."
+    }
+   ],
    "frames": [
     {
      "line": 1,

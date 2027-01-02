@@ -48,7 +48,7 @@
     }
    ],
    "explain": {
-    "beginner": "Spark doesn't know how a plain table's rows are spread out, so it shuffles both tables by the join key each time you join them.",
+    "beginner": "Two tables, joined by k. Spark doesn't know where the rows with the same k are. So both get moved: 2 shuffles. And tomorrow the same again.\n\nHere we count them in the plan.",
     "interview": "A sort-merge join needs both sides hash-partitioned the same way. For unbucketed tables that means an Exchange on each side, every run. For a table joined daily, that is the same shuffle paid over and over."
    },
    "takeaway": "Joining plain tables costs a full shuffle of both sides on every run.",
@@ -56,6 +56,12 @@
     "q": "Why does a repeated join between two large tables stay expensive?",
     "a": "Without known partitioning, Spark must shuffle both sides by the key on every run; nothing from the last run is reused."
    },
+   "more": [
+    {
+     "h": "If it happens every day",
+     "t": "The same two large tables, the same key, ten jobs a night: that's twenty shuffles for nothing. Then it's worth putting them down tidily once. That's what the next step does."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"a","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]},{"k":"table","n":"b","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]},{"k":"table","n":"j","s":["?",3],"h":["k","id","id"],"i":["0","1","2","3","4","5","6","7"],"c":[["2","1002","252"],["2","1002","302"],["2","1002","352"],["2","1002","402"],["2","1002","452"],["2","1002","2"],["2","1002","52"],["2","1002","102"]]}],"ticks":[{"l":[1],"s":"Run `a.write.mode('overwrite').saveAsTable('a_plain')`.","v":[0],"fr":0},{"l":[2],"s":"Run `b.write.mode('overwrite').saveAsTable('b_plain')`.","v":[1],"fr":0},{"l":[3],"s":"Run `j = spark.table('a_plain').join(spark.table('b_plain'), 'k')`.","v":[2],"f":[0,"table a_plain → join k",1],"fr":0},{"l":[4],"s":"Work out `shuffles(j)` and print it.","v":[2],"o":"2\n","fr":0}]}
   },
   {
@@ -114,7 +120,7 @@
     }
    ],
    "explain": {
-    "beginner": "Bucketing sorts rows into a fixed number of files by key when you save. Later joins on that key find matching rows already side by side.",
+    "beginner": "While saving, sort by k into four boxes. The same rule for both tables. Then box 1 here goes with box 1 there. When joining, nothing has to be moved any more: 0.\n\nYou pay once, when saving, and then save each time.",
     "interview": "bucketBy(n, col) hashes rows into n files per table and records that in the metastore. Spark then knows the output partitioning, so a join on matching buckets skips the Exchange. Only works with saveAsTable (a catalog), not plain paths."
    },
    "takeaway": "bucketBy pays the shuffle once at write time; later joins on that key skip it.",
@@ -122,6 +128,12 @@
     "q": "What is bucketing in Spark and when does it help?",
     "a": "Writing a table hashed into a fixed number of buckets by a key. It helps tables joined or grouped on that key many times, because those queries skip the shuffle."
    },
+   "more": [
+    {
+     "h": "Like two filing cabinets",
+     "t": "With the same order, you simply open the same drawer in both. It only works with saveAsTable, and not with a plain .parquet(). And look at the number of files: pieces times buckets. repartition(4, \"k\") before it helps."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]},{"k":"vals","c":[["name","a_b"]]},{"k":"vals","c":[["name","b_b"]],"w":[0]},{"k":"vals","c":[["name","b_b"]]},{"k":"table","n":"j","s":["?",3],"h":["k","id","id"],"i":["0","1","2","3","4","5","6","7"],"c":[["2","1002","252"],["2","1002","302"],["2","1002","352"],["2","1002","402"],["2","1002","452"],["2","1002","2"],["2","1002","52"],["2","1002","102"]]}],"ticks":[{"l":[1,2,3],"s":"Next: `name = 'a_b'`. Run `df.write.bucketBy(4, 'k').sortBy('k').mode('overwrite').saveAsT…`.","v":[0,1],"fr":0},{"l":[1,2,3],"s":"Next: `name = 'b_b'`. Run `df.write.bucketBy(4, 'k').sortBy('k').mode('overwrite').saveAsT…`.","v":[0,2],"fr":0},{"l":[3],"s":"","v":[0,3],"fr":0},{"l":[4],"s":"Run `j = spark.table('a_b').join(spark.table('b_b'), 'k')`.","v":[4,3],"f":[0,"table a_b → join k",1],"fr":0},{"l":[5],"s":"Work out `shuffles(j)` and print it.","v":[4,3],"o":"0\n","fr":0},{"l":[6],"s":"Work out `j.count()` and print it.","v":[4,3],"o":"20000\n","fr":0}]}
   },
   {
@@ -166,7 +178,7 @@
     }
    ],
    "explain": {
-    "beginner": "If the two tables were bucketed into different numbers of files, their rows don't line up, and Spark has to shuffle one of them again.",
+    "beginner": "One with four boxes, the other with eight. The drawers no longer match, so one of them has to be moved again: 1.\n\nHalf the saving's gone.",
     "interview": "Bucket counts must match (or one side gets reshuffled), and the join key must be the bucket key. Too many buckets on small data gives tiny files. Delta and Iceberg offer clustering and partition transforms as more flexible options."
    },
    "takeaway": "Bucketing only pays off when both tables use the same key and bucket count.",
@@ -174,6 +186,12 @@
     "q": "What breaks the benefit of bucketing in a join?",
     "a": "Different bucket counts, joining on a different column than the bucket key, or writing without the catalog, which forces a shuffle again."
    },
+   "more": [
+    {
+     "h": "Seldom used today",
+     "t": "Delta Lake and Iceberg have taken over much of this, and there it's easier to change afterwards (liquid clustering, hidden partitioning). But the idea's asked: \"How do you avoid the shuffle with a join that runs daily?\" Say bucketing, and same number."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"b","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]},{"k":"table","n":"j","s":["?",3],"h":["k","id","id"],"i":["0","1","2","3","4","5","6","7"],"c":[["2","1002","2"],["2","1002","52"],["2","1002","102"],["2","1002","152"],["2","1002","202"],["2","1002","252"],["2","1002","302"],["2","1002","352"]]}],"ticks":[{"l":[1,2],"s":"Run `b.write.bucketBy(8, 'k').sortBy('k').mode('overwrite').saveAsTa…`.","v":[0],"fr":0},{"l":[3],"s":"Run `j = spark.table('a_b').join(spark.table('b_8'), 'k')`.","v":[1],"f":[0,"table a_b → join k",1],"fr":0},{"l":[4],"s":"Work out `shuffles(j)` and print it.","v":[1],"o":"1\n","fr":0}]}
   }
  ],

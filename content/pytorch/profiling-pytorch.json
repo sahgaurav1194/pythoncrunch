@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The profiler records each low-level operation and how long it takes.",
+    "beginner": "The profiler writes down every small step: here the multiplying (addmm) and the ReLU. Five runs, so that chance counts for less.\n\nFirst measure, then improve. Guessing is nearly always wrong.",
     "interview": "key_averages().table(sort_by=\"cpu_time_total\") ranks operators. On GPU add ProfilerActivity.CUDA and export a Chrome trace to see gaps."
    },
    "takeaway": "torch.profiler ranks operators by time; start there.",
    "interview": {
     "q": "How do you find the bottleneck in a PyTorch model?",
     "a": "Run torch.profiler over a few steps, sort operators by total time, and check traces for idle gaps from data loading or CPU-GPU syncs."
-   }
+   },
+   "more": [
+    {
+     "h": "How to read it",
+     "t": "print(prof.key_averages().table(sort_by=\"cpu_time_total\", row_limit=10)) gives you a list of the ten most expensive. For a picture with a timeline: prof.export_chrome_trace(\"t.json\"), and open it in perfetto. Leave out the first run, as it still has to set a lot up."
+    }
+   ]
   },
   {
    "title": "Matmul dominates",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "The big matrix multiplications take most of the time, as you'd expect.",
+    "beginner": "The multiplying takes much longer than the ReLU. No wonder: 256 rows times 512 times 1,024 are 134 million small calculations, against 262,000 for the ReLU.\n\nSo making the ReLU faster would do nothing.",
     "interview": "Matmul FLOPs = 2·batch·in·out. Element-wise ops are memory-bound; fusing them (torch.compile) helps more than micro-tuning matmuls."
    },
    "takeaway": "Matmuls are compute-bound; element-wise ops are memory-bound and benefit from fusion.",
    "interview": {
     "q": "Compute-bound vs memory-bound operations?",
     "a": "Compute-bound ops like large matmuls are limited by arithmetic throughput; memory-bound ops like element-wise activations are limited by reading and writing memory, so fusion helps them."
-   }
+   },
+   "more": [
+    {
+     "h": "Amdahl's law in one sentence",
+     "t": "If something only takes up 2 percent of the time, you can gain at most 2 percent there. On a graphics card, careful when measuring with time.time(): it only hands out the work and comes back at once. Call torch.cuda.synchronize() before, or you'll measure nothing."
+    }
+   ]
   },
   {
    "title": "Common culprits",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "Slow training is usually caused by data loading, small batches, needless syncing or Python overhead.",
+    "beginner": "The usual suspects: loading too slow, packets too small, too many questions in between (.item()), too much Python.\n\nAnd next to each, what helps.",
     "interview": "GPU utilisation below ~80% usually means an input pipeline or sync problem, not slow kernels. .item() forces a sync each step."
    },
    "takeaway": "Check data loading, batch size, syncs (.item()) and Python overhead before kernels.",
    "interview": {
     "q": "Why can calling loss.item() every step slow GPU training?",
     "a": "It forces the CPU to wait for the GPU to finish (a synchronisation), breaking the asynchronous pipeline."
-   }
+   },
+   "more": [
+    {
+     "h": "The order matters",
+     "t": "Is the card even busy? If it's at 30 percent, don't touch the model: look at the data loading. That's by far the most common. A quick test: train with one fixed batch all the time. If that's much quicker, it's the loading. That's a concrete answer to \"training is slow, what now?\""
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\nfrom torch.profiler import profile, ProfilerActivity\ntorch.manual_seed(0)\nmodel = nn.Sequential(nn.Linear(512, 1024), nn.ReLU(), nn.Linear(1024, 10))\nx = torch.randn(256, 512)\n"

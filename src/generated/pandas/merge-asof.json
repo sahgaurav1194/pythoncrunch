@@ -33,7 +33,7 @@
     }
    ],
    "explain": {
-    "beginner": "A normal join needs exact matches. Trades and quotes rarely happen at the same instant.",
+    "beginner": "A sale at 9:00:03. The prices came in at 9:00:00 and 9:00:05. A normal merge looks for exactly the same time, and doesn't find any. So every price is empty.\n\nWith times, it nearly never fits exactly.",
     "interview": "Point-in-time joins are everywhere: prices, feature values at prediction time, exchange rates."
    },
    "takeaway": "Exact joins fail on event times; you need the latest value before each event.",
@@ -41,6 +41,12 @@
     "q": "Why does an exact join on timestamps usually fail for event data?",
     "a": "Events from different sources rarely share identical timestamps, so you need an as-of join that takes the latest earlier value."
    },
+   "more": [
+    {
+     "h": "You'll find this everywhere",
+     "t": "Sensor and machine, click and advert, exchange rate and invoice. Rounding to the minute is a popular makeshift, but then you may catch a price that only came afterwards. The next step does it properly."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"quotes","s":[4,3],"h":["t","stock","price"],"i":["0","1","2","3"],"c":[["2026-03-02","A","100.0"],["2026-03-02","A","101.5"],["2026-03-02","B","50.0"],["2026-03-02","B","49.5"]]},{"k":"table","n":"trades","s":[3,3],"h":["t","stock","qty"],"i":["0","1","2"],"c":[["2026-03-02","A","10"],["2026-03-02","A","5"],["2026-03-02","B","8"]]},{"k":"table","n":"result","s":[3,4],"h":["t","stock","qty","price"],"i":["0","1","2"],"c":[["2026-03-02","A","10",null],["2026-03-02","A","5",null],["2026-03-02","B","8",null]],"wc":[2]}],"ticks":[{"l":[1],"s":"Print the result.","v":[0,1,2],"f":[2,"merge",1],"o":"                    t stock  qty  price\n0 2026-03-02 09:00:03     A   10    NaN\n1 2026-03-02 09:00:07     A    5    NaN\n2 2026-03-02 09:00:12     B    8    NaN\n","fr":0}]}
   },
   {
@@ -78,7 +84,7 @@
     }
    ],
    "explain": {
-    "beginner": "For each trade, pandas looks back to the latest quote for the same stock.",
+    "beginner": "For each sale: which price was the last one before it? At 9:00:03 that's the one from 9:00:00, so 100. At 9:00:07 it's the one from 9:00:05. by=\"stock\" makes sure that A only gets prices from A.\n\nbackward means: only look back, never ahead.",
     "interview": "Both frames must be sorted by the on key. by= matches within groups. Backward direction prevents leakage of future data into features."
    },
    "takeaway": "merge_asof(on=time, by=key) takes the latest earlier row per key; sort first.",
@@ -86,6 +92,12 @@
     "q": "How do you build point-in-time correct features in pandas?",
     "a": "Use merge_asof with direction=\"backward\" on the event timestamp, by entity, so each row only sees feature values known at that time."
    },
+   "more": [
+    {
+     "h": "Never look into the future",
+     "t": "At the time of the sale, nobody knew the next price yet. With direction=\"nearest\" you might take one that came later, and a model trained on that looks brilliant, until it's used for real. Both tables have to be sorted by time, or else there's an error."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"trades","s":[3,3],"h":["t","stock","qty"],"i":["0","1","2"],"c":[["2026-03-02","A","10"],["2026-03-02","A","5"],["2026-03-02","B","8"]]},{"k":"table","n":"quotes","s":[4,3],"h":["t","stock","price"],"i":["0","1","2","3"],"c":[["2026-03-02","A","100.0"],["2026-03-02","A","101.5"],["2026-03-02","B","50.0"],["2026-03-02","B","49.5"]]},{"k":"table","n":"m","s":[3,4],"h":["t","stock","qty","price"],"i":["0","1","2"],"c":[["2026-03-02","A","10","100.0"],["2026-03-02","A","5","101.5"],["2026-03-02","B","8","49.5"]],"wc":[3]},{"k":"table","n":"m","s":[3,4],"h":["t","stock","qty","price"],"i":["0","1","2"],"c":[["2026-03-02","A","10","100.0"],["2026-03-02","A","5","101.5"],["2026-03-02","B","8","49.5"]]}],"ticks":[{"l":[1,2],"s":"Run `m = pd.merge_asof(trades.sort_values('t'), quotes.sort_values('…`.","v":[0,1],"fr":0},{"l":[1,2],"s":"Run `m = pd.merge_asof(trades.sort_values('t'), quotes.sort_values('…`.","v":[0,1,2],"f":[2,"merge_asof",1],"fr":0},{"l":[3],"s":"Print the result.","v":[3],"o":"                    t stock  qty  price\n0 2026-03-02 09:00:03     A   10  100.0\n1 2026-03-02 09:00:07     A    5  101.5\n2 2026-03-02 09:00:12     B    8   49.5\n","fr":0}]}
   },
   {
@@ -123,7 +135,7 @@
     }
    ],
    "explain": {
-    "beginner": "You can refuse matches that are too old, so a stale price doesn't sneak in.",
+    "beginner": "How old may a price be? At most two seconds here. For the first sale it's already three seconds old, so rather none at all.\n\nAn empty box is better than an out-of-date price.",
     "interview": "tolerance bounds staleness; allow_exact_matches=False excludes same-time rows when they could leak the label."
    },
    "takeaway": "tolerance stops stale matches; exclude exact matches when they would leak.",
@@ -131,6 +143,12 @@
     "q": "What does tolerance do in merge_asof?",
     "a": "It sets the maximum time gap for a match; rows with no match inside the window get NaN."
    },
+   "more": [
+    {
+     "h": "Choose it sensibly",
+     "t": "With shares, it's seconds, with the weather an hour, with exchange rates a day. Afterwards, count how many stayed empty. If it's suddenly half of them, the source has probably failed. With allow_exact_matches=False, the very same moment doesn't count either."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"trades","s":[3,3],"h":["t","stock","qty"],"i":["0","1","2"],"c":[["2026-03-02","A","10"],["2026-03-02","A","5"],["2026-03-02","B","8"]]},{"k":"table","n":"quotes","s":[4,3],"h":["t","stock","price"],"i":["0","1","2","3"],"c":[["2026-03-02","A","100.0"],["2026-03-02","A","101.5"],["2026-03-02","B","50.0"],["2026-03-02","B","49.5"]]},{"k":"table","n":"m","s":[3,4],"h":["t","stock","qty","price"],"i":["0","1","2"],"c":[["2026-03-02","A","10",null],["2026-03-02","A","5","101.5"],["2026-03-02","B","8","49.5"]],"wc":[3]},{"k":"table","n":"m","s":[3,4],"h":["t","stock","qty","price"],"i":["0","1","2"],"c":[["2026-03-02","A","10",null],["2026-03-02","A","5","101.5"],["2026-03-02","B","8","49.5"]]}],"ticks":[{"l":[1,2],"s":"Run `m = pd.merge_asof(trades, quotes.sort_values('t'), on='t', by='…`.","v":[0,1],"fr":0},{"l":[1,2],"s":"Run `m = pd.merge_asof(trades, quotes.sort_values('t'), on='t', by='…`.","v":[0,1,2],"f":[2,"merge_asof",1],"fr":0},{"l":[3],"s":"Print the result.","v":[3],"o":"                    t stock  qty  price\n0 2026-03-02 09:00:03     A   10    NaN\n1 2026-03-02 09:00:07     A    5  101.5\n2 2026-03-02 09:00:12     B    8   49.5\n","fr":0}]}
   }
  ],

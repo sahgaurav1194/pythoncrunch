@@ -10,7 +10,7 @@
    "title": "The lost update",
    "sql": "-- A reads 100, B reads 100\n-- A: 100 - 30 = 70\nUPDATE accounts SET balance = 70 WHERE id = 1;\n-- B: 100 - 20 = 80 (stale!)\nUPDATE accounts SET balance = 80 WHERE id = 1;\n-- should be 50",
    "explain": {
-    "beginner": "Two cashiers (A and B) both read Ana's balance of 100, each subtracts their own amount in their head, then writes. The script replays that order: B's write overwrites A's, and 30 vanishes.",
+    "beginner": "Two tills, one account. Both read 100. Till A takes off 30 and writes 70. Till B takes off 20, but from its old 100, and writes 80.\n\n50 would be right. A's 30 have been lost. No one got an error message.",
     "interview": "Read-modify-write in the application is the classic race. Fixes: do the maths in the database (`SET balance = balance - 30`), lock the row (`SELECT ... FOR UPDATE`), or optimistic locking with a version column."
    },
    "takeaway": "Read in the app, write back later = lost updates. Let the database do the maths.",
@@ -18,6 +18,12 @@
     "q": "Two requests increment a counter at the same time and one increment is lost. Why, and how do you fix it?",
     "a": "Both read the same value and write back value + 1. Use an atomic UPDATE counter = counter + 1, SELECT ... FOR UPDATE, or optimistic locking with a version check."
    },
+   "more": [
+    {
+     "h": "How does that get into real programs?",
+     "t": "Like this: fetch the row, calculate in Python, save it. It's the most normal code in the world, and it goes wrong as soon as two do it at the same time. It's called a lost update, and it's the same as with threads in Python."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -126,7 +132,7 @@
    "title": "Fix: atomic update",
    "sql": "-- A\nUPDATE accounts SET balance = balance - 30\nWHERE id = 1;\n-- B\nUPDATE accounts SET balance = balance - 20\nWHERE id = 1;",
    "explain": {
-    "beginner": "Each cashier sends `balance = balance - x`. The database applies them one after the other on the current value, so the result is right: 50.",
+    "beginner": "The repair: don't calculate in your head, let the database do it. \"Take off 30 from what's there NOW.\" Then B does the same with 20.\n\nThe database makes sure they go one after the other: 100, 70, 50.",
     "interview": "Single-statement updates take a row lock and read the latest committed value, so they serialize. For multi-step logic, use SELECT ... FOR UPDATE inside a transaction, or retry on conflict at SERIALIZABLE."
    },
    "takeaway": "balance = balance - x is safe under concurrency. balance = <value I read earlier> is not.",
@@ -134,6 +140,13 @@
     "q": "What is optimistic locking?",
     "a": "Add a version column; UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = ?. If 0 rows changed, someone else won: reload and retry."
    },
+   "more": [
+    {
+     "h": "And if I have to calculate outside?",
+     "t": "Then lock the row while reading it, with FOR UPDATE. Or remember a version number, and only write if it's still the same. If nobody was changed by your UPDATE, somebody was quicker: read again.",
+     "code": "SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -213,7 +226,7 @@
    "title": "Read anomalies, by level",
    "sql": "SELECT level, dirty, non_repeatable, phantom\nFROM levels;",
    "explain": {
-    "beginner": "Isolation levels trade safety for speed. This table (a plain lookup, nothing clever) lists which problems each standard level allows.",
+    "beginner": "Three kinds of trouble. Dirty: you read something that's taken back afterwards. Non-repeatable: you read twice and get two different answers. Phantom: suddenly there's one row more.\n\nThe further down the table, the less of this can happen, and the more the database has to pay attention.",
     "interview": "Dirty read: see uncommitted data. Non-repeatable read: same row read twice gives different values. Phantom: same query returns new rows. Postgres defaults to READ COMMITTED; MySQL InnoDB to REPEATABLE READ; Postgres REPEATABLE READ is snapshot isolation, which still allows write skew."
    },
    "takeaway": "Higher isolation prevents more anomalies but causes more blocking or retries.",
@@ -221,6 +234,12 @@
     "q": "Which anomalies does each SQL isolation level prevent?",
     "a": "READ UNCOMMITTED: none. READ COMMITTED: dirty reads. REPEATABLE READ: also non-repeatable reads. SERIALIZABLE: also phantoms and write skew."
    },
+   "more": [
+    {
+     "h": "What's normal?",
+     "t": "PostgreSQL, Oracle and SQL Server start at READ COMMITTED, MySQL at REPEATABLE READ. That's enough for most things. Where money's concerned, you look more closely. And PostgreSQL is stricter than the table: at REPEATABLE READ, it has no phantoms."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -272,7 +291,7 @@
    "title": "Write skew: valid alone, broken together",
    "sql": "-- A and B both see 2 on call, so each may leave\n-- A:\nUPDATE doctors SET on_call = 0 WHERE name = 'Kim';\n-- B:\nUPDATE doctors SET on_call = 0 WHERE name = 'Lou';\nSELECT SUM(on_call) AS on_call_now FROM doctors;",
    "explain": {
-    "beginner": "Rule: at least one doctor must be on call. Two doctors check at the same time, each sees two on call, and each goes off. Both checks were valid, but now nobody is on call.",
+    "beginner": "Somebody has to be on call. Kim looks: there are two of us, so I can go. Lou looks at the same moment: there are two of us, so I can go. Both go.\n\nEach had checked, and each was right. But together it's wrong: 0.",
     "interview": "Write skew happens under snapshot isolation: each transaction reads an overlapping set and writes a different row, so no write conflict is detected. Only SERIALIZABLE (or explicit locks, FOR UPDATE on the read set) prevents it."
    },
    "takeaway": "Write skew: two transactions each keep the rule alone, but break it together.",
@@ -280,6 +299,12 @@
     "q": "What is write skew and how do you prevent it?",
     "a": "Two transactions read the same data, make decisions, and update different rows, violating a joint invariant. Prevent with SERIALIZABLE isolation or by locking the rows you read (SELECT ... FOR UPDATE)."
    },
+   "more": [
+    {
+     "h": "Why doesn't a lock on the row help?",
+     "t": "They're two different rows. Nobody gets in the other's way. Only SERIALIZABLE notices it: then one of them gets an error and has to try again. Or you lock both rows first. This example is the favourite in senior interviews."
+    }
+   ],
    "frames": [
     {
      "label": null,

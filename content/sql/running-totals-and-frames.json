@@ -11,27 +11,39 @@
       "title": "A running total",
       "sql": "SELECT ordered, amount,\n  SUM(amount) OVER (ORDER BY ordered)\n    AS running_total\nFROM orders\nWHERE status = 'paid'\nORDER BY ordered;",
       "explain": {
-        "beginner": "`SUM(amount) OVER (ORDER BY ordered)` adds up every order so far, row by row. Each row's total includes itself and everything before it.",
+        "beginner": "With ORDER BY in the window, SUM adds up as it goes: 250, then plus 80 is 330, plus 300 is 630, plus 120 is 750.\n\nLike in a bank book. Each row sees itself and everything before it.",
         "interview": "With ORDER BY in OVER and no frame, the default frame is RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. That gives a running total, but with a catch on ties (step 3)."
       },
       "takeaway": "SUM(...) OVER (ORDER BY ...) is a running total.",
       "interview": {
         "q": "How do you compute a running total in SQL?",
         "a": "SUM(x) OVER (ORDER BY t ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), with PARTITION BY to restart per group."
-      }
+      },
+      "more": [
+        {
+          "h": "Without ORDER BY it's something else",
+          "t": "Then the window's the whole table, and every row says 750. So one small word decides between \"total\" and \"so far\". And with PARTITION BY customer_id, everyone gets their own running total."
+        }
+      ]
     },
     {
       "title": "Moving average with ROWS",
       "sql": "SELECT ordered, amount,\n  AVG(amount) OVER (\n    ORDER BY ordered\n    ROWS BETWEEN 1 PRECEDING AND CURRENT ROW\n  ) AS moving_avg_2\nFROM orders\nWHERE status = 'paid'\nORDER BY ordered;",
       "explain": {
-        "beginner": "`ROWS BETWEEN 1 PRECEDING AND CURRENT ROW` looks at this row and the one before: a 2-order moving average. The frame slides down the rows.",
+        "beginner": "Now the window's only two rows wide: the one before and this one. So always the average of two neighbours: 250 and 80 make 165.\n\nThe window slides down along the rows. The first has nobody in front of it, so it's just 250.",
         "interview": "ROWS frames count physical rows; RANGE frames use value distance on the ORDER BY key (e.g. RANGE BETWEEN INTERVAL '6 days' PRECEDING in Postgres). For time series with missing days, RANGE or a calendar join is more honest than ROWS."
       },
       "takeaway": "ROWS BETWEEN n PRECEDING AND CURRENT ROW = a sliding window of n+1 rows.",
       "interview": {
         "q": "What is the difference between ROWS and RANGE frames?",
         "a": "ROWS counts physical rows around the current one. RANGE includes all rows whose ORDER BY value is within a distance, so tied or nearby values are grouped together."
-      }
+      },
+      "more": [
+        {
+          "h": "Seven days means 6 PRECEDING",
+          "t": "Because today counts too. That's the typical slip by one. And it counts rows, not days: if a day's missing, it reaches further back. So fill up the calendar first."
+        }
+      ]
     },
     {
       "title": "The tie trap: RANGE vs ROWS",
@@ -41,14 +53,20 @@
       ],
       "sql": "SELECT id, day, amount,\n  SUM(amount) OVER (ORDER BY day) AS range_total,\n  SUM(amount) OVER (ORDER BY day, id\n    ROWS UNBOUNDED PRECEDING) AS rows_total\nFROM sales ORDER BY day, id;",
       "explain": {
-        "beginner": "Two sales share a day. With the default frame (RANGE), both rows show the same total, which already includes both sales. With ROWS, the total grows one row at a time.",
+        "beginner": "Two sales on the same day. On the left, both have 35 already! Because without further words, SQL means: everything up to this DAY. And they're both on the same day.\n\nOn the right it says ROWS: really row by row. So 30, then 35.",
         "interview": "Default RANGE treats peers (equal ORDER BY values) as one block. That surprises people in running balances. Specify ROWS explicitly, and add a unique tie-breaker to ORDER BY."
       },
       "takeaway": "With ties, the default RANGE frame jumps. Write ROWS and a tie-breaker for row-by-row totals.",
       "interview": {
         "q": "Why does my running total show the same value on two rows?",
         "a": "The default frame is RANGE, which includes all peers with the same ORDER BY value. Use ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW and a unique tie-breaker."
-      }
+      },
+      "more": [
+        {
+          "h": "So always write it down",
+          "t": "If you put ROWS UNBOUNDED PRECEDING in, and sort by something unique, there are no surprises. The mistake on the left only shows up when two are equal, so not in your test data. That's a popular trick question."
+        }
+      ]
     }
   ]
 }

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The tool's input is described by a typed model, which becomes the schema the agent fills in.",
+    "beginner": "We describe what a ticket needs: a title of at most 80 characters, a priority from 1 to 4, and the service. That becomes a form that the language model can read and fill in.\n\nThe sentence under the class name says what it's for.",
     "interview": "Tight schemas (enums, ranges, lengths) reduce bad tool calls; the docstring becomes the tool description."
    },
    "takeaway": "Define agent tools with typed, constrained schemas.",
    "interview": {
     "q": "How do you reduce invalid tool calls from an LLM agent?",
     "a": "Use strict schemas with enums and ranges, clear descriptions, validate arguments before execution, and return helpful errors so the model can retry."
-   }
+   },
+   "more": [
+    {
+     "h": "Small hints, big effect",
+     "t": "\"1 = critical\" is in there because otherwise the model guesses: is 1 the highest or the lowest? Every company does it differently. So explain everything that could be understood in two ways. Even better for service: a fixed list, so that it can't invent one."
+    }
+   ]
   },
   {
    "title": "Human approval for risky calls",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "For serious tickets the agent pauses and asks a person before creating them.",
+    "beginner": "Priority 1 wakes people up at night. So somebody's asked first. The first time the person says no: rejected. The second time yes: INC-100 is created.\n\nWith less important tickets, it goes through without asking.",
     "interview": "Human-in-the-loop gates go on high-impact or irreversible actions; in LangGraph this is an interrupt. Log who approved what."
    },
    "takeaway": "Gate high-impact tool calls behind human approval.",
    "interview": {
     "q": "Which agent actions need human approval?",
     "a": "Irreversible, costly or high-impact ones: payments, deletions, external messages, paging on-call, access changes."
-   }
+   },
+   "more": [
+    {
+     "h": "Where should this check be?",
+     "t": "In your code, not in the prompt. \"Please ask first\" in the prompt is a wish, and with a clever message it can be got around. An if can't. Show the person everything: title, service, why. And write down who agreed. That's the difference between a demo and something a company will let you run."
+    }
+   ]
   },
   {
    "title": "Idempotency on retries",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "If the agent retries, the same key makes sure only one ticket exists.",
+    "beginner": "The agent sends the same ticket twice, perhaps because the first answer got lost on the way. Both times it's INC-100, and only one's been created.\n\nThe key is worked out from the content, so same content, same key.",
     "interview": "Agents retry and loop; idempotency keys on write APIs prevent duplicate side effects. Pair with audit logs and scoped service-account tokens."
    },
    "takeaway": "Idempotency keys make retried writes safe.",
    "interview": {
     "q": "Why do agent tools that write data need idempotency keys?",
     "a": "Agents and networks retry; a key lets the server recognise a repeated request and return the original result instead of creating duplicates."
-   }
+   },
+   "more": [
+    {
+     "h": "Watch out for real repeats",
+     "t": "If the VPN is slow again next month, that'd be the same key, and no new ticket would be created! So include the day or the conversation in it. And servers only keep such keys for a while, often 24 hours. Without this trick, every retry is a risk, and agents retry a lot."
+    }
+   ]
   }
  ],
  "setup": "import httpx, json, uuid\nfrom pydantic import BaseModel, Field\ncreated = {}\ndef handler(req):\n    key = req.headers[\"Idempotency-Key\"]\n    if key not in created:\n        created[key] = {\"id\": f\"INC-{100 + len(created)}\",\n                        **json.loads(req.content)}\n    return httpx.Response(201, json=created[key])\napi = httpx.Client(base_url=\"https://itsm.example.com\",\n                   transport=httpx.MockTransport(handler))\nclass CreateTicket(BaseModel):\n    title: str = Field(max_length=80)\n    priority: int = Field(ge=1, le=4)\n    service: str\n"

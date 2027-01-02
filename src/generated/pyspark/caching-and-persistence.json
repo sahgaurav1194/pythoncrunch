@@ -45,14 +45,20 @@
    ],
    "code": "calls = spark.sparkContext.accumulator(0)\ndef tag(x):\n    calls.add(1)\n    return x\nrdd = spark.sparkContext.parallelize(range(100), 2).map(tag)\nrdd.count(); rdd.sum()\nprint(calls.value)\n",
    "explain": {
-    "beginner": "If you use the same result twice, Spark rebuilds it twice unless you cache it.",
+    "beginner": "We count how often tag is called. 100 numbers, two questions: count and sum. It was called 200 times! For the second question, Spark did everything again from the start.\n\nBecause it doesn't remember any results in between, only the recipe.",
     "interview": "Lineage-based recomputation gives fault tolerance but repeats work for reused intermediate results."
    },
    "takeaway": "Each action recomputes uncached lineage.",
    "interview": {
     "q": "Why might a Spark job compute the same transformation twice?",
     "a": "Multiple actions on an uncached DataFrame each re-execute its full lineage; cache/persist the reused result."
-   }
+   },
+   "more": [
+    {
+     "h": "That surprises everybody",
+     "t": "If loading and cleaning take 20 minutes, and you then ask three questions, it's an hour. In notebooks that's nearly always the reason for waiting. The next step shows the way out."
+    }
+   ]
   },
   {
    "title": "cache it",
@@ -93,14 +99,20 @@
    ],
    "code": "calls = spark.sparkContext.accumulator(0)\ndef tag(x):\n    calls.add(1)\n    return x\nrdd = spark.sparkContext.parallelize(range(100), 2).map(tag).cache()\nrdd.count(); rdd.sum()\nprint(calls.value)\n",
    "explain": {
-    "beginner": "After caching, the second use reads the saved copy.",
+    "beginner": "One word more: cache(). The first question does the work and keeps the result. The second one takes it from there. Only 100 calls.\n\nSo it's half the work.",
     "interview": "cache is lazy: data is stored by the first action. unpersist when done to free executor memory."
    },
    "takeaway": "cache after the first action saves repeat work.",
    "interview": {
     "q": "Is cache() an action?",
     "a": "No, it only marks the DataFrame for caching; the data is materialised by the next action."
-   }
+   },
+   "more": [
+    {
+     "h": "cache is lazy too",
+     "t": "It only happens with the first action. And only worth it if you use something at least twice. Caching everything, \"just to be safe\", fills up the memory and makes it slower. In the Spark UI under \"Storage\" you see what's in there."
+    }
+   ]
   },
   {
    "title": "Storage levels",
@@ -133,7 +145,7 @@
    ],
    "code": "df = spark.range(10).persist(StorageLevel.MEMORY_AND_DISK)\ndf.count()\nprint(df.storageLevel.useMemory, df.storageLevel.useDisk)\ndf.unpersist()\nprint(df.is_cached)\n",
    "explain": {
-    "beginner": "You can choose to keep the saved copy in memory, on disk, or both.",
+    "beginner": "If it doesn't fit into memory: put the rest on the disk. That's MEMORY_AND_DISK. And with unpersist you tidy it away again.\n\nAfter that, is_cached says False.",
     "interview": "DataFrame cache() defaults to MEMORY_AND_DISK; cache only data reused in multiple actions, ideally after filters reduce it."
    },
    "takeaway": "persist picks a storage level; unpersist frees it.",
@@ -141,6 +153,12 @@
     "q": "When should you not cache?",
     "a": "When data is used once, too big for memory (causing eviction/spill), or cheap to recompute; caching costs memory and serialisation."
    },
+   "more": [
+    {
+     "h": "cache or persist?",
+     "t": "cache() is persist() with the normal setting. With DataFrames that's memory and disk, with RDDs only memory, and there, whatever doesn't fit is worked out again. Interviewers ask for this difference. And unpersist gets forgotten most of the time."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"df","s":["?",1],"h":["id"],"i":["0","1","2","3","4","5","6","7"],"c":[["0"],["1"],["2"],["3"],["4"],["5"],["6"],["7"]]}],"ticks":[{"l":[1],"s":"Run `df = spark.range(10).persist(StorageLevel.MEMORY_AND_DISK)`.","v":[0],"f":[0,"range 10 → persist",1],"fr":0},{"l":[2],"s":"Run `df.count()`.","v":[0],"fr":0},{"l":[3],"s":"Print the result.","v":[0],"o":"True True\n","fr":0},{"l":[4],"s":"Run `df.unpersist()`.","v":[0],"fr":0},{"l":[5],"s":"Work out `df.is_cached` and print it.","v":[0],"o":"False\n","fr":0}]}
   }
  ],

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each example is a pair: a long sentence and the short version we want.",
+    "beginner": "The long sentence goes in, and the short one should come out: \"big blue bus\". As numbers 13, 5, 7, and 1 as the end mark.\n\nWithout the end mark the model would never know when it's finished.",
     "interview": "The end token teaches the model when to stop. Cut the source and the target with their own max lengths."
    },
    "takeaway": "End every target with EOS, or the model never learns to stop.",
    "interview": {
     "q": "A fine-tuned summariser never stops writing. What do you check?",
     "a": "Whether the training targets ended with the EOS token and whether it was masked or truncated away; then the generation settings such as max_new_tokens."
-   }
+   },
+   "more": [
+    {
+     "h": "How do you tokenise the target?",
+     "t": "tok(text_target=...), because some tokenizers treat question and answer differently, for instance with two languages. Filler in the answer becomes -100 again, and the collator does that. Measure how long your answers are, and set max_length accordingly: if it's cut off at the back, the end mark is missing too."
+    }
+   ]
   },
   {
    "title": "Score generated text",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "To grade writing, let the model write. Then compare its text with ours.",
+    "beginner": "Here the model has to write, and not only tick a box. So: let it write, turn it back into text, compare with ours. Is it exactly the same? Then that's a point.\n\n-100 isn't a word, so it's replaced first.",
     "interview": "Without predict_with_generate, evaluation uses teacher forcing and the numbers look better than real use. Generation makes evaluation slower: use a sample."
    },
    "takeaway": "predict_with_generate=True scores real output, not teacher-forced guesses.",
    "interview": {
     "q": "Why use predict_with_generate during evaluation?",
     "a": "It produces text the way inference does, token by token, so metrics such as ROUGE reflect real behaviour; teacher-forced predictions are too optimistic."
-   }
+   },
+   "more": [
+    {
+     "h": "\"Exactly the same\" is harsh",
+     "t": "For three words it works. With real summaries there are many good ones, and then you take ROUGE (same words and phrases), BLEU for translation, or a second model as a judge. Without predict_with_generate=True, the scores are only for the next word with the right beginning given, and that looks far too good."
+    }
+   ]
   },
   {
    "title": "Train and try it",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "After training, the model shortens a sentence it has never seen in that exact form.",
+    "beginner": "After 8 rounds, all the test sentences are exactly right: 1.0. And \"the bus is green and it is very small\" becomes \"small green bus\".\n\nIt's found the rule: size, colour, thing.",
     "interview": "DataCollatorForSeq2Seq pads labels with -100 and builds decoder inputs from the model. For big models add LoRA with task_type SEQ_2_SEQ_LM."
    },
    "takeaway": "Seq2SeqTrainer + DataCollatorForSeq2Seq is the text-to-text recipe.",
    "interview": {
     "q": "What does DataCollatorForSeq2Seq do beyond padding inputs?",
     "a": "It pads labels with -100 so padding doesn't count in the loss, and, given the model, prepares decoder_input_ids by shifting the labels right."
-   }
+   },
+   "more": [
+    {
+     "h": "A toy, but the code's real",
+     "t": "With \"t5-small\" and your own pairs it goes exactly the same way. Typical uses: email to subject line, free text to a fixed form, question to SQL. Before you start: try it with a large model and a good prompt. Only when that's too expensive, too slow or not private enough is training your own worth it."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, torch, random\nfrom datasets import Dataset\nfrom transformers import (T5Config, T5ForConditionalGeneration, Seq2SeqTrainer, PreTrainedTokenizerFast,\n                          Seq2SeqTrainingArguments, DataCollatorForSeq2Seq, set_seed)\nfrom tokenizers import Tokenizer, models, pre_tokenizers\nfrom transformers.trainer_callback import PrinterCallback\nPrinterCallback.on_log = lambda *a, **k: None\nset_seed(0); random.seed(0)\nwords = \"[PAD] </s> [UNK] red blue green car bus bike the is very big small a and it\".split()\n_t = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\", eos_token=\"</s>\")\ndef row():\n    c, t, s = random.choice(words[3:6]), random.choice(words[6:9]), random.choice([\"big\", \"small\"])\n    return {\"src\": f\"the {t} is {c} and it is very {s}\", \"tgt\": f\"{s} {c} {t}\"}\ndef encode(b):\n    out = tok([s + \" </s>\" for s in b[\"src\"]])\n    return {\"input_ids\": out[\"input_ids\"], \"attention_mask\": out[\"attention_mask\"],\n            \"labels\": tok([s + \" </s>\" for s in b[\"tgt\"]])[\"input_ids\"]}\nraw = Dataset.from_list([row() for _ in range(330)])\nds = raw.map(encode, batched=True, remove_columns=[\"src\", \"tgt\"]).train_test_split(test_size=30, seed=0)\ncfg = T5Config(vocab_size=len(words), d_model=48, d_ff=96, d_kv=12, num_layers=1, num_heads=4, dropout_rate=0.0,\n               decoder_start_token_id=0, pad_token_id=0, eos_token_id=1)\nmodel = T5ForConditionalGeneration(cfg)\ndef exact(p):\n    lab = np.where(p.label_ids == -100, 0, p.label_ids)\n    pre = np.where(p.predictions == -100, 0, p.predictions)\n    a = tok.batch_decode(pre, skip_special_tokens=True); b = tok.batch_decode(lab, skip_special_tokens=True)\n    return {\"exact\": float(np.mean([x == y for x, y in zip(a, b)]))}\n"

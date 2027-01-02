@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Sentences differ in length, so short ones are filled up. The filler gets a \"don't grade me\" mark.",
+    "beginner": "Two sentences of different length. The short one's filled up: the words with 0, the labels with -100. So they stay in step with each other.\n\n1 stands for a person here, 2 for a place, 0 for nothing.",
     "interview": "The default collator would fail on label lists of different lengths. label_pad_token_id defaults to -100."
    },
    "takeaway": "DataCollatorForTokenClassification pads labels with -100.",
    "interview": {
     "q": "Why does token classification need its own data collator?",
     "a": "Labels are sequences as long as the inputs, so they need padding too, with -100, so the loss skips padded positions."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not simply fill up with 0?",
+     "t": "0 is a real label: \"no name\". The model would get praise for recognising filler, and the loss looks lovely. -100 is the number that PyTorch skips. And you need exactly this collator (ForTokenClassification), as the normal one doesn't fill up the labels, and then you get an error about unequal lengths."
+    }
+   ]
   },
   {
    "title": "A metric that skips the filler",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "We only look at places where there is a name, or where the model claims one.",
+    "beginner": "Most words aren't names. So we only look where there's one, or where the model says there is. One person was found, one place invented: half right, 0.5.\n\nThe last position is filler and doesn't count.",
     "interview": "Real projects convert ids back to tags and call seqeval for span-level F1; this small version shows the masking step."
    },
    "takeaway": "Filter -100 in compute_metrics before you count anything.",
    "interview": {
     "q": "What must compute_metrics do for NER?",
     "a": "Take the argmax of the logits, drop positions labelled -100, map ids to tag names, and compute entity-level precision, recall and F1."
-   }
+   },
+   "more": [
+    {
+     "h": "Normal accuracy deceives here",
+     "t": "Somebody who never finds a name still gets 75 to 90 percent. The usual measure is called seqeval: a name only counts if it's found completely. \"New York\" with only \"New\" is wrong. That's strict, but right, because half a name's no use to anybody. Ask for precision and recall for each type too."
+    }
+   ]
   },
   {
    "title": "Train and check",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "After a few passes the model marks the person and the place by itself.",
+    "beginner": "Before training 0.21, afterwards 1.0. The new sentence: \"meera flew from goa today\". It finds meera as a person and goa as a place.\n\nIt learned with simple sentences of this kind, and so that isn't hard.",
     "interview": "Set id2label and label2id in the config so the pipeline prints names, not LABEL_1. aggregation_strategy=\"simple\" then merges pieces into whole entities."
    },
    "takeaway": "Set id2label in the config so predictions come back with real names.",
    "interview": {
     "q": "What does aggregation_strategy do in the NER pipeline?",
     "a": "It groups neighbouring tokens of the same entity into one result with a combined score, instead of returning every subword separately."
-   }
+   },
+   "more": [
+    {
+     "h": "What about unknown names?",
+     "t": "If \"Goa\" had never turned up, it could still guess it from \"from\". That's the strength of these models, and you should test exactly that: names it's never seen. In practice, you take a trained BERT and need some hundred to a few thousand labelled sentences. Or ask a large language model to do the first round of labelling."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, torch\nfrom datasets import Dataset\nfrom tokenizers import Tokenizer, models, pre_tokenizers\nfrom transformers import (PreTrainedTokenizerFast, BertConfig, BertForTokenClassification,\n                          DataCollatorForTokenClassification, Trainer, TrainingArguments, set_seed)\nfrom transformers.trainer_callback import PrinterCallback\nPrinterCallback.on_log = lambda *a, **k: None\nset_seed(0)\nwords = \"[PAD] [UNK] asha ravi meera john goes to lives in flew from pune delhi goa and now today\".split()\n_t = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\")\npeople, cities = words[2:6], words[12:15]\nimport random\nrandom.seed(0)\nrows = []\nfor _ in range(120):\n    p, c, v = random.choice(people), random.choice(cities), random.choice([[\"goes\", \"to\"], [\"lives\", \"in\"], [\"flew\", \"from\"]])\n    tail = random.choice([[], [\"now\"], [\"today\"]])\n    rows.append({\"input_ids\": tok(\" \".join([p, *v, c, *tail]))[\"input_ids\"],\n                 \"labels\": [1, 0, 0, 2] + [0] * len(tail)})\nds = Dataset.from_list(rows).train_test_split(test_size=20, seed=0)\nnames = {0: \"O\", 1: \"PER\", 2: \"LOC\"}\ndef metrics(p):\n    pred = p.predictions.argmax(-1); keep = p.label_ids != -100\n    ent = keep & ((p.label_ids > 0) | (pred > 0))\n    return {\"entity_acc\": float((pred == p.label_ids)[ent].mean())}\ndef build(epochs=4):\n    cfg = BertConfig(vocab_size=len(words), hidden_size=32, num_hidden_layers=1, num_attention_heads=4,\n                     intermediate_size=64, num_labels=3, id2label=names)\n    args = TrainingArguments(\"/tmp/ner\", num_train_epochs=epochs, per_device_train_batch_size=16, learning_rate=5e-3,\n                             report_to=[], logging_strategy=\"no\", save_strategy=\"no\", disable_tqdm=True, use_cpu=True)\n    return Trainer(BertForTokenClassification(cfg), args, train_dataset=ds[\"train\"], eval_dataset=ds[\"test\"],\n                   data_collator=DataCollatorForTokenClassification(tok), compute_metrics=metrics)\n"

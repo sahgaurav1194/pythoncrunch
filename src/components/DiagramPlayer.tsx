@@ -138,7 +138,7 @@ function Grid({ e, hot }: { e: El; hot: boolean }) {
           {e.rows?.[i] && <text className="d-sub" x={lw - 6} y={i * c + c / 2 + 4} textAnchor="end">{e.rows[i]}</text>}
           {row.map((v, j) => (
             <g key={j} transform={`translate(${lw + j * c},${i * c})`}>
-              <rect className="d-cell" width={c - 2} height={c - 2} rx={4} style={{ fillOpacity: 0.12 + 0.88 * Math.min(1, Math.abs(v) / max) }} />
+              <rect className={`d-cell${e.lit?.some(([r, k]) => r === i && k === j) ? ' lit' : ''}`} width={c - 2} height={c - 2} rx={4} style={{ fillOpacity: 0.12 + 0.88 * Math.min(1, Math.abs(v) / max) }} />
               <text className={`d-cell-num${Math.abs(v) / max > 0.45 ? ' on' : ''}`} x={(c - 2) / 2} y={(c - 2) / 2 + 4} textAnchor="middle">{fmtNum(v, e.fmt)}</text>
             </g>
           ))}
@@ -171,7 +171,7 @@ function Body({ m, hot, measure }: { m: Map<string, El>; hot: Set<string>; measu
               <text textAnchor="middle" y={5}><tspan className="d-chip-l">{e.label} </tspan><tspan className="d-chip-v">{e.value}</tspan></text>
             </g>
           );
-          case 'text': return <text key={e.id} className={`d-text${on ? ' hot' : ''}${e.dim ? ' dim' : ''}${e.anchor === 'start' ? ' d-code' : ''}`} x={e.x} y={e.y} textAnchor={e.anchor ?? 'middle'} style={e.size ? { fontSize: e.size } : undefined}>{e.text}</text>;
+          case 'text': return <text key={e.id} className={`d-text${on ? ' hot' : ''}${e.dim ? ' dim' : ''}${e.anchor === 'start' ? ' d-code' : ''}`} x={e.x} y={e.y} textAnchor={e.anchor ?? 'middle'} style={e.size ? { fontSize: e.size } : undefined}>{e.text || (measure ? 'x' : '')}</text>;
           case 'bars': return <Bars key={e.id} e={e} hot={on} />;
           case 'plot': return <Plot key={e.id} e={e} hot={on} />;
           case 'grid': return <Grid key={e.id} e={e} hot={on} />;
@@ -212,11 +212,11 @@ export function Scene({ step, f }: { step: Pick<DiagramStep, 'scene' | 'frames'>
   // On phones the scene is wider than the screen: scroll it so the highlighted part is in view.
   useEffect(() => {
     const el = svg.current, wrap = el?.parentElement;
-    if (!el || !wrap || wrap.scrollWidth <= wrap.clientWidth + 4 || !hot.size) return;
+    if (!el || !wrap || wrap.scrollWidth <= wrap.clientWidth + 4 || (!hot.size && f)) return;
     const [vx, , vw] = vb.split(' ').map(Number);
     const k = el.clientWidth / vw, view = wrap.clientWidth;
     const marked = Object.entries(step.frames[f].set ?? {}).filter(([, d]) => d.on?.length).map(([id]) => id);
-    const spans = [...new Set([...hot, ...marked])].flatMap((id) => {
+    const spans = [...new Set(hot.size ? [...hot, ...marked] : m.keys())].flatMap((id) => {
       const e = m.get(id);
       if (!e || e.hidden) return [];
       const xs = e.type === 'edge' ? [m.get(e.from!)?.x ?? 0, m.get(e.to!)?.x ?? 0] : e.type === 'arrow' ? [e.x!, e.x2!]
@@ -230,6 +230,7 @@ export function Scene({ step, f }: { step: Pick<DiagramStep, 'scene' | 'frames'>
       if (last && Math.max(last[1], r) - last[0] <= view) last[1] = Math.max(last[1], r);
       else stops.push([l, r]);
     }
+    if (!hot.size) stops.splice(1); // nothing highlighted at the start: just show where the picture begins
     const max = wrap.scrollWidth - view;
     const lefts = stops.map(([l, r]) => Math.min(max, Math.max(0, r - l > view ? l - 8 : (l + r - view) / 2))).filter((x, i, all) => !i || Math.abs(x - all[i - 1]) > 24);
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const;

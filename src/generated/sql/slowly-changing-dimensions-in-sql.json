@@ -10,7 +10,7 @@
    "title": "Type 2: close the old row",
    "sql": "UPDATE dim_customer\nSET valid_to = '2026-02-28', is_current = 0\nWHERE customer_id = 'C1' AND is_current = 1;\nINSERT INTO dim_customer (customer_id, city, valid_from, valid_to, is_current)\nVALUES ('C1', 'Mumbai', '2026-03-01', '9999-12-31', 1);",
    "explain": {
-    "beginner": "Instead of overwriting customer C1's city, end the old row and add a new one. Both versions are kept.",
+    "beginner": "C1 moves from Pune to Mumbai. If you simply overwrite it, Pune's gone for ever. So: the old row gets an end date. And a new one is put next to it, valid from 1 March.\n\nSo now there are two rows for C1, and one of them is the current one.",
     "interview": "SCD2 columns: surrogate key, natural key, valid_from, valid_to, is_current. New facts point to the new surrogate key; old facts keep the old one."
    },
    "takeaway": "SCD2 = expire the current row, insert a new version.",
@@ -18,6 +18,12 @@
     "q": "What is the difference between SCD Type 1 and Type 2?",
     "a": "Type 1 overwrites the attribute (no history); Type 2 inserts a new versioned row with validity dates, preserving history for past facts."
    },
+   "more": [
+    {
+     "h": "The names for it",
+     "t": "Overwriting is called type 1, keeping history type 2. Spelling mistakes: type 1. Town, department, price: type 2, if somebody will ask about it later. Do both steps in one transaction, or else there's a moment with no current row."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -122,7 +128,7 @@
    "title": "Old facts keep old context",
    "sql": "SELECT f.order_id, f.order_date, c.customer_id, c.city, f.amount\nFROM fact_orders f\nJOIN dim_customer c ON c.customer_key = f.customer_key\nORDER BY f.order_id;",
    "explain": {
-    "beginner": "The 2025 order still shows Pune; the 2026 order shows Mumbai. History is accurate.",
+    "beginner": "The order of 2025 still points to the old row, so Pune. The one of 2026 points to the new one, so Mumbai.\n\nSo last year's report looks the same today as it did then. If you'd overwritten it, Pune's money would suddenly have moved to Mumbai.",
     "interview": "Joining on the surrogate key gives \"as it was\" reporting. For \"as it is now\", join through the natural key to the current row."
    },
    "takeaway": "Surrogate keys give point-in-time correct joins.",
@@ -130,6 +136,12 @@
     "q": "How do you report revenue by a customer's current city with SCD2?",
     "a": "Join facts to the dimension, then to the current row via the natural key (is_current = 1) and group by that row's city."
    },
+   "more": [
+    {
+     "h": "That's why there are two numbers",
+     "t": "customer_id is the person, C1. customer_key is this version of the person. The orders remember the key. It's called a surrogate key, and this is the best reason for having one."
+    }
+   ],
    "frames": [
     {
      "label": "FROM fact_orders",
@@ -585,7 +597,7 @@
    "title": "Point-in-time lookup",
    "sql": "SELECT customer_id, city\nFROM dim_customer\nWHERE customer_id = 'C1'\n  AND '2025-12-15' BETWEEN valid_from AND valid_to;",
    "explain": {
-    "beginner": "To ask \"where did C1 live on 15 Dec 2025?\", find the row whose date range covers that day.",
+    "beginner": "Where did C1 live on 15 December 2025? Look for the row whose time includes that day. That's Pune.\n\nExactly one row may fit, because the times lie one behind the other, with no gap and no overlap.",
     "interview": "Validity ranges must not overlap; use a far-future valid_to (or NULL) for current rows. dbt snapshots automate SCD2."
    },
    "takeaway": "Point-in-time = date BETWEEN valid_from AND valid_to.",
@@ -593,6 +605,13 @@
     "q": "How do you load late-arriving facts into an SCD2 model?",
     "a": "Look up the dimension version valid on the fact's event date (BETWEEN valid_from and valid_to), not the current version."
    },
+   "more": [
+    {
+     "h": "Why 9999-12-31?",
+     "t": "It stands for \"until further notice\". With an empty box you'd always need an OR as well. To check your data: look for customers with two rows marked as current. There mustn't be any.",
+     "code": "SELECT customer_id FROM dim_customer\nWHERE is_current = 1\nGROUP BY customer_id HAVING COUNT(*) > 1;"
+    }
+   ],
    "frames": [
     {
      "label": "FROM dim_customer",

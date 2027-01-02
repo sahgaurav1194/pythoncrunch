@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The chat keeps growing, so we send only the instructions and the newest part.",
+    "beginner": "9 messages with 37 words. Only 20 are allowed. The rules at the top stay, and then as many as possible from the end. The start has gone.\n\nstart_on=\"human\" makes sure that it doesn't begin in the middle of an answer.",
     "interview": "start_on=\"human\" avoids starting in the middle of a turn, for example on a tool result whose call was cut off: most APIs reject that. Use the model's real token counter."
    },
    "takeaway": "Trim to a token budget, keep the system message, start on a human turn.",
    "interview": {
     "q": "What must you watch for when trimming an agent's messages?",
     "a": "Keep the system prompt, keep each tool call together with its tool result, and start on a user message; orphaned tool messages cause API errors."
-   }
+   },
+   "more": [
+    {
+     "h": "We count words here, real ones count tokens",
+     "t": "token_counter=llm takes the right one. Trimming only affects what's sent: the whole conversation's still in the state. That's good, as you can show it to the user. Nor may a tool's answer be left without its request. start_on and end_on take care of that."
+    }
+   ]
   },
   {
    "title": "Trimming forgets",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "What we cut is really gone for the model. It no longer knows where you travel from.",
+    "beginner": "\"Pune\" and \"20000\" were at the beginning, and now the model doesn't see them any more. So it'll ask again: where do you want to leave from?\n\nThey're still in the full conversation, only it doesn't get them.",
     "interview": "Trim only what you send; keep the full history in state or in a store, so nothing is lost for later turns or audits."
    },
    "takeaway": "Trim the view you send to the model, not your only copy of the history.",
    "interview": {
     "q": "What is the downside of a sliding window over messages?",
     "a": "Early facts such as names, limits and decisions drop out, so the agent repeats questions or contradicts itself. Save key facts in state, or summarise."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not simply a model with a longer memory?",
+     "t": "It costs more with each message, gets slower, and models overlook things in the middle of very long texts. So: important facts (place, budget) belong in boxes of their own in the state, and then go in every prompt. Then you can trim without worry. That's the better answer in an interview."
+    }
+   ]
   },
   {
    "title": "Summarise, then remove",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "Replace a long story with a short note, and keep the last few lines word for word.",
+    "beginner": "The old messages are boiled down to one sentence: from Pune, 20,000 rupees. Then they're removed. The last two stay word for word.\n\nSo nothing important is lost, and it's still short.",
     "interview": "A real node asks a cheap model for the summary; this stand-in just picks lines. RemoveMessage works because the add_messages reducer matches by id. Summarise at a threshold, not on every turn."
    },
    "takeaway": "RemoveMessage(id) deletes from message state; keep a summary field instead.",
    "interview": {
     "q": "How do you delete messages in LangGraph state?",
     "a": "Return RemoveMessage objects with the ids to delete. The add_messages reducer sees them and removes those messages instead of appending."
-   }
+   },
+   "more": [
+    {
+     "h": "Here it's done by a simple rule",
+     "t": "In reality you'd ask a cheap model: \"sum this up, and keep names, numbers and decisions\". Only do it above a certain length and not with every message, as it costs a call. And don't make a summary of a summary of a summary: each time something gets lost. Always pass along the old summary plus the new messages."
+    }
+   ]
   }
  ],
  "setup": "from langchain_core.messages import (HumanMessage, AIMessage, SystemMessage, RemoveMessage, trim_messages)\nfrom langgraph.graph import StateGraph, START, END, MessagesState\nfrom langgraph.checkpoint.memory import InMemorySaver\ndef count(ms):\n    return sum(len(m.content.split()) for m in ms)\nchat = [SystemMessage(\"You are a travel helper\", id=\"s\")]\nfor i, (q, a) in enumerate([(\"I leave from Pune\", \"Noted, from Pune\"), (\"My budget is 20000 rupees\", \"Good, that is enough for Goa\"),\n                            (\"Which month is dry\", \"November to February is dry\"), (\"Any beach tip\", \"Try Palolem\")]):\n    chat += [HumanMessage(q, id=f\"h{i}\"), AIMessage(a, id=f\"a{i}\")]\n"

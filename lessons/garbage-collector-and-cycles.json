@@ -10,40 +10,58 @@
       "title": "A reference cycle",
       "code": "class Node:\n    pass\n\na = Node()\nb = Node()\na.other = b\nb.other = a\nprint(a.other.other is a)",
       "explain": {
-        "beginner": "`a` points at `b` and `b` points back at `a`. Look at the memory view: the arrows form a loop. Even with no names left, each object would still have one arrow coming in.",
+        "beginner": "a points at b, and b points back at a. Two people holding each other's hand. Look at the circle in the picture.\n\nNow imagine both names go. Each still has one arrow, from the other. So the counter never gets to zero. With counting alone, Python would never notice that nobody can get to them any more.",
         "interview": "Cycles keep refcounts above zero forever, so pure reference counting leaks them. Common sources: parent/child links, doubly linked lists, exceptions holding tracebacks that reference frames."
       },
       "takeaway": "Objects that refer to each other form a cycle, and refcounting alone can't free them.",
       "interview": {
         "q": "Why can't reference counting alone free cycles?",
         "a": "In a cycle each object is referenced by another, so no refcount ever drops to zero even when the group is unreachable from the program."
-      }
+      },
+      "more": [
+        {
+          "h": "Where that comes up",
+          "t": "Parent knows child, child knows parent. Or an object that puts itself in a list which it owns. It isn't a mistake, and quite normal in trees and in windows with buttons."
+        }
+      ]
     },
     {
       "title": "The collector frees the cycle",
       "code": "import gc, weakref\nclass Node:\n    pass\ngc.disable()\na, b = Node(), Node()\na.other, b.other = b, a\nprobe = weakref.ref(a)\ndel a, b\nprint('alive after del:', probe() is not None)\ngc.collect()\nprint('alive after collect:', probe() is not None)\ngc.enable()",
       "explain": {
-        "beginner": "A weak reference lets us watch an object without keeping it alive. After `del`, the pair is unreachable but still alive, because of the cycle. `gc.collect()` finds the loop and frees both.",
+        "beginner": "We delete both names, and keep watch with a weak pointer that doesn't hold on to anything. Still alive! Counting alone can't do it.\n\nThen comes the second cleaner, `gc.collect()`. It looks for circles that nobody outside can reach, and clears them away. Now it's gone.",
         "interview": "The cyclic GC tracks container objects in generations, and finds groups whose references all come from inside the group. It runs automatically on allocation thresholds; we disabled it here only to make the timing visible."
       },
       "takeaway": "The garbage collector finds unreachable cycles and frees them.",
       "interview": {
         "q": "How does CPython's cyclic garbage collector work?",
         "a": "It tracks container objects, subtracts internal references within the tracked set, and anything left with zero external references is unreachable garbage. Generations make young objects cheaper to scan."
-      }
+      },
+      "more": [
+        {
+          "h": "Do I have to call it myself?",
+          "t": "No, it comes by itself every now and then. We've only switched it off so that you can see it. You'd call it by hand after deleting a very large model, for instance, with `torch.cuda.empty_cache()` after it."
+        }
+      ]
     },
     {
       "title": "Avoiding cycles with weak references",
       "code": "import weakref\nclass Node:\n    def __init__(self, parent=None):\n        self.parent = weakref.ref(parent) if parent else None\n\nroot = Node()\nchild = Node(root)\nprint(child.parent() is root)",
       "explain": {
-        "beginner": "A child can point back at its parent with a weak reference, which doesn't count as a real arrow. No cycle forms, so normal reference counting frees everything promptly.",
+        "beginner": "So that there's no circle in the first place: the child only holds on to its parent weakly. Such a pointer doesn't count.\n\nWhen you need it, you call it with brackets: child.parent(). Then you get the parent, or None, if it no longer exists.",
         "interview": "weakref.ref doesn't increment the refcount; calling it returns the object or None once freed. WeakValueDictionary and WeakSet are useful for caches and observer lists."
       },
       "takeaway": "Weak references point at an object without keeping it alive, which avoids cycles.",
       "interview": {
         "q": "Where would you use weakref in practice?",
         "a": "Back-references like child-to-parent, caches (WeakValueDictionary) and observer registries, where you shouldn't keep objects alive."
-      }
+      },
+      "more": [
+        {
+          "h": "Handy for a store, too",
+          "t": "A `WeakValueDictionary` keeps things for as long as somebody else needs them. If nobody does, they disappear from it by themselves. So your store can't fill up the memory."
+        }
+      ]
     }
   ]
 }

@@ -49,7 +49,7 @@
     }
    ],
    "explain": {
-    "beginner": "Training data is a list of conversations. The chat template turns each one into a single formatted string.",
+    "beginner": "A conversation is a list: who says what. The template makes one single text out of it: \"user : ... assistant : ...\". That's what the model learns with.\n\nEach model has its own way of writing it.",
     "interview": "SFTTrainer accepts \"messages\" (conversational), \"prompt/completion\" or plain \"text\" datasets. Always use the same chat template at training and inference."
    },
    "takeaway": "SFT data = conversations rendered with the model's chat template.",
@@ -57,6 +57,12 @@
     "q": "What dataset formats does TRL's SFTTrainer accept?",
     "a": "Plain text, prompt-completion pairs, or conversational \"messages\" lists, which it renders with the tokenizer's chat template."
    },
+   "more": [
+    {
+     "h": "The wrong template...",
+     "t": "...is the most common reason why a trained model seems stupid. In training it was \"user :\", in use it's \"### Question\", and it doesn't recognise it. So always tok.apply_chat_template, both times. Print the finished text once and look at it: are all the marks there, is the end mark there, isn't anything doubled?"
+    }
+   ],
    "pic": {"views":[{"k":"chat","n":"result","c":[["user","capital of france ?"],["assistant","paris"]]},{"k":"vals","c":[["text","user : capital of franc…"]]}],"ticks":[{"l":[1,2],"s":"Run `ds = Dataset.from_list([chat('capital of france ?', 'paris'), c…`.","v":[],"fr":0},{"l":[1,2],"s":"Run `ds = Dataset.from_list([chat('capital of france ?', 'paris'), c…`.","v":[],"fr":0},{"l":[3],"s":"Print the result.","v":[0],"f":[0,"[0] → ['messages']",1],"o":"[{'role': 'user', 'content': 'capital of france ?'}, {'role': 'assistant', 'content': 'paris'}]\n","fr":0},{"l":[4],"s":"`text` is `'user : capital of france ? assis…`.","v":[0,1],"fr":0},{"l":[5],"s":"Print the result.","v":[0,1],"o":"user : capital of france ? assistant : paris \n","fr":0}]}
   },
   {
@@ -118,7 +124,7 @@
     }
    ],
    "explain": {
-    "beginner": "The trainer handles batching and the training loop. Loss going down means the model is learning the answers.",
+    "beginner": "Six steps. The loss falls from 2.51 to 1.68. So it's getting better at guessing the next word in these conversations.\n\nSFT means: showing it how good answers look, and it copies them.",
     "interview": "Real runs: a pretrained base model, LoRA/QLoRA via peft_config, packing to fill sequences, assistant_only_loss to mask prompts, and an eval set."
    },
    "takeaway": "SFTTrainer = Trainer + chat formatting for language-model fine-tuning.",
@@ -126,6 +132,12 @@
     "q": "How do you fine-tune a 7B model on one GPU?",
     "a": "Use QLoRA: load the base model in 4-bit, train small LoRA adapters (peft_config in SFTTrainer), with gradient checkpointing and modest sequence lengths."
    },
+   "more": [
+    {
+     "h": "Few and good beats many and bad",
+     "t": "1,000 carefully written examples are often better than 50,000 scraped together (that's what the LIMA paper showed). Together with LoRA: pass peft_config=LoraConfig(...). By default the model also learns the questions. If only the answers should count, switch on assistant_only_loss. SFT is for style and form. For facts, take RAG."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"GPT2LMHeadModel","p":15360,"c":[["transformer","GPT2Model","",15360,0],["lm_head","Linear","32 → 17",544,0]]},{"k":"curve","n":"losses","c":[["losses",[2.5134,2.1591,1.986,1.8739,1.7509,1.6771]]]},{"k":"curve","n":"result","c":[["result",[2.51,2.16,1.99,1.87,1.75,1.68]]]}],"ticks":[{"l":[2,3,4],"s":"Run `cfg = SFTConfig(output_dir='/tmp/sft', max_steps=6, learning_ra…`.","v":[],"fr":0},{"l":[2,3,4],"s":"Run `cfg = SFTConfig(output_dir='/tmp/sft', max_steps=6, learning_ra…`.","v":[],"fr":0},{"l":[5,6],"s":"Run `trainer = SFTTrainer(model=model, args=cfg, train_dataset=ds, p…`.","v":[0],"fr":0},{"l":[5,6],"s":"Run `trainer = SFTTrainer(model=model, args=cfg, train_dataset=ds, p…`.","v":[0],"fr":0},{"l":[7],"s":"Run `trainer.train()`.","v":[0],"fr":0},{"l":[8],"s":"`losses` is `[2.513, 2.159, 1.986, 1.874, …`.","v":[1],"f":[0,"",1],"fr":0},{"l":[9],"s":"Print the result.","v":[1,2],"f":[1,"",1],"o":"[2.51, 2.16, 1.99, 1.87, 1.75, 1.68]\n","fr":0}]}
   },
   {
@@ -189,7 +201,7 @@
     }
    ],
    "explain": {
-    "beginner": "To use the model, format the question with the same template, add the assistant marker, and let it generate.",
+    "beginner": "Put the question into the same template. At the end comes \"assistant :\", so that the model knows: now it's my turn. And it says: paris.\n\nIt was in the training data, so it's remembered it.",
     "interview": "add_generation_prompt=True appends the assistant header so the model answers rather than continuing the user turn."
    },
    "takeaway": "At inference, use the same template with add_generation_prompt=True.",
@@ -197,6 +209,12 @@
     "q": "What does add_generation_prompt do?",
     "a": "It appends the assistant turn header to the formatted conversation so the model generates the assistant's reply."
    },
+   "more": [
+    {
+     "h": "Forget add_generation_prompt?",
+     "t": "Then the model perhaps writes another question from the user instead of an answer. That looks funny, and happens to everybody once. And did it get worse at other things? That's called catastrophic forgetting. So keep a few general questions that you ask before and after each training."
+    }
+   ],
    "pic": {"views":[{"k":"chat","n":"msgs","c":[["user","capital of france ?"]]},{"k":"ten","n":"ids.input_ids","t":"int64","s":[1,8],"c":[["5","3","11","13","12","7","4","3"]]},{"k":"layers","n":"model","t":"GPT2LMHeadModel","p":15360,"c":[["transformer","GPT2Model","",15360,0],["lm_head","Linear","32 → 17",544,0]]},{"k":"ten","n":"out","t":"int64","s":[1,9],"c":[["5","3","11","13","12","7","4","3","14"]]}],"ticks":[{"l":[1],"s":"`msgs` is `[{role: …]`.","v":[0],"f":[0,"",1],"fr":0},{"l":[2,3],"s":"Run `ids = tok.apply_chat_template(msgs, add_generation_prompt=True,…`.","v":[0],"fr":0},{"l":[2,3],"s":"Run `ids = tok.apply_chat_template(msgs, add_generation_prompt=True,…`.","v":[0,1],"f":[1,"apply_chat_template",1],"fr":0},{"l":[4],"s":"Run `out = model.generate(**ids, max_new_tokens=1, do_sample=False)`.","v":[2,1,3],"f":[2,"generate",1],"fr":0},{"l":[5],"s":"Print the result.","v":[3,1],"o":"paris\n","fr":0}]}
   }
  ],

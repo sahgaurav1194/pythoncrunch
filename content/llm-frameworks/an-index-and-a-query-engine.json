@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The index turns every chunk into a vector and stores it so it can be searched.",
+    "beginner": "One line does three things: cut the texts up, turn each piece into numbers, put everything in a store. Three short texts became 3 pieces.\n\nThe numbers come from a toy here that counts eight words. So we need no internet.",
     "interview": "Settings sets global embed_model and llm (OpenAI, Bedrock, local HF models in real use). Swap the default in-memory store for a vector DB (pgvector, Qdrant, Pinecone) via StorageContext."
    },
    "takeaway": "VectorStoreIndex embeds and stores nodes.",
    "interview": {
     "q": "How do you persist a LlamaIndex index?",
     "a": "index.storage_context.persist(dir) and load_index_from_storage, or use an external vector store integration."
-   }
+   },
+   "more": [
+    {
+     "h": "It's all in memory",
+     "t": "After the program ends, it's gone. index.storage_context.persist() saves it to disk, or you take a real vector database. If you later change the embedding model, you have to build everything again, as the numbers of two models can't be compared. That's a trap in real projects."
+    }
+   ]
   },
   {
    "title": "Ask a question",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "The query engine finds the best chunk, puts it in a prompt, and the LLM answers from it.",
+    "beginner": "\"When will my refund money arrive?\" The engine finds the best piece, puts it together with the question, and asks the model. Answer: within 5 days.\n\nAnd it shows its source: refunds.md.",
     "interview": "source_nodes give citations; response modes (compact, refine, tree_summarize) control how many chunks go into how many LLM calls."
    },
    "takeaway": "Query engine = retriever + prompt template + LLM, with sources.",
    "interview": {
     "q": "What does a LlamaIndex query engine do?",
     "a": "Retrieves relevant nodes, fills a QA prompt with them, calls the LLM to synthesise an answer, and returns it with source nodes."
-   }
+   },
+   "more": [
+    {
+     "h": "source_nodes is the best bit",
+     "t": "Show the user where it's from. And if an answer's wrong, look there first: was the right piece found? If not, the search is to blame, otherwise the model. similarity_top_k=1 is very tight, and normally it's 2. With more you find more, but there's more noise as well."
+    }
+   ]
   },
   {
    "title": "The prompt template",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "You can read (and change) the prompt the engine uses.",
+    "beginner": "This is the sentence the model really gets: here's the context, answer with it and not from what you know anyway. Below that is the question.\n\nThe gaps are filled in with the pieces that were found and your question.",
     "interview": "update_prompts lets you customise instructions, e.g. \"say you don't know\" or citation formats."
    },
    "takeaway": "Inspect and override prompts with get_prompts / update_prompts.",
    "interview": {
     "q": "How would you reduce hallucinations in a LlamaIndex RAG app?",
     "a": "Tighten the QA prompt to answer only from context, set a similarity cutoff, return sources, and evaluate faithfulness."
-   }
+   },
+   "more": [
+    {
+     "h": "Change it",
+     "t": "The standard text is in English and doesn't say what to do if nothing's found. Add: \"If it isn't in the context, say you don't know.\" That alone prevents many made-up answers. With update_prompts, you put in your own. But the instruction's no guarantee: the model can still ignore it, so test it with questions that have no answer."
+    }
+   ]
   }
  ],
  "setup": "import logging\nlogging.disable(logging.CRITICAL)\nfrom llama_index.core import Document, VectorStoreIndex, Settings\nfrom llama_index.core.embeddings import BaseEmbedding\nfrom llama_index.core.llms import CustomLLM, CompletionResponse, LLMMetadata\nfrom llama_index.core.llms.callbacks import llm_completion_callback\nVOC = [\"refund\", \"password\", \"delivery\", \"ship\", \"money\", \"login\", \"late\", \"card\"]\nclass KeywordEmbedding(BaseEmbedding):\n    def _vec(self, t):\n        return [float(t.lower().count(w)) + 0.01 for w in VOC]\n    def _get_text_embedding(self, t): return self._vec(t)\n    def _get_query_embedding(self, q): return self._vec(q)\n    async def _aget_query_embedding(self, q): return self._vec(q)\nclass QuoteLLM(CustomLLM):\n    @property\n    def metadata(self): return LLMMetadata(model_name=\"quote\")\n    @llm_completion_callback()\n    def complete(self, prompt, formatted=False, **kw):\n        ctx = prompt.split(\"---------------------\")[1].strip().splitlines()\n        return CompletionResponse(text=\"Per the docs: \" + ctx[-1])\n    @llm_completion_callback()\n    def stream_complete(self, prompt, formatted=False, **kw):\n        yield self.complete(prompt)\nSettings.embed_model = KeywordEmbedding()\nSettings.llm = QuoteLLM()\ndocs = [Document(text=\"Refunds go back to your card within 5 days.\", metadata={\"src\": \"refunds.md\"}),\n        Document(text=\"Reset your password from the login page.\", metadata={\"src\": \"auth.md\"}),\n        Document(text=\"Orders ship in 2 days; late delivery gets a coupon.\", metadata={\"src\": \"shipping.md\"})]\n"

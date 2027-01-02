@@ -10,7 +10,7 @@
    "title": "A waiting thread lets others run",
    "code": "import threading\nready = threading.Event()\nlog = []\ndef waiter():\n    ready.wait()\n    log.append('waiter woke up')\nt = threading.Thread(target=waiter)\nt.start()\nlog.append('main kept working')\nready.set()\nt.join()\nprint(log)",
    "explain": {
-    "beginner": "The waiter thread blocks until the event is set. While it waits, it hands over the GIL, so the main thread keeps working. That's exactly what happens when a thread waits for a web page or a database.",
+    "beginner": "The helper waits for a signal. While it's waiting, it doesn't hold on to anything. So the main program simply goes on, and writes its line.\n\nThen it gives the signal with `ready.set()`. The helper wakes up and writes its own. With a web page it's exactly like that: the signal's the answer coming in.",
     "interview": "Blocking calls (sockets, file reads, sleep, Event.wait, lock acquire) release the GIL. That's why threads give real speedups for I/O-bound programs."
    },
    "takeaway": "A thread that's waiting releases the GIL, so other threads keep running.",
@@ -18,6 +18,12 @@
     "q": "Why do threads help I/O-bound Python programs?",
     "a": "Blocking I/O releases the GIL, so while one thread waits on the network or disk, others run Python code."
    },
+   "more": [
+    {
+     "h": "That's why threads are worth it for downloading",
+     "t": "50 pages with half a second each: one after the other that's 25 seconds. With 10 threads, about 2.5. Nobody works any faster here. There's simply no standing around."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -450,7 +456,7 @@
    "title": "CPU-bound work doesn't parallelize",
    "code": "def cpu_task(n):\n    return sum(i * i for i in range(n))\n\ndef io_task(url):\n    return 'would wait on network for ' + url\n\nprint(cpu_task(10))\nprint(io_task('example.com'))",
    "explain": {
-    "beginner": "`cpu_task` keeps the processor busy the whole time. Two threads running it would just take turns holding the GIL, so it's no faster than one. `io_task` mostly waits, which is where threads shine.",
+    "beginner": "The first function calculates all the time. It never lets go of the key. With two threads, they'd take turns, and it'd take just as long in the end.\n\nThe second one would be waiting for the network nearly all the time. That's where threads help.",
     "interview": "CPU-bound pure Python: threads give ~1x (sometimes slower, due to contention). Options: multiprocessing, native extensions that release the GIL (numpy), or a free-threaded build."
    },
    "takeaway": "CPU-heavy Python code doesn't get faster with threads; waiting-heavy code does.",
@@ -458,6 +464,12 @@
     "q": "How would you speed up a CPU-bound Python function across cores?",
     "a": "Use multiprocessing or ProcessPoolExecutor, move the hot loop to a GIL-releasing extension (numpy, Cython), or run on free-threaded Python 3.14."
    },
+   "more": [
+    {
+     "h": "How do I see which one it is?",
+     "t": "Look at the processor while it's running, with top or the Task Manager. If one core's at 100%, it's calculating. If it's nearly at zero and still slow, it's waiting. That's the first question, before you build anything."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -1985,7 +1997,7 @@
    "title": "Classify the workload",
    "code": "tasks = {\n    'resize 10k images': 'cpu',\n    'call 200 APIs': 'io',\n    'parse a huge CSV': 'cpu',\n    'read from a database': 'io',\n}\nfor name, kind in tasks.items():\n    tool = 'processes' if kind == 'cpu' else 'threads or asyncio'\n    print(f'{name:22} -> {tool}')",
    "explain": {
-    "beginner": "First ask: is the program mostly computing or mostly waiting? Computing jobs want processes; waiting jobs want threads or asyncio.",
+    "beginner": "Four tasks, and each time the same question: does it calculate, or does it wait? Making pictures smaller and reading a large CSV apart is calculating. Asking servers and databases is waiting.\n\nSo calculating goes to processes, and waiting to threads or asyncio.",
     "interview": "Profile first: measure CPU time vs wall time. If wall time is much bigger than CPU time, the program is I/O-bound."
    },
    "takeaway": "Computing-heavy jobs use processes; waiting-heavy jobs use threads or asyncio.",
@@ -1993,6 +2005,12 @@
     "q": "How can you tell whether a program is CPU-bound or I/O-bound?",
     "a": "Compare CPU time to wall-clock time (e.g. with time.process_time vs time.perf_counter, or a profiler). Wall time far above CPU time means it's waiting on I/O."
    },
+   "more": [
+    {
+     "h": "Look whether someone's already done it",
+     "t": "For calculating, there's often something that's fast already: Pillow and NumPy work in C, and polars or DuckDB read a CSV with all cores by themselves. That brings more than anything you build with processes."
+    }
+   ],
    "frames": [
     {
      "line": 2,

@@ -10,7 +10,7 @@
    "title": "Disassembling a function",
    "code": "import dis\n\ndef add(a, b):\n    return a + b\n\ndis.dis(add)",
    "explain": {
-    "beginner": "Python turns your function into small instructions for its virtual machine. `dis` shows them: load `a`, load `b`, add them, return the result.",
+    "beginner": "One line of Python is several small steps for the machine. Here: fetch a and b, add them, give the result back.\n\nIt works like a pile of plates. Fetching puts something on top, adding takes two off and puts one back, and at the end the top one's handed out.",
     "interview": "CPython 3.13 bytecode for this: RESUME, LOAD_FAST_LOAD_FAST (a superinstruction), BINARY_OP 0 (+), RETURN_VALUE. Bytecode is a CPython implementation detail and changes between versions."
    },
    "takeaway": "`dis.dis(func)` shows the bytecode instructions Python actually runs.",
@@ -18,6 +18,12 @@
     "q": "What is Python bytecode?",
     "a": "The instruction set for CPython's stack-based virtual machine. Source is compiled to code objects holding bytecode, constants and names; the interpreter loop executes them."
    },
+   "more": [
+    {
+     "h": "The names change",
+     "t": "In Python 3.12 it was LOAD_FAST twice, and now one step fetches both. So look, but never build on it. It's good for answering one question: what does it really do there?"
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -138,7 +144,7 @@
    "title": "Code objects hold the details",
    "code": "def area(w, h):\n    unit = 'cm2'\n    return f'{w * h} {unit}'\n\ncode = area.__code__\nprint(code.co_varnames)\nprint(code.co_consts)\nprint(code.co_argcount)",
    "explain": {
-    "beginner": "Each function carries a code object. It lists the local names, the constant values used in the code, and how many arguments it takes.",
+    "beginner": "Besides the steps, the function has a list of what it needs: the names w, h and unit, the fixed values 'cm2' and the space, and the number of parameters, 2.\n\nThe None at the front is the place for the function's description. This one hasn't got any, so it's empty.",
     "interview": "Code objects are immutable and contain co_code (bytecode), co_consts, co_names (globals and attributes), co_varnames (locals), plus line tables. Locals are accessed by index, which is why local lookups are fast."
    },
    "takeaway": "A function's `__code__` lists its local names, constants and argument count.",
@@ -146,6 +152,13 @@
     "q": "Why are local variable lookups faster than global ones?",
     "a": "Locals are stored in a fixed array indexed by position (LOAD_FAST). Globals need dict lookups in module globals and then builtins (LOAD_GLOBAL)."
    },
+   "more": [
+    {
+     "h": "A fixed value is only worked out once",
+     "t": "If you write `60 * 60 * 24` in your code, it's already 86400 in this list. So you can leave it written out so that people can read it. It doesn't cost anything.",
+     "code": "def day(): return 60 * 60 * 24\nday.__code__.co_consts    # 86400 is in there"
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -308,7 +321,7 @@
    "title": "Spotting the difference",
    "code": "import dis\n\ndef check(x):\n    return x is None\n\ndis.dis(check)",
    "explain": {
-    "beginner": "Bytecode can settle questions about what code does. `x is None` loads `x`, loads `None`, and runs one `IS_OP` identity check. No method is called, unlike `==`, which may run a class's `__eq__`.",
+    "beginner": "Is `is None` really quicker than `== None`? Let's look: fetch x, fetch None, compare. IS_OP is a single tiny step: is it the same object?\n\nWith `==`, Python would have to ask the object how it compares itself, and that can be a whole function.",
     "interview": "IS_OP compares pointers, so it can't be fooled by a custom `__eq__`. Inside `if x is None:` the compiler fuses it into POP_JUMP_IF_NONE. At runtime, the specializing interpreter (PEP 659) rewrites hot instructions; `dis.dis(f, adaptive=True)` shows them."
    },
    "takeaway": "Reading bytecode shows what each line costs and how Python understood it.",
@@ -316,6 +329,12 @@
     "q": "What is the specializing adaptive interpreter in 3.11+?",
     "a": "PEP 659: CPython rewrites generic instructions into type-specialized ones (e.g. BINARY_OP_ADD_INT) after observing them, speeding up hot code."
    },
+   "more": [
+    {
+     "h": "Settle arguments like this",
+     "t": "Not with \"I've heard that\", but by looking, and then measuring with timeit. Often the difference is so small that the version that's easier to read wins."
+    }
+   ],
    "frames": [
     {
      "line": 1,

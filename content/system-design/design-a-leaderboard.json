@@ -3,7 +3,7 @@
  "part": 10,
  "order": 9,
  "title": "Design a real-time leaderboard",
- "summary": "A game leaderboard ranks millions of players by score in real time using an in-memory sorted set, with sharding and periodic snapshots for scale.",
+ "summary": "Millions of players, points every second. Who is first, and what place am I?",
  "minutes": 5,
  "steps": [
   {
@@ -11,55 +11,233 @@
    "scene": {
     "els": [
      {
-      "id": "k1",
-      "type": "text",
-      "x": 40,
-      "y": 90,
-      "text": "ZINCRBY board:2026-12 50 player:42",
-      "anchor": "start"
+      "id": "l",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "kind": "file",
+      "label": "Points, always sorted",
+      "lines": [
+       "1  Asha    950",
+       "2  Ben     870",
+       "3  Chitra  640",
+       "4  Dev     610"
+      ],
+      "h": 128
      },
      {
-      "id": "k2",
-      "type": "text",
-      "x": 40,
-      "y": 130,
-      "text": "ZREVRANGE board:2026-12 0 9 WITHSCORES",
-      "anchor": "start"
+      "id": "q",
+      "type": "doc",
+      "x": 320,
+      "y": 0,
+      "w": 440,
+      "kind": "term",
+      "label": "Questions",
+      "lines": [
+       ""
+      ],
+      "h": 128
      },
      {
-      "id": "k3",
-      "type": "text",
-      "x": 40,
-      "y": 170,
-      "text": "ZREVRANK board:2026-12 player:42",
-      "anchor": "start"
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 160,
+      "w": 380,
+      "label": "Steps to find your place, 10 million players",
+      "items": [
+       [
+        "count all",
+        0
+       ],
+       [
+        "skip ahead",
+        0
+       ]
+      ],
+      "max": 10000000
      }
     ]
    },
    "frames": [
     {
-     "say": "Each score update is O(log n) in a Redis sorted set.",
+     "say": "A table that is always sorted. Nobody ever has to sort it.",
+     "set": {
+      "l": {
+       "on": [
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     }
+    },
+    {
+     "say": "Dev wins a round: 280 points. 610 becomes 890.",
+     "set": {
+      "l": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "1  Asha    950",
+        "2  Ben     870",
+        "3  Chitra  640",
+        "4  Dev     890"
+       ]
+      },
+      "q": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Dev + 280"
+       ]
+      }
+     },
      "hot": [
-      "k1"
+      "l",
+      "q"
      ]
     },
     {
-     "say": "The top 10 is a range read from the top.",
+     "say": "Lift him out and put him in the right place. Everybody else stays where they are.",
+     "set": {
+      "l": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "1  Asha    950",
+        "2  Dev     890",
+        "3  Ben     870",
+        "4  Chitra  640"
+       ]
+      },
+      "q": {
+       "on": []
+      }
+     },
      "hot": [
-      "k2"
+      "l",
+      "l",
+      "l"
      ]
     },
     {
-     "say": "Any player's rank is also O(log n).",
+     "say": "\"Who are the top ten?\" Simply read the first ten.",
+     "set": {
+      "l": {
+       "on": [
+        1,
+        2,
+        3,
+        4
+       ]
+      },
+      "q": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "Dev + 280",
+        "top 10 → read from the top"
+       ]
+      }
+     },
      "hot": [
-      "k3"
+      "q"
+     ]
+    },
+    {
+     "say": "\"What place am I?\" Counting everybody in front of you: with 10 million players, that could be 10 million steps.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "count all",
+         10000000.0
+        ],
+        [
+         "skip ahead",
+         0.0
+        ]
+       ]
+      },
+      "q": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "Dev + 280",
+        "top 10 → read from the top",
+        "my place?"
+       ]
+      },
+      "l": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b",
+      "b",
+      "q"
+     ]
+    },
+    {
+     "say": "But the table has shortcuts that say: \"From here to there it is 5,000 people.\" So about 24 steps are enough.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "count all",
+         10000000.0
+        ],
+        [
+         "skip ahead",
+         24.0
+        ]
+       ]
+      },
+      "q": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "Dev + 280",
+        "top 10 → read from the top",
+        "my place? → 24 steps"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b",
+      "q"
      ]
     }
    ],
    "explain": {
-    "beginner": "A sorted set keeps players in score order all the time, so the top ten and your own rank are instant.",
+    "beginner": "Runners in a long queue, sorted by their best time. If one gets faster, he steps out, and goes in again further forward. Nobody else has to do anything.\n\nAnd so that you do not have to count everybody to know your place, there are signs along the queue: \"From here to the front it is 5,000.\" You jump from sign to sign, with smaller and smaller jumps.",
     "interview": "Redis sorted sets are skip lists plus a hash map. 25 million players fit in a few GB of memory. Persist scores in a database too; Redis is the fast view."
    },
+   "more": [
+    {
+     "h": "The name",
+     "t": "In Redis this is a sorted set. Inside, it is a skip list: a list with several levels of shortcuts.",
+     "code": "ZINCRBY board 280 dev\nZREVRANGE board 0 9\nZREVRANK board dev"
+    },
+    {
+     "h": "Why not simply SQL?",
+     "t": "ORDER BY points LIMIT 10 is fast with an index. But \"my place\" means counting everybody with more points, and that gets slow with millions."
+    },
+    {
+     "h": "The calculation",
+     "t": "If each jump halves the number, 10 million needs about 24 halvings (2 to the power of 24 is 16.8 million)."
+    }
+   ],
    "takeaway": "A sorted set gives O(log n) updates, top-k and rank; keep the source of truth in a database.",
    "interview": {
     "q": "Why not compute ranks with SQL ORDER BY?",
@@ -71,69 +249,188 @@
    "scene": {
     "els": [
      {
-      "id": "s1",
+      "id": "a",
       "type": "box",
-      "label": "Shard: 0-999",
-      "x": 185,
-      "y": 160.0,
-      "tone": "blue",
-      "w": 150
+      "x": 130,
+      "y": 40,
+      "label": "Board A",
+      "sub": "over 1,000 points",
+      "tone": "yellow",
+      "w": 200
      },
      {
-      "id": "s2",
+      "id": "b",
       "type": "box",
-      "label": "Shard: 1000-1999",
-      "x": 360,
-      "y": 160.0,
-      "tone": "blue",
-      "w": 150
+      "x": 380,
+      "y": 40,
+      "label": "Board B",
+      "sub": "500 to 1,000",
+      "tone": "yellow",
+      "w": 200
      },
      {
-      "id": "s3",
+      "id": "c",
       "type": "box",
-      "label": "Shard: 2000+",
-      "x": 535,
-      "y": 160.0,
-      "tone": "blue",
-      "w": 150
+      "x": 630,
+      "y": 40,
+      "label": "Board C",
+      "sub": "under 500",
+      "tone": "yellow",
+      "w": 200
      },
      {
-      "id": "mg",
-      "type": "box",
-      "x": 360,
-      "y": 300,
-      "label": "Top-k = merge each shard's top-k",
-      "tone": "lav",
-      "w": 280
+      "id": "n",
+      "type": "bars",
+      "x": 200,
+      "y": 100,
+      "w": 380,
+      "label": "Players on it",
+      "items": [
+       [
+        "A",
+        10000
+       ],
+       [
+        "B",
+        190000
+       ],
+       [
+        "C",
+        800000
+       ]
+      ],
+      "max": 800000
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 235,
+      "w": 500,
+      "kind": "term",
+      "label": "Riya: 620 points. What place?",
+      "lines": [
+       ""
+      ],
+      "h": 110
      }
     ]
    },
    "frames": [
     {
-     "say": "One sorted set handles a lot, but very large boards can shard by score range.",
+     "say": "A million players, and a single machine gets too full. So three boards, by points.",
      "hot": [
-      "s1",
-      "s2",
-      "s3"
+      "a",
+      "b",
+      "c"
      ]
     },
     {
-     "say": "A player's rank = players in higher shards + rank within their shard.",
+     "say": "Most of them have few points. Only a few are really good.",
      "hot": [
-      "s2"
+      "n",
+      "c"
      ]
     },
     {
-     "say": "Global top 10 is a merge of each shard's top 10.",
+     "say": "Riya has 620 points. So she is on board B.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "board B"
+       ]
+      }
+     },
      "hot": [
-      "mg"
+      "b",
+      "d"
      ]
+    },
+    {
+     "say": "There she is number 4,000.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "board B",
+        "on B: place 4,000"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "But everybody on A is ahead of her. That is 10,000.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "board B",
+        "on B: place 4,000",
+        "ahead of her on A: 10,000"
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "d"
+     ]
+    },
+    {
+     "say": "10,000 + 4,000 = place 14,000. Two questions, not a million.",
+     "set": {
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "board B",
+        "on B: place 4,000",
+        "ahead of her on A: 10,000",
+        "→ place 14,000"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "And the top ten of the world? They are all on board A. Ask only there.",
+     "hot": [
+      "a"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
     }
    ],
    "explain": {
-    "beginner": "Split the board into score bands; to find your place, count everyone in higher bands and add your place within your band.",
+    "beginner": "A school with three buildings: top group, middle group, beginners. If you want to know your place in the whole school, you count your place in your own building and add everybody from the better building. You do not need to know anything about them, only how many there are.\n\nIf you get better, you move to another building. This is the price: whoever goes over the line must be crossed out in one place and entered in the other.",
     "interview": "Hashing players to shards breaks rank queries; score-range shards need rebalancing as scores grow. Approximate ranks (percentiles) are often acceptable beyond the top 1,000."
    },
+   "more": [
+    {
+     "h": "Why not share out by name?",
+     "t": "Then the work is spread more evenly, but for \"my place\" you have to ask every machine how many are better. With points, you only need the number from the boards above."
+    },
+    {
+     "h": "Is the exact place important?",
+     "t": "For number 14,000, hardly. \"Top 2 percent\" is enough and costs almost nothing. Only at the very top does everybody look closely."
+    }
+   ],
    "takeaway": "Shard by score range for exact ranks; merge shard top-k for the global top.",
    "interview": {
     "q": "How would you show rank for 500 million players?",
@@ -145,61 +442,204 @@
    "scene": {
     "els": [
      {
-      "id": "tie",
-      "type": "box",
-      "label": "Ties",
-      "sub": "earlier wins",
-      "x": 185,
-      "y": 200.0,
-      "tone": "sage",
-      "w": 150
+      "id": "l",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "This week",
+      "lines": [
+       "1  Ben    900",
+       "2  Asha   900",
+       "3  Dev    880"
+      ],
+      "h": 92
      },
      {
-      "id": "wk",
-      "type": "box",
-      "label": "Weekly boards",
-      "sub": "new key",
-      "x": 360,
-      "y": 200.0,
-      "tone": "sage",
-      "w": 150
+      "id": "k",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "What is saved",
+      "lines": [
+       ""
+      ],
+      "h": 92
      },
      {
-      "id": "snap",
-      "type": "box",
-      "label": "Snapshots",
-      "sub": "history",
-      "x": 535,
-      "y": 200.0,
-      "tone": "sage",
-      "w": 150
+      "id": "w",
+      "type": "doc",
+      "x": 0,
+      "y": 115,
+      "w": 760,
+      "kind": "file",
+      "label": "Boards",
+      "lines": [
+       "week 1     running"
+      ],
+      "h": 110
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 260,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Break ties by encoding time into the score.",
+     "say": "Ben and Asha both have 900. Who is ahead?",
+     "set": {
+      "l": {
+       "on": [
+        1,
+        2
+       ]
+      }
+     }
+    },
+    {
+     "say": "Without a rule, chance decides, or the alphabet. Asha had them on Tuesday, and Ben only on Friday.",
+     "set": {
+      "l": {
+       "on": [
+        1,
+        2
+       ]
+      },
+      "t": {
+       "text": "first come, first served"
+      }
+     }
+    },
+    {
+     "say": "The trick: hide the time in the number. The earlier, the larger the part after the point.",
+     "set": {
+      "k": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "Asha  900.8   (Tue)",
+        "Ben   900.3   (Fri)"
+       ]
+      },
+      "l": {
+       "on": []
+      }
+     },
      "hot": [
-      "tie"
+      "k",
+      "k"
      ]
     },
     {
-     "say": "Use a new key per period; old boards expire.",
+     "say": "So it sorts itself correctly. And people only see the 900.",
+     "set": {
+      "l": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "1  Asha   900",
+        "2  Ben    900",
+        "3  Dev    880"
+       ]
+      },
+      "t": {
+       "text": ""
+      },
+      "k": {
+       "on": []
+      }
+     },
      "hot": [
-      "wk"
+      "l",
+      "l"
      ]
     },
     {
-     "say": "Snapshot final boards to the database for history and prizes.",
+     "say": "Sunday night. The week is over. Delete a million points? No.",
+     "set": {
+      "w": {
+       "on": [
+        1
+       ]
+      },
+      "l": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "Simply start a new, empty board.",
+     "set": {
+      "w": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "week 1     finished",
+        "week 2     running"
+       ]
+      },
+      "l": {
+       "label": "Week 2",
+       "lines": [
+        "",
+        "",
+        ""
+       ]
+      }
+     },
      "hot": [
-      "snap"
+      "w",
+      "w",
+      "l",
+      "l",
+      "l"
+     ]
+    },
+    {
+     "say": "And write the old one to the database, for the prizes. After that it may go.",
+     "set": {
+      "w": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "week 1     saved: 1 Asha, 2 Ben, 3 Dev",
+        "week 2     running"
+       ]
+      }
+     },
+     "hot": [
+      "w"
      ]
     }
    ],
    "explain": {
-    "beginner": "Each week gets a fresh board, and the old one is saved for the record.",
+    "beginner": "At a sports festival, two people jump equally far. The rule is: whoever did it first is ahead. This has to be decided beforehand and not when both are standing at the podium.\n\nAnd for the next festival, nobody rubs out the old results. You hang up a new, empty sheet. The old one goes in the folder.",
     "interview": "Composite score trick: score * 1e10 + (maxTime - timestamp), so higher score wins and earlier time breaks ties."
    },
+   "more": [
+    {
+     "h": "The names of the boards",
+     "t": "The week is simply in the name, and it gets an expiry date.",
+     "code": "ZADD board:2027-w01 900.8 asha\nEXPIRE board:2027-w01 2592000"
+    },
+    {
+     "h": "Cheaters",
+     "t": "The points must never come from the phone itself (\"I have a million!\"). The server works them out from what happened in the game."
+    }
+   ],
    "takeaway": "Encode tie-breaks in the score; use a key per period and snapshot to storage.",
    "interview": {
     "q": "How do you break ties by who got the score first?",

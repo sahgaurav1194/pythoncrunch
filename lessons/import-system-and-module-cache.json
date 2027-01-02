@@ -10,40 +10,60 @@
       "title": "Modules are cached in sys.modules",
       "code": "import sys\nimport math\nimport math as m2\nprint(math is m2)\nprint(sys.modules['math'] is math)",
       "explain": {
-        "beginner": "The first import of a module loads it and stores it in a cache, `sys.modules`. Every later import just hands back the same module object, so it's instant.",
+        "beginner": "Importing twice doesn't mean loading twice. The first time, Python loads the module and puts it on a shelf, `sys.modules`. The second time it only takes it from there.\n\nSo math and m2 are the same object, only with two names.",
         "interview": "import checks sys.modules first; on a miss, finders and loaders locate and execute the module, then cache it. The module object is shared process-wide."
       },
       "takeaway": "A module is loaded once and cached in `sys.modules`. Later imports reuse it.",
       "interview": {
         "q": "What happens when you import a module that's already imported?",
         "a": "Python finds it in sys.modules and binds the name to the existing module object without running its code again."
-      }
+      },
+      "more": [
+        {
+          "h": "What follows from that",
+          "t": "If you've changed a file and import it again in a notebook, you still get the old one from the shelf. Restart the kernel, or switch on autoreload.",
+          "code": "%load_ext autoreload\n%autoreload 2"
+        }
+      ]
     },
     {
       "title": "Module code runs only once",
       "code": "import sys, types\nmod = types.ModuleType('config')\nexec(\"print('loading config')\\nDEBUG = False\", mod.__dict__)\nsys.modules['config'] = mod\n\nimport config\nimport config\nprint(config.DEBUG)\ndel sys.modules['config']",
       "explain": {
-        "beginner": "Here we build a tiny module called `config` by hand and put it in the cache (normally Python does this from a file). `loading config` prints once: the two imports both get the cached module.",
+        "beginner": "What's in a file is carried out when it's imported. Once. 'loading config' is only there once, although it's been imported twice. (Here we've built the module by hand, so that it fits into one file.)\n\nSo everybody who imports config gets the same one. If one of them changes something in it, all the others see it.",
         "interview": "Top-level module code runs on first import only. Side effects at import time (connections, prints) happen once. `importlib.reload` re-executes the code in the same module object."
       },
       "takeaway": "Top-level code in a module runs once, on the first import.",
       "interview": {
         "q": "How do you force a module's code to run again?",
         "a": "importlib.reload(module), which re-executes it into the existing module object. Names already imported with from ... import keep the old objects."
-      }
+      },
+      "more": [
+        {
+          "h": "So keep it light",
+          "t": "If a model of 2 GB is loaded at the top of the file, everybody has to wait, even somebody who only wants a small function. Put things like that in a function. And what should only happen when it's started directly goes under `if __name__ == '__main__':`."
+        }
+      ]
     },
     {
       "title": "Predict: from-import copies the binding",
       "code": "import sys, types\nmod = types.ModuleType('config')\nmod.DEBUG = False\nsys.modules['config'] = mod\n\nimport config\nfrom config import DEBUG\nconfig.DEBUG = True\nprint(DEBUG, config.DEBUG)\ndel sys.modules['config']",
       "explain": {
-        "beginner": "Predict first. `from config import DEBUG` makes a new local name pointing at the value `False` at that moment. Later changing `config.DEBUG` moves the module's label, not yours, so you still see `False`.",
+        "beginner": "`from config import DEBUG` gives you a label of your own, on the value of this moment: False. Then somebody in the module moves its label to True. Yours stays where it was.\n\nIf you ask with `config.DEBUG`, you look into the module each time, and see the new one.",
         "interview": "`from m import x` binds x in your namespace to the current object; it's a copy of the reference, not a live link. Use `import m; m.x` for values that change, or for monkeypatching in tests."
       },
       "takeaway": "`from m import x` copies the current value's reference. Later changes to `m.x` aren't seen.",
       "interview": {
         "q": "Why might a monkeypatched module attribute not take effect?",
         "a": "Code that did `from module import name` holds its own reference. Patch where the name is looked up (the importing module), or use module.name access."
-      }
+      },
+      "more": [
+        {
+          "h": "This bites when testing",
+          "t": "If you want to replace something with patch, you have to do it where it's used, and not where it comes from. Because there's a label of its own there. For things that change, import the module.",
+          "code": "patch('shop.orders.send_email')     # where it's used\n# not patch('mail.send_email')"
+        }
+      ]
     }
   ]
 }

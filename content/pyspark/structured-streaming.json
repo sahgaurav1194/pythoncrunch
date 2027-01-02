@@ -17,14 +17,20 @@
    ],
    "code": "drop(\"1.json\", [{\"user\": \"a\", \"amt\": 5, \"ts\": \"2026-01-01 10:00:01\"},\n                {\"user\": \"b\", \"amt\": 7, \"ts\": \"2026-01-01 10:00:20\"}])\nstream = spark.readStream.schema(schema).json(inbox)\ntotals = stream.groupBy(\"user\").agg(F.sum(\"amt\").alias(\"total\"))\nq = (totals.writeStream.outputMode(\"complete\").format(\"memory\")\n     .queryName(\"totals\").trigger(availableNow=True).start())\nq.awaitTermination()\nspark.sql(\"SELECT * FROM totals ORDER BY user\").show()\n",
    "explain": {
-    "beginner": "Streaming lets Spark keep processing new data as it arrives, using the same code you write for tables.",
+    "beginner": "A folder into which new files keep falling. readStream watches it. Behind it there's quite normal code: add up per user. Whenever something new arrives, Spark works out the result again.\n\nHere it runs through once with what's there, and stops.",
     "interview": "Sources: Kafka, files, sockets; sinks: Kafka, files, Delta, foreachBatch. Output modes: append, update, complete. availableNow processes what's there, then stops."
    },
    "takeaway": "A stream is an unbounded table processed in micro-batches.",
    "interview": {
     "q": "What output modes does Structured Streaming support?",
     "a": "append (only new final rows), update (changed rows since last trigger), and complete (the whole result table each trigger, only for aggregations)."
-   }
+   },
+   "more": [
+    {
+     "h": "A table that never stops growing",
+     "t": "That's the idea behind it: new rows are just added at the bottom. So you write the same as for a normal table. In real life it usually reads from Kafka. With a stream you have to give the schema yourself, as it can't look ahead."
+    }
+   ]
   },
   {
    "title": "Event-time windows",
@@ -36,14 +42,20 @@
    ],
    "code": "drop(\"2.json\", [{\"user\": \"a\", \"amt\": 7, \"ts\": \"2026-01-01 10:00:20\"},\n                {\"user\": \"a\", \"amt\": 3, \"ts\": \"2026-01-01 10:01:10\"},\n                {\"user\": \"b\", \"amt\": 4, \"ts\": \"2026-01-01 10:01:40\"}])\nwin = (spark.readStream.schema(schema).json(inbox)\n       .groupBy(F.window(\"ts\", \"1 minute\"))\n       .agg(F.sum(\"amt\").alias(\"amt\")))\nq = (win.writeStream.outputMode(\"complete\").format(\"memory\")\n     .queryName(\"win\").trigger(availableNow=True).start())\nq.awaitTermination()\nspark.sql(\"SELECT window.start, amt FROM win ORDER BY start\") \\\n     .show(truncate=False)\n",
    "explain": {
-    "beginner": "Windows group events into time buckets, like \"every minute\", based on when each event happened.",
+    "beginner": "Put the amounts into boxes of one minute. What counts is when it happened, and not when it arrived. 10:00:20 goes into the first, 10:01:10 and 10:01:40 into the second.\n\n7 each time.",
     "interview": "Event time (in the data) differs from processing time; tumbling windows don't overlap, sliding windows do (window(ts, \"10 min\", \"5 min\"))."
    },
    "takeaway": "Group by window(event_time, size) for time buckets.",
    "interview": {
     "q": "What is the difference between event time and processing time?",
     "a": "Event time is when the event happened (a field in the data); processing time is when Spark sees it. Windowing by event time gives correct results even with delays."
-   }
+   },
+   "more": [
+    {
+     "h": "Two clocks",
+     "t": "Event time: when it happened. Processing time: when it got here. A phone in a tunnel sends its clicks ten minutes late. If you go by arrival, they're in the wrong box. With sliding windows, one event can be in several boxes: window(\"ts\", \"10 minutes\", \"5 minutes\")."
+    }
+   ]
   },
   {
    "title": "Watermarks and checkpoints",
@@ -55,14 +67,20 @@
    ],
    "code": "ck = tempfile.mkdtemp()\nlate_ok = (spark.readStream.schema(schema).json(inbox)\n           .withWatermark(\"ts\", \"10 minutes\")\n           .groupBy(F.window(\"ts\", \"1 minute\")).count())\nq = (late_ok.writeStream.outputMode(\"update\").format(\"memory\")\n     .queryName(\"wm\").option(\"checkpointLocation\", ck)\n     .trigger(availableNow=True).start())\nq.awaitTermination()\nprint(sorted(os.listdir(ck))[:3])\n",
    "explain": {
-    "beginner": "A watermark says how late data may arrive; after that, old windows are closed. A checkpoint remembers progress so a restart continues where it stopped.",
+    "beginner": "How long do we wait for latecomers? The watermark says 10 minutes. Whoever comes later still may be left out. That way, Spark can close old boxes, and the memory doesn't get fuller and fuller.\n\nAnd the checkpoint writes down how far we've got.",
     "interview": "Watermark = max event time seen minus delay; state for older windows is dropped and later events ignored. Checkpoints + replayable sources + idempotent sinks give exactly-once results."
    },
    "takeaway": "Watermarks bound state; checkpoints enable recovery.",
    "interview": {
     "q": "What does withWatermark do in Structured Streaming?",
     "a": "It tells Spark how late events may arrive; windows older than (max event time − delay) are finalised and their state dropped, so memory stays bounded and late data beyond it is ignored."
-   }
+   },
+   "more": [
+    {
+     "h": "Two things you never leave out",
+     "t": "Without a watermark, the memory grows until it crashes, perhaps after a week. Without a checkpoint, it starts from the beginning after a restart. Each query needs its own checkpoint folder. How long you wait is a trade-off: complete or quick."
+    }
+   ]
   }
  ]
 }

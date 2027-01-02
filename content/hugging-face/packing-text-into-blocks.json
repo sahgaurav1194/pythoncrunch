@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "If you fill up short texts to the length of the longest, the computer spends time on nothing.",
+    "beginner": "Four texts with 3, 7, 2 and 5 words. Filled up to the longest, that's 28 places, and only 17 are real: 61 percent.\n\nSo more than a third of the work is for nothing.",
     "interview": "Dynamic padding or grouping by length helps in fine-tuning. In pretraining there is so much text that packing is standard."
    },
    "takeaway": "Padding spends compute on empty cells; packing fills every cell.",
    "interview": {
     "q": "Why pack sequences for pretraining?",
     "a": "Documents vary in length, so padding would waste much of each batch. Concatenating and cutting to a fixed length uses every position."
-   }
+   },
+   "more": [
+    {
+     "h": "In real life it's worse",
+     "t": "One text with 2,000 tokens, and everybody else has 50: then over 90 percent is filler. Sorting by length helps, and packing helps more. If training costs 1,000 dollars, 390 of them would be thrown away here. That's why it's done for practically every large model."
+    }
+   ]
   },
   {
    "title": "Join and cut",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "We lay all texts in one long line, put a stop sign after each, and cut equal pieces.",
+    "beginner": "Put all the texts in one long row, with a 0 after each as a stop sign. Then cut it into pieces of 8. Two full pieces come out, without filler.\n\nWhat's left over at the end is dropped.",
     "interview": "batched=True lets map return a different number of rows than it got. Labels copy the inputs: the model shifts them by one inside."
    },
    "takeaway": "A batched map may change the row count: that is how packing works.",
    "interview": {
     "q": "How do you implement packing with datasets.map?",
     "a": "Use batched=True, concatenate the token lists with EOS between documents, split into fixed blocks, return them with labels equal to input_ids, and remove the old columns."
-   }
+   },
+   "more": [
+    {
+     "h": "The stop sign is important",
+     "t": "Otherwise the model thinks that one text continues in the next. And it learns from it when to stop itself. Because of batched=True, map gets a thousand texts at once, and so only one small remainder per thousand is lost. That a text is cut in the middle doesn't matter for basic training. For chats it does: there, each conversation should stay whole."
+    }
+   ]
   },
   {
    "title": "Don't look into the next document",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Two unrelated texts share a block. Ideally one shouldn't read the other.",
+    "beginner": "In this piece, one text ends and a second one begins. The first row says which text a word belongs to, the second counts its place, starting again from 0.\n\nSo you can forbid the second from looking into the first.",
     "interview": "Many pretraining runs ignore this. For fine-tuning it matters more: use position_ids that restart with an attention backend that respects them (DataCollatorWithFlattening)."
    },
    "takeaway": "In packed fine-tuning data, block attention across document borders.",
    "interview": {
     "q": "What can go wrong with packing in instruction tuning?",
     "a": "Tokens of one example can attend to an unrelated example in the same block. Use per-document attention masks or restarting position ids, and mask prompts per example."
-   }
+   },
+   "more": [
+    {
+     "h": "Is that necessary?",
+     "t": "Many leave it out, and it still works with long texts, because the model learns to ignore what comes before the stop sign. With short, unrelated ones it's noticeably better with it. Flash Attention can do this without any loss of speed: DataCollatorWithFlattening in Transformers. In interviews, ask back: how long are the texts?"
+    }
+   ]
   }
  ],
  "setup": "from datasets import Dataset\ndocs = [[11, 12, 13], [21, 22, 23, 24, 25, 26, 27], [31, 32], [41, 42, 43, 44, 45]]\nEOS = 0\n"

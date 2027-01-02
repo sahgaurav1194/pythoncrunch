@@ -3,7 +3,7 @@
  "part": 2,
  "order": 2,
  "title": "Indexes",
- "summary": "Why an index turns a slow scan into a quick lookup, what it costs on writes, and the B-tree vs LSM-tree choice behind different databases.",
+ "summary": "Ten million rows, and you want one. Why it takes seconds without an index and a millisecond with one, and what you pay for it.",
  "minutes": 5,
  "steps": [
   {
@@ -12,101 +12,193 @@
     "els": [
      {
       "id": "t",
-      "type": "box",
-      "x": 130,
-      "y": 200,
-      "label": "users",
-      "sub": "10M rows",
-      "shape": "db"
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "users (10 million rows)",
+      "lines": [
+       "1  zoe@x.io",
+       "2  ben@x.io",
+       "3  ivo@x.io",
+       "4  ana@x.io",
+       "...",
+       ""
+      ],
+      "h": 146
      },
      {
-      "id": "scan",
-      "type": "box",
-      "x": 420,
-      "y": 110,
-      "label": "Full scan",
-      "sub": "10,000,000 checks",
-      "w": 200
+      "id": "i",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "index on email, sorted",
+      "lines": [
+       ""
+      ],
+      "h": 146
      },
      {
-      "id": "idx",
-      "type": "box",
-      "x": 420,
-      "y": 290,
-      "label": "Index lookup",
-      "sub": "~4 page reads",
-      "tone": "sage",
-      "w": 200
-     },
-     {
-      "type": "edge",
-      "from": "t",
-      "to": "scan",
-      "id": "t>scan"
-     },
-     {
-      "type": "edge",
-      "from": "t",
-      "to": "idx",
-      "hidden": true,
-      "id": "t>idx"
-     },
-     {
-      "id": "t1",
-      "type": "chip",
-      "x": 620,
-      "y": 110,
-      "label": "time",
-      "value": "~2 s",
-      "w": 110
-     },
-     {
-      "id": "t2",
-      "type": "chip",
-      "x": 620,
-      "y": 290,
-      "label": "time",
-      "value": "~1 ms",
-      "w": 110,
-      "hidden": true
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 180,
+      "w": 380,
+      "label": "Rows it had to look at",
+      "items": [
+       [
+        "without index",
+        0
+       ],
+       [
+        "with index",
+        0
+       ]
+      ],
+      "max": 10000000
      }
     ]
    },
    "frames": [
     {
-     "say": "Find email = ana@x.io without an index: read everything.",
-     "hot": [
-      "t>scan",
-      "scan",
-      "t1"
-     ]
+     "say": "\"Find ana@x.io.\" The rows are in the order in which people signed up. She could be anywhere.",
+     "set": {
+      "t": {
+       "on": [
+        1,
+        2,
+        3,
+        4
+       ]
+      }
+     }
     },
     {
-     "say": "With an index on email: walk down a short tree.",
+     "say": "So the database reads them all. Row 1, row 2, row 3 ... 10 million.",
      "set": {
-      "t>idx": {
-       "hidden": false
+      "t": {
+       "on": [
+        1
+       ]
       },
-      "t2": {
-       "hidden": false
+      "b": {
+       "items": [
+        [
+         "without index",
+         10000000.0
+        ],
+        [
+         "with index",
+         0.0
+        ]
+       ]
       }
      },
      "hot": [
-      "t>idx",
-      "idx"
+      "b",
+      "b"
      ]
     },
     {
-     "say": "Same answer, about 2,000× faster.",
+     "say": "An index is a second list: only the emails, sorted, and next to each one where the row is.",
+     "set": {
+      "i": {
+       "on": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "lines": [
+        "ana@x.io  → row 4",
+        "ben@x.io  → row 2",
+        "ivo@x.io  → row 3",
+        "zoe@x.io  → row 1"
+       ]
+      },
+      "t": {
+       "on": []
+      }
+     },
      "hot": [
-      "t2"
+      "i",
+      "i",
+      "i",
+      "i"
      ]
+    },
+    {
+     "say": "Sorted! So open it in the middle: too far? Then the left half. Again the middle.",
+     "set": {
+      "i": {
+       "on": [
+        3
+       ]
+      }
+     },
+     "hot": [
+      "i"
+     ]
+    },
+    {
+     "say": "10 million, halved 24 times, and only one is left.",
+     "set": {
+      "i": {
+       "on": [
+        1
+       ]
+      },
+      "b": {
+       "items": [
+        [
+         "without index",
+         10000000.0
+        ],
+        [
+         "with index",
+         24.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "\"Row 4\", it says. Jump there. Done.",
+     "set": {
+      "i": {
+       "on": [
+        1
+       ]
+      },
+      "t": {
+       "on": [
+        4
+       ]
+      }
+     }
     }
    ],
    "explain": {
-    "beginner": "Without an index, finding one user by email means checking every row. An index is a sorted structure that lets the database jump almost straight to the right row.",
+    "beginner": "Somebody asks you where \"photosynthesis\" is in a thick biology book. Without an index, you read from page 1. With the index at the back, you look under P, and it says: page 217.\n\nThe index is a book about the book. It contains nothing new, but it is sorted. And being sorted is the whole secret.",
     "interview": "B-tree index lookups cost O(log n) page reads (3-4 levels for a billion rows). Index the columns in your WHERE, JOIN and ORDER BY clauses; composite index column order matters."
    },
+   "more": [
+    {
+     "h": "In reality it's a tree",
+     "t": "A B-tree does not halve, it splits into several hundred parts at once. So 4 steps are enough for 10 million rows, and the top ones are usually in memory anyway."
+    },
+    {
+     "h": "When does it not help?",
+     "t": "If you search for something in the middle: \"everything that ends in x.io\". Or if half of all rows fit anyway: then reading everything is faster than jumping 5 million times."
+    }
+   ],
    "takeaway": "An index turns \"check every row\" into \"jump to the row\".",
    "interview": {
     "q": "How many disk reads does a B-tree lookup need on a billion rows?",
@@ -118,140 +210,225 @@
    "scene": {
     "els": [
      {
-      "id": "w",
+      "id": "n",
       "type": "box",
-      "x": 120,
-      "y": 200,
-      "label": "INSERT row",
-      "tone": "lav"
+      "x": 90,
+      "y": 100,
+      "label": "New user",
+      "tone": "blue",
+      "w": 130
      },
      {
       "id": "t",
       "type": "box",
-      "x": 340,
-      "y": 200,
+      "x": 480,
+      "y": 0,
       "label": "table",
-      "shape": "db"
+      "tone": "lav",
+      "w": 160
      },
      {
-      "id": "i1",
+      "id": "e",
       "type": "box",
-      "x": 560,
-      "y": 80,
+      "x": 480,
+      "y": 52,
       "label": "index: email",
-      "w": 150
+      "tone": "yellow",
+      "w": 160
      },
      {
-      "id": "i2",
+      "id": "m",
       "type": "box",
-      "x": 560,
-      "y": 170,
+      "x": 480,
+      "y": 104,
       "label": "index: name",
-      "w": 150,
-      "hidden": true
+      "tone": "yellow",
+      "w": 160
      },
      {
-      "id": "i3",
+      "id": "c",
       "type": "box",
-      "x": 560,
-      "y": 260,
+      "x": 480,
+      "y": 156,
       "label": "index: city",
-      "w": 150,
-      "hidden": true
+      "tone": "yellow",
+      "w": 160
      },
      {
-      "id": "i4",
+      "id": "d",
       "type": "box",
-      "x": 560,
-      "y": 350,
-      "label": "index: created",
-      "w": 150,
-      "hidden": true
+      "x": 480,
+      "y": 208,
+      "label": "index: date",
+      "tone": "yellow",
+      "w": 160
      },
      {
       "type": "edge",
-      "from": "w",
+      "from": "n",
       "to": "t",
-      "id": "w>t"
+      "id": "n>t",
+      "label": ""
      },
      {
       "type": "edge",
-      "from": "t",
-      "to": "i1",
-      "id": "t>i1"
+      "from": "n",
+      "to": "e",
+      "id": "n>e",
+      "label": ""
      },
      {
       "type": "edge",
-      "from": "t",
-      "to": "i2",
-      "id": "t>i2"
+      "from": "n",
+      "to": "m",
+      "id": "n>m",
+      "label": ""
      },
      {
       "type": "edge",
-      "from": "t",
-      "to": "i3",
-      "id": "t>i3"
+      "from": "n",
+      "to": "c",
+      "id": "n>c",
+      "label": ""
      },
      {
       "type": "edge",
-      "from": "t",
-      "to": "i4",
-      "id": "t>i4"
+      "from": "n",
+      "to": "d",
+      "id": "n>d",
+      "label": ""
      },
      {
-      "id": "n",
-      "type": "chip",
-      "x": 340,
-      "y": 340,
-      "label": "writes per insert",
-      "value": "2",
-      "w": 200
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 259,
+      "w": 380,
+      "label": "Places to write to for one new user",
+      "items": [
+       [
+        "writes",
+        0
+       ]
+      ],
+      "max": 5
      }
     ]
    },
    "frames": [
     {
-     "say": "One row, one index: 2 writes.",
+     "say": "An index makes searching fast. So let's put one on everything?",
      "hot": [
-      "w>t",
-      "t>i1"
+      "e",
+      "m",
+      "c",
+      "d"
      ]
     },
     {
-     "say": "Add three more indexes...",
+     "say": "A new user signs up. The row goes into the table.",
      "set": {
-      "i2": {
-       "hidden": false
-      },
-      "i3": {
-       "hidden": false
-      },
-      "i4": {
-       "hidden": false
+      "b": {
+       "items": [
+        [
+         "writes",
+         1.0
+        ]
+       ]
       }
      },
      "hot": [
-      "t>i2",
-      "t>i3",
-      "t>i4"
+      "n>t",
+      "t",
+      "b",
+      "b"
      ]
     },
     {
-     "say": "Now every insert does 5 writes.",
+     "say": "But the list of emails has to be right too. So insert it there, in the correct place.",
      "set": {
-      "n": {
-       "value": "5"
+      "b": {
+       "items": [
+        [
+         "writes",
+         2.0
+        ]
+       ]
       }
      },
      "hot": [
-      "n"
+      "n>e",
+      "e",
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "And in the one with the names. And cities. And dates.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "writes",
+         5.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "n>m",
+      "n>c",
+      "n>d",
+      "m",
+      "c",
+      "d",
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "Five places instead of one, for every single new user. And five times the space.",
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "The index on the date has not been used by anybody for a year. Away with it!",
+     "set": {
+      "d": {
+       "label": "✗ date",
+       "tone": "red"
+      },
+      "b": {
+       "items": [
+        [
+         "writes",
+         4.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "b",
+      "b"
      ]
     }
    ],
    "explain": {
-    "beginner": "Every index is another structure to update on each insert. Five indexes means one row write turns into six writes. Indexes also take disk and memory.",
+    "beginner": "A book with one index is handy. With five (by topic, by person, by place, by year, by picture), you find everything. But for each new paragraph, the author has to correct all five.\n\nSo ask for each index: which question is it there for? If nobody asks this question, it only costs something.",
     "interview": "Write amplification grows with index count. For write-heavy tables keep only indexes that queries use; drop unused ones; build big indexes concurrently/online to avoid locking."
    },
+   "more": [
+    {
+     "h": "How do you find unused ones?",
+     "t": "The database counts along. In PostgreSQL, look at pg_stat_user_indexes: if idx_scan is 0, nobody has ever used it."
+    },
+    {
+     "h": "One for two",
+     "t": "An index on (city, name) also helps with a search for city only. But not with a search for name only. It is sorted by city first, as a telephone book is by surname."
+    }
+   ],
    "takeaway": "Each index makes reads faster and every write slower.",
    "interview": {
     "q": "A table is write-heavy and slow on inserts. What do you check?",
@@ -265,122 +442,230 @@
      {
       "id": "w",
       "type": "box",
-      "x": 100,
-      "y": 200,
-      "label": "Writes",
-      "tone": "lav"
+      "x": 80,
+      "y": 50,
+      "label": "New values",
+      "tone": "blue",
+      "w": 120
      },
      {
       "id": "m",
-      "type": "box",
-      "x": 290,
-      "y": 200,
-      "label": "Memtable",
-      "sub": "in RAM",
-      "tone": "yellow"
+      "type": "doc",
+      "x": 170,
+      "y": 10,
+      "w": 270,
+      "kind": "file",
+      "label": "In memory, sorted",
+      "lines": [
+       ""
+      ],
+      "h": 74
      },
      {
-      "id": "s1",
-      "type": "box",
-      "x": 500,
-      "y": 100,
-      "label": "SSTable 1",
-      "shape": "db"
+      "id": "a",
+      "type": "doc",
+      "x": 460,
+      "y": 10,
+      "w": 140,
+      "kind": "file",
+      "label": "file 1",
+      "lines": [
+       ""
+      ],
+      "h": 74
      },
      {
-      "id": "s2",
-      "type": "box",
-      "x": 500,
-      "y": 200,
-      "label": "SSTable 2",
-      "shape": "db",
-      "hidden": true
+      "id": "b",
+      "type": "doc",
+      "x": 610,
+      "y": 10,
+      "w": 140,
+      "kind": "file",
+      "label": "file 2",
+      "lines": [
+       ""
+      ],
+      "h": 74
      },
      {
-      "id": "s3",
-      "type": "box",
-      "x": 500,
-      "y": 300,
-      "label": "Merged",
-      "shape": "db",
-      "hidden": true,
-      "tone": "sage"
+      "id": "g",
+      "type": "doc",
+      "x": 460,
+      "y": 120,
+      "w": 290,
+      "kind": "file",
+      "label": "merged",
+      "lines": [
+       ""
+      ],
+      "h": 92
      },
      {
-      "type": "edge",
-      "from": "w",
-      "to": "m",
-      "id": "w>m"
-     },
-     {
-      "type": "edge",
-      "from": "m",
-      "to": "s1",
-      "id": "m>s1"
-     },
-     {
-      "type": "edge",
-      "from": "m",
-      "to": "s2",
-      "id": "m>s2"
-     },
-     {
-      "type": "edge",
-      "from": "s1",
-      "to": "s3",
-      "id": "s1>s3"
-     },
-     {
-      "type": "edge",
-      "from": "s2",
-      "to": "s3",
-      "id": "s2>s3"
+      "id": "t",
+      "type": "doc",
+      "x": 0,
+      "y": 120,
+      "w": 440,
+      "kind": "file",
+      "label": "B-tree instead: change it in place",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "LSM: writes land in a sorted in-memory table.",
+     "say": "Your sensors deliver a million values a second. Inserting each one in the right place on the disk would be far too slow.",
      "hot": [
-      "w>m",
+      "w"
+     ]
+    },
+    {
+     "say": "So do not go to the disk at all at first. Collect them in memory, sorted. Lightning fast.",
+     "set": {
+      "m": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "ana 5    ivo 9"
+       ]
+      }
+     },
+     "hot": [
       "m"
      ]
     },
     {
-     "say": "When full, it is flushed to disk as an immutable sorted file.",
-     "hot": [
-      "m>s1",
-      "s1"
-     ]
-    },
-    {
-     "say": "More flushes make more files.",
+     "say": "If the memory is full, write everything out in one go as a file. This is never changed again.",
      "set": {
-      "s2": {
-       "hidden": false
+      "m": {
+       "lines": [
+        ""
+       ],
+       "on": []
+      },
+      "a": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "ana 5",
+        "ivo 9"
+       ]
       }
      },
      "hot": [
-      "m>s2"
+      "m",
+      "a",
+      "a"
      ]
     },
     {
-     "say": "Compaction merges files in the background.",
+     "say": "And again. Ana has a new value: it goes into the next file. The old one stays where it is.",
      "set": {
-      "s3": {
-       "hidden": false
+      "b": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "ana 7",
+        "zoe 1"
+       ]
+      },
+      "a": {
+       "on": []
       }
      },
      "hot": [
-      "s1>s3",
-      "s2>s3"
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "Searching for Ana? First look in the newest file. Only if she is not there, in the one before.",
+     "set": {
+      "b": {
+       "on": [
+        1
+       ]
+      },
+      "a": {
+       "on": [
+        1
+       ]
+      }
+     }
+    },
+    {
+     "say": "Every now and then, somebody in the background makes one out of two, and throws the old stuff away.",
+     "set": {
+      "g": {
+       "on": [
+        1,
+        2,
+        3
+       ],
+       "lines": [
+        "ana 7",
+        "ivo 9",
+        "zoe 1"
+       ]
+      },
+      "a": {
+       "on": []
+      },
+      "b": {
+       "on": []
+      }
+     },
+     "hot": [
+      "g",
+      "g",
+      "g"
+     ]
+    },
+    {
+     "say": "The other kind, the B-tree, goes to the right place straight away. Slower to write, but there is only one place to look.",
+     "set": {
+      "t": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "ana 5  →  ana 7",
+        "one place per value"
+       ]
+      },
+      "g": {
+       "on": []
+      }
+     },
+     "hot": [
+      "t",
+      "t"
      ]
     }
    ],
    "explain": {
-    "beginner": "Some databases update a sorted tree in place (B-tree). Others write new data to memory and append sorted files to disk, merging them later (LSM-tree). LSM is great for heavy writes; B-trees are great for reads.",
+    "beginner": "Post for the filing cabinet. You can file each letter straight away: get up, open the drawer, find the right place. Or you collect them in a tray, and sort the whole stack in once in the evening.\n\nWith the tray, you are much faster at accepting letters. But if somebody is looking for a letter, you have to look in the tray and in the cabinet.",
     "interview": "B-tree (Postgres, MySQL InnoDB): in-place page updates, predictable reads. LSM-tree (Cassandra, RocksDB, ScyllaDB): memtable + WAL, flushed to immutable SSTables, compaction merges them; fast sequential writes, reads may check several files (bloom filters help), compaction costs I/O."
    },
+   "more": [
+    {
+     "h": "The names",
+     "t": "The tray method is the LSM-tree (Cassandra, RocksDB). The direct one is the B-tree (PostgreSQL, MySQL). Tidying up is called compaction."
+    },
+    {
+     "h": "What if the power goes?",
+     "t": "The tray is in memory, after all. That is why each value is first added at the end of a log file. This is quick, because nothing has to be searched for."
+    }
+   ],
    "takeaway": "B-trees favour reads; LSM-trees favour writes by appending and merging later.",
    "interview": {
     "q": "Why do LSM-tree databases handle writes so well?",

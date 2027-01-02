@@ -10,7 +10,7 @@
    "title": "List the tables",
    "sql": "SELECT type, name\nFROM sqlite_master\nWHERE name NOT LIKE 'sqlite_%'\nORDER BY type DESC, name;",
    "explain": {
-    "beginner": "`sqlite_master` is a table that describes the other tables and indexes. You can filter and sort it like anything else.",
+    "beginner": "The database keeps a list of what's in it, and it's a table itself. So you can ask it with a normal SELECT: which tables, which indexes?\n\nThere's also a tmp_import in there. Someone has forgotten to tidy up.",
     "interview": "Postgres, MySQL, SQL Server and Snowflake offer the standard `information_schema.tables` and `.columns`. Postgres adds `pg_catalog` with sizes and index use."
    },
    "takeaway": "The system catalog is queryable: information_schema, or sqlite_master in SQLite.",
@@ -18,6 +18,13 @@
     "q": "How do you list all tables with a certain column?",
     "a": "SELECT table_name FROM information_schema.columns WHERE column_name = 'customer_id'. Works in most databases; SQLite uses pragma functions."
    },
+   "more": [
+    {
+     "h": "For a new job",
+     "t": "On the first day you get access to a database that nobody has explained to you. Begin with this. In PostgreSQL, MySQL and SQL Server it's called information_schema.",
+     "code": "SELECT table_name FROM information_schema.tables\nWHERE table_schema = 'public';"
+    }
+   ],
    "frames": [
     {
      "label": "FROM sqlite_master",
@@ -278,7 +285,7 @@
    "title": "List the columns",
    "sql": "SELECT m.name AS table_name, c.name AS column_name, c.type,\n       c.\"notnull\" AS required, c.pk\nFROM sqlite_master m\nJOIN pragma_table_info(m.name) c\nWHERE m.type = 'table'\nORDER BY m.name, c.cid;",
    "explain": {
-    "beginner": "Now one row per column: its type, whether it's required, and whether it's part of the key. That's a data dictionary, made in seconds and never out of date.",
+    "beginner": "Now one row for each column: what's it called, what kind is it, may it be empty, does it belong to the key?\n\nSo you've got a description of the whole database in seconds. And it's always right, unlike the one in the wiki.",
     "interview": "Use it for checks in CI: every table has a primary key, every `_id` column has an index, no column name contains a space. `tmp_import` clearly has no key."
    },
    "takeaway": "Query the column catalog to write documentation and to check naming rules.",
@@ -286,6 +293,13 @@
     "q": "How would you find tables without a primary key?",
     "a": "Left join information_schema.tables to table_constraints with constraint_type = 'PRIMARY KEY' and keep the rows without a match."
    },
+   "more": [
+    {
+     "h": "Finding things with it",
+     "t": "Where's the email stored everywhere? Just search for column names with LIKE '%email%'. That's worth a lot if somebody wants their data deleted and you have to find every place.",
+     "code": "SELECT table_name, column_name\nFROM information_schema.columns\nWHERE column_name LIKE '%email%';"
+    }
+   ],
    "frames": [
     {
      "label": "FROM sqlite_master",
@@ -783,7 +797,7 @@
    "title": "SQL that writes SQL",
    "sql": "SELECT 'SELECT ''' || name || ''' AS t, COUNT(*) AS n FROM '\n       || name || ';' AS run_this\nFROM sqlite_master\nWHERE type = 'table'\nORDER BY name;",
    "explain": {
-    "beginner": "The query builds one line of SQL for each table. Copy the lines, run them, and you have the row count of every table without typing the names.",
+    "beginner": "Here SQL writes SQL. For each table, it puts together a line of text, and that line is itself a query. Copy them, run them, finished.\n\nWith three tables you'd type it. With three hundred you wouldn't.",
     "interview": "Handy for grants, drops and checks across hundreds of tables. When a program does it, quote names with the database's own function (quote_ident, QUOTENAME) and never paste user input in."
    },
    "takeaway": "Generate repetitive SQL from the catalog instead of typing it.",
@@ -791,6 +805,12 @@
     "q": "What is dynamic SQL and what is the risk?",
     "a": "SQL text built at run time and then executed. The risk is injection and broken quoting. Pass values as parameters, and quote identifiers with a built-in function after checking them against a list."
    },
+   "more": [
+    {
+     "h": "The three quotation marks",
+     "t": "Two in a row stand for one inside a text. That's why it looks so wild. And only do this with names from the database itself, never with something a user has typed. Read through the lines before you run them, particularly if there's a DROP in them."
+    }
+   ],
    "frames": [
     {
      "label": "FROM sqlite_master",

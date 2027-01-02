@@ -1,214 +1,584 @@
 {
-  "slug": "data-leakage",
-  "part": 8,
-  "order": 3,
-  "title": "Data leakage",
-  "summary": "When information from the answer sneaks into the features, validation scores look amazing and production fails. Spot target leakage, time leakage and preprocessing leakage.",
-  "minutes": 6,
-  "steps": [
-    {
-      "title": "Target leakage",
-      "scene": {
-        "els": [
-          {
-            "id": "f",
-            "type": "box",
-            "x": 160,
-            "y": 200,
-            "label": "took antibiotics",
-            "sub": "recorded after diagnosis",
-            "tone": "red",
-            "w": 220
-          },
-          {
-            "id": "y",
-            "type": "box",
-            "x": 520,
-            "y": 200,
-            "label": "pneumonia?",
-            "tone": "yellow",
-            "w": 150
-          },
-          {
-            "type": "edge",
-            "from": "f",
-            "to": "y",
-            "label": "too good"
-          },
-          {
-            "id": "s",
-            "type": "chip",
-            "x": 360,
-            "y": 330,
-            "label": "validation AUC",
-            "value": "0.99",
-            "w": 210
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "A feature looks magical.",
-          "hot": [
-            "f>y",
-            "s"
-          ]
-        },
-        {
-          "say": "But it only exists after the answer is known.",
-          "hot": [
-            "f"
-          ]
-        },
-        {
-          "say": "Remove it: honest AUC 0.81.",
-          "set": {
-            "s": {
-              "value": "0.81"
-            },
-            "f": {
-              "dim": true
-            }
-          },
-          "hot": [
-            "s"
-          ]
-        }
+ "slug": "data-leakage",
+ "part": 8,
+ "order": 3,
+ "title": "Data leakage",
+ "summary": "When information from the answer sneaks into the features, validation scores look amazing and production fails. Spot target leakage, time leakage and preprocessing leakage.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Target leakage",
+   "scene": {
+    "els": [
+     {
+      "id": "h",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 760,
+      "kind": "file",
+      "label": "Hospital records",
+      "lines": [
+       "09:00   fever, cough",
+       "14:00   doctor: pneumonia",
+       "14:30   antibiotics given"
       ],
-      "explain": {
-        "beginner": "Predicting whether a patient has pneumonia, a feature 'took antibiotics' looks super predictive. But antibiotics are given after the diagnosis. In real use you would not have it yet.",
-        "interview": "Target leakage: features that are consequences of the label or recorded after the prediction time. Red flags: suspiciously high scores, a single dominant feature. Audit each feature's timestamp."
-      },
-      "takeaway": "If a feature is only known after the answer, it is leakage.",
-      "interview": {
-        "q": "Your model gets 99% AUC on the first try. What do you suspect?",
-        "a": "Leakage: a feature that encodes the label (post-outcome data, IDs correlated with the target, duplicates across splits). Check feature importances and timestamps."
+      "h": 92
+     },
+     {
+      "id": "e",
+      "type": "bars",
+      "x": 200,
+      "y": 125,
+      "w": 380,
+      "label": "Hits, in %",
+      "items": [
+       [
+        "in the test",
+        0
+       ],
+       [
+        "in the hospital",
+        0
+       ]
+      ],
+      "max": 100
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 235,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A model is supposed to recognise pneumonia. At nine in the morning, as soon as somebody arrives.",
+     "set": {
+      "h": {
+       "on": [
+        1
+       ]
       }
+     }
     },
     {
-      "title": "Time leakage",
-      "scene": {
-        "els": [
-          {
-            "id": "t",
-            "type": "bars",
-            "x": 170,
-            "y": 120,
-            "items": [
-              [
-                "random split",
-                0.93
-              ],
-              [
-                "time split",
-                0.78
-              ],
-              [
-                "production",
-                0.77
-              ]
-            ],
-            "w": 440,
-            "h": 110,
-            "max": 1,
-            "fmt": "pct",
-            "label": "MEASURED ACCURACY"
-          }
+     "say": "In the test it is right 97 percent of the time! Everybody cheers.",
+     "set": {
+      "e": {
+       "items": [
+        [
+         "in the test",
+         97.0
+        ],
+        [
+         "in the hospital",
+         0.0
         ]
+       ]
       },
-      "frames": [
-        {
-          "say": "Random split: 93%.",
-          "hot": [
-            "t"
-          ]
-        },
-        {
-          "say": "Honest time split: 78%, and production agrees.",
-          "hot": [
-            "t"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "If you shuffle rows from different dates, the model can learn from the future to predict the past. Scores look great, then drop in production.",
-        "interview": "Use time-based splits and point-in-time feature joins. Watch for aggregates over the whole dataset (e.g. a customer's lifetime total) used as a feature at an earlier date."
-      },
-      "takeaway": "Never let the model see data from after the moment it predicts.",
-      "interview": {
-        "q": "How do you prevent leakage in a churn model built from event logs?",
-        "a": "Pick a prediction date per example, compute features only from events before it, take labels from a window after it, and split train/validation by time."
+      "h": {
+       "on": []
       }
+     },
+     "hot": [
+      "e"
+     ]
     },
     {
-      "title": "Preprocessing leakage",
-      "scene": {
-        "els": [
-          {
-            "id": "all",
-            "type": "box",
-            "x": 160,
-            "y": 120,
-            "label": "fit scaler on ALL data",
-            "tone": "red",
-            "w": 230
-          },
-          {
-            "id": "ok",
-            "type": "box",
-            "x": 160,
-            "y": 290,
-            "label": "fit scaler on TRAIN only",
-            "tone": "sage",
-            "w": 240
-          },
-          {
-            "id": "v",
-            "type": "box",
-            "x": 520,
-            "y": 200,
-            "label": "validation score",
-            "w": 180
-          },
-          {
-            "type": "edge",
-            "from": "all",
-            "to": "v",
-            "label": "optimistic"
-          },
-          {
-            "type": "edge",
-            "from": "ok",
-            "to": "v",
-            "label": "honest"
-          }
-        ]
+     "say": "What does it look at? At the column \"antibiotics given\". Of course: whoever gets these has pneumonia.",
+     "set": {
+      "h": {
+       "on": [
+        3
+       ]
       },
-      "frames": [
-        {
-          "say": "Wrong: statistics from validation leak into training.",
-          "hot": [
-            "all>v",
-            "all"
-          ]
-        },
-        {
-          "say": "Right: fit on training, apply to validation.",
-          "hot": [
-            "ok>v",
-            "ok"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "If you scale or fill missing values using statistics from all the data before splitting, the validation set has quietly influenced training.",
-        "interview": "Fit scalers, imputers, encoders and feature selection on the training fold only; apply to validation/test. Pipelines (scikit-learn Pipeline inside cross-validation) do this automatically."
-      },
-      "takeaway": "Fit every preprocessing step on training data only, inside the CV loop.",
-      "interview": {
-        "q": "Why should feature selection happen inside cross-validation?",
-        "a": "Selecting features on the full dataset uses validation labels, biasing scores upward. Doing it within each training fold keeps the validation fold unseen."
+      "t": {
+       "text": "it reads the answer"
       }
+     }
+    },
+    {
+     "say": "But they were only given after the doctor knew. At nine in the morning, nobody has any yet.",
+     "set": {
+      "h": {
+       "on": [
+        1,
+        2,
+        3
+       ]
+      },
+      "t": {
+       "text": "at 09:00 this column is still empty"
+      }
+     }
+    },
+    {
+     "say": "So in the hospital, it is useless. 52 percent.",
+     "set": {
+      "e": {
+       "items": [
+        [
+         "in the test",
+         97.0
+        ],
+        [
+         "in the hospital",
+         52.0
+        ]
+       ]
+      },
+      "h": {
+       "on": []
+      }
+     },
+     "hot": [
+      "e"
+     ]
+    },
+    {
+     "say": "Take the column out. Now it says 81 in the test, and 80 in reality. Less, but true.",
+     "set": {
+      "e": {
+       "items": [
+        [
+         "in the test",
+         81.0
+        ],
+        [
+         "in the hospital",
+         80.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "✓ honest"
+      }
+     },
+     "hot": [
+      "e"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "Somebody predicts who has won the match by looking at who is holding the cup. Always right. But before the match, this trick is no use to you.",
+    "interview": "Target leakage: features that are consequences of the label or recorded after the prediction time. Red flags: suspiciously high scores, a single dominant feature. Audit each feature's timestamp."
+   },
+   "more": [
+    {
+     "h": "The question for each column",
+     "t": "Would I already have this at the moment when I have to answer? If not: out."
+    },
+    {
+     "h": "How do I notice it?",
+     "t": "Too good to be true. And one single column that is far more important than all the others."
+    },
+    {
+     "h": "More examples",
+     "t": "\"Date of cancellation\", if you want to predict who will cancel. \"Number of reminders\", if it is about who will pay."
+    }
+   ],
+   "takeaway": "If a feature is only known after the answer, it is leakage.",
+   "interview": {
+    "q": "Your model gets 99% AUC on the first try. What do you suspect?",
+    "a": "Leakage: a feature that encodes the label (post-outcome data, IDs correlated with the target, duplicates across splits). Check feature importances and timestamps."
+   }
+  },
+  {
+   "title": "Time leakage",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "grid",
+      "x": 145.0,
+      "y": 40.0,
+      "label": "Days: 1 = test, 0 = training",
+      "cols": [
+       "Mo",
+       "Tu",
+       "We",
+       "Th",
+       "Fr",
+       "Sa",
+       "Su",
+       "Mo",
+       "Tu",
+       "We"
+      ],
+      "rows": [
+       "mixed"
+      ],
+      "values": [
+       [
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0
+       ]
+      ],
+      "cell": 40
+     },
+     {
+      "id": "e",
+      "type": "bars",
+      "x": 200,
+      "y": 130,
+      "w": 380,
+      "label": "Hits, in %",
+      "items": [
+       [
+        "in the test",
+        0
+       ],
+       [
+        "real life",
+        0
+       ]
+      ],
+      "max": 100
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 240,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "You want to predict prices. For the test, you draw days at random.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "So you ask for Tuesday, and the model already knows Monday and Wednesday. That is easy: simply the middle! 93 percent.",
+     "set": {
+      "e": {
+       "items": [
+        [
+         "in the test",
+         93.0
+        ],
+        [
+         "real life",
+         0.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "Tuesday? Between Monday and Wednesday!"
+      }
+     },
+     "hot": [
+      "a",
+      "e"
+     ]
+    },
+    {
+     "say": "But in real life, nobody knows Wednesday when it is Tuesday. 77 percent.",
+     "set": {
+      "e": {
+       "items": [
+        [
+         "in the test",
+         93.0
+        ],
+        [
+         "real life",
+         77.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "tomorrow is not in the data"
+      }
+     },
+     "hot": [
+      "e"
+     ]
+    },
+    {
+     "say": "So cut it in time: the old days for learning, the new ones for testing.",
+     "set": {
+      "a": {
+       "rows": [
+        "in order"
+       ],
+       "values": [
+        [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         1,
+         1,
+         1
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "78 in the test, 77 in reality. The test no longer lies.",
+     "set": {
+      "e": {
+       "items": [
+        [
+         "in the test",
+         78.0
+        ],
+        [
+         "real life",
+         77.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "✓ the test tells the truth"
+      }
+     },
+     "hot": [
+      "e"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "In a crossword puzzle it is easy to guess a missing letter if you have the ones to its left and right. Writing the next word of a story that nobody has written yet is another matter.",
+    "interview": "Use time-based splits and point-in-time feature joins. Watch for aggregates over the whole dataset (e.g. a customer's lifetime total) used as a feature at an earlier date."
+   },
+   "more": [
+    {
+     "h": "Not only with prices",
+     "t": "With customers, orders, fraud, clicks: almost everything has a date. If you are unsure, cut it in time."
+    },
+    {
+     "h": "In the code",
+     "t": "TimeSeriesSplit instead of a random split. And calculate columns such as \"average of the last 30 days\" only backwards."
+    }
+   ],
+   "takeaway": "Never let the model see data from after the moment it predicts.",
+   "interview": {
+    "q": "How do you prevent leakage in a churn model built from event logs?",
+    "a": "Pick a prediction date per example, compute features only from events before it, take labels from a window after it, and split train/validation by time."
+   }
+  },
+  {
+   "title": "Preprocessing leakage",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "box",
+      "label": "all data",
+      "x": 90,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 164
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "average: 52",
+      "x": 270,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 164
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "cut in two",
+      "x": 450,
+      "y": 40.0,
+      "tone": "peach",
+      "w": 164
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "test",
+      "x": 630,
+      "y": 40.0,
+      "tone": "sage",
+      "w": 164
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "b",
+      "id": "a>b",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "c",
+      "id": "b>c",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d",
+      "label": ""
+     },
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 200,
+      "y": 100,
+      "w": 380,
+      "label": "Test score, in %",
+      "items": [
+       [
+        "wrong way",
+        0
+       ],
+       [
+        "right way",
+        0
+       ]
+      ],
+      "max": 100
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 205,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "You calculate the average of all the data in order to fill in gaps. Only then do you cut off the test.",
+     "hot": [
+      "a",
+      "b",
+      "a>b"
+     ]
+    },
+    {
+     "say": "But then there is a little bit of the test in the average! The training has heard something about it.",
+     "set": {
+      "s": {
+       "items": [
+        [
+         "wrong way",
+         91.0
+        ],
+        [
+         "right way",
+         0.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "the 52 also comes from the test data"
+      }
+     },
+     "hot": [
+      "b",
+      "d",
+      "s"
+     ]
+    },
+    {
+     "say": "It is a tiny trace. But with few rows, or with clever steps, it becomes a lot.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "The other way round: cut first.",
+     "set": {
+      "b": {
+       "label": "cut in two"
+      },
+      "c": {
+       "label": "average: 50"
+      },
+      "t": {
+       "text": "first cut, then calculate"
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "Calculate the average from the training part only, and use the same 50 in the test.",
+     "set": {
+      "t": {
+       "text": "50 is calculated without the test"
+      },
+      "s": {
+       "items": [
+        [
+         "wrong way",
+         91.0
+        ],
+        [
+         "right way",
+         88.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "c",
+      "d",
+      "s"
+     ]
+    },
+    {
+     "say": "If you use a pipeline, this happens by itself. That is the main reason for having it.",
+     "set": {
+      "t": {
+       "text": "a Pipeline does it in this order"
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "Before the exam, somebody tells you: \"On average, people got 52 points.\" That does not give away any answer. But you know something that you should not know. And if it is not the average but \"the three hardest questions are 4, 7 and 9\", it is cheating.",
+    "interview": "Fit scalers, imputers, encoders and feature selection on the training fold only; apply to validation/test. Pipelines (scikit-learn Pipeline inside cross-validation) do this automatically."
+   },
+   "more": [
+    {
+     "h": "The worst case",
+     "t": "Choosing the best 20 out of 10,000 columns with all the data, and only then cross-validating. With pure random numbers, you get 90 percent and more in this way."
+    },
+    {
+     "h": "A rule",
+     "t": "Everything with .fit() may only see training data. In each round of the cross-validation anew."
+    }
+   ],
+   "takeaway": "Fit every preprocessing step on training data only, inside the CV loop.",
+   "interview": {
+    "q": "Why should feature selection happen inside cross-validation?",
+    "a": "Selecting features on the full dataset uses validation labels, biasing scores upward. Doing it within each training fold keeps the validation fold unseen."
+   }
+  }
+ ]
 }

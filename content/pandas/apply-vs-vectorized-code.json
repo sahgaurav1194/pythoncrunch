@@ -21,14 +21,20 @@
    ],
    "code": "f_apply = lambda: df.apply(lambda r: r[\"a\"] + r[\"b\"], axis=1)\nf_vec = lambda: df[\"a\"] + df[\"b\"]\nprint(np.allclose(f_apply(), f_vec()))\nt1 = timeit.timeit(f_apply, number=1)\nt2 = timeit.timeit(f_vec, number=1)\nprint(\"vectorised at least 20x faster:\", t1 / t2 > 20)\n",
    "explain": {
-    "beginner": "apply asks Python to handle each row one by one; column maths does all rows in fast compiled code.",
+    "beginner": "a plus b, for 50,000 rows. Once with apply: Python takes each row in hand one by one. Once as whole columns. The result's the same, but the second is more than 20 times as fast.\n\nWith a million rows, that's minutes or a blink.",
     "interview": "apply(axis=1) builds a Series per row; that overhead dominates. It is a last resort, fine for small data or truly custom logic."
    },
    "takeaway": "Row-wise apply is a last resort.",
    "interview": {
     "q": "Why is df.apply(f, axis=1) slow?",
     "a": "It calls a Python function once per row, constructing a Series each time, so it runs at Python speed instead of vectorised C loops."
-   }
+   },
+   "more": [
+    {
+     "h": "Why's apply so slow?",
+     "t": "For each row, it builds a small Series with names and everything. That's a lot of work for one plus. axis=1 is the warning sign: if you see that, look for a better way first. In interviews: \"how would you speed this up?\" nearly always means this."
+    }
+   ]
   },
   {
    "title": "Replace common apply patterns",
@@ -40,14 +46,20 @@
    ],
    "code": "df[\"label\"] = np.where(df[\"a\"] > 0.5, \"high\", \"low\")\ndf[\"bin\"] = pd.cut(df[\"b\"], [0, 0.3, 0.7, 1],\n                   labels=[\"s\", \"m\", \"l\"])\ndf[\"rank\"] = df[\"a\"].rank(pct=True).round(2)\nprint(df.head(3))\n",
    "explain": {
-    "beginner": "Most custom row logic has a built-in fast version.",
+    "beginner": "Three things people like to use apply for. If-else: np.where. Sorting numbers into drawers: pd.cut. Places: rank. All without apply.\n\nFor nearly everything there's something ready-made.",
     "interview": "np.where/np.select for conditions, pd.cut/qcut for bins, .str/.dt accessors, merge instead of lookups inside apply."
    },
    "takeaway": "np.where, cut, str and merge replace most applies.",
    "interview": {
     "q": "Rewrite df.apply(lambda r: \"hi\" if r.x > 5 else \"lo\", axis=1) faster.",
     "a": "np.where(df[\"x\"] > 5, \"hi\", \"lo\"), a single vectorised operation."
-   }
+   },
+   "more": [
+    {
+     "h": "A small dictionary",
+     "t": "Several conditions: np.select. Look something up: map. Text: .str. Dates: .dt. Value from the row before: shift. Value of the group: transform. If you still find nothing, take a list comprehension with zip: it's often several times as fast as apply with axis=1."
+    }
+   ]
   },
   {
    "title": "When apply is fine",
@@ -59,14 +71,20 @@
    ],
    "code": "df2 = pd.DataFrame({\"g\": [\"x\", \"y\", \"x\"], \"v\": [1, 5, 3]})\nspread = df2.groupby(\"g\")[\"v\"].apply(lambda s: s.max() - s.min())\nprint(spread)\n",
    "explain": {
-    "beginner": "apply is okay when it runs only a few times, like once per group.",
+    "beginner": "Here apply is called once per group, so twice. It doesn't matter whether that's slow.\n\nSo it isn't forbidden. It's about how often it's called.",
     "interview": "Cost scales with the number of calls; per-group apply with few groups is fine. For heavy custom per-row code consider numba or rewriting."
    },
    "takeaway": "apply is fine when the call count is small.",
    "interview": {
     "q": "When is groupby().apply acceptable?",
     "a": "When the number of groups is small or the logic can't be expressed with built-in aggregations; each call handles a whole group vectorised."
-   }
+   },
+   "more": [
+    {
+     "h": "First readable, then fast",
+     "t": "With a few thousand rows you won't notice the difference. Measure before you rebuild anything: %timeit in a notebook. And even this one could be done without: g[\"v\"].max() - g[\"v\"].min(). If you need it, for instance for a model per group, then apply is quite right."
+    }
+   ]
   }
  ]
 }

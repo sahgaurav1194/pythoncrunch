@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "If starting weights are too small, the signal shrinks each layer until it disappears.",
+    "beginner": "Ten layers, and the weights start out tiny. In each layer the signal gets smaller. At the end, 0.0000000003 is left: nothing at all.\n\nSo the back layers see nothing, and the front ones learn nothing.",
     "interview": "Activations' variance multiplies by n·Var(w) per layer; too small vanishes, too large explodes."
    },
    "takeaway": "Too-small init makes activations vanish across layers.",
    "interview": {
     "q": "Why does weight initialisation matter in deep networks?",
     "a": "Each layer scales activation variance by fan_in × weight variance; without the right scale, signals and gradients vanish or explode with depth."
-   }
+   },
+   "more": [
+    {
+     "h": "The other way round is bad too",
+     "t": "With weights that are too large, it explodes, and soon it says nan. All the same, such as all 0, doesn't work either: then all cells do the same and stay the same forever. So: random, and of the right size."
+    }
+   ]
   },
   {
    "title": "Kaiming init keeps scale",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Kaiming init picks a weight size that keeps the signal steady through ReLU layers.",
+    "beginner": "Kaiming chooses the size so that each layer passes on about as much as comes in: 1.29 at the start, 0.94 at the end.\n\nSo even after ten layers there's still something there.",
     "interview": "Kaiming (He): Var(w) = 2 / fan_in for ReLU. Xavier (Glorot): 2 / (fan_in + fan_out) for tanh/sigmoid. nn.Linear's default is Kaiming-uniform with a=√5."
    },
    "takeaway": "Kaiming for ReLU, Xavier for tanh; both keep variance steady with depth.",
    "interview": {
     "q": "Kaiming vs Xavier initialisation?",
     "a": "Kaiming scales variance by 2/fan_in to suit ReLU, which zeroes half the inputs; Xavier uses 2/(fan_in + fan_out), suited to symmetric activations like tanh."
-   }
+   },
+   "more": [
+    {
+     "h": "What's the right size?",
+     "t": "About √(2 / number of inputs). The 2 is there because ReLU throws away half. Xavier is the sister for tanh. With BatchNorm, LayerNorm and shortcuts, it's less critical these days. PyTorch already starts sensibly, so you seldom need it."
+    }
+   ]
   },
   {
    "title": "Forward and backward hooks",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Hooks are little listeners you attach to layers to record what passes through, in the forward or backward pass.",
+    "beginner": "You want to know what goes on inside without changing the network. So hang a listener on a layer: whenever something comes through, it notes down the size. First layer 1.74, last one 1.66. Gradient 0.3.\n\nBoth are neither tiny nor huge, so all's well.",
     "interview": "A forward hook gets (module, input, output) and must return None unless it means to replace the output; tensor.register_hook for gradients. Use them for debugging, feature extraction and activation stats; remove with the returned handle."
    },
    "takeaway": "Forward hooks see layer outputs; tensor hooks see gradients; remove with the handle.",
    "interview": {
     "q": "How can you inspect intermediate activations in PyTorch without changing the model?",
     "a": "Register a forward hook on the module, which receives the module, its inputs and outputs on every forward pass."
-   }
+   },
+   "more": [
+    {
+     "h": "What people use hooks for",
+     "t": "Finding the layer in which nan first appears. Picking out what a layer \"sees\", such as for heat maps. Or embeddings from the last layer but one. Tidy up after yourself: register returns a handle, and handle.remove() takes it off again."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(0)\ndef deep(init):\n    layers = []\n    for _ in range(10):\n        lin = nn.Linear(256, 256)\n        init(lin.weight)\n        nn.init.zeros_(lin.bias)\n        layers += [lin, nn.ReLU()]\n    return nn.Sequential(*layers)\nx = torch.randn(512, 256)\n"

@@ -84,14 +84,20 @@
     }
    ],
    "explain": {
-    "beginner": "TrainingArguments collects every training setting: epochs, batch size, learning rate, logging and where to save.",
+    "beginner": "One object with all the settings: 15 rounds, packets of 8, steps of 0.005, slow start over 5 steps, write something down every 10.\n\nWhat you don't name has a sensible default, such as AdamW.",
     "interview": "Key knobs: learning_rate (2e-5–5e-5 for pretrained BERTs; we use a big rate because our tiny model starts from scratch), batch size and gradient_accumulation_steps, warmup, weight decay, bf16/fp16, eval/save strategies, load_best_model_at_end."
    },
    "takeaway": "TrainingArguments = the whole training recipe in one object.",
    "interview": {
     "q": "Typical learning rate for fine-tuning BERT-base?",
     "a": "Around 2e-5 to 5e-5 with AdamW, linear decay and a short warmup, for 2–4 epochs."
-   }
+   },
+   "more": [
+    {
+     "h": "Where do I start?",
+     "t": "For a BERT: learning rate 2e-5, 3 rounds, packets of 16, warmup 10 percent. Our 5e-3 is over a hundred times as large, and only works because the model's tiny and starts from nothing. With a trained one, that would wipe out everything it knows. report_to=\"none\" switches off messages to W&B and others."
+    }
+   ]
   },
   {
    "title": "Train",
@@ -307,14 +313,20 @@
     }
    ],
    "explain": {
-    "beginner": "Trainer runs the training loop for you: batching, padding, forward and backward passes, optimizer steps and logging.",
+    "beginner": "Trainer gets the model, the settings, the data and the collator. train() does the rest. The loss goes from 0.702 down to 0.005.\n\n48 rows in packets of 8 are 6 steps per round, and 90 in all.",
     "interview": "Trainer handles devices, mixed precision, gradient accumulation, distributed training (via Accelerate), checkpointing and resuming. Subclass it (compute_loss) for custom losses."
    },
    "takeaway": "Trainer(model, args, train_dataset, data_collator).train() fine-tunes end to end.",
    "interview": {
     "q": "What does the Hugging Face Trainer take care of?",
     "a": "The training loop: batching and collation, optimizer and scheduler, mixed precision, gradient accumulation, multi-GPU via Accelerate, logging, evaluation, checkpointing and resuming."
-   }
+   },
+   "more": [
+    {
+     "h": "0.005 is no reason to cheer",
+     "t": "With 12 different sentences, it simply knows them by heart. You only see that with a test part, and there isn't one here yet. What Trainer does for you: graphics card, several cards, half precision (fp16=True), saving, and going on after a crash: train(resume_from_checkpoint=True)."
+    }
+   ]
   },
   {
    "title": "Predict with the result",
@@ -429,7 +441,7 @@
     }
    ],
    "explain": {
-    "beginner": "After training, the model classifies new sentences correctly, including phrases it never saw word for word.",
+    "beginner": "Two new sentences: \"loved the acting\" becomes 1, so good. \"boring and terrible\" becomes 0. It's never seen them like that before, only the words.\n\nSo it has learned something about the words.",
     "interview": "Save with trainer.save_model() (also saves the tokenizer if passed as processing_class) and load later with from_pretrained."
    },
    "takeaway": "After train(), use the model (eval mode) or trainer.predict on new data.",
@@ -437,6 +449,12 @@
     "q": "How do you save a Trainer model for serving?",
     "a": "trainer.save_model(dir) plus tokenizer.save_pretrained(dir) (or pass processing_class), then from_pretrained(dir) or pipeline(task, model=dir) in the service."
    },
+   "more": [
+    {
+     "h": "Two sentences are no test",
+     "t": "With guessing, you'd also get both right in a quarter of all cases. Try the difficult ones: \"not boring at all\", \"great, just great...\" Negation and irony are where small models fail. Write 20 such sentences for your own task, and run them after each training. That's worth more than half a percent of accuracy."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"ten","n":"enc.input_ids","t":"int64","s":[2,7],"c":[["2","89","52","90","3","0","0"],["2","91","63","115","119","85","3"]]},{"k":"ten","n":"result","t":"int64","s":[2],"c":[["1","0"]]}],"ticks":[{"l":[4],"s":"Run `ds = raw.map(lambda b: tok(b['text']), batched=True)`.","v":[],"fr":0},{"l":[5],"s":"Run `model = AutoModelForSequenceClassification.from_config(config)`.","v":[0],"f":[0,"from_config",1],"fr":0},{"l":[6,7,8],"s":"Run `args = TrainingArguments(output_dir='out', num_train_epochs=15,…`.","v":[0],"fr":0},{"l":[6,7,8],"s":"Run `args = TrainingArguments(output_dir='out', num_train_epochs=15,…`.","v":[0],"fr":0},{"l":[9,10],"s":"Run `Trainer(model=model, args=args, train_dataset=ds, data_collator…`.","v":[0],"fr":0},{"l":[9,10],"s":"Run `Trainer(model=model, args=args, train_dataset=ds, data_collator…`.","v":[0],"fr":0},{"l":[11,12],"s":"Run `enc = tok(['loved the acting', 'boring and terrible'], padding=…`.","v":[0],"fr":1},{"l":[11,12],"s":"Run `enc = tok(['loved the acting', 'boring and terrible'], padding=…`.","v":[1],"f":[0,"tok",1],"fr":1},{"l":[13],"s":"Print the result.","v":[1,0,2],"f":[2,"eval → argmax",1],"o":"tensor([1, 0])\n","fr":1}]}
   }
  ],

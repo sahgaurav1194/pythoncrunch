@@ -20,14 +20,21 @@
         }
       ],
       "explain": {
-        "beginner": "`IN (2, 3)` is short for `dept_id = 2 OR dept_id = 3`. It keeps Sales and Support staff.",
+        "beginner": "IN has a list in its brackets. Is the department one of them, 2 or 3? Then in it comes: Chen, Divya, Farah.\n\nIt's the same as two ORs, only easier to read. And with twenty values it's really a relief.",
         "interview": "IN with a literal list is rewritten as ORs or a lookup set. With a subquery (`IN (SELECT ...)`) it becomes a semi-join. Beware `NOT IN` with a list that contains NULL: it returns no rows."
       },
       "takeaway": "`IN (a, b, c)` = equals any of them.",
       "interview": {
         "q": "Why can NOT IN return zero rows unexpectedly?",
         "a": "If the list contains NULL, x NOT IN (1, NULL) means x <> 1 AND x <> NULL, and x <> NULL is UNKNOWN, so no row passes. Use NOT EXISTS instead."
-      }
+      },
+      "more": [
+        {
+          "h": "The list can also come from a query",
+          "t": "Then it's always up to date. But careful with NOT IN: if there's a single NULL in the list, you get no rows at all. There's a chapter about that trap.",
+          "code": "WHERE dept_id IN (SELECT id FROM departments WHERE name LIKE 'S%')"
+        }
+      ]
     },
     {
       "title": "BETWEEN is inclusive at both ends",
@@ -42,27 +49,39 @@
         }
       ],
       "explain": {
-        "beginner": "`BETWEEN 70000 AND 95000` keeps salaries from 70000 up to 95000, including both edges. Chen at exactly 70000 and Ben at 95000 are in.",
+        "beginner": "BETWEEN takes everything from 70000 to 95000, and both edges belong to it. Chen with exactly 70000 is in, and so is Ben with 95000.\n\nIt's short for: at least 70000 AND at most 95000.",
         "interview": "BETWEEN a AND b means >= a AND <= b. For timestamps prefer a half-open range `>= '2026-01-01' AND < '2026-02-01'`, because BETWEEN with an end date silently misses times later on the last day."
       },
       "takeaway": "BETWEEN includes both ends. For dates and times, prefer >= start AND < next_start.",
       "interview": {
         "q": "Why is BETWEEN risky for timestamp ranges?",
         "a": "BETWEEN '2026-01-01' AND '2026-01-31' stops at midnight on the 31st, missing the rest of that day. Use a half-open range: >= start and < the next day."
-      }
+      },
+      "more": [
+        {
+          "h": "The smaller one has to go first",
+          "t": "BETWEEN 95000 AND 70000 finds nothing, and gives no error. And with dates that have a time it goes wrong, as you'll see in step 4."
+        }
+      ]
     },
     {
       "title": "LIKE matches text patterns",
       "sql": "SELECT name FROM employees\nWHERE name LIKE '%a';\nSELECT name FROM employees\nWHERE name LIKE '_e%';",
       "explain": {
-        "beginner": "`%` means any run of characters, `_` means exactly one character. `'%a'` finds names ending in a; `'_e%'` finds names whose second letter is e.",
+        "beginner": "LIKE looks for a pattern. The percent sign stands for anything at all, as much as you like, even nothing. The underline stands for exactly one letter.\n\n'%a' means: ends in a. '_e%' means: any letter, then an e, then anything: Ben.",
         "interview": "A pattern with a fixed prefix (`'Ab%'`) can use a B-tree index as a range scan; a leading wildcard (`'%ab'`) cannot and scans everything. For real text search use full-text indexes. SQLite LIKE is case-insensitive for ASCII; Postgres needs ILIKE."
       },
       "takeaway": "`%` = any characters, `_` = one character. A leading % cannot use an index.",
       "interview": {
         "q": "Can WHERE name LIKE '%son' use an index on name?",
         "a": "No. A B-tree is sorted from the first character, so a leading wildcard gives no starting point. Use a reversed-column index, trigram index or full-text search."
-      }
+      },
+      "more": [
+        {
+          "h": "Where's the percent sign?",
+          "t": "'Ben%' is quick, because an index can look it up like in a telephone book. '%ben' has to read everything, since nobody knows where it starts. Large and small letters: SQLite and MySQL mostly don't mind, PostgreSQL does, and it has ILIKE for it."
+        }
+      ]
     },
     {
       "title": "Ranges on dates",
@@ -77,14 +96,20 @@
         }
       ],
       "explain": {
-        "beginner": "Combine the ideas: everyone hired in 2021 using a half-open range. It reads as 'from Jan 1 2021, up to but not including Jan 1 2022'.",
+        "beginner": "Everybody from 2021: from 1 January 2021, that's included, up to BEFORE 1 January 2022. Ben and Farah.\n\nThe second sign is a < without the =. So nothing's counted twice, and nothing's forgotten.",
         "interview": "Half-open ranges tile perfectly (no gaps, no overlaps between consecutive periods), work for dates and timestamps alike, and stay index-friendly, unlike wrapping the column in a function such as `strftime('%Y', hired) = '2021'`."
       },
       "takeaway": "For periods, use >= start AND < next start. Never wrap the column in a function.",
       "interview": {
         "q": "Why is WHERE YEAR(hired) = 2021 slow on a big table?",
         "a": "The function must run on every row, so the index on hired cannot be used. The equivalent range hired >= 2021-01-01 AND hired < 2022-01-01 can."
-      }
+      },
+      "more": [
+        {
+          "h": "Why not BETWEEN '2021-01-01' AND '2021-12-31'?",
+          "t": "If there's a time as well, 31 December at 15:00 is larger than '2021-12-31', because that means midnight. So the last day's missing! With half-open ranges that can't happen. Get used to them."
+        }
+      ]
     }
   ]
 }

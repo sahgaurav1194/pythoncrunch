@@ -40,14 +40,20 @@
     }
    ],
    "explain": {
-    "beginner": "The state is the graph's notebook: every node reads it and writes updates to it.",
+    "beginner": "Everything a graph knows is in one place: the state. Here it has three boxes: the question, the answer, and how many steps there have been. Every station reads from it and writes into it.\n\nLike a form that's passed from desk to desk.",
     "interview": "State can be a TypedDict, dataclass or Pydantic model. Each key has a reducer that decides how updates merge (default: overwrite)."
    },
    "takeaway": "State is a typed dict every node reads and updates.",
    "interview": {
     "q": "What is the state in LangGraph?",
     "a": "A typed schema (TypedDict, dataclass or Pydantic) holding all data that flows between nodes; nodes return partial updates that are merged into it via per-key reducers."
-   }
+   },
+   "more": [
+    {
+     "h": "What belongs in it?",
+     "t": "Everything that a later station needs, and nothing else. Raw data rather than finished prompts: then each station can phrase it for itself. TypedDict doesn't check anything at run time, it's only a description. If you want checking, take a Pydantic model. Large files don't belong in it, as the state's saved after every step."
+    }
+   ]
   },
   {
    "title": "Nodes return updates",
@@ -76,7 +82,7 @@
     }
    ],
    "explain": {
-    "beginner": "A node is just a Python function. It looks at the state and returns the parts it wants to change.",
+    "beginner": "A station (node) is a normal function. It gets the form and returns only what it changes. think only changes steps, so only that comes back: {'steps': 1}.\n\nQuestion and answer stay as they are.",
     "interview": "Nodes can be sync or async, call models, tools or anything else. Returning partial dicts keeps nodes decoupled."
    },
    "takeaway": "Nodes are functions that return partial state updates.",
@@ -84,6 +90,12 @@
     "q": "What does a LangGraph node return?",
     "a": "A dict of state updates (only the keys it changes), which LangGraph merges into the state using each key's reducer."
    },
+   "more": [
+    {
+     "h": "Don't change the state directly!",
+     "t": "state[\"steps\"] += 1 without return seems to work and then doesn't, because LangGraph only takes what you return. Since they're plain functions, you can test each one on its own, as here, without any graph. Most mistakes are found that way. Names of stations should be verbs: \"search\", \"check\", \"answer\"."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"state","c":[["question","2+2?"],["answer","''"],["steps","0"]]},{"k":"map","n":"state","c":[["question","2+2?"],["answer","''"],["steps","0"]],"r":[2]}],"ticks":[{"l":[1,2,3,4,5],"s":"","v":[],"o":"","fr":0},{"l":[7],"s":"Call `think(state)`.","v":[0],"fr":1},{"l":[2],"s":"`{'steps': 0 + 1}` is `{steps: 1}`. `think()` returns `{steps: 1}`.","v":[1],"fr":1},{"l":[7],"s":"Print the result.","v":[0],"o":"{'steps': 1}\n","fr":1}]}
   },
   {
@@ -175,7 +187,7 @@
     }
    ],
    "explain": {
-    "beginner": "Add the functions as nodes, draw arrows between them, compile, and run. The result is the final state.",
+    "beginner": "Three things to do: register the stations, draw the arrows, and compile. Then it runs: start, think, answer, end. Both stations have added 1 to steps, so it's 2.\n\nOut comes the whole form, filled in.",
     "interview": "The compiled graph is a Runnable (invoke, stream, batch, async). Execution is in \"super-steps\" (Pregel model): nodes that are ready run, their updates merge, then the next set runs."
    },
    "takeaway": "add_node, add_edge, compile, invoke.",
@@ -183,6 +195,12 @@
     "q": "What does compile() do in LangGraph?",
     "a": "Validates the graph (no dangling nodes, entry point set), attaches options like a checkpointer and interrupts, and returns a runnable CompiledStateGraph."
    },
+   "more": [
+    {
+     "h": "Why not simply call two functions?",
+     "t": "For this, that'd be better indeed! A graph pays off when there are branches, loops, pauses for people, or when you have to go on after a crash. Say that in an interview, as it shows judgement. compile() also notices if an arrow leads nowhere. START and END aren't stations of yours, only the door in and out."
+    }
+   ],
    "pic": {"views":[{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["think",1,0.0],["answer",2,0.0],["end",3,0.0]],"e":[[0,1],[1,2],[2,3]]},{"k":"map","n":"out","c":[["question","2+2?"],["answer","4"],["steps","2"]]}],"ticks":[{"l":[1],"s":"Run `g = StateGraph(State)`.","v":[],"fr":0},{"l":[2],"s":"Run `g.add_node('think', think)`.","v":[],"fr":0},{"l":[3],"s":"Run `g.add_node('answer', answer)`.","v":[],"fr":0},{"l":[4],"s":"Run `g.add_edge(START, 'think')`.","v":[],"fr":1},{"l":[5],"s":"Run `g.add_edge('think', 'answer')`.","v":[],"fr":1},{"l":[6],"s":"Run `g.add_edge('answer', END)`.","v":[],"fr":1},{"l":[7],"s":"Run `app = g.compile()`.","v":[0],"fr":2},{"l":[8],"s":"`out` now holds 3 items.","v":[0,1],"fr":3},{"l":[9],"s":"Print the result.","v":[0,1],"o":"{'question': '2+2?', 'answer': '4', 'steps': 2}\n","fr":3}]}
   },
   {
@@ -220,7 +238,7 @@
     }
    ],
    "explain": {
-    "beginner": "You can print the graph's boxes and arrows to check you wired it the way you meant.",
+    "beginner": "The finished graph can be looked at: four stations (with start and end) and three arrows. So you see whether you've wired it up the way you meant.\n\nWith three stations that's easy, with fifteen you'll be glad of it.",
     "interview": "get_graph().draw_mermaid() gives a Mermaid diagram for docs or debugging; LangGraph Studio shows it live with state at each step."
    },
    "takeaway": "get_graph() shows the nodes and edges you built.",
@@ -228,6 +246,12 @@
     "q": "How can you visualise a LangGraph?",
     "a": "app.get_graph().draw_mermaid() (or draw_mermaid_png / draw_ascii), or open it in LangGraph Studio to see nodes, edges and state per step."
    },
+   "more": [
+    {
+     "h": "As a picture",
+     "t": "print(graph.draw_mermaid()) gives you text that GitHub and many editors show as a diagram. Put it in your README. In a notebook, draw_mermaid_png() draws it directly. If an arrow's missing in the picture that you were sure of, you've found your mistake. Conditional arrows are dotted."
+    }
+   ],
    "pic": {"views":[{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.0],["think",1,0.0],["answer",2,0.0],["end",3,0.0]],"e":[[0,1],[1,2],[2,3]]}],"ticks":[{"l":[1],"s":"Run `graph = app.get_graph()`.","v":[0],"fr":0},{"l":[2],"s":"Work out `list(graph.nodes)` and print it.","v":[0],"o":"['__start__', 'think', 'answer', '__end__']\n","fr":0},{"l":[3],"s":"Work out `[(e.source, e.target) for e in graph.edges]` and print it.","v":[0],"o":"[('__start__', 'think'), ('think', 'answer'), ('answer', '__end__')]\n","fr":0}]}
   }
  ],

@@ -10,79 +10,117 @@
       "title": "First compile, then run",
       "code": "source = 'print(1)\\nprint(2'\ntry:\n    compile(source, 'app.py', 'exec')\nexcept SyntaxError as err:\n    print('SyntaxError:', err.msg)\n    print('line', err.lineno)",
       "explain": {
-        "beginner": "Before running a single line, Python reads your whole file and translates it. If any line is broken, like the missing `)` here, translation fails and nothing runs at all, not even the good `print(1)` on line 1.",
+        "beginner": "Python doesn't run your file straight away, line by line. First it reads the whole file and translates it into a simpler language of its own. Only then does it start running.\n\nIn this little file, line 2 is missing a bracket. So the translation breaks off: SyntaxError. And that's why the good `print(1)` on line 1 never runs either. Nothing has even begun yet.",
         "interview": "CPython is a compiler plus an interpreter. Source is tokenized, parsed into an AST and compiled to a code object; only then does the VM execute it. A SyntaxError is raised at compile time, so no statement in that module runs."
       },
       "takeaway": "Python checks the whole file first. One syntax error means no line runs.",
       "interview": {
         "q": "Is Python compiled or interpreted?",
         "a": "Both. CPython compiles source to bytecode, then its virtual machine interprets that bytecode. That's why syntax errors are reported before anything runs, while a NameError only appears when the line executes."
-      }
+      },
+      "more": [
+        {
+          "h": "How do I tell the two kinds of error apart?",
+          "t": "A SyntaxError comes before anything has run: no output at all. Every other error comes while running, so you see what was printed up to that point. If you get a SyntaxError, look at the line named and at the one above it. That's where brackets and quotes are often missing."
+        }
+      ]
     },
     {
       "title": "def builds a function, it doesn't run it",
       "code": "def greet():\n    print('hello from greet')\n\nprint('before the call')\ngreet()\nprint('after the call')",
       "explain": {
-        "beginner": "Running a `def` line doesn't run the body. It builds a function object and sticks the name `greet` on it. The body only runs when you call `greet()`, which is why 'before the call' prints first.",
+        "beginner": "Watch what `def` does: it builds a function and sticks the name greet on it. The line inside isn't run. It's like writing down a recipe: nobody has cooked anything yet.\n\nSo 'before the call' comes first. Only with `greet()`, with the brackets, does Python go into the function and print the hello. Then it comes back and carries on underneath.",
         "interview": "`def` is an executable statement: at runtime it creates a function object from a precompiled code object and binds it to a name. The body's bytecode was compiled with the module but executes only on call."
       },
       "takeaway": "`def` creates a function object and names it. The body runs only when called.",
       "interview": {
         "q": "When is the body of a function executed?",
         "a": "Only when the function is called. The def statement itself runs at import time and just creates the function object, binding the name. Default argument values, though, are evaluated once at def time."
-      }
+      },
+      "more": [
+        {
+          "h": "Forgotten brackets",
+          "t": "If you write `greet` without brackets, nothing happens, and there's no error either. You've only said the name of the recipe. If you print it, you see something like `<function greet at 0x7f...>`. That's the sign that the brackets are missing.",
+          "code": "print(greet)    # <function greet at 0x...>\ngreet()         # now it runs"
+        }
+      ]
     },
     {
       "title": "Bytecode: the instructions the VM runs",
       "code": "import dis\n\ndef add(a, b):\n    total = a + b\n    return total\n\ndis.dis(add)",
       "explain": {
-        "beginner": "Python turns each line into tiny instructions called bytecode. `dis` shows them: load `a` and `b`, add them, store the result in `total`, load it, return it. The numbers on the left are line numbers of your code.",
+        "beginner": "Here's the simpler language, called bytecode. `dis` shows it. On the left is the line of your code, next to it the tiny steps it has been turned into.\n\n`total = a + b` becomes: fetch a and b, add them, put the result under the name total. Then `return total` becomes: fetch total, hand it back. This list is what Python really works through.",
         "interview": "`dis` disassembles a code object. CPython's VM is a stack machine: LOAD pushes, BINARY_OP pops two and pushes the result, STORE_FAST pops into a local slot. Opcodes change between versions (this is 3.13, with superinstructions like LOAD_FAST_LOAD_FAST)."
       },
       "takeaway": "Bytecode is a list of small stack instructions. `dis` lets you read it.",
       "interview": {
         "q": "What is Python bytecode and how can you inspect it?",
         "a": "It's the low-level instruction set for CPython's stack-based VM, stored in code objects. Use `dis.dis(func)` to see it. It's an implementation detail and changes between Python versions."
-      }
+      },
+      "more": [
+        {
+          "h": "Do I have to be able to read that?",
+          "t": "No. But it explains things. One short line can be many small steps, and another thread may step in between two of them. You'll meet that again with threads. And the names of the steps are different in each Python version, so never build anything on them."
+        }
+      ]
     },
     {
       "title": "Every function carries a code object",
       "code": "def add(a, b):\n    total = a + b\n    return total\n\nprint(add.__code__.co_varnames)\nprint(add.__code__.co_argcount)",
       "explain": {
-        "beginner": "The compiled instructions live inside the function in an object reached through `add.__code__`. It records things Python worked out while compiling, like the local names `a`, `b` and `total`, and that two of them are parameters.",
+        "beginner": "The translated steps have to be kept somewhere. They're attached to the function itself, in `add.__code__`. You can look inside it like any other object.\n\nThere it says which names belong to the function: a, b and total. And that 2 of them are handed in from outside. Python worked all that out while translating, before the function was ever called.",
         "interview": "Locals are decided at compile time: any name assigned in a function body is local for the whole body. They live in fast array slots (LOAD_FAST), not a dict. This compile-time decision is what causes UnboundLocalError."
       },
       "takeaway": "Python decides which names are local when it compiles a function, before it ever runs.",
       "interview": {
         "q": "How does Python know whether a name inside a function is local?",
         "a": "At compile time: if the function assigns to the name anywhere in its body (and it isn't declared global or nonlocal), it's local everywhere in that body. That's why reading it before the assignment raises UnboundLocalError."
-      }
+      },
+      "more": [
+        {
+          "h": "This explains a famous error",
+          "t": "Because Python decides beforehand which names are local. If you assign to a name anywhere in a function, it's local in the whole function, also in the lines above. So this breaks, although count exists outside.",
+          "code": "count = 0\ndef up():\n    print(count)   # UnboundLocalError\n    count = count + 1"
+        }
+      ]
     },
     {
       "title": "Bytecode is cached in .pyc files",
       "code": "import importlib.util\n\npath = importlib.util.cache_from_source('app.py')\nprint(path)",
       "explain": {
-        "beginner": "Translating takes time, so when you import a module Python saves the bytecode in a `__pycache__` folder. Next time, if `app.py` hasn't changed, it loads the saved file and skips the translating.",
+        "beginner": "Translating costs a little time. So when you import a file, Python keeps the translation in a folder called `__pycache__`. Next time it takes that, as long as your file hasn't changed.\n\nThe name tells you who made it: cpython-313 means Python 3.13. Another version couldn't read it, and makes one of its own.",
         "interview": "Imported modules are cached as `__pycache__/<name>.<tag>.pyc`, where the tag names the interpreter version. The .pyc is checked against the source's mtime (or a hash). The main script you run directly is compiled every time and not cached."
       },
       "takeaway": "Imported modules save their bytecode in `__pycache__` so later imports start faster.",
       "interview": {
         "q": "Does a .pyc file make your code run faster?",
         "a": "No, only start faster. It skips the compile step on import; the bytecode executed is identical. The script you run directly isn't cached at all."
-      }
+      },
+      "more": [
+        {
+          "h": "May I delete the folder?",
+          "t": "Yes, at any time. Python simply makes it again. It doesn't belong in Git, so put `__pycache__/` in your .gitignore. And the file you start yourself isn't stored there, only the ones that are imported."
+        }
+      ]
     },
     {
       "title": "Names are looked up when the line runs",
       "code": "def total_price():\n    return price * 2\n\nprice = 10\nprint(total_price())\nprice = 50\nprint(total_price())",
       "explain": {
-        "beginner": "`total_price` uses `price` before `price` exists, and that's fine. Python looks names up at the moment the line runs, not when the function is written. By the time we call it, `price` is 10, and later 50.",
+        "beginner": "The function uses price, and at that point there's no price yet. Python doesn't mind. It only makes a note: here I'll need something called price.\n\nIt looks it up when the line really runs. At the first call price is 10, so 20. Then we change it to 50, and the same function gives 100. It doesn't remember the old one. It looks each time.",
         "interview": "Global and builtin names are resolved at runtime with LOAD_GLOBAL, a dict lookup on every execution. That's why late definitions work and why a typo only fails when the line actually runs."
       },
       "takeaway": "Python finds a global name's value at the moment the line runs, not when you wrote it.",
       "interview": {
         "q": "Why can a function use a global variable defined after the function?",
         "a": "Global lookups happen at call time via LOAD_GLOBAL. As long as the name exists in the module's globals when the line executes, it works. Errors in names show up only when that line runs."
-      }
+      },
+      "more": [
+        {
+          "h": "And if it doesn't exist at all?",
+          "t": "Then you only find out when the function is called: NameError. So a typing mistake in a function can sleep for months, until somebody calls it. That's why tests and tools like ruff are worth having. They find it without running it."
+        }
+      ]
     }
   ]
 }

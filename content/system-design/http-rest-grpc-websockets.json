@@ -1,270 +1,812 @@
 {
-  "slug": "http-rest-grpc-websockets",
-  "part": 1,
-  "order": 3,
-  "title": "HTTP, REST, gRPC and WebSockets",
-  "summary": "How services talk: REST over HTTP for public APIs, gRPC for fast internal calls, WebSockets and SSE when the server must push.",
-  "minutes": 6,
-  "steps": [
-    {
-      "title": "REST: resources and verbs",
-      "scene": {
-        "els": [
-          {
-            "id": "c",
-            "type": "box",
-            "x": 110,
-            "y": 200,
-            "label": "Client",
-            "tone": "lav"
-          },
-          {
-            "id": "api",
-            "type": "box",
-            "x": 380,
-            "y": 200,
-            "label": "REST API",
-            "sub": "/users/42",
-            "tone": "blue"
-          },
-          {
-            "id": "db",
-            "type": "box",
-            "x": 600,
-            "y": 200,
-            "label": "DB",
-            "shape": "db"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "api",
-            "label": "GET /users/42"
-          },
-          {
-            "type": "edge",
-            "from": "api",
-            "to": "db"
-          },
-          {
-            "id": "st",
-            "type": "chip",
-            "x": 380,
-            "y": 320,
-            "label": "status",
-            "value": "…",
-            "w": 170
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "GET /users/42 asks for one user.",
-          "hot": [
-            "c>api"
-          ]
-        },
-        {
-          "say": "The API reads it from the database.",
-          "hot": [
-            "api>db"
-          ]
-        },
-        {
-          "say": "200 OK with JSON. Caches can store it.",
-          "set": {
-            "st": {
-              "value": "200 OK"
-            }
-          },
-          "hot": [
-            "st"
-          ]
-        },
-        {
-          "say": "PATCH /users/42 changes the name; DELETE removes the user.",
-          "set": {
-            "c>api": {
-              "label": "PATCH /users/42"
-            },
-            "st": {
-              "value": "204"
-            }
-          },
-          "hot": [
-            "c>api"
-          ]
-        }
+ "slug": "http-rest-grpc-websockets",
+ "part": 1,
+ "order": 3,
+ "title": "HTTP, REST, gRPC and WebSockets",
+ "summary": "Three ways for programs to talk: ask politely, call a function far away, or leave the line open.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "REST: resources and verbs",
+   "scene": {
+    "els": [
+     {
+      "id": "q",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "term",
+      "label": "You send",
+      "lines": [
+       ""
       ],
-      "explain": {
-        "beginner": "REST treats things as resources with URLs (`/users/42`) and uses HTTP verbs to act on them: GET reads, POST creates, PUT/PATCH update, DELETE removes. Each request carries everything it needs.",
-        "interview": "REST is stateless, cacheable (GET), human-readable JSON, great for public APIs. Know idempotency: GET, PUT, DELETE are idempotent; POST is not, so use idempotency keys for retries. Status codes: 2xx ok, 4xx client error, 5xx server error, 429 rate limited."
-      },
-      "takeaway": "REST: URLs name resources, HTTP verbs say what to do. GET, PUT, DELETE are idempotent.",
-      "interview": {
-        "q": "Which HTTP methods are idempotent and why does it matter?",
-        "a": "GET, PUT, DELETE (and HEAD, OPTIONS) are idempotent: repeating them has the same effect. That makes retries safe. POST is not, so add an idempotency key for safe retries."
+      "h": 74
+     },
+     {
+      "id": "a",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "term",
+      "label": "You get",
+      "lines": [
+       ""
+      ],
+      "h": 74
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 92,
+      "w": 500,
+      "kind": "file",
+      "label": "Table: users",
+      "lines": [
+       "42  Ana  Pune",
+       "43  Ben  Delhi"
+      ],
+      "h": 92
+     },
+     {
+      "id": "r",
+      "type": "doc",
+      "x": 130,
+      "y": 202,
+      "w": 500,
+      "kind": "page",
+      "label": "The verbs",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "On the server there is a list of users. Each one has an address: number 42 is at /users/42.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ]
       }
+     }
     },
     {
-      "title": "gRPC: fast typed calls between services",
-      "scene": {
-        "els": [
-          {
-            "id": "a",
-            "type": "box",
-            "x": 140,
-            "y": 200,
-            "label": "Orders svc",
-            "sub": "Go",
-            "tone": "blue"
-          },
-          {
-            "id": "b",
-            "type": "box",
-            "x": 540,
-            "y": 200,
-            "label": "Payments svc",
-            "sub": "Java",
-            "tone": "sage"
-          },
-          {
-            "type": "edge",
-            "from": "a",
-            "to": "b",
-            "label": "Charge(req)"
-          },
-          {
-            "id": "p",
-            "type": "text",
-            "x": 340,
-            "y": 100,
-            "text": "payments.proto: rpc Charge(ChargeReq) returns (ChargeRes)",
-            "size": 12
-          },
-          {
-            "id": "sz",
-            "type": "chip",
-            "x": 340,
-            "y": 320,
-            "label": "message size",
-            "value": "JSON 180 B",
-            "w": 220
-          }
-        ]
+     "say": "GET means: show me. Nothing changes.",
+     "set": {
+      "q": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "GET /users/42"
+       ]
       },
-      "frames": [
-        {
-          "say": "Both services share one .proto contract.",
-          "hot": [
-            "p"
-          ]
-        },
-        {
-          "say": "Orders calls Charge() like a local function.",
-          "hot": [
-            "a>b"
-          ]
-        },
-        {
-          "say": "The message is binary protobuf: much smaller than JSON.",
-          "set": {
-            "sz": {
-              "value": "protobuf 60 B"
-            }
-          },
-          "hot": [
-            "sz"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Inside a company, services often call each other with gRPC. You define functions and message types once, and code is generated for every language. Messages are compact binary, sent over HTTP/2.",
-        "interview": "gRPC: Protocol Buffers schemas, HTTP/2 multiplexing, streaming in both directions, deadlines and cancellation built in. Downsides: not browser-native (needs gRPC-Web), harder to debug by eye. Great for internal microservices."
+      "a": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "200 OK",
+        "{name: Ana, city: Pune}"
+       ]
       },
-      "takeaway": "gRPC = typed, binary, fast service-to-service calls defined by a schema.",
-      "interview": {
-        "q": "When would you choose gRPC over REST?",
-        "a": "For internal service-to-service calls needing low latency, strict contracts, streaming and generated clients. Keep REST/JSON for public or browser-facing APIs."
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "GET     show me"
+       ]
+      },
+      "d": {
+       "on": []
       }
+     },
+     "hot": [
+      "q",
+      "a",
+      "a",
+      "r"
+     ]
     },
     {
-      "title": "Server push: WebSockets and SSE",
-      "scene": {
-        "els": [
-          {
-            "id": "c",
-            "type": "box",
-            "x": 120,
-            "y": 200,
-            "label": "Browser",
-            "tone": "lav"
-          },
-          {
-            "id": "s",
-            "type": "box",
-            "x": 520,
-            "y": 200,
-            "label": "Chat server",
-            "tone": "blue"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "s",
-            "label": "anything new?"
-          },
-          {
-            "id": "n",
-            "type": "chip",
-            "x": 320,
-            "y": 320,
-            "label": "requests / min",
-            "value": "60",
-            "w": 200
-          }
-        ]
+     "say": "PATCH: change something about it.",
+     "set": {
+      "q": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "PATCH /users/42",
+        "{city: Goa}"
+       ]
       },
-      "frames": [
-        {
-          "say": "Polling: ask every second, mostly hearing \"no\".",
-          "hot": [
-            "c>s",
-            "n"
-          ]
-        },
-        {
-          "say": "WebSocket: one connection stays open.",
-          "set": {
-            "c>s": {
-              "label": "open socket",
-              "both": true
-            },
-            "n": {
-              "value": "1"
-            }
-          },
-          "hot": [
-            "c>s"
-          ]
-        },
-        {
-          "say": "A new message is pushed the moment it arrives.",
-          "hot": [
-            "s",
-            "c>s"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Normal HTTP is ask-then-answer, so a chat app would have to keep asking 'anything new?'. A WebSocket keeps one connection open so the server can push messages the instant they arrive.",
-        "interview": "Options: short polling (wasteful), long polling (hold request until data), Server-Sent Events (one-way server→client over HTTP, auto-reconnect), WebSockets (full duplex). Persistent connections need sticky routing or a pub/sub backplane between servers."
+      "a": {
+       "lines": [
+        "200 OK",
+        "{name: Ana, city: Goa}"
+       ],
+       "on": []
       },
-      "takeaway": "Need instant updates? Keep a connection open: SSE for one-way, WebSockets for two-way.",
-      "interview": {
-        "q": "Compare polling, long polling, SSE and WebSockets.",
-        "a": "Polling asks repeatedly (simple, wasteful). Long polling holds each request until data exists. SSE streams server-to-client over HTTP. WebSockets are full duplex. Pick the simplest that meets the need."
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "42  Ana  Goa",
+        "43  Ben  Delhi"
+       ]
+      },
+      "r": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "GET     show me",
+        "PATCH   change a part"
+       ]
       }
+     },
+     "hot": [
+      "q",
+      "q",
+      "a",
+      "a",
+      "d",
+      "r"
+     ]
+    },
+    {
+     "say": "POST to the list: make me a new one. The server decides on the number.",
+     "set": {
+      "q": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "POST /users",
+        "{name: Chitra, city: Agra}"
+       ]
+      },
+      "a": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "201 Created",
+        "/users/44"
+       ]
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "42  Ana  Goa",
+        "43  Ben  Delhi",
+        "44  Chitra  Agra"
+       ]
+      },
+      "r": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "GET     show me",
+        "PATCH   change a part",
+        "POST    create a new one"
+       ]
+      }
+     },
+     "hot": [
+      "q",
+      "q",
+      "a",
+      "a",
+      "d",
+      "r"
+     ]
+    },
+    {
+     "say": "DELETE: away with it.",
+     "set": {
+      "q": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "DELETE /users/43",
+        ""
+       ]
+      },
+      "a": {
+       "lines": [
+        "204 No Content",
+        ""
+       ],
+       "on": []
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "42  Ana  Goa",
+        "(gone)",
+        "44  Chitra  Agra"
+       ]
+      },
+      "r": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "GET     show me",
+        "PATCH   change a part",
+        "POST    create a new one",
+        "DELETE  away with it"
+       ]
+      }
+     },
+     "hot": [
+      "q",
+      "q",
+      "a",
+      "a",
+      "d",
+      "r"
+     ]
+    },
+    {
+     "say": "Four verbs, and the address says what it is about. If you know this, you can guess how to use almost any API.",
+     "set": {
+      "r": {
+       "on": [
+        1,
+        2,
+        3,
+        4
+       ]
+      },
+      "q": {
+       "on": []
+      },
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "And the number at the front says how it went. 200 = fine, 404 = does not exist, 500 = we have a problem.",
+     "set": {
+      "a": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "404 Not Found",
+        ""
+       ]
+      },
+      "q": {
+       "lines": [
+        "GET /users/43",
+        ""
+       ]
+      },
+      "r": {
+       "on": []
+      }
+     },
+     "hot": [
+      "q",
+      "a"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "A library. Each book has a place: shelf 4, number 12. And there are only a few things you can do: look at it, swap it, add a new one, take one away. You do not need a special form for each book.\n\nREST does the same with data. Addresses are nouns (/users/42), and what you want to do with them is said by the verb in front.",
+    "interview": "REST is stateless, cacheable (GET), human-readable JSON, great for public APIs. Know idempotency: GET, PUT, DELETE are idempotent; POST is not, so use idempotency keys for retries. Status codes: 2xx ok, 4xx client error, 5xx server error, 429 rate limited."
+   },
+   "more": [
+    {
+     "h": "May I send it twice?",
+     "t": "With GET, PUT and DELETE: yes, the result is the same. This is called idempotent. With POST: careful, then you may have two new users. This matters if the answer gets lost on the way."
+    },
+    {
+     "h": "Typical mistake",
+     "t": "An address such as /getUser?id=42 or /deleteUser. The verb is then in it twice."
+    }
+   ],
+   "takeaway": "REST: URLs name resources, HTTP verbs say what to do. GET, PUT, DELETE are idempotent.",
+   "interview": {
+    "q": "Which HTTP methods are idempotent and why does it matter?",
+    "a": "GET, PUT, DELETE (and HEAD, OPTIONS) are idempotent: repeating them has the same effect. That makes retries safe. POST is not, so add an idempotency key for safe retries."
+   }
+  },
+  {
+   "title": "gRPC: fast typed calls between services",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "doc",
+      "x": 130,
+      "y": 0,
+      "w": 500,
+      "kind": "file",
+      "label": "payments.proto (both have this)",
+      "lines": [
+       "rpc Charge(user int, rupees int)",
+       "returns (ok bool)"
+      ],
+      "h": 74
+     },
+     {
+      "id": "o",
+      "type": "doc",
+      "x": 0,
+      "y": 92,
+      "w": 375,
+      "kind": "term",
+      "label": "Orders (Go)",
+      "lines": [
+       ""
+      ],
+      "h": 56
+     },
+     {
+      "id": "y",
+      "type": "doc",
+      "x": 385,
+      "y": 92,
+      "w": 375,
+      "kind": "term",
+      "label": "Payments (Java)",
+      "lines": [
+       ""
+      ],
+      "h": 56
+     },
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 200,
+      "y": 185,
+      "w": 380,
+      "label": "Size of the message, in bytes",
+      "items": [
+       [
+        "as JSON text",
+        0
+       ],
+       [
+        "with gRPC",
+        0
+       ]
+      ],
+      "max": 40
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 290,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two of your own services have to talk: Orders is written in Go, and Payments in Java.",
+     "hot": [
+      "o",
+      "y"
+     ]
+    },
+    {
+     "say": "First they write down together what may be said. Exactly this, and nothing else.",
+     "set": {
+      "p": {
+       "on": [
+        1,
+        2
+       ]
+      }
+     }
+    },
+    {
+     "say": "From this, a program builds the code for both languages. In Orders, it now looks like a normal function!",
+     "set": {
+      "o": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "ok := pay.Charge(42, 500)"
+       ]
+      },
+      "p": {
+       "on": []
+      }
+     },
+     "hot": [
+      "o"
+     ]
+    },
+    {
+     "say": "But it does not run here. It runs over there, and the answer comes back.",
+     "set": {
+      "y": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Charge(42, 500) → true"
+       ]
+      },
+      "o": {
+       "on": []
+      }
+     },
+     "hot": [
+      "y"
+     ]
+    },
+    {
+     "say": "Sent as JSON, it would be a text with names and brackets, 27 bytes.",
+     "set": {
+      "s": {
+       "on": [
+        1
+       ],
+       "items": [
+        [
+         "as JSON text",
+         27.0
+        ],
+        [
+         "with gRPC",
+         0.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "{\"user\": 42, \"rupees\": 500}"
+      },
+      "y": {
+       "on": []
+      }
+     },
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "gRPC leaves the names out, because both know what comes first. 5 bytes.",
+     "set": {
+      "s": {
+       "on": [
+        2
+       ],
+       "items": [
+        [
+         "as JSON text",
+         27.0
+        ],
+        [
+         "with gRPC",
+         5.0
+        ]
+       ]
+      },
+      "t": {
+       "text": "08 2A 10 F4 03"
+      }
+     },
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "And if somebody writes \"fivehundred\" instead of 500, it does not even compile.",
+     "set": {
+      "o": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "pay.Charge(42, 'fivehundred') ✗"
+       ]
+      },
+      "t": {
+       "text": ""
+      },
+      "s": {
+       "on": []
+      }
+     },
+     "hot": [
+      "o",
+      "o"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "Two kitchens in the same restaurant work together every day. They do not write long letters. They have a form: field 1 is the table, field 2 the dish. Both know it by heart, so \"7, 23\" is enough.\n\nFor guests from outside, this would be a bad idea, as they do not have the form. For them there is the menu in plain words: that is REST.",
+    "interview": "gRPC: Protocol Buffers schemas, HTTP/2 multiplexing, streaming in both directions, deadlines and cancellation built in. Downsides: not browser-native (needs gRPC-Web), harder to debug by eye. Great for internal microservices."
+   },
+   "more": [
+    {
+     "h": "When which?",
+     "t": "REST to the outside: every browser and every language can do it, and you can read along. gRPC inside, if many small calls go back and forth."
+    },
+    {
+     "h": "What else can it do?",
+     "t": "Streams in both directions, and a time limit that is passed on from one service to the next."
+    }
+   ],
+   "takeaway": "gRPC = typed, binary, fast service-to-service calls defined by a schema.",
+   "interview": {
+    "q": "When would you choose gRPC over REST?",
+    "a": "For internal service-to-service calls needing low latency, strict contracts, streaming and generated clients. Keep REST/JSON for public or browser-facing APIs."
+   }
+  },
+  {
+   "title": "Server push: WebSockets and SSE",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "box",
+      "x": 90,
+      "y": 40,
+      "label": "Ana's browser",
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 660,
+      "y": 40,
+      "label": "Chat server",
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "b",
+      "to": "s",
+      "id": "b>s",
+      "label": ""
+     },
+     {
+      "id": "l",
+      "type": "doc",
+      "x": 0,
+      "y": 80,
+      "w": 760,
+      "kind": "term",
+      "label": "What goes over the line",
+      "lines": [
+       ""
+      ],
+      "h": 128
+     },
+     {
+      "id": "r",
+      "type": "bars",
+      "x": 200,
+      "y": 240,
+      "w": 380,
+      "label": "Messages in one minute, for one chat line",
+      "items": [
+       [
+        "asking",
+        0
+       ],
+       [
+        "line open",
+        0
+       ]
+      ],
+      "max": 120
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ben writes \"Hi!\" to Ana. The server has it. But how does it get to Ana? With HTTP, only the browser can ask.",
+     "hot": [
+      "s",
+      "b"
+     ]
+    },
+    {
+     "say": "So Ana's browser asks. Every second. \"Anything new?\" \"No.\"",
+     "set": {
+      "l": {
+       "on": [
+        1,
+        2,
+        3
+       ],
+       "lines": [
+        "anything new?  no",
+        "anything new?  no",
+        "anything new?  no"
+       ]
+      }
+     },
+     "hot": [
+      "b>s",
+      "l",
+      "l",
+      "l"
+     ]
+    },
+    {
+     "say": "\"Anything new?\" \"Yes: Hi!\" 60 questions and 60 answers a minute, for one line.",
+     "set": {
+      "l": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "anything new?  no",
+        "anything new?  no",
+        "anything new?  no",
+        "anything new?  yes: 'Hi!'"
+       ]
+      },
+      "r": {
+       "items": [
+        [
+         "asking",
+         120.0
+        ],
+        [
+         "line open",
+         0.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "b>s",
+      "l",
+      "r",
+      "r"
+     ]
+    },
+    {
+     "say": "The other way: the browser rings up once and says: \"Please stay on the line.\"",
+     "set": {
+      "l": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "let's stay on the line.  ok",
+        "",
+        "",
+        ""
+       ]
+      }
+     },
+     "hot": [
+      "b>s",
+      "l",
+      "l",
+      "l",
+      "l"
+     ]
+    },
+    {
+     "say": "Silence. Nothing is sent. Until Ben writes something.",
+     "set": {
+      "l": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "let's stay on the line.  ok",
+        "...",
+        "",
+        ""
+       ]
+      }
+     },
+     "hot": [
+      "l"
+     ]
+    },
+    {
+     "say": "Then the server says it straight away. One message.",
+     "set": {
+      "l": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "let's stay on the line.  ok",
+        "...",
+        "server: 'Hi!'",
+        ""
+       ]
+      },
+      "r": {
+       "items": [
+        [
+         "asking",
+         120.0
+        ],
+        [
+         "line open",
+         1.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "s",
+      "l",
+      "r",
+      "r"
+     ]
+    },
+    {
+     "say": "And Ana can answer over the same line. This is a WebSocket.",
+     "set": {
+      "l": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "let's stay on the line.  ok",
+        "...",
+        "server: 'Hi!'",
+        "browser: 'Hello Ben'"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b>s",
+      "l"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You are waiting for a parcel. You can go to the post office every hour and ask. Or you leave your number, and they ring you when it is there.\n\nWith a chat, a live score or a shared document, asking is either slow (if you ask rarely) or expensive (if you ask all the time). An open line solves both.",
+    "interview": "Options: short polling (wasteful), long polling (hold request until data), Server-Sent Events (one-way server→client over HTTP, auto-reconnect), WebSockets (full duplex). Persistent connections need sticky routing or a pub/sub backplane between servers."
+   },
+   "more": [
+    {
+     "h": "If only the server talks",
+     "t": "Then SSE (server-sent events) is enough, and simpler: for a live score, or for the answer of a chatbot that appears word by word."
+    },
+    {
+     "h": "What does it cost?",
+     "t": "The server has to keep a line open for every person. 100,000 users, 100,000 lines. And if you restart it, they all ring at the same time."
+    }
+   ],
+   "takeaway": "Need instant updates? Keep a connection open: SSE for one-way, WebSockets for two-way.",
+   "interview": {
+    "q": "Compare polling, long polling, SSE and WebSockets.",
+    "a": "Polling asks repeatedly (simple, wasteful). Long polling holds each request until data exists. SSE streams server-to-client over HTTP. WebSockets are full duplex. Pick the simplest that meets the need."
+   }
+  }
+ ]
 }

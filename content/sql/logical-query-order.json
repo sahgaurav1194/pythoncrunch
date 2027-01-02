@@ -50,40 +50,59 @@
         }
       ],
       "explain": {
-        "beginner": "The query is written top to bottom, but it runs in another order. Step one is `FROM` with its joins: every employee paired with their department.",
+        "beginner": "You write SELECT first. But it's nearly the last to be done. First FROM and JOIN: fetch the rows. Then WHERE, then GROUP BY, then HAVING. Only then SELECT, and then ORDER BY and LIMIT.\n\nWatch how the table changes with each step, until there are two rows left.",
         "interview": "Logical order: FROM/JOIN, WHERE, GROUP BY, HAVING, SELECT, DISTINCT, ORDER BY, LIMIT. The optimizer may physically reorder work, but results must match this logical order."
       },
       "takeaway": "Logical order: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT.",
       "interview": {
         "q": "Name the logical processing order of a SELECT statement.",
         "a": "FROM (and JOIN), WHERE, GROUP BY, HAVING, SELECT (including window functions), DISTINCT, ORDER BY, LIMIT/OFFSET."
-      }
+      },
+      "more": [
+        {
+          "h": "To remember it",
+          "t": "FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT. Like in the kitchen: fetch the ingredients, throw out the bad ones, sort them into bowls, and only then put them on a plate. It's asked for in very many interviews."
+        }
+      ]
     },
     {
       "title": "Why aliases fail in WHERE",
       "sql": "SELECT d.name, AVG(e.salary) AS avg_pay\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nGROUP BY d.name\nHAVING AVG(e.salary) > 70000\nORDER BY avg_pay DESC;",
       "explain": {
-        "beginner": "`avg_pay` is born in SELECT (step 5), so ORDER BY (step 6) can use it but WHERE and HAVING (earlier steps) cannot in strict SQL. Here HAVING repeats `AVG(e.salary)`.",
+        "beginner": "avg_pay only gets its name in SELECT. ORDER BY comes after that, and so knows it. HAVING comes before, and doesn't know it yet.\n\nSo the calculation's in there once more: AVG(e.salary) > 70000.",
         "interview": "This is the root of many errors: 'column does not exist' for aliases in WHERE, and 'must appear in GROUP BY' errors. Knowing the order lets you predict them. To reuse a computed value early, compute it in a CTE."
       },
       "takeaway": "A name made in SELECT exists only for ORDER BY and LIMIT.",
       "interview": {
         "q": "Where can you reference a SELECT alias?",
         "a": "In ORDER BY (and in outer queries if you wrap it). Not in WHERE, GROUP BY or HAVING in standard SQL."
-      }
+      },
+      "more": [
+        {
+          "h": "Is it calculated twice then?",
+          "t": "No, the database notices that it's the same. It only looks double. MySQL and SQLite allow the alias in HAVING too. But if you write it out, it works everywhere."
+        }
+      ]
     },
     {
       "title": "Window functions run after GROUP BY",
       "sql": "SELECT d.name, AVG(e.salary) AS avg_pay,\n  RANK() OVER (ORDER BY AVG(e.salary) DESC) AS rnk\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nGROUP BY d.name;",
       "explain": {
-        "beginner": "Window functions live in SELECT, so they see the grouped rows. Here `RANK()` ranks the department averages that GROUP BY produced.",
+        "beginner": "Window functions such as RANK are only done in the SELECT step. By then the boxes are finished. So RANK sees three rows, the departments, and puts them in order.\n\nThat's why you may use AVG(e.salary) inside it.",
         "interview": "Because windows run after WHERE/GROUP BY/HAVING, you cannot filter on a window result in the same query; wrap it in a subquery or CTE (or use QUALIFY in Snowflake/BigQuery/DuckDB)."
       },
       "takeaway": "Window functions run in SELECT, after grouping. To filter on them, wrap the query.",
       "interview": {
         "q": "Why can you not use ROW_NUMBER() in WHERE?",
         "a": "WHERE runs before SELECT, where window functions are computed. Compute it in a subquery or CTE, then filter outside (or use QUALIFY where supported)."
-      }
+      },
+      "more": [
+        {
+          "h": "And why you can't filter by them",
+          "t": "WHERE rnk = 1 doesn't work, because WHERE comes long before. So put everything in a WITH and filter outside. You'll need that again and again.",
+          "code": "WITH r AS (SELECT ..., RANK() OVER (...) AS rnk FROM ...)\nSELECT * FROM r WHERE rnk = 1;"
+        }
+      ]
     }
   ]
 }

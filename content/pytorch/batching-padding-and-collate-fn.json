@@ -22,14 +22,20 @@
     }
    ],
    "explain": {
-    "beginner": "The DataLoader glues examples together with `torch.stack`, which needs equal shapes. Text and audio come in different lengths, so we need our own glue.",
+    "beginner": "Three texts, 3, 1 and 2 words long. PyTorch wants to make a table out of them, but a table needs rows of the same length. So: an error.\n\n\"stack expects each tensor to be equal size\" is the message for it.",
     "interview": "The default `collate_fn` recursively stacks tensors, numbers and dicts. Variable-length data needs a custom collate (pad, or pack) or a bucketing sampler."
    },
    "takeaway": "Different-length examples need a custom collate_fn.",
    "interview": {
     "q": "How do you batch variable-length sequences?",
     "a": "Pad them to the longest in the batch in a custom `collate_fn` (and return a mask or lengths); optionally bucket similar lengths to reduce padding."
-   }
+   },
+   "more": [
+    {
+     "h": "You'll see this often",
+     "t": "With texts, audio, pictures of different sizes. The DataLoader calls a small function that glues examples together, and that's called collate. The normal one only manages equal shapes. So write your own, in the next step. With pictures, you'd usually bring them to the same size beforehand."
+    }
+   ]
   },
   {
    "title": "Pad in a collate_fn",
@@ -45,14 +51,20 @@
     }
    ],
    "explain": {
-    "beginner": "Our collate function pads short sequences with zeros up to the longest one, and returns a mask: 1 for real tokens, 0 for padding.",
+    "beginner": "Fill up the short ones with zeros until all are as long as the longest. And next to it a mask: 1 is a real word, 0 is filler.\n\nSo nobody mistakes the zeros for words later.",
     "interview": "Padding to the batch max (dynamic padding) wastes far less compute than padding to a global max. The mask is passed to attention or used to ignore padded positions in the loss (`ignore_index`)."
    },
    "takeaway": "Pad to the longest in the batch and return a mask of real tokens.",
    "interview": {
     "q": "Why return an attention mask along with padded ids?",
     "a": "So attention and pooling ignore padding positions; otherwise the model attends to meaningless pad tokens and results depend on batch composition."
-   }
+   },
+   "more": [
+    {
+     "h": "Only as long as necessary",
+     "t": "Fill up to the longest in the packet, and not in the whole data set. If you also put texts of similar length together, you save even more. mask = ids != 0 only works if 0 isn't a real word! Safer is to work it out from the lengths."
+    }
+   ]
   },
   {
    "title": "Ignore padding in the loss",
@@ -69,14 +81,20 @@
     }
    ],
    "explain": {
-    "beginner": "Padded positions should not count in the loss. Mark their labels with -100 and cross-entropy skips them.",
+    "beginner": "Four places, but only two are real. The others get the label -100, and the loss skips those. The same comes out as if they weren't there.\n\nWithout that, the network would learn to predict filler very well.",
     "interview": "`ignore_index=-100` is the convention Hugging Face uses for padded or masked labels. Note the reshape: sequence logits [B, T, V] → [B·T, V] and targets [B·T]."
    },
    "takeaway": "Label padding as -100 and cross-entropy ignores it.",
    "interview": {
     "q": "How do you compute token-level loss with padded batches?",
     "a": "Flatten logits to [B·T, V] and targets to [B·T], set padded targets to -100 and use `ignore_index=-100` so the mean is over real tokens only."
-   }
+   },
+   "more": [
+    {
+     "h": "Why -100, of all things?",
+     "t": "It's simply agreed on: ignore_index has it as its normal value. Hugging Face uses it everywhere too. With a chatbot you put the question on -100 as well, since it's only supposed to learn the answer. Common mistake: the filler isn't in there, and the loss looks wonderfully small."
+    }
+   ]
   }
  ]
 }

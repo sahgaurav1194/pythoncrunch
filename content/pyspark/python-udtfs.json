@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "A table function takes one input and can hand back many rows. Here one sentence becomes one row per word.",
+    "beginner": "A normal function gives one answer per row. This one may give many: out of one sentence come three rows, each with a word and its length.\n\nyield gives back a row, as often as you like.",
     "interview": "@udtf on a class with an eval method that yields tuples matching returnType. Optional __init__ and terminate run per partition, so you can keep state or emit summary rows at the end."
    },
    "takeaway": "A Python UDTF is a class whose eval yields rows; one input can produce zero or many output rows.",
    "interview": {
     "q": "How is a UDTF different from a UDF?",
     "a": "A UDF returns one value per input row; a UDTF returns a table, so each input can produce zero or many rows with several columns."
-   }
+   },
+   "more": [
+    {
+     "h": "UDTF means: table function",
+     "t": "User-defined table function. At the top you say which columns come out. Good for: unpacking an odd file format, making a calendar out of a start and an end, cutting a document up into pieces for a search."
+    }
+   ]
   },
   {
    "title": "Use it in SQL with LATERAL",
@@ -36,14 +42,20 @@
    ],
    "setup": "@udtf(returnType=\"word STRING, n INT\")\nclass Words:\n    def eval(self, text: str):\n        for w in text.split():\n            yield w, len(w)\n",
    "explain": {
-    "beginner": "After registering it, SQL can call the function once for every row of a table and join the results back to that row.",
+    "beginner": "Give it a name, and then SQL can use it. LATERAL means: for every row in notes, call words with this row's text. From \"hi there\" come two rows, and the id goes along.\n\nSo you know which word came from which note.",
     "interview": "LATERAL passes columns of the left table into the UDTF per row, like a correlated join. UDTFs can also take TABLE(...) arguments with PARTITION BY to process a whole partition per call."
    },
    "takeaway": "Register a UDTF and call it per row in SQL with LATERAL to fan rows out.",
    "interview": {
     "q": "How do you call a Python UDTF on each row of a table in SQL?",
     "a": "Register it with spark.udtf.register, then use FROM t, LATERAL my_udtf(t.col) so it runs per row."
-   }
+   },
+   "more": [
+    {
+     "h": "LATERAL is an old friend",
+     "t": "In PostgreSQL there's the same word for it. If a text is empty, no row comes out, and the note disappears from the result. If you want to keep it: LEFT JOIN LATERAL words(txt) ON true."
+    }
+   ]
   },
   {
    "title": "Prefer built-ins when they exist",
@@ -56,14 +68,20 @@
    ],
    "setup": "spark.createDataFrame([(1, \"hi there\"), (2, \"bye\")],\n                      \"id INT, txt STRING\").createOrReplaceTempView(\"notes\")\n",
    "explain": {
-    "beginner": "For a simple split, Spark's own explode does the same job without leaving Java, so it's faster. Save UDTFs for logic built-ins can't express.",
+    "beginner": "For plain cutting up you don't need any of that: split makes a list, explode makes rows of it. Both are built in and need no Python.\n\nThe same result, only quicker.",
     "interview": "Python UDTFs still pay serialization to Python workers (Arrow optimisation helps). Built-ins like explode, posexplode, inline and from_json run in the JVM and are optimised by Catalyst."
    },
    "takeaway": "Use explode and other built-ins first; reach for a Python UDTF only when the logic needs Python.",
    "interview": {
     "q": "Why prefer explode over a Python UDTF for splitting strings?",
     "a": "Built-ins run inside the JVM and are optimised; a Python UDTF moves data to Python workers and back."
-   }
+   },
+   "more": [
+    {
+     "h": "The order of things",
+     "t": "First F. Then SQL. Then a pandas UDF. Then a UDTF. Each step further down costs speed, and Spark can look into it less. So a UDTF is for what really can't be done otherwise. explode_outer also keeps empty lists, by the way."
+    }
+   ]
   }
  ],
  "setup": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.sql.functions import udtf, lit\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"2\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\n"

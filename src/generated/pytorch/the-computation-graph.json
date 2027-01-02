@@ -96,14 +96,20 @@
     }
    ],
    "explain": {
-    "beginner": "Every time you compute with a tracked tensor, PyTorch writes down how. That record (`grad_fn`) is the graph that `backward()` walks.",
+    "beginner": "With each calculation, PyTorch makes a note: this came from a multiplication, this from an addition. So there's a chain from the result back to the beginning.\n\nx was made by you (a leaf), b was calculated.",
     "interview": "The graph is built dynamically each forward pass (define-by-run), so Python control flow just works. Only leaf tensors keep `.grad` by default; call `retain_grad()` on intermediates if you need theirs."
    },
    "takeaway": "Each computed tensor knows its grad_fn. The graph is rebuilt on every forward pass.",
    "interview": {
     "q": "What is a leaf tensor?",
     "a": "A tensor created by the user (not by an op on tracked tensors). Parameters are leaves; only leaves get `.grad` populated by default."
-   }
+   },
+   "more": [
+    {
+     "h": "Made anew each time",
+     "t": "The chain's built while your program runs. So you can use if and for as you like, and next time it may look different. Only leaves keep their .grad. If you want to see one in the middle, call a.retain_grad() beforehand. Otherwise it says None, and that confuses everybody once."
+    }
+   ]
   },
   {
    "title": "The chain rule, automatically",
@@ -201,14 +207,20 @@
     }
    ],
    "explain": {
-    "beginner": "For y = f(g(x)), the slope is the slope of f times the slope of g. Autograd does this multiplication for you through any number of steps.",
+    "beginner": "First x goes through tanh, then the result's squared. How strongly does x act on the end? Multiply the slopes of both steps. PyTorch does that by itself: 0.3198.\n\nDone by hand, the same comes out.",
     "interview": "Each op implements its local derivative; backward multiplies upstream gradient by local Jacobian (VJP) node by node. That is backpropagation; nothing more magic."
    },
    "takeaway": "Backprop = chain rule applied op by op, backwards.",
    "interview": {
     "q": "How is backpropagation related to the chain rule?",
     "a": "Backprop is the chain rule applied in reverse order over the computation graph, reusing upstream gradients so each op's local derivative is applied once."
-   }
+   },
+   "more": [
+    {
+     "h": "That's backpropagation",
+     "t": "Nothing more: multiplying slopes from back to front. And you can see the problem with it: twenty times a slope of 0.2 in a row is practically 0. Then the front layers learn nothing (vanishing gradient). That's why there's ReLU, and shortcuts round the layers."
+    }
+   ]
   },
   {
    "title": "Graphs are freed after backward",
@@ -261,14 +273,20 @@
     }
    ],
    "explain": {
-    "beginner": "To save memory, PyTorch throws away the graph after `backward()`. If you really need to go backward twice, pass `retain_graph=True` the first time.",
+    "beginner": "backward uses up the notes and throws them away. A second time there's nothing left, and you get an error.\n\nThat saves a lot of memory.",
     "interview": "Saved activations are the main memory cost of training. Freeing them after backward is why each iteration rebuilds the graph. `retain_graph=True` is rarely needed (e.g. multiple losses sharing a trunk, though summing them is usually better)."
    },
    "takeaway": "backward() frees the graph. Rebuild it with a new forward pass each step.",
    "interview": {
     "q": "What dominates GPU memory during training, apart from the weights?",
     "a": "Activations saved for the backward pass (plus gradients and optimizer state). Activation checkpointing trades compute to recompute them."
-   }
+   },
+   "more": [
+    {
+     "h": "How it comes about in real life",
+     "t": "Mostly not because you call backward twice, but because something from the last round is still in use, such as the memory of an LSTM. Solution: h = h.detach() between rounds. retain_graph=True only hides the mistake most of the time, and eats memory."
+    }
+   ]
   }
  ],
  "kind": "code"

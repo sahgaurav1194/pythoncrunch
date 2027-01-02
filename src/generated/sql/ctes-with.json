@@ -10,7 +10,7 @@
    "title": "Name a step with WITH",
    "sql": "WITH dept_pay AS (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees\n  GROUP BY dept_id\n)\nSELECT * FROM dept_pay\nWHERE avg_pay > 60000;",
    "explain": {
-    "beginner": "`WITH dept_pay AS (...)` names a small result: average pay per department. The main query then reads from it like a table.",
+    "beginner": "With WITH you give a query a name. In dept_pay there's the average for each department. Below that, you use it like a table.\n\nSo you read it from top to bottom: first this, then that. And not from the inside out, as with brackets.",
     "interview": "CTEs improve readability and let you reference a result several times. Modern Postgres (12+) inlines simple CTEs into the query; older Postgres always materialized them (an optimization fence)."
    },
    "takeaway": "WITH name AS (query) creates a named, temporary result for the main query.",
@@ -18,6 +18,12 @@
     "q": "What is the difference between a CTE and a subquery?",
     "a": "Same power for non-recursive cases. A CTE is named, can be referenced several times and reads top-down; some engines may materialize it, which can help or hurt performance."
    },
+   "more": [
+    {
+     "h": "It isn't saved",
+     "t": "dept_pay only exists for this one query. Afterwards it's gone. If you need it again tomorrow, you make a VIEW of it. CTE stands for common table expression, and everybody says \"a CTE\"."
+    }
+   ],
    "frames": [
     {
      "label": "dept_pay",
@@ -286,7 +292,7 @@
    "title": "Chain several steps",
    "sql": "WITH paid AS (\n  SELECT * FROM orders WHERE status = 'paid'\n), totals AS (\n  SELECT customer_id, SUM(amount) AS spent\n  FROM paid GROUP BY customer_id\n)\nSELECT c.name, t.spent\nFROM totals t\nJOIN customers c ON c.id = t.customer_id\nORDER BY t.spent DESC;",
    "explain": {
-    "beginner": "One CTE can use an earlier one. Step 1 gets paid orders, step 2 totals them per customer, the final query adds names. Each step is easy to check on its own.",
+    "beginner": "Step by step. paid: only the paid orders. totals: added up for each customer, and that uses paid. And at the end, the names are fetched.\n\nThere's only one WITH at the front, and a comma between the steps.",
     "interview": "Chained CTEs are the SQL version of small functions. Debug by selecting from each step. In interviews, writing the answer as named CTEs shows clear thinking."
    },
    "takeaway": "Build hard queries as a chain of small named steps.",
@@ -294,6 +300,12 @@
     "q": "How do you make a complex SQL query easier to review?",
     "a": "Split it into CTEs with clear names, each doing one thing (filter, aggregate, rank), and test each step on its own."
    },
+   "more": [
+    {
+     "h": "Hunting for mistakes gets easy",
+     "t": "If the result's wrong, look at the steps one after the other: write just SELECT * FROM paid at the bottom. Is that right? Then the next one. In interviews too, this way of writing makes a very good impression."
+    }
+   ],
    "frames": [
     {
      "label": "paid",
@@ -672,7 +684,7 @@
    "title": "Reuse one CTE twice",
    "sql": "WITH stats AS (\n  SELECT dept_id, AVG(salary) AS avg_pay\n  FROM employees WHERE dept_id IS NOT NULL\n  GROUP BY dept_id\n)\nSELECT s.dept_id, s.avg_pay,\n  (SELECT MAX(avg_pay) FROM stats) AS best\nFROM stats s;",
    "explain": {
-    "beginner": "`stats` is computed once and used twice: compare each department's average with the company-wide figure.",
+    "beginner": "stats is worked out once, and used twice: once for each department, and once for the best of all. 103333 is the best, and each one sees how far away it is.\n\nWith brackets you'd have to write the same query twice. And if you change it one day, you'd forget one of them.",
     "interview": "Referencing a CTE twice is where materialization matters: computed once vs inlined twice. Postgres lets you choose with `AS MATERIALIZED` / `NOT MATERIALIZED`."
    },
    "takeaway": "A CTE can be referenced more than once in the same query.",
@@ -680,6 +692,12 @@
     "q": "What does AS MATERIALIZED do in Postgres?",
     "a": "It forces the CTE to be computed once and stored for the query, instead of being inlined into each reference. Useful for expensive CTEs used several times."
    },
+   "more": [
+    {
+     "h": "Really only worked out once?",
+     "t": "If it's used several times, PostgreSQL normally keeps the result. If it's only used once, it's built into the query, as if you'd written it there. You can also say what you'd like, with MATERIALIZED. That's seldom needed."
+    }
+   ],
    "frames": [
     {
      "label": null,

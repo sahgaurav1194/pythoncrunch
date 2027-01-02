@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "If you cut a page with scissors, a sentence can end up half on each piece.",
+    "beginner": "The model can only read 512 pieces at once, but the text has 1,000. So cut it in two. Bad luck: the cut goes right through \"the refund window is | thirty days\".\n\nNeither of the two parts holds the whole answer.",
     "interview": "Plain truncation is even worse: everything after token 512 is never read. In QA that quietly turns answers into \"not found\"."
    },
    "takeaway": "Hard cuts can split the answer; truncation can delete it.",
    "interview": {
     "q": "What goes wrong if you simply truncate long documents for QA?",
     "a": "Any answer after the limit can never be found, and training examples whose answer was cut off get wrong labels."
-   }
+   },
+   "more": [
+    {
+     "h": "What happens if you don't cut?",
+     "t": "Either there's an error or, worse, the tokenizer quietly throws everything after 512 away (truncation=True). Then the model's never seen the end, and nobody notices. So always check how long your texts really are. Newer models can read more, but the problem with cutting is the same in RAG."
+    }
+   ]
   },
   {
    "title": "Overlap the windows",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each window starts a little before the last one ended, so a sentence on the border fits fully in the next window.",
+    "beginner": "Now the windows overlap by 128. The second already starts at 384. So it holds the whole sentence, from 508 to 514.\n\nLike tiles on a roof: each lies a little over the next.",
     "interview": "In Hugging Face: truncation=\"only_second\", max_length, stride and return_overflowing_tokens=True. There, stride means the overlap, not the step. The overlap must be longer than the longest answer."
    },
    "takeaway": "Overlap windows by more than the longest answer you expect.",
    "interview": {
     "q": "What does stride mean in a Hugging Face QA tokenizer call?",
     "a": "The number of tokens that neighbouring windows share. With return_overflowing_tokens=True, long contexts become several windows that overlap by that amount."
-   }
+   },
+   "more": [
+    {
+     "h": "How much?",
+     "t": "At least as long as the longest answer you expect, and often a quarter. More overlap is safer, but costs more calculating. In Hugging Face, this overlap is called stride, and that confuses everybody: elsewhere stride means how far you move on. Both ways of using the word are common, so read the documentation."
+    }
+   ]
   },
   {
    "title": "Merge the answers",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Every window gives its best answer. We keep the highest score and translate its position back to the full text.",
+    "beginner": "Each window gives its best answer. The second's surest, with 9.4. Its position, 126, only counts from the start of the window. So + 384 = 510, and we're in the whole text.\n\nThere it says: window is thirty days.",
     "interview": "Compare raw logits across windows, not softmax probabilities: softmax is normalised inside each window. offset_mapping turns token positions into character positions."
    },
    "takeaway": "Pick the best raw score across windows, then shift by the window's start.",
    "interview": {
     "q": "How do you combine answers from several windows?",
     "a": "Take each window's best span with its raw score, choose the highest across windows, and map token positions back to the document with the window start or the offset mapping."
-   }
+   },
+   "more": [
+    {
+     "h": "Forgetting to add it back is the mistake number one",
+     "t": "Then you show some place at the start of the text. Two more things: the same answer can come from two windows, so remove doubles. And the scores of different windows can only be compared if they're raw scores. After a softmax per window, each would have its own 100%, and a window without an answer would look sure of itself."
+    }
+   ]
   }
  ],
  "setup": "words = [f\"w{i}\" for i in range(1000)]\nwords[508:514] = [\"the\", \"refund\", \"window\", \"is\", \"thirty\", \"days\"]\ndef windows(n, size, stride):\n    out, i = [], 0\n    while True:\n        out.append((i, min(i + size, n)))\n        if i + size >= n:\n            return out\n        i += size - stride\n"

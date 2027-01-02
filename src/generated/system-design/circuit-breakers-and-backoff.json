@@ -3,87 +3,213 @@
  "part": 6,
  "order": 2,
  "title": "Circuit breakers and backoff",
- "summary": "When a dependency is failing, stop hammering it. Watch a circuit breaker trip open, fail fast, then test the water half-open.",
- "minutes": 6,
+ "summary": "One slow service can bring down all the others that are waiting for it. A fuse cuts the connection in time.",
+ "minutes": 5,
  "steps": [
   {
    "title": "Cascading failure",
    "scene": {
     "els": [
      {
-      "id": "u",
+      "id": "c",
       "type": "box",
-      "x": 90,
-      "y": 200,
-      "label": "Users",
-      "shape": "user",
-      "tone": "lav"
-     },
-     {
-      "id": "co",
-      "type": "box",
-      "x": 330,
-      "y": 200,
       "label": "Checkout",
-      "sub": "threads 10/200",
+      "sub": "",
+      "x": 243,
+      "y": 40.0,
       "tone": "blue",
-      "w": 150
+      "w": 170
      },
      {
       "id": "p",
       "type": "box",
-      "x": 580,
-      "y": 200,
-      "label": "Payments",
-      "sub": "slow: 30 s",
-      "tone": "red"
+      "label": "Payment",
+      "sub": "",
+      "x": 477,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 170
      },
      {
       "type": "edge",
-      "from": "u",
-      "to": "co",
-      "id": "u>co"
-     },
-     {
-      "type": "edge",
-      "from": "co",
+      "from": "c",
       "to": "p",
-      "id": "co>p"
+      "id": "c>p",
+      "label": ""
+     },
+     {
+      "id": "t",
+      "type": "bars",
+      "x": 200,
+      "y": 95,
+      "w": 380,
+      "label": "Checkout's workers, out of 20",
+      "items": [
+       [
+        "waiting for payment",
+        1
+       ],
+       [
+        "free",
+        19
+       ]
+      ],
+      "max": 20
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 190,
+      "w": 500,
+      "kind": "term",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "Payments gets slow.",
+     "say": "Checkout has 20 workers. To pay, one of them asks the payment service, and waits for the answer. 100 milliseconds.",
      "hot": [
-      "p"
+      "c",
+      "c>p",
+      "t"
      ]
     },
     {
-     "say": "Checkout threads pile up waiting.",
+     "say": "The payment service gets slow. Not broken! It just takes 30 seconds now.",
      "set": {
-      "co": {
-       "sub": "threads 150/200"
+      "p": {
+       "sub": "30 s",
+       "tone": "red"
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "payment: 30 s instead of 0.1 s"
+       ]
       }
      },
      "hot": [
-      "co>p"
+      "p",
+      "d"
      ]
     },
     {
-     "say": "All threads are stuck: checkout is down too.",
+     "say": "One worker is waiting. The next customer: the second one waits. The third ...",
      "set": {
-      "co": {
-       "sub": "threads 200/200",
-       "down": true
+      "t": {
+       "items": [
+        [
+         "waiting for payment",
+         8.0
+        ],
+        [
+         "free",
+         12.0
+        ]
+       ]
+      },
+      "d": {
+       "on": []
       }
-     }
+     },
+     "hot": [
+      "t",
+      "t"
+     ]
+    },
+    {
+     "say": "After a few seconds, all 20 are standing there and waiting.",
+     "set": {
+      "t": {
+       "items": [
+        [
+         "waiting for payment",
+         20.0
+        ],
+        [
+         "free",
+         0.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "payment: 30 s instead of 0.1 s",
+        "all 20 are waiting"
+       ]
+      }
+     },
+     "hot": [
+      "t",
+      "t",
+      "d"
+     ]
+    },
+    {
+     "say": "Somebody only wants to look at their basket. That has nothing to do with paying. But nobody is free!",
+     "set": {
+      "c": {
+       "tone": "red",
+       "sub": "no answer"
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "payment: 30 s instead of 0.1 s",
+        "all 20 are waiting",
+        "'show basket'  → nobody free ✗"
+       ]
+      }
+     },
+     "hot": [
+      "c",
+      "d"
+     ]
+    },
+    {
+     "say": "One slow service has brought down a healthy one. And whoever is waiting for checkout will be next.",
+     "set": {
+      "d": {
+       "on": [
+        1,
+        2,
+        3
+       ]
+      }
+     },
+     "hot": [
+      "c",
+      "p"
+     ]
     }
    ],
    "explain": {
-    "beginner": "The payments service is slow. Every checkout thread waits 30 seconds on it, threads run out, and now checkout is down too, even for things that did not need payments.",
+    "beginner": "A bank with 20 counters. One form always has to be confirmed by headquarters by telephone. Suddenly nobody answers there, and the employees wait with the receiver to their ear. After a few minutes, all 20 are on the phone, and nobody can even change a note for you.\n\nSlow is often worse than broken. If nobody answered at all, they would hang up immediately.",
     "interview": "Without timeouts and isolation, a slow dependency exhausts threads/connections upstream and failures cascade. Defences: tight timeouts, bulkheads (separate pools per dependency), circuit breakers, load shedding."
    },
+   "more": [
+    {
+     "h": "The name",
+     "t": "Cascading failure: one thing knocks over the next, like dominoes."
+    },
+    {
+     "h": "A first help",
+     "t": "Separate the workers: at most 5 may be busy with paying. Then 15 remain for everything else. This is called a bulkhead, like the walls in a ship that stop one leak from sinking all of it."
+    }
+   ],
    "takeaway": "A slow dependency can take down its callers. Timeouts and isolation stop the spread.",
    "interview": {
     "q": "What is a bulkhead?",
@@ -95,129 +221,234 @@
    "scene": {
     "els": [
      {
-      "id": "co",
+      "id": "c",
       "type": "box",
-      "x": 140,
-      "y": 200,
       "label": "Checkout",
-      "tone": "blue"
+      "x": 126,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 170
      },
      {
-      "id": "cb",
+      "id": "f",
       "type": "box",
+      "label": "Fuse",
+      "sub": "closed",
       "x": 360,
-      "y": 200,
-      "label": "Breaker",
-      "sub": "CLOSED",
+      "y": 40.0,
       "tone": "sage",
-      "w": 140
+      "w": 170
      },
      {
       "id": "p",
       "type": "box",
-      "x": 580,
-      "y": 200,
-      "label": "Payments",
-      "tone": "blue"
+      "label": "Payment",
+      "sub": "",
+      "x": 594,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 170
      },
      {
       "type": "edge",
-      "from": "co",
-      "to": "cb",
-      "id": "co>cb"
+      "from": "c",
+      "to": "f",
+      "id": "c>f",
+      "label": ""
      },
      {
       "type": "edge",
-      "from": "cb",
+      "from": "f",
       "to": "p",
-      "id": "cb>p"
+      "id": "f>p",
+      "label": ""
      },
      {
-      "id": "f",
-      "type": "chip",
-      "x": 360,
-      "y": 330,
-      "label": "recent failures",
-      "value": "0",
-      "w": 200
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 95,
+      "w": 760,
+      "kind": "term",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 146
      }
     ]
    },
    "frames": [
     {
-     "say": "Closed: calls pass through.",
-     "hot": [
-      "co>cb",
-      "cb>p"
-     ]
-    },
-    {
-     "say": "Payments fails 5 times in a row.",
+     "say": "Put a fuse in between. It lets everything through, and counts how often something goes wrong.",
      "set": {
-      "f": {
-       "value": "5"
-      },
-      "p": {
-       "down": true
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "closed:     ok, ok, ok"
+       ]
       }
      },
      "hot": [
-      "f"
+      "c>f",
+      "f>p",
+      "f",
+      "d"
      ]
     },
     {
-     "say": "Open: calls fail fast with a fallback; Payments gets a break.",
+     "say": "Payment gets into trouble. Error, error, error ... five in a row.",
      "set": {
-      "cb": {
-       "sub": "OPEN",
+      "p": {
        "tone": "red"
       },
-      "cb>p": {
-       "down": true
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "closed:     ok, ok, ok",
+        "            error, error, error, error, error"
+       ]
       }
      },
      "hot": [
-      "cb"
+      "p",
+      "d"
      ]
     },
     {
-     "say": "After 30 s, half-open: one trial call succeeds.",
+     "say": "Click! The fuse blows.",
      "set": {
-      "cb": {
-       "sub": "HALF-OPEN",
+      "f": {
+       "sub": "open",
+       "tone": "red"
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "closed:     ok, ok, ok",
+        "            error, error, error, error, error",
+        "open:       nobody gets through any more"
+       ]
+      }
+     },
+     "hot": [
+      "f",
+      "d"
+     ]
+    },
+    {
+     "say": "The next customer does not wait for 30 seconds. They hear straight away: \"Paying is not possible right now.\"",
+     "set": {
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "closed:     ok, ok, ok",
+        "            error, error, error, error, error",
+        "open:       nobody gets through any more",
+        "            'not possible right now' in 1 ms"
+       ]
+      }
+     },
+     "hot": [
+      "c>f",
+      "c",
+      "d"
+     ]
+    },
+    {
+     "say": "And payment has peace and quiet, and can recover. That is almost the most important thing.",
+     "set": {
+      "p": {
+       "sub": "recovering"
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "After 30 seconds, it lets exactly one through, to try.",
+     "set": {
+      "f": {
+       "sub": "half-open",
        "tone": "yellow"
       },
-      "p": {
-       "down": false
-      },
-      "cb>p": {
-       "down": false
+      "d": {
+       "on": [
+        5
+       ],
+       "lines": [
+        "closed:     ok, ok, ok",
+        "            error, error, error, error, error",
+        "open:       nobody gets through any more",
+        "            'not possible right now' in 1 ms",
+        "half-open:  one to try ... ok!"
+       ]
       }
      },
      "hot": [
-      "cb>p"
+      "f",
+      "f>p",
+      "d"
      ]
     },
     {
-     "say": "Closed again.",
+     "say": "It worked. So everything is open again. If not, it would wait for another 30 seconds.",
      "set": {
-      "cb": {
-       "sub": "CLOSED",
+      "f": {
+       "sub": "closed",
        "tone": "sage"
       },
-      "f": {
-       "value": "0"
+      "p": {
+       "tone": "lav",
+       "sub": ""
+      },
+      "d": {
+       "on": [
+        6
+       ],
+       "lines": [
+        "closed:     ok, ok, ok",
+        "            error, error, error, error, error",
+        "open:       nobody gets through any more",
+        "            'not possible right now' in 1 ms",
+        "half-open:  one to try ... ok!",
+        "closed:     everybody may go again"
+       ]
       }
      },
      "hot": [
-      "cb"
+      "f",
+      "p",
+      "d"
      ]
     }
    ],
    "explain": {
-    "beginner": "A circuit breaker counts failures. Too many, and it 'opens': calls fail instantly without trying. After a cool-down it lets one test call through (half-open). Success closes it again.",
+    "beginner": "At home, the fuse blows if too much current flows. This is annoying, but otherwise the house would burn down. After a while you switch it back on and see whether it holds.\n\nThe words are confusing: closed means that the circuit is closed, so the current flows. Open means interrupted.",
     "interview": "Fail-fast protects both sides and frees resources; return a fallback (cached data, default, queued). Tune thresholds on error rate over a window and minimum request count. Libraries: resilience4j, Polly, Envoy outlier detection."
    },
+   "more": [
+    {
+     "h": "What do you show in the meantime?",
+     "t": "Something sensible: \"We have saved your order and will charge the money later.\" Or the last known price. This is called a fallback."
+    },
+    {
+     "h": "Why only one to try?",
+     "t": "If you let everybody through at once, the one who has just recovered will collapse straight away again."
+    }
+   ],
    "takeaway": "Circuit breaker: after repeated failures, stop calling for a while, then test with one call.",
    "interview": {
     "q": "Describe the states of a circuit breaker.",
@@ -229,71 +460,272 @@
    "scene": {
     "els": [
      {
-      "id": "a",
+      "id": "u",
       "type": "box",
-      "x": 120,
-      "y": 200,
-      "label": "Gateway",
-      "sub": "deadline 2 s",
-      "tone": "lav"
+      "label": "Ana",
+      "x": 83,
+      "y": 40.0,
+      "w": 150
      },
      {
-      "id": "b",
+      "id": "a",
       "type": "box",
-      "x": 340,
-      "y": 200,
-      "label": "Service",
-      "sub": "timeout 1.5 s",
+      "label": "Gate",
+      "sub": "",
+      "x": 268,
+      "y": 40.0,
       "tone": "blue",
       "w": 150
      },
      {
-      "id": "c",
+      "id": "b",
       "type": "box",
-      "x": 570,
-      "y": 200,
+      "label": "Shop",
+      "sub": "",
+      "x": 452,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "id": "d",
+      "type": "box",
       "label": "Database",
-      "sub": "timeout 1 s",
-      "shape": "db"
+      "sub": "",
+      "x": 637,
+      "y": 40.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "a",
+      "id": "u>a",
+      "label": ""
      },
      {
       "type": "edge",
       "from": "a",
       "to": "b",
-      "id": "a>b"
+      "id": "a>b",
+      "label": ""
      },
      {
       "type": "edge",
       "from": "b",
-      "to": "c",
-      "id": "b>c"
+      "to": "d",
+      "id": "b>d",
+      "label": ""
+     },
+     {
+      "id": "t",
+      "type": "bars",
+      "x": 200,
+      "y": 95,
+      "w": 380,
+      "label": "Waits at most, in seconds",
+      "items": [
+       [
+        "gate",
+        0
+       ],
+       [
+        "shop",
+        0
+       ],
+       [
+        "database",
+        0
+       ]
+      ],
+      "max": 2
+     },
+     {
+      "id": "x",
+      "type": "doc",
+      "x": 130,
+      "y": 220,
+      "w": 500,
+      "kind": "term",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "The gateway gives the request 2 s.",
+     "say": "Nobody should wait forever. So each question gets a time limit. But how long?",
      "hot": [
-      "a"
+      "a",
+      "b",
+      "d"
      ]
     },
     {
-     "say": "The service must answer within 1.5 s.",
+     "say": "Ana has patience for about 2 seconds. So the gate gives up after 2.",
+     "set": {
+      "t": {
+       "on": [
+        1
+       ],
+       "items": [
+        [
+         "gate",
+         2.0
+        ],
+        [
+         "shop",
+         0.0
+        ],
+        [
+         "database",
+         0.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "a>b"
+      "a",
+      "t"
      ]
     },
     {
-     "say": "Its DB call gets 1 s, leaving room for one fallback.",
+     "say": "The shop has to be finished before that: 1.5 seconds. Otherwise it is still working when nobody is listening any more.",
+     "set": {
+      "t": {
+       "on": [
+        2
+       ],
+       "items": [
+        [
+         "gate",
+         2.0
+        ],
+        [
+         "shop",
+         1.5
+        ],
+        [
+         "database",
+         0.0
+        ]
+       ]
+      }
+     },
      "hot": [
-      "b>c"
+      "b",
+      "t"
+     ]
+    },
+    {
+     "say": "And the database 1 second.",
+     "set": {
+      "t": {
+       "on": [
+        3
+       ],
+       "items": [
+        [
+         "gate",
+         2.0
+        ],
+        [
+         "shop",
+         1.5
+        ],
+        [
+         "database",
+         1.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "t"
+     ]
+    },
+    {
+     "say": "Now the database gets stuck. After one second, the shop gives up.",
+     "set": {
+      "d": {
+       "tone": "red"
+      },
+      "x": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "1.0 s   shop: 'not coming any more'"
+       ]
+      },
+      "t": {
+       "on": []
+      }
+     },
+     "hot": [
+      "d",
+      "x"
+     ]
+    },
+    {
+     "say": "And it still has half a second left to do something else: take the old price from the cache.",
+     "set": {
+      "x": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "1.0 s   shop: 'not coming any more'",
+        "1.1 s   shop: price from the cache"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "x"
+     ]
+    },
+    {
+     "say": "Ana gets an answer in time.",
+     "set": {
+      "x": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "1.0 s   shop: 'not coming any more'",
+        "1.1 s   shop: price from the cache",
+        "1.2 s   Ana sees the page ✓"
+       ]
+      }
+     },
+     "hot": [
+      "u",
+      "a",
+      "x"
      ]
     }
    ],
    "explain": {
-    "beginner": "Every network call needs a timeout shorter than the caller's own deadline. Otherwise one slow hop holds the whole request open.",
+    "beginner": "Your boss needs the report by 5. So you tell your colleague: \"I need the figures by 4.\" And they tell theirs: \"by 3.\" Each one gets less time than the one above, so that there is still something left to react.\n\nIf everybody said \"by 5\", you would find out at 5 that the figures are missing. Too late.",
     "interview": "Propagate deadlines (gRPC deadlines, context cancellation) so downstream work stops when the user has given up. Retry only at one layer; retries at every layer multiply (3 layers × 3 retries = 27 calls)."
    },
+   "more": [
+    {
+     "h": "How long then?",
+     "t": "Look at how long it normally takes for the slowest 1 in 100 (p99), and take a bit more. If 99 percent are done in 200 ms, then 30 seconds is nonsense."
+    },
+    {
+     "h": "A trap",
+     "t": "Many libraries have no time limit at all by default. Python's requests, for example, waits forever if you do not say anything:",
+     "code": "requests.get(url, timeout=1)"
+    }
+   ],
    "takeaway": "Every call gets a timeout that fits inside its caller's deadline. Retry at one layer only.",
    "interview": {
     "q": "Why should retries happen at only one layer of a call chain?",

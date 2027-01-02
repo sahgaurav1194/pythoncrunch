@@ -10,66 +10,98 @@
       "title": "The surprising output",
       "code": "total = 0.1 + 0.2\nprint(total)\nprint(total == 0.3)",
       "explain": {
-        "beginner": "Most people expect `0.3` and `True`. Python prints `0.30000000000000004` and `False`. This isn't a Python bug: computers store decimals in binary, and `0.1` can't be written exactly in binary, just like 1/3 can't be written exactly in decimal.",
+        "beginner": "0.1 plus 0.2 isn't 0.3? It isn't a mistake in Python. Try to write one third as a decimal number: 0.3333 and so on, and it's never quite finished. At some point you have to stop.\n\nThe computer counts in twos, and there, 0.1 is such a number that never ends. So it stores one that's very close. When you add two of them, the tiny bit that's too much becomes visible.",
         "interview": "Python floats are IEEE 754 double precision: 53 bits of mantissa. 0.1 and 0.2 are stored as the nearest binary fractions, and their rounded sum is one ulp away from the double nearest 0.3. Every language with IEEE floats shows this."
       },
       "takeaway": "Floats are binary approximations. `0.1 + 0.2` is very close to 0.3 but not exactly equal.",
       "interview": {
         "q": "Why does `0.1 + 0.2 == 0.3` return False?",
         "a": "0.1, 0.2 and 0.3 have no exact binary representation. Each is rounded to the nearest double, and the rounded sum of 0.1 and 0.2 lands on a different double than 0.3."
-      }
+      },
+      "more": [
+        {
+          "h": "Is that only so in Python?",
+          "t": "No, in JavaScript, Java, C and Excel it's the same. They all use the same standard, IEEE 754. Some only hide it better when printing. So with numbers that have a decimal point: == is nearly always the wrong question."
+        }
+      ]
     },
     {
       "title": "What 0.1 really is",
       "code": "from decimal import Decimal\nprint(Decimal(0.1))\nprint(0.1 + 0.1 + 0.1)\nprint(round(0.1 + 0.2, 2))",
       "explain": {
-        "beginner": "`Decimal(0.1)` shows the exact value Python really stored for `0.1`. It's a little more than one tenth. Add a few and the tiny errors pile up. `round` hides the error when you display a result.",
+        "beginner": "Let's look at what's really stored. `Decimal(0.1)` shows all the digits: 0.1000000000000000055 and so on. A tiny bit more than a tenth.\n\nIf you add several of them, the small errors add up. `round(..., 2)` makes a nice 0.3 out of it. That's good for showing, and nothing more: inside, it still isn't exact.",
         "interview": "`Decimal(float)` exposes the exact binary value. `repr(float)` prints the shortest string that round-trips, which is why `0.1` looks clean until arithmetic exposes the error. Rounding is for display, not for equality checks."
       },
       "takeaway": "`0.1` is stored as the closest binary value, which is slightly off. Errors add up across operations.",
       "interview": {
         "q": "Why does `print(0.1)` show 0.1 if it isn't exact?",
         "a": "repr picks the shortest decimal string that converts back to the same double. The stored value is 0.1000000000000000055511151231257827..., but '0.1' maps to it uniquely."
-      }
+      },
+      "more": [
+        {
+          "h": "Round only at the end",
+          "t": "If you round after each step, you build in new errors, and much larger ones. So calculate with everything you've got, and round once, when a person's going to see it. With an f-string, it's even easier.",
+          "code": "f'{0.1 + 0.2:.2f}'    # '0.30'"
+        }
+      ]
     },
     {
       "title": "Compare floats with a tolerance",
       "code": "import math\ntotal = 0.1 + 0.2\nprint(math.isclose(total, 0.3))\nprint(abs(total - 0.3) < 1e-9)",
       "explain": {
-        "beginner": "Never compare floats with `==`. Ask \"are they close enough?\" instead. `math.isclose` does exactly that, with a sensible default tolerance.",
+        "beginner": "So don't ask \"are they equal?\", ask \"are they near enough?\". That's what `math.isclose` does. The difference is so small that it says True.\n\nThe line below does it by hand: take the distance between the two, without the minus sign, and look whether it's smaller than a billionth.",
         "interview": "`math.isclose(a, b, rel_tol=1e-09, abs_tol=0.0)` uses a relative tolerance, which scales with magnitude. Near zero, relative tolerance fails, so pass `abs_tol`. In tests, `pytest.approx` does the same."
       },
       "takeaway": "Compare floats with `math.isclose`, not `==`.",
       "interview": {
         "q": "How do you correctly test two floats for equality?",
         "a": "Use math.isclose with an appropriate relative tolerance, and abs_tol when values can be near zero. Exact == only makes sense for values known to be exactly representable."
-      }
+      },
+      "more": [
+        {
+          "h": "Careful around zero",
+          "t": "isclose measures in proportion to the size of the numbers. Next to 0, everything's far away, however tiny. There you give a fixed distance. In pytest there's `approx` for it.",
+          "code": "math.isclose(1e-12, 0)                  # False\nmath.isclose(1e-12, 0, abs_tol=1e-9)    # True"
+        }
+      ]
     },
     {
       "title": "Exact money with Decimal",
       "code": "from decimal import Decimal\nprice = Decimal('0.10')\ntotal = price + Decimal('0.20')\nprint(total)\nprint(total == Decimal('0.30'))",
       "explain": {
-        "beginner": "For money, use `Decimal` and create it from a string. `Decimal('0.10')` stores exactly ten cents, so the sum is exactly `0.30` and the comparison is `True`.",
+        "beginner": "With money, \"nearly\" isn't good enough. Decimal calculates in tens, just like you do on paper. So 0.10 plus 0.20 is exactly 0.30.\n\nLook at the quotes: `Decimal('0.10')`. The number goes in as text. It even remembers that you wrote two places, and shows 0.30 and not 0.3.",
         "interview": "Decimal is base-10 floating point with configurable precision and rounding (banker's rounding by default via `ROUND_HALF_EVEN`). Build it from strings, not floats, or you inherit the binary error. Slower than float, but exact for decimal quantities."
       },
       "takeaway": "Use `Decimal('0.10')`, built from a string, for money and anything that must be exact in base 10.",
       "interview": {
         "q": "Why should `Decimal` be created from a string rather than a float?",
         "a": "Decimal(0.1) captures the float's exact binary value, error included. Decimal('0.1') is exactly one tenth."
-      }
+      },
+      "more": [
+        {
+          "h": "Without the quotes it's too late",
+          "t": "`Decimal(0.1)` gets the float, and that's already wrong before Decimal sees it. Another good way: calculate in paise or cents, with whole numbers, and divide by 100 only for showing. Most payment services do it like that."
+        }
+      ]
     },
     {
       "title": "Fractions are exact too",
       "code": "from fractions import Fraction\nthird = Fraction(1, 3)\ntotal = third + third + third\nprint(total)\nprint(Fraction(1, 10) + Fraction(2, 10))",
       "explain": {
-        "beginner": "`Fraction` stores a top and bottom number. One third plus one third plus one third is exactly `1`, and one tenth plus two tenths is exactly `3/10`.",
+        "beginner": "Fraction doesn't calculate with a decimal point at all. It remembers two whole numbers: top and bottom. Three thirds are exactly 1, and not 0.9999.\n\nAnd 1/10 plus 2/10 is 3/10. Here, at last, it's exactly right.",
         "interview": "Fraction stores numerator and denominator as ints (always reduced), so arithmetic is exact rational math. Costs grow as denominators grow, so it suits exact algorithms, not hot numeric loops."
       },
       "takeaway": "`Fraction` gives exact rational math: 1/3 + 1/3 + 1/3 is exactly 1.",
       "interview": {
         "q": "When would you choose Fraction over Decimal?",
         "a": "When values are rational and must stay exact, like probabilities or ratios such as 1/3, which Decimal can't represent exactly in base 10."
-      }
+      },
+      "more": [
+        {
+          "h": "Why doesn't one always use that?",
+          "t": "It's slow, and the numbers at the top and bottom can grow enormously. For measurements, models and graphics, float is right: a thousandth of a millionth doesn't matter there. Rule of thumb: counting with int, money with Decimal or paise, measuring with float."
+        }
+      ]
     }
   ]
 }

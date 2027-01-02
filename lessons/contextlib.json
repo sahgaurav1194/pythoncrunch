@@ -10,40 +10,60 @@
       "title": "@contextmanager from a generator",
       "code": "from contextlib import contextmanager\n\n@contextmanager\ndef tag(name):\n    print(f'<{name}>')\n    yield\n    print(f'</{name}>')\n\nwith tag('b'):\n    print('bold')",
       "explain": {
-        "beginner": "Everything before `yield` is setup, and everything after is cleanup. The block inside `with` runs while the function is paused at `yield`. Much shorter than a class.",
+        "beginner": "You don't need a class for it. Write a function with one `yield`. What's in front of it happens at the beginning, and what's behind it at the end.\n\nAt the yield the function stands still, and your block runs: 'bold'. Then it goes on and closes the tag.",
         "interview": "@contextmanager wraps a generator: `__enter__` runs to the yield (the yielded value is bound by `as`); `__exit__` resumes it. Wrap the yield in try/finally to clean up on errors."
       },
       "takeaway": "With `@contextmanager`, code before `yield` is setup and code after is cleanup.",
       "interview": {
         "q": "How do you write a context manager without a class?",
         "a": "Decorate a generator with contextlib.contextmanager: setup, yield the resource, then clean up, using try/finally around the yield."
-      }
+      },
+      "more": [
+        {
+          "h": "Handy: a stopwatch",
+          "t": "Put this around something and you know how long it takes. Whatever you put after the yield word is what comes out at `as`.",
+          "code": "@contextmanager\ndef timer(name):\n    start = time.perf_counter()\n    yield\n    print(name, time.perf_counter() - start)"
+        }
+      ]
     },
     {
       "title": "Cleanup on errors needs try/finally",
       "code": "from contextlib import contextmanager, suppress\n@contextmanager\ndef tag():\n    print('<i>')\n    try:\n        yield\n    finally:\n        print('</i>')\nwith suppress(ValueError):\n    with tag():\n        raise ValueError('oops')\nprint('the error was caught outside')",
       "explain": {
-        "beginner": "If the block crashes, the error appears at the `yield`. The `finally` makes sure the closing tag still prints. Outside, `suppress` (next step) catches the error.",
+        "beginner": "If something breaks in the block, the error turns up inside your function, at the yield. Without protection, the function would stop there, and the closing tag would never come.\n\nSo there's a try around it, and the closing in finally. You can see: </i> is printed although there was an error.",
         "interview": "Exceptions from the with block are thrown into the generator at the yield. Without try/finally, cleanup after yield is skipped."
       },
       "takeaway": "In a `@contextmanager`, put `yield` inside try/finally so cleanup always runs.",
       "interview": {
         "q": "What happens if the with block raises and the generator has no try/finally?",
         "a": "The exception is raised at the yield, so the code after yield never runs and cleanup is skipped."
-      }
+      },
+      "more": [
+        {
+          "h": "Never leave it out",
+          "t": "It's the most common mistake with @contextmanager: it works in every test, because nothing ever breaks there. In real life, the file then stays open. So: yield always in try, tidying up always in finally."
+        }
+      ]
     },
     {
       "title": "suppress and ExitStack",
       "code": "from contextlib import suppress, ExitStack\n\nwith suppress(KeyError):\n    {}['missing']\nprint('still running')\n\nwith ExitStack() as stack:\n    for n in range(3):\n        stack.callback(print, 'cleanup', n)\n    print('working')",
       "explain": {
-        "beginner": "`suppress` ignores the errors you name. `ExitStack` collects any number of cleanups and runs them in reverse order at the end, which is useful when you don't know in advance how many things to clean up.",
+        "beginner": "suppress says: if exactly this error comes, never mind. The key 'missing' doesn't exist, and we carry on.\n\nExitStack collects what has to be tidied up. At the end it does it all, the last thing first: 2, 1, 0. Like putting plates away from a pile.",
         "interview": "suppress is a tidy alternative to try/except/pass. ExitStack manages a dynamic number of context managers and callbacks, unwinding LIFO."
       },
       "takeaway": "`suppress` ignores chosen errors; `ExitStack` manages any number of cleanups, last in first out.",
       "interview": {
         "q": "When would you use ExitStack?",
         "a": "When the number of resources is only known at runtime, like opening a variable list of files, so they're all closed correctly."
-      }
+      },
+      "more": [
+        {
+          "h": "The rest of the block is skipped",
+          "t": "With suppress, it stops at the error, and goes on after the block. So put only one thing in it. With three deletions, one error at the first means the other two don't happen.",
+          "code": "with suppress(FileNotFoundError):\n    os.remove('old.txt')"
+        }
+      ]
     }
   ]
 }

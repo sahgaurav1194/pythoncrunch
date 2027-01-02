@@ -13,40 +13,59 @@
     "logins"
    ],
    "explain": {
-    "beginner": "FIRST_VALUE copies the first device each user ever used onto every one of their rows.",
+    "beginner": "Which device did somebody begin with? FIRST_VALUE looks to the top of each user's window, and writes it in all their rows. User 1 began with web.\n\nSo you see next to each other: what they use today, and where they came from.",
     "interview": "Common for attribution: first touch channel, signup source. Combine with DISTINCT or a filter to get one row per user."
    },
    "takeaway": "FIRST_VALUE carries the first value in the window onto each row.",
    "interview": {
     "q": "How do you get each user's first-touch channel?",
     "a": "FIRST_VALUE(channel) OVER (PARTITION BY user_id ORDER BY event_time), then pick one row per user."
-   }
+   },
+   "more": [
+    {
+     "h": "What's it used for?",
+     "t": "Which advert did a customer come through first? What was the first price? With that you can compare: has it changed since the beginning? The same could be done with ROW_NUMBER and a join, but it's longer."
+    }
+   ]
   },
   {
    "title": "The LAST_VALUE trap",
    "sql": "SELECT user_id, day,\n       LAST_VALUE(device) OVER (PARTITION BY user_id ORDER BY day) AS default_frame,\n       LAST_VALUE(device) OVER (PARTITION BY user_id ORDER BY day\n         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS full_frame\nFROM logins;",
    "explain": {
-    "beginner": "With ORDER BY, the default window stops at the current row, so LAST_VALUE just returns the current row's value. Widen the frame to see the true last one.",
+    "beginner": "LAST_VALUE should be the last. But on the left it says web, then ios, ios: just your own one. Because the window normally ends at the current row!\n\nOn the right the window's been opened to the end: UNBOUNDED FOLLOWING. Now it's right: ios everywhere.",
     "interview": "Default frame with ORDER BY is RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. A classic interview trap."
    },
    "takeaway": "LAST_VALUE needs ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING.",
    "interview": {
     "q": "Why does LAST_VALUE often return the current row's value?",
     "a": "With ORDER BY, the default frame ends at the current row, so the \"last\" value in the frame is the current one; extend the frame to UNBOUNDED FOLLOWING."
-   }
+   },
+   "more": [
+    {
+     "h": "Or turn it round",
+     "t": "FIRST_VALUE with the order reversed gives the last one, and you can't fall into the trap. Many people do it like that. That LAST_VALUE \"doesn't work\" is one of the most asked questions about windows.",
+     "code": "FIRST_VALUE(device) OVER (PARTITION BY user_id ORDER BY day DESC)"
+    }
+   ]
   },
   {
    "title": "NTH_VALUE",
    "sql": "SELECT DISTINCT user_id,\n       NTH_VALUE(day, 2) OVER (PARTITION BY user_id ORDER BY day\n         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS second_login\nFROM logins;",
    "explain": {
-    "beginner": "NTH_VALUE picks the 2nd (or any nth) value, here each user's second login day.",
+    "beginner": "NTH_VALUE takes the second one, or any other. Here it's the day somebody came back for the first time.\n\nAnd again, the window has to be opened completely. Otherwise the first row can't see the second yet.",
     "interview": "Useful for \"time to second purchase\" metrics. Returns NULL if fewer than n rows."
    },
    "takeaway": "NTH_VALUE(x, n) gets the nth value; set a full frame.",
    "interview": {
     "q": "How do you find days between first and second purchase per user?",
     "a": "Use FIRST_VALUE and NTH_VALUE(purchase_date, 2) over the user's ordered purchases with a full frame, then subtract."
-   }
+   },
+   "more": [
+    {
+     "h": "If there is no second one",
+     "t": "Then it's NULL. That's good to know: these are the people who never came back. SQL Server doesn't have this function. There you'd use ROW_NUMBER and then rn = 2."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE logins (user_id INTEGER, day TEXT, device TEXT);\nINSERT INTO logins VALUES (1,'2026-12-01','web'),(1,'2026-12-03','ios'),(1,'2026-12-09','ios'),(2,'2026-12-02','android'),(2,'2026-12-05','web');\n"

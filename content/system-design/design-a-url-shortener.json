@@ -1,286 +1,624 @@
 {
-  "slug": "design-a-url-shortener",
-  "part": 7,
-  "order": 1,
-  "title": "Design a URL shortener",
-  "summary": "A classic first question. Estimate the load, generate short codes without collisions, and make redirects fast with caching.",
-  "minutes": 8,
-  "steps": [
-    {
-      "title": "Requirements and numbers",
-      "scene": {
-        "els": [
-          {
-            "id": "w",
-            "type": "chip",
-            "x": 200,
-            "y": 120,
-            "label": "writes",
-            "value": "100 / s",
-            "w": 200
-          },
-          {
-            "id": "r",
-            "type": "chip",
-            "x": 520,
-            "y": 120,
-            "label": "redirects",
-            "value": "10,000 / s",
-            "w": 220
-          },
-          {
-            "id": "n",
-            "type": "chip",
-            "x": 200,
-            "y": 260,
-            "label": "links in 5 years",
-            "value": "~18 B",
-            "w": 240
-          },
-          {
-            "id": "c",
-            "type": "chip",
-            "x": 520,
-            "y": 260,
-            "label": "base62, 7 chars",
-            "value": "3.5 T codes",
-            "w": 260
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Writes are rare...",
-          "hot": [
-            "w"
-          ]
-        },
-        {
-          "say": "...reads are 100× more.",
-          "hot": [
-            "r"
-          ]
-        },
-        {
-          "say": "Billions of links over time.",
-          "hot": [
-            "n"
-          ]
-        },
-        {
-          "say": "Seven base62 characters is plenty.",
-          "hot": [
-            "c"
-          ]
-        }
+ "slug": "design-a-url-shortener",
+ "part": 7,
+ "order": 1,
+ "title": "Design a URL shortener",
+ "summary": "The classic interview question: turn a long link into a short one. Small enough for 45 minutes, and everything is in it.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Requirements and numbers",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 760,
+      "kind": "term",
+      "label": "Before you draw anything",
+      "lines": [
+       ""
       ],
-      "explain": {
-        "beginner": "Users paste a long URL and get a short one; visiting the short one redirects. Reads far outnumber writes: say 100 new links per second and 10,000 redirects per second.",
-        "interview": "Functional: create, redirect, optional custom alias and expiry. Non-functional: low redirect latency, high availability, links never collide. 100 writes/s × 10⁵ s/day × 365 × 5 years ≈ 18 billion links; 7 base62 characters give 62⁷ ≈ 3.5 trillion codes."
-      },
-      "takeaway": "Clarify features, then estimate: read-heavy, billions of links, 7-character codes.",
-      "interview": {
-        "q": "How long should the short code be?",
-        "a": "Estimate total links (e.g. ~20 billion over 5 years) and pick a length whose base62 space is far larger: 62⁷ ≈ 3.5 × 10¹², so 7 characters."
+      "h": 146
+     },
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 180,
+      "w": 380,
+      "label": "Possible codes, in billions",
+      "items": [
+       [
+        "6 characters",
+        0
+       ],
+       [
+        "7 characters",
+        0
+       ]
+      ],
+      "max": 3600
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "\"Build something like bit.ly.\" What does it have to do? Make a short link, and take people from the short one to the long one.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "it has to:      shorten   papa.link/g9  →  a very long address"
+       ]
       }
+     },
+     "hot": [
+      "d"
+     ]
     },
     {
-      "title": "Generating unique codes",
-      "scene": {
-        "els": [
-          {
-            "id": "ids",
-            "type": "box",
-            "x": 360,
-            "y": 80,
-            "label": "ID allocator",
-            "sub": "hands out ranges",
-            "tone": "lav",
-            "w": 170
-          },
-          {
-            "id": "a",
-            "type": "box",
-            "x": 200,
-            "y": 220,
-            "label": "App 1",
-            "sub": "ids 1000-1999"
-          },
-          {
-            "id": "b",
-            "type": "box",
-            "x": 520,
-            "y": 220,
-            "label": "App 2",
-            "sub": "ids 2000-2999"
-          },
-          {
-            "type": "edge",
-            "from": "ids",
-            "to": "a"
-          },
-          {
-            "type": "edge",
-            "from": "ids",
-            "to": "b"
-          },
-          {
-            "id": "c",
-            "type": "chip",
-            "x": 200,
-            "y": 340,
-            "label": "id 1001 →",
-            "value": "g9",
-            "w": 170
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Each app server takes a block of 1,000 ids.",
-          "hot": [
-            "ids>a",
-            "ids>b"
-          ]
-        },
-        {
-          "say": "App 1 uses id 1001 for a new link; base62 gives \"g9\".",
-          "hot": [
-            "a",
-            "c"
-          ]
-        },
-        {
-          "say": "No two servers ever issue the same id.",
-          "hot": [
-            "a",
-            "b"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Option 1: hash the URL and take 7 characters, but different URLs can collide. Option 2: give every new link the next number from a counter and write it in base62. Counters never collide.",
-        "interview": "Counter-based: a distributed ID allocator hands out ranges (e.g. 1,000 ids at a time) to each app server, so no per-request coordination. Codes are guessable (sequential); shuffle with a bijective scramble if that matters. Hashing needs collision checks."
-      },
-      "takeaway": "Use a counter + base62 (handing ID ranges to servers) to get unique, short codes.",
-      "interview": {
-        "q": "How do you generate unique short codes across many servers without a bottleneck?",
-        "a": "Pre-allocate ID ranges from a central counter (or a ticket server / ZooKeeper) to each server, then encode ids in base62. Each server issues ids locally until its range runs out."
+     "say": "How much? Say, 100 new ones a second. And people click on them 100 times as often.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "it has to:      shorten   papa.link/g9  →  a very long address",
+        "how much:       100 new, 10,000 clicks per second"
+       ]
       }
+     },
+     "hot": [
+      "d"
+     ]
     },
     {
-      "title": "Fast redirects",
-      "scene": {
-        "els": [
-          {
-            "id": "u",
-            "type": "box",
-            "x": 80,
-            "y": 200,
-            "label": "Visitor",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "app",
-            "type": "box",
-            "x": 260,
-            "y": 200,
-            "label": "Redirect svc",
-            "tone": "blue",
-            "w": 150
-          },
-          {
-            "id": "c",
-            "type": "box",
-            "x": 480,
-            "y": 100,
-            "label": "Cache",
-            "sub": "g9 → long URL",
-            "tone": "sage",
-            "w": 160
-          },
-          {
-            "id": "db",
-            "type": "box",
-            "x": 480,
-            "y": 300,
-            "label": "Links DB",
-            "sub": "code → url",
-            "shape": "db"
-          },
-          {
-            "id": "q",
-            "type": "box",
-            "x": 650,
-            "y": 200,
-            "label": "Clicks",
-            "shape": "queue",
-            "w": 110
-          },
-          {
-            "type": "edge",
-            "from": "u",
-            "to": "app",
-            "label": "GET /g9"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "c"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "db"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "q"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "GET /g9 arrives.",
-          "hot": [
-            "u>app"
-          ]
-        },
-        {
-          "say": "Cache hit: the long URL in under a millisecond.",
-          "hot": [
-            "app>c"
-          ]
-        },
-        {
-          "say": "Reply 302 with the long URL.",
-          "set": {
-            "u>app": {
-              "label": "302 Location: …"
-            }
-          },
-          "hot": [
-            "u>app"
-          ]
-        },
-        {
-          "say": "A click event goes to a queue for analytics.",
-          "hot": [
-            "app>q"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "A redirect looks up the code and replies with the long URL. Popular links are cached in memory and even at a CDN, so most redirects never touch the database.",
-        "interview": "Store code → URL in a key-value store (DynamoDB/Cassandra) or sharded SQL keyed by code. Use 301 (cacheable, fewer hits, less analytics) or 302 (every visit seen). Async click analytics via a queue."
-      },
-      "takeaway": "Redirect = key lookup. Cache hot codes; record clicks asynchronously.",
-      "interview": {
-        "q": "301 or 302 for a URL shortener?",
-        "a": "301 is permanent: browsers and CDNs cache it, cutting load but hiding repeat clicks. 302 is temporary: every click hits you, good for analytics. Many shorteners use 302."
+     "say": "How many links are there in 10 years? 100 × 100,000 seconds × 3,650 days: 36 billion.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "it has to:      shorten   papa.link/g9  →  a very long address",
+        "how much:       100 new, 10,000 clicks per second",
+        "in 10 years:    100 × 100,000 × 3,650 = 36 billion links"
+       ]
       }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "At 500 bytes each, 18 terabytes. That is doable.",
+     "set": {
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "it has to:      shorten   papa.link/g9  →  a very long address",
+        "how much:       100 new, 10,000 clicks per second",
+        "in 10 years:    100 × 100,000 × 3,650 = 36 billion links",
+        "space:          36 billion × 500 bytes = 18 TB"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "How long must the code be? 26 small, 26 capital letters and 10 digits are 62 characters. Six of them make 57 billion codes.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "6 characters",
+         57.0
+        ],
+        [
+         "7 characters",
+         0.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        5
+       ],
+       "lines": [
+        "it has to:      shorten   papa.link/g9  →  a very long address",
+        "how much:       100 new, 10,000 clicks per second",
+        "in 10 years:    100 × 100,000 × 3,650 = 36 billion links",
+        "space:          36 billion × 500 bytes = 18 TB",
+        "code:           62 characters to choose from"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "Just enough. With seven, it is 3,500 billion. Take seven, and nobody has to worry ever again.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "6 characters",
+         57.0
+        ],
+        [
+         "7 characters",
+         3500.0
+        ]
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b",
+      "b"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "A cloakroom in a huge theatre. You hand in something big and get a small number for it. With the number, you get it back. Before you build it, you ask: how many coats come each evening? Then you know how many digits the numbers need.\n\nThese five lines take three minutes in the interview. And they decide everything else: because so much more is read than written, the whole design is about fast reading.",
+    "interview": "Functional: create, redirect, optional custom alias and expiry. Non-functional: low redirect latency, high availability, links never collide. 100 writes/s × 10⁵ s/day × 365 × 5 years ≈ 18 billion links; 7 base62 characters give 62⁷ ≈ 3.5 trillion codes."
+   },
+   "more": [
+    {
+     "h": "Ask back!",
+     "t": "May people choose their own code? Do links expire? Do you want to count clicks? Each of these changes the design."
+    },
+    {
+     "h": "The calculation",
+     "t": "62 to the power of 6 = 56.8 billion, and 62 to the power of 7 = 3,522 billion."
+    }
+   ],
+   "takeaway": "Clarify features, then estimate: read-heavy, billions of links, 7-character codes.",
+   "interview": {
+    "q": "How long should the short code be?",
+    "a": "Estimate total links (e.g. ~20 billion over 5 years) and pick a length whose base62 space is far larger: 62⁷ ≈ 3.5 × 10¹², so 7 characters."
+   }
+  },
+  {
+   "title": "Generating unique codes",
+   "scene": {
+    "els": [
+     {
+      "id": "a",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Way 1: scramble the address",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "b",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Way 2: number them",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Server 1",
+      "sub": "",
+      "x": 116,
+      "y": 145.0,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "id": "t",
+      "type": "box",
+      "label": "Server 2",
+      "sub": "",
+      "x": 360,
+      "y": 145.0,
+      "tone": "blue",
+      "w": 180
+     },
+     {
+      "id": "z",
+      "type": "box",
+      "label": "Number office",
+      "sub": "",
+      "x": 604,
+      "y": 145.0,
+      "tone": "yellow",
+      "w": 180
+     },
+     {
+      "id": "x",
+      "type": "text",
+      "x": 380,
+      "y": 205,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Where does the code come from? Two ways. First: scramble the long address and take the first 7 characters.",
+     "set": {
+      "a": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "papa.dev/a/b/c → x7Kq2Lm..."
+       ]
+      }
+     },
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "But two different addresses can give the same one. Then you have to check every time, and try again.",
+     "set": {
+      "a": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "papa.dev/a/b/c → x7Kq2Lm...",
+        "papa.dev/z/9   → x7Kq2Lm... ✗"
+       ]
+      }
+     },
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "The second way: simply count. Link number 1,001. Nobody else has this number.",
+     "set": {
+      "b": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "link no. 1,001"
+       ]
+      },
+      "a": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "1001 is written in base 62: \"g9\". Like writing a number with 62 instead of 10 digits.",
+     "set": {
+      "b": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "link no. 1,001",
+        "1001 = 16 × 62 + 9  → 'g9'"
+       ]
+      }
+     },
+     "hot": [
+      "b"
+     ]
+    },
+    {
+     "say": "But several servers must not use the same number. So each one gets a whole block from the office.",
+     "set": {
+      "s": {
+       "sub": "1,001 to 2,000"
+      },
+      "t": {
+       "sub": "2,001 to 3,000"
+      },
+      "z": {
+       "sub": "next: 3,001"
+      },
+      "b": {
+       "on": []
+      }
+     },
+     "hot": [
+      "z",
+      "s",
+      "t"
+     ]
+    },
+    {
+     "say": "Now each one counts for itself, without asking. Only every 1,000 links does it have to go to the office.",
+     "set": {
+      "x": {
+       "text": "one trip for 1,000 links"
+      }
+     },
+     "hot": [
+      "s",
+      "t"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "At the baker's, you draw a number. Nobody has the same one. If there are two entrances, you hang up a roll at each: from 1 at one, from 1,001 at the other.\n\nIf a server falls over, the rest of its block is lost. That does not matter. There are enough numbers.",
+    "interview": "Counter-based: a distributed ID allocator hands out ranges (e.g. 1,000 ids at a time) to each app server, so no per-request coordination. Codes are guessable (sequential); shuffle with a bijective scramble if that matters. Hashing needs collision checks."
+   },
+   "more": [
+    {
+     "h": "The catch with counting",
+     "t": "Anybody can guess the next one: after g9 comes ga. If links should stay secret, scramble the number beforehand in a way that no two become the same."
+    },
+    {
+     "h": "Check it",
+     "t": "With the characters 0-9, a-z, A-Z: 16 is g, and 9 is 9."
+    }
+   ],
+   "takeaway": "Use a counter + base62 (handing ID ranges to servers) to get unique, short codes.",
+   "interview": {
+    "q": "How do you generate unique short codes across many servers without a bottleneck?",
+    "a": "Pre-allocate ID ranges from a central counter (or a ticket server / ZooKeeper) to each server, then encode ids in base62. Each server issues ids locally until its range runs out."
+   }
+  },
+  {
+   "title": "Fast redirects",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "label": "Ben",
+      "x": 73,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 130
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Server",
+      "x": 264,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 130
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "Cache",
+      "x": 456,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 130
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "Database",
+      "x": 647,
+      "y": 40.0,
+      "tone": "sage",
+      "w": 130
+     },
+     {
+      "type": "edge",
+      "from": "u",
+      "to": "a",
+      "id": "u>a",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "a",
+      "to": "c",
+      "id": "a>c",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "d",
+      "id": "c>d",
+      "label": ""
+     },
+     {
+      "id": "l",
+      "type": "doc",
+      "x": 0,
+      "y": 95,
+      "w": 760,
+      "kind": "term",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     },
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 230,
+      "w": 380,
+      "label": "Where are clicks answered? In %",
+      "items": [
+       [
+        "cache",
+        0
+       ],
+       [
+        "database",
+        0
+       ]
+      ],
+      "max": 100
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ben clicks on papa.link/g9.",
+     "set": {
+      "l": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "GET /g9"
+       ]
+      }
+     },
+     "hot": [
+      "u>a",
+      "u",
+      "l"
+     ]
+    },
+    {
+     "say": "The server asks the cache: where does g9 go? A few links get almost all the clicks, so it is usually there.",
+     "set": {
+      "l": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "GET /g9",
+        "cache: g9 → papacode.dev/python/..."
+       ]
+      }
+     },
+     "hot": [
+      "a>c",
+      "c",
+      "l"
+     ]
+    },
+    {
+     "say": "If not, then from the database, and into the cache for the next one.",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "cache",
+         90.0
+        ],
+        [
+         "database",
+         10.0
+        ]
+       ]
+      },
+      "l": {
+       "on": []
+      }
+     },
+     "hot": [
+      "c>d",
+      "d",
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "The answer is not a page but a signpost: \"Please go there.\" The browser does it by itself.",
+     "set": {
+      "l": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "GET /g9",
+        "cache: g9 → papacode.dev/python/...",
+        "302, Location: papacode.dev/python/..."
+       ]
+      }
+     },
+     "hot": [
+      "u>a",
+      "a",
+      "l"
+     ]
+    },
+    {
+     "say": "And counting the click? Not while Ben is waiting. A slip into the queue, and done.",
+     "set": {
+      "l": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "GET /g9",
+        "cache: g9 → papacode.dev/python/...",
+        "302, Location: papacode.dev/python/...",
+        "slip into the queue: 'g9 clicked'"
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "l"
+     ]
+    },
+    {
+     "say": "10,000 clicks a second, and the database only sees 1,000. That is fine for one machine plus a copy.",
+     "hot": [
+      "b",
+      "d"
+     ],
+     "set": {
+      "l": {
+       "on": []
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "You ask the porter for Dr Shah. They do not take you there, they say: \"Third floor, room 12.\" And they know the ten most popular doctors by heart.\n\nThe link never changes after it has been made. This is ideal for a cache: it can never be out of date.",
+    "interview": "Store code → URL in a key-value store (DynamoDB/Cassandra) or sharded SQL keyed by code. Use 301 (cacheable, fewer hits, less analytics) or 302 (every visit seen). Async click analytics via a queue."
+   },
+   "more": [
+    {
+     "h": "301 or 302?",
+     "t": "301 means \"forever\": the browser remembers it and never comes back. Saves work, but you no longer see any clicks. 302 means \"for now\": it asks each time. If you want to count, take 302."
+    },
+    {
+     "h": "What could go wrong?",
+     "t": "One link goes viral (hot key). Somebody shortens links to bad sites (check them). Somebody makes a million a minute (rate limit). Mention these at the end."
+    }
+   ],
+   "takeaway": "Redirect = key lookup. Cache hot codes; record clicks asynchronously.",
+   "interview": {
+    "q": "301 or 302 for a URL shortener?",
+    "a": "301 is permanent: browsers and CDNs cache it, cutting load but hiding repeat clicks. 302 is temporary: every click hits you, good for analytics. Many shorteners use 302."
+   }
+  }
+ ]
 }

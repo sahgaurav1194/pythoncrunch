@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The run saved a snapshot at every step. You can look back at each one.",
+    "beginner": "The graph has run, and at every step a picture was saved. The newest is at the top. next says what would've come next: nothing, check, write, start.\n\nThe draft appears after write, and before that it's None.",
     "interview": "Each StateSnapshot has values, next (nodes to run), config with checkpoint_id, and metadata. Use it to debug what each node saw."
    },
    "takeaway": "get_state_history lists every checkpoint, newest first.",
    "interview": {
     "q": "What is in a LangGraph state snapshot?",
     "a": "The state values, which nodes run next, the config with its checkpoint id, metadata such as step number, and any pending tasks or interrupts."
-   }
+   },
+   "more": [
+    {
+     "h": "Read it from bottom to top",
+     "t": "Then you see the run in the right order. Each picture has an address (checkpoint_id), and with that you can go back there. With a normal program you'd have to put in print lines and start it again. Here everything's already there, even for a customer's conversation from yesterday."
+    }
+   ]
   },
   {
    "title": "Fork with update_state",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "Go back to just before the review, change the draft, and continue from there. The review now sees the new draft.",
+    "beginner": "Go back to just before the check, and swap the draft for a much longer one. Then go on: invoke(None), so no new input. check now sees the long text and says \"too long\".\n\nwrite didn't run again.",
     "interview": "update_state writes a new checkpoint branching from the given one; invoke(None, config) resumes from it. The original history is kept."
    },
    "takeaway": "update_state on an old checkpoint + invoke(None, cfg) forks a new path.",
    "interview": {
     "q": "How do you replay or fork a LangGraph run from an earlier step?",
     "a": "Find the checkpoint in get_state_history, optionally update_state on its config, then invoke with None and that config to resume from there."
-   }
+   },
+   "more": [
+    {
+     "h": "What's that good for?",
+     "t": "\"What would the agent have done if the search had found the right thing?\" Change it, run on, see. So you find out which step was to blame without paying for everything again. Careful with real effects: if there's a step after that point that sends emails, it'll send them for real. Use test tools for it."
+    }
+   ]
   },
   {
    "title": "Original path is kept",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "The old snapshots are still there; the thread just has a new latest branch.",
+    "beginner": "There were 4 pictures, and now there are 6: the change and the new check. Nothing was overwritten. The conversation now simply ends on the new branch.\n\nLike in Git: a branch grows, and the old commits are still there.",
     "interview": "Time travel helps debug agents (what if the tool had returned X?), human corrections and A/B testing prompts from the same point."
    },
    "takeaway": "Forks add checkpoints; old ones stay for debugging and comparison.",
    "interview": {
     "q": "Why is time travel useful when building agents?",
     "a": "You can reproduce a failure from the exact state, try a fix or a different tool result, and compare outcomes without rerunning earlier steps."
-   }
+   },
+   "more": [
+    {
+     "h": "How do I get back to the old one?",
+     "t": "With the address of the old picture: hist[0].config. get_state(cfg) without an address always gives the newest. This is also how \"edit your question\" works in chat apps: back to before that, a new branch, and the old answer's still there. Say \"forking\" in an interview, and they'll know what you mean."
+    }
+   ]
   }
  ],
  "setup": "from typing import TypedDict\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.checkpoint.memory import InMemorySaver\nclass S(TypedDict):\n    topic: str\n    draft: str\n    review: str\ndef write(s: S):\n    return {\"draft\": f\"A post about {s['topic']}.\"}\ndef check(s: S):\n    return {\"review\": \"ok\" if len(s[\"draft\"]) < 40 else \"too long\"}\ng = StateGraph(S)\ng.add_node(\"write\", write); g.add_node(\"check\", check)\ng.add_edge(START, \"write\"); g.add_edge(\"write\", \"check\"); g.add_edge(\"check\", END)\napp = g.compile(checkpointer=InMemorySaver())\n"

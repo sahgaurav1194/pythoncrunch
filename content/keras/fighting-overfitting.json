@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The model learns the 100 examples by heart. On new ones it gets worse.",
+    "beginner": "Only 100 examples to learn from, and 64 cells. After 60 rounds the training loss is 0.0: it knows them by heart. But on new ones it falls first, to 0.6, and then climbs to 1.49.\n\nLike somebody who learns the answers of last year's exam, and not the subject.",
     "interview": "The lowest point of the validation loss is the moment to stop. First overfit on purpose: it proves the model has enough capacity. Then regularise."
    },
    "takeaway": "Train loss down, validation loss up: that gap is overfitting.",
    "interview": {
     "q": "Why is it useful to overfit first?",
     "a": "It shows the model and the pipeline can learn the task. If it can't even fit the training data, more regularisation is the wrong medicine."
-   }
+   },
+   "more": [
+    {
+     "h": "When exactly does it start?",
+     "t": "Where the test curve turns: here around round 5. Everything after that makes it worse. Notice that the accuracy may stay the same while the loss climbs: the network isn't wrong more often, but it's surer when it's wrong. And the best medicine isn't on the list: more data."
+    }
+   ]
   },
   {
    "title": "Three medicines",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Use a smaller model, make big weights expensive, or switch off random neurons while training.",
+    "beginner": "Without a brake: at its best 0.60, at the end 1.49. A small model ends at 0.79, L2 at 0.84, dropout at 1.14. All drift off less.\n\nThe best moment is nearly the same for all, between 0.57 and 0.70.",
     "interview": "Compare plain cross-entropy: with L2 the reported loss includes the penalty. Usually more data or augmentation beats all three."
    },
    "takeaway": "Shrink, penalise or drop: compare them on plain validation loss.",
    "interview": {
     "q": "Why can't you compare the loss of an L2 model directly with one without?",
     "a": "The training loss includes the weight penalty. Track the bare cross-entropy (or another metric) for a fair comparison."
-   }
+   },
+   "more": [
+    {
+     "h": "So do they help at all?",
+     "t": "Mainly they make it harmless to train too long. At the best point, dropout gains 0.03, which could also be luck with a single run. The small model is steady but never as good: too small to grasp the matter. In an exam you'd answer: more data, augmentation, then dropout and L2, and stop early."
+    }
+   ]
   },
   {
    "title": "Or simply stop in time",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "When new results stop getting better, stop, and go back to the best moment.",
+    "beginner": "Instead of a fixed number of rounds: stop as soon as it hasn't improved for five rounds, and go back to the best.\n\nAfter 9 of 60 rounds it's over. The test loss stays at 0.6 instead of 1.49.",
     "interview": "Validation data now steers training, so the final number needs a separate test set."
    },
    "takeaway": "EarlyStopping with restore_best_weights is the cheapest regulariser.",
    "interview": {
     "q": "What does restore_best_weights do?",
     "a": "When training stops, it puts back the weights from the epoch with the best monitored value, instead of the weights after the patience ran out."
-   }
+   },
+   "more": [
+    {
+     "h": "The cheapest medicine",
+     "t": "It costs nothing, and even saves time. But you've used the test part to decide when to stop, so its score is a little too kind. That's why you need a third part that nobody looks at until the end. Training, validation, test: explain why there are three, and you've passed a classic question."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers, regularizers\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nX = rng.normal(size=(1100, 20)).astype(\"float32\")\ny = ((X[:, 0] + X[:, 1] * X[:, 2] + rng.normal(0, 0.8, 1100)) > 0).astype(\"float32\")[:, None]\nXt, yt, Xv, yv = X[:100], y[:100], X[100:], y[100:]\ndef fit(units=64, l2=0.0, drop=0.0, epochs=60):\n    keras.utils.set_random_seed(1)\n    reg = regularizers.l2(l2) if l2 else None\n    m = keras.Sequential([layers.Input((20,)), layers.Dense(units, \"relu\", kernel_regularizer=reg), layers.Dropout(drop),\n                          layers.Dense(units, \"relu\", kernel_regularizer=reg), layers.Dropout(drop), layers.Dense(1, \"sigmoid\")])\n    m.compile(keras.optimizers.Adam(3e-3), \"binary_crossentropy\", metrics=[\"accuracy\", \"binary_crossentropy\"])\n    return m, m.fit(Xt, yt, validation_data=(Xv, yv), epochs=epochs, batch_size=20, verbose=0).history\n"

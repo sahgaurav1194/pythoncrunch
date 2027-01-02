@@ -42,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "Instead of waiting for the full answer, the server sends words one at a time.",
+    "beginner": "fake_llm gives one word after the other with yield. StreamingResponse passes each one on straight away. So the reader sees \"Papa\", then \"says\", and so on.\n\nThe whole answer doesn't arrive any sooner, but the waiting at the start is gone.",
     "interview": "Streaming cuts time-to-first-token, which users perceive as speed. Generators can be sync or async."
    },
    "takeaway": "StreamingResponse sends a generator's chunks as they are ready.",
    "interview": {
     "q": "Why stream LLM responses?",
     "a": "It lowers perceived latency (time to first token) and lets users read or cancel early."
-   }
+   },
+   "more": [
+    {
+     "h": "Time to the first word",
+     "t": "That's what people notice. Ten seconds of nothing feels broken, ten seconds of text appearing feels quick. A proxy such as nginx likes to collect the pieces and then send everything at once: switch off buffering there. And once you've started sending, you can't change the 200 to an error any more. So report errors as a message in the stream."
+    }
+   ]
   },
   {
    "title": "Server-Sent Events format",
@@ -82,14 +88,20 @@
     }
    ],
    "explain": {
-    "beginner": "SSE is a simple text format: each message is a \"data:\" line followed by a blank line.",
+    "beginner": "So that the browser knows where one message ends and the next begins, there's a simple format: \"data:\", the content, a blank line. At the end we send [DONE].\n\nMost language model APIs send their answers like this.",
     "interview": "Browsers read SSE with EventSource; LLM APIs use the same format. A final [DONE] marker tells clients to stop."
    },
    "takeaway": "SSE = \"data: ...\\n\\n\" chunks with media type text/event-stream.",
    "interview": {
     "q": "What is the difference between SSE and WebSockets?",
     "a": "SSE is one-way server-to-client over plain HTTP, simple and proxy-friendly; WebSockets are two-way and need an upgrade, useful for interactive sessions."
-   }
+   },
+   "more": [
+    {
+     "h": "The blank line is the important thing",
+     "t": "If you forget the second \\n, the browser waits forever, and you look for the mistake for hours. Why JSON in it? Because a word may contain a line break, and that would break the format. [DONE] isn't part of the standard but a habit from OpenAI. In the browser EventSource reads it, but only with GET. For POST use fetch."
+    }
+   ]
   },
   {
    "title": "Async streaming",
@@ -122,14 +134,20 @@
     }
    ],
    "explain": {
-    "beginner": "An async generator lets the server serve others while waiting for the next token.",
+    "beginner": "While waiting for the next word, the server has nothing to do. With async and await, it uses the time for other people. That's why one server can keep many conversations going.\n\nsleep(0) stands for the waiting here.",
     "interview": "Use async when awaiting network calls (LLM APIs); handle client disconnects to stop paying for unused tokens."
    },
    "takeaway": "Use async generators when streaming from async LLM clients.",
    "interview": {
     "q": "What should happen when a client disconnects mid-stream?",
     "a": "The server should detect it (request.is_disconnected or cancellation) and stop generating to save compute and tokens."
-   }
+   },
+   "more": [
+    {
+     "h": "async doesn't make anything quicker",
+     "t": "It only helps while waiting: network, database, language model. If you calculate inside an async function or use time.sleep, everything stands still, for everybody! That's the most common mistake with FastAPI. Rule: if the library has await, then async def. If not, plain def. And if the user closes the page, stop asking the model, as it goes on costing money."
+    }
+   ]
   }
  ],
  "kind": "code"

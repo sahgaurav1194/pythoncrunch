@@ -68,7 +68,7 @@
     }
    ],
    "explain": {
-    "beginner": "Joining two tables means pairing rows with the same key. If one table is tiny, Spark just hands a copy of it to every worker. If both are big, it has to move and sort both.",
+    "beginner": "The same join, two ways. If the small table may be handed out, Spark does that: BroadcastHashJoin. If not, both have to be moved and sorted: SortMergeJoin.\n\nIt decides by the size: 10 MB is the limit.",
     "interview": "Spark estimates each side's size from statistics. Below spark.sql.autoBroadcastJoinThreshold (10 MB default) it picks a broadcast hash join; otherwise an equi-join becomes a sort-merge join, with an Exchange and a Sort on each side."
    },
    "takeaway": "Small side under the broadcast threshold: broadcast hash join. Two big sides: sort-merge join with a shuffle on both.",
@@ -76,6 +76,12 @@
     "q": "How does Spark decide between a broadcast join and a sort-merge join?",
     "a": "By estimated size. If one side is below spark.sql.autoBroadcastJoinThreshold it is broadcast; otherwise equi-joins default to sort-merge."
    },
+   "more": [
+    {
+     "h": "Where does it know the size from?",
+     "t": "With files, from their size on the disk. But Parquet's packed: 10 MB there may be 100 MB in memory. After filters it can only estimate. So don't rely on it blindly, have a look at the plan."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"small","s":["?",2],"h":["k","name"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","name0"],["1","name1"],["2","name2"],["3","name3"],["4","name4"],["5","name5"],["6","name6"],["7","name7"]]},{"k":"table","n":"big","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]}],"ticks":[{"l":[1],"s":"Run `spark.conf.set('spark.sql.autoBroadcastJoinThreshold', '-1')`.","v":[],"fr":0},{"l":[2],"s":"Work out `joins(big.join(small, 'k'))` and print it.","v":[0,1],"o":"['SortMergeJoin']\n","fr":0},{"l":[3],"s":"Run `spark.conf.set('spark.sql.autoBroadcastJoinThreshold', '10MB')`.","v":[0,1],"fr":1},{"l":[4],"s":"Work out `joins(big.join(small, 'k'))` and print it.","v":[0,1],"o":"['BroadcastHashJoin']\n","fr":1}]}
   },
   {
@@ -119,7 +125,7 @@
     }
    ],
    "explain": {
-    "beginner": "A hint is a note to Spark saying \"do it this way\". It is useful when Spark's size guess is wrong, for example after a filter shrank a table.",
+    "beginner": "With hint, you tell Spark which way to go. Three notes, three ways: hand out, sort, or put into pigeonholes (hash).\n\nSo you can correct it if it's guessed wrongly.",
     "interview": "Hints: BROADCAST, MERGE, SHUFFLE_HASH and SHUFFLE_REPLICATE_NL, also usable in SQL as /*+ BROADCAST(t) */. Shuffled hash join skips the sort but builds a hash table per partition, so the build side must fit in memory per task."
    },
    "takeaway": "Use hints when statistics mislead Spark: broadcast, merge, shuffle_hash. Check the plan to see they took effect.",
@@ -127,6 +133,12 @@
     "q": "When would you prefer a shuffled hash join over a sort-merge join?",
     "a": "When one side is too big to broadcast but each of its partitions fits in memory: it skips the sort. Sort-merge is safer for two huge sides."
    },
+   "more": [
+    {
+     "h": "Use it sparingly",
+     "t": "Today the table's small, in a year it isn't. Then your hint is a bomb: it gets handed out to everybody, whatever its size. Write a comment next to it saying why. shuffle_hash is good if one side's clearly smaller, but still too large to hand out."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"big","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]},{"k":"table","n":"small","s":["?",2],"h":["k","name"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","name0"],["1","name1"],["2","name2"],["3","name3"],["4","name4"],["5","name5"],["6","name6"],["7","name7"]]},{"k":"vals","c":[["h","broadcast"]]},{"k":"vals","c":[["h","merge"]],"w":[0]},{"k":"vals","c":[["h","shuffle_hash"]],"w":[0]}],"ticks":[{"l":[1],"s":"Run `spark.conf.set('spark.sql.autoBroadcastJoinThreshold', '-1')`.","v":[],"fr":0},{"l":[2,3],"s":"Next: `h = 'broadcast'`. Work out `joins(big.join(small.hint(h), 'k'))` and print it.","v":[0,1,2],"o":"broadcast ['BroadcastHashJoin']\n","fr":0},{"l":[2,3],"s":"Next: `h = 'merge'`. Work out `joins(big.join(small.hint(h), 'k'))` and print it.","v":[0,1,3],"o":"merge ['SortMergeJoin']\n","fr":0},{"l":[2,3],"s":"Next: `h = 'shuffle_hash'`. Work out `joins(big.join(small.hint(h), 'k'))` and print it.","v":[0,1,4],"o":"shuffle_hash ['ShuffledHashJoin']\n","fr":0}]}
   },
   {
@@ -225,7 +237,7 @@
     }
    ],
    "explain": {
-    "beginner": "A range condition like \"k between lo and hi\" has no single key to match on. Spark must compare rows pair by pair, which is fine only if one side is tiny.",
+    "beginner": "Here there's no \"equal\", but a \"between 0 and 4\". For that, Spark can neither sort nor make pigeonholes. So each with each: a CartesianProduct. If the small one's handed out, it's at least bearable.\n\n1,000 rows times 2, that's nothing.",
     "interview": "Non-equi joins fall back to broadcast nested loop join (one side broadcast) or a cartesian product. Both are O(n*m); keep the broadcast side small or turn ranges into equi-join buckets first."
    },
    "takeaway": "Range or inequality joins become nested loops or cartesian products. Broadcast the small side or rewrite as an equi-join.",
@@ -233,6 +245,12 @@
     "q": "What join strategy does Spark use for a join with no equality condition?",
     "a": "Broadcast nested loop join if a side can be broadcast, otherwise a cartesian product. Both compare every pair, so they are slow on big data."
    },
+   "more": [
+    {
+     "h": "A million times a million isn't",
+     "t": "That's a job that never finishes. Find something that's equal: the day, the country, the first digits. Add that as a second condition, and the between only has to be checked within it. Looking up which range something falls in is the most common case."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"rng","s":["?",3],"h":["lo","hi","band"],"i":["0","1"],"c":[["0","4","low"],["5","9","high"]]},{"k":"table","n":"big","s":["?",2],"h":["id","k"],"i":["0","1","2","3","4","5","6","7"],"c":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"]]},{"k":"table","n":"out","s":["?",2],"h":["band","count"],"i":["0","1"],"c":[["high","500"],["low","500"]]}],"ticks":[{"l":[1,2],"s":"Run `rng = spark.createDataFrame([(0, 4, 'low'), (5, 9, 'high')], 'l…`.","v":[],"fr":0},{"l":[1,2],"s":"Run `rng = spark.createDataFrame([(0, 4, 'low'), (5, 9, 'high')], 'l…`.","v":[0],"f":[0,"createDataFrame",1],"fr":0},{"l":[3],"s":"Run `cond = (big.k >= rng.lo) & (big.k <= rng.hi)`.","v":[1,0],"fr":0},{"l":[4],"s":"Work out `joins(big.join(rng, cond))` and print it.","v":[0,1],"o":"['CartesianProduct']\n","fr":0},{"l":[5],"s":"Run `spark.conf.set('spark.sql.autoBroadcastJoinThreshold', '10MB')`.","v":[0,1],"fr":1},{"l":[6],"s":"Work out `joins(big.join(rng, cond))` and print it.","v":[0,1],"o":"['BroadcastNestedLoopJoin']\n","fr":1},{"l":[7],"s":"Run `out = big.join(rng, cond).groupBy('band').count()`.","v":[0,1,2],"f":[2,"join → groupBy band → count",1],"fr":1},{"l":[8],"s":"Work out `sorted(out.collect())` and print it.","v":[2],"o":"[Row(band='high', count=500), Row(band='low', count=500)]\n","fr":1}]}
   }
  ],

@@ -1,361 +1,772 @@
 {
-  "slug": "shipping-and-monitoring-a-model",
-  "part": 8,
-  "order": 6,
-  "title": "Shipping and monitoring a model",
-  "summary": "A model is not done when the notebook is. Serve it, roll it out safely, and watch for data drift and silent decay.",
-  "minutes": 7,
-  "steps": [
-    {
-      "title": "Batch vs online serving",
-      "scene": {
-        "els": [
-          {
-            "id": "f",
-            "type": "box",
-            "x": 120,
-            "y": 110,
-            "label": "Feature store",
-            "shape": "db",
-            "tone": "sage"
-          },
-          {
-            "id": "b",
-            "type": "box",
-            "x": 360,
-            "y": 110,
-            "label": "Nightly batch",
-            "tone": "lav"
-          },
-          {
-            "id": "t",
-            "type": "box",
-            "x": 600,
-            "y": 110,
-            "label": "Scores table",
-            "shape": "db"
-          },
-          {
-            "id": "u",
-            "type": "box",
-            "x": 120,
-            "y": 300,
-            "label": "Payment",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "api",
-            "type": "box",
-            "x": 360,
-            "y": 300,
-            "label": "Model API",
-            "sub": "< 50 ms",
-            "tone": "blue"
-          },
-          {
-            "type": "edge",
-            "from": "f",
-            "to": "b"
-          },
-          {
-            "type": "edge",
-            "from": "b",
-            "to": "t"
-          },
-          {
-            "type": "edge",
-            "from": "u",
-            "to": "api"
-          },
-          {
-            "type": "edge",
-            "from": "f",
-            "to": "api"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Batch: score everyone overnight.",
-          "hot": [
-            "f>b",
-            "b>t"
-          ]
-        },
-        {
-          "say": "Online: score one payment in milliseconds.",
-          "hot": [
-            "u>api",
-            "f>api"
-          ]
-        }
+ "slug": "shipping-and-monitoring-a-model",
+ "part": 8,
+ "order": 6,
+ "title": "Shipping and monitoring a model",
+ "summary": "A model is not done when the notebook is. Serve it, roll it out safely, and watch for data drift and silent decay.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Batch vs online serving",
+   "scene": {
+    "els": [
+     {
+      "id": "b",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "term",
+      "label": "At night, all at once",
+      "lines": [
+       ""
       ],
-      "explain": {
-        "beginner": "Some predictions can be made overnight for everyone (batch), like tomorrow's churn scores. Others must be instant (online), like fraud checks during payment.",
-        "interview": "Batch: simple, cheap, results in a table. Online: low-latency API with features fetched in real time, autoscaling, caching. Streaming in between. Choose by how fresh predictions must be."
-      },
-      "takeaway": "Batch when predictions can wait; online when they must be instant.",
-      "interview": {
-        "q": "When would you choose batch over online inference?",
-        "a": "When predictions are needed on a schedule rather than per request (daily scores, recommendations precomputed), which is cheaper and simpler to operate."
-      }
+      "h": 110
+     },
+     {
+      "id": "o",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "term",
+      "label": "Now, one single one",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 145,
+      "text": ""
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Two questions. \"Who will probably cancel next month?\" And: \"is this payment fraud?\"",
+     "hot": [
+      "b",
+      "o"
+     ]
     },
     {
-      "title": "Roll out safely",
-      "scene": {
-        "els": [
-          {
-            "id": "r",
-            "type": "bars",
-            "x": 170,
-            "y": 120,
-            "items": [
-              [
-                "old model",
-                1.0
-              ],
-              [
-                "new model",
-                0.0
-              ]
-            ],
-            "w": 440,
-            "h": 80,
-            "max": 1,
-            "fmt": "pct",
-            "label": "TRAFFIC"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Shadow: the new model predicts silently.",
-          "hot": [
-            "r"
-          ]
-        },
-        {
-          "say": "Canary: 5% of traffic.",
-          "set": {
-            "r": {
-              "items": [
-                [
-                  "old model",
-                  0.95
-                ],
-                [
-                  "new model",
-                  0.05
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "r"
-          ]
-        },
-        {
-          "say": "A/B test wins: 100%.",
-          "set": {
-            "r": {
-              "items": [
-                [
-                  "old model",
-                  0.0
-                ],
-                [
-                  "new model",
-                  1.0
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "r"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Do not switch everyone to the new model at once. Run it in shadow mode (predict but do not act), then give it 5% of traffic, compare, and grow.",
-        "interview": "Shadow deployment, canary, A/B tests on business metrics, quick rollback, model registry with versions. Offline metrics do not guarantee online wins."
-      },
-      "takeaway": "Shadow, then canary, then A/B test. Keep a fast rollback.",
-      "interview": {
-        "q": "Why A/B test a model that already beats the old one offline?",
-        "a": "Offline metrics can miss feedback loops, latency, user behaviour changes and data differences; only an online experiment shows the real business impact."
+     "say": "The first one has time. So calculate everything at night, for all the customers.",
+     "set": {
+      "b": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "02:00  calculate 2 million customers",
+        "03:10  done → table"
+       ]
       }
+     },
+     "hot": [
+      "b",
+      "b"
+     ]
     },
     {
-      "title": "Drift and decay",
-      "scene": {
-        "els": [
-          {
-            "id": "a",
-            "type": "bars",
-            "x": 170,
-            "y": 120,
-            "items": [
-              [
-                "Jan",
-                0.88
-              ],
-              [
-                "Apr",
-                0.86
-              ],
-              [
-                "Jul",
-                0.79
-              ],
-              [
-                "Oct",
-                0.71
-              ]
-            ],
-            "w": 440,
-            "h": 150,
-            "max": 1,
-            "fmt": "pct",
-            "label": "MONTHLY PRECISION"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Precision slowly falls as behaviour shifts.",
-          "hot": [
-            "a"
-          ]
-        },
-        {
-          "say": "Retrain on recent data: back up.",
-          "set": {
-            "a": {
-              "items": [
-                [
-                  "Jan",
-                  0.88
-                ],
-                [
-                  "Apr",
-                  0.86
-                ],
-                [
-                  "Jul",
-                  0.79
-                ],
-                [
-                  "Oct",
-                  0.87
-                ]
-              ]
-            }
-          },
-          "hot": [
-            "a"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "The world changes: new products, new fraud tricks, a pandemic. Input data drifts away from what the model learned, and accuracy quietly falls. Monitor inputs and outcomes, and retrain.",
-        "interview": "Data drift (input distribution, e.g. PSI/KS tests), concept drift (relationship x→y changes), label delay. Monitor feature distributions, prediction distribution, and delayed ground-truth metrics; schedule or trigger retraining."
-      },
-      "takeaway": "Models decay as the world changes. Monitor inputs and results; retrain.",
-      "interview": {
-        "q": "What is the difference between data drift and concept drift?",
-        "a": "Data drift: the input distribution changes (e.g. new user mix). Concept drift: the mapping from inputs to label changes (e.g. fraudsters change tactics), so the same inputs mean something different."
+     "say": "In the morning, people simply look in the table.",
+     "set": {
+      "b": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "02:00  calculate 2 million customers",
+        "03:10  done → table",
+        "09:00  Asha? look it up: 82%"
+       ]
       }
+     },
+     "hot": [
+      "b"
+     ]
     },
     {
-      "title": "Models on phones and small devices",
-      "scene": {
-        "els": [
-          {
-            "id": "b",
-            "type": "box",
-            "x": 130,
-            "y": 200,
-            "label": "Trained model",
-            "sub": "400 MB, float32",
-            "tone": "blue",
-            "w": 170
-          },
-          {
-            "id": "s",
-            "type": "box",
-            "x": 350,
-            "y": 200,
-            "label": "Shrink",
-            "sub": "quantize, prune, distil",
-            "tone": "yellow",
-            "w": 170
-          },
-          {
-            "id": "c",
-            "type": "box",
-            "x": 570,
-            "y": 200,
-            "label": "On-device format",
-            "sub": "~25 MB, int8",
-            "tone": "sage",
-            "w": 180
-          },
-          {
-            "type": "edge",
-            "from": "b",
-            "to": "s"
-          },
-          {
-            "type": "edge",
-            "from": "s",
-            "to": "c"
-          },
-          {
-            "id": "t",
-            "type": "text",
-            "x": 350,
-            "y": 320,
-            "text": "test accuracy and speed on the real phone",
-            "hidden": true
-          }
-        ]
+     "say": "The second cannot wait. Somebody is standing at the till.",
+     "set": {
+      "o": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "14:07:03.000  payment arrives"
+       ]
       },
-      "frames": [
-        {
-          "say": "A phone has little memory, no big GPU and a battery to protect.",
-          "hot": [
-            "b"
-          ]
-        },
-        {
-          "say": "Shrink the model: 8-bit weights, pruning, or a smaller student model.",
-          "hot": [
-            "s"
-          ]
-        },
-        {
-          "say": "Convert it to a mobile runtime format and check accuracy and latency on real devices.",
-          "set": {
-            "t": {
-              "hidden": false
-            }
-          },
-          "hot": [
-            "c",
-            "t"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "Running a model on a phone or a sensor means tight memory, slow chips and battery limits. Shrink it with quantization, pruning or distillation, convert it to a mobile runtime, and test it on real hardware. In return you get offline use, low latency and data that never leaves the device.",
-        "interview": "Edge pipeline: compact architecture (MobileNet-style), post-training or quantization-aware int8, pruning, conversion to an on-device runtime with hardware delegates (GPU, NPU), benchmarking on target devices, and over-the-air model updates with a server fallback."
-      },
-      "takeaway": "On-device ML: shrink, convert, and test on the real hardware. You gain privacy, speed and offline use.",
-      "interview": {
-        "q": "How would you deploy a model to a mobile device?",
-        "a": "Pick or distil a compact model, quantize and prune it, convert it to the mobile runtime, then benchmark size, latency and accuracy on real devices, with versioned updates and a server fallback."
+      "b": {
+       "on": []
       }
+     },
+     "hot": [
+      "o"
+     ]
+    },
+    {
+     "say": "So the model has to be running all the time and answer at once.",
+     "set": {
+      "o": {
+       "on": [
+        2,
+        3
+       ],
+       "lines": [
+        "14:07:03.000  payment arrives",
+        "14:07:03.030  model: 3%",
+        "14:07:03.040  ✓ approved"
+       ]
+      }
+     },
+     "hot": [
+      "o",
+      "o"
+     ]
+    },
+    {
+     "say": "If at all possible, take the first way. It is cheaper and simpler, and if something breaks, nobody is standing at the till.",
+     "set": {
+      "t": {
+       "text": "can it wait? then at night"
+      },
+      "o": {
+       "on": []
+      }
+     },
+     "hot": [
+      "b"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "A bakery bakes its rolls at night. In the morning they are ready, and everybody gets one at once. Wedding cakes are only made when somebody orders one. You would not bake each roll individually when a customer comes in.",
+    "interview": "Batch: simple, cheap, results in a table. Online: low-latency API with features fetched in real time, autoscaling, caching. Streaming in between. Choose by how fresh predictions must be."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "Batch, and online or real time."
+    },
+    {
+     "h": "The trap with online",
+     "t": "The columns have to be there within milliseconds too. \"Purchases in the last 30 days\" cannot be added up first. That is what a feature store is for: it has them ready, and makes sure that training and production calculate in the same way."
+    }
+   ],
+   "takeaway": "Batch when predictions can wait; online when they must be instant.",
+   "interview": {
+    "q": "When would you choose batch over online inference?",
+    "a": "When predictions are needed on a schedule rather than per request (daily scores, recommendations precomputed), which is cheaper and simpler to operate."
+   }
+  },
+  {
+   "title": "Roll out safely",
+   "scene": {
+    "els": [
+     {
+      "id": "t",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Who decides? In %",
+      "items": [
+       [
+        "old model",
+        100
+       ],
+       [
+        "new model",
+        0
+       ]
+      ],
+      "max": 100
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 130,
+      "w": 500,
+      "kind": "file",
+      "label": "Diary",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The new model was better in the test. So do you switch over? Not yet!",
+     "hot": [
+      "t"
+     ]
+    },
+    {
+     "say": "First it only watches. It gives its answers, but nobody uses them. You only compare.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "week 1: watching        94% the same as the old one"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Nothing crashes, the answers make sense. Now give it 5 percent of the customers.",
+     "set": {
+      "t": {
+       "items": [
+        [
+         "old model",
+         95.0
+        ],
+        [
+         "new model",
+         5.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "week 1: watching        94% the same as the old one",
+        "week 2: 5%              no complaints"
+       ]
+      }
+     },
+     "hot": [
+      "t",
+      "d"
+     ]
+    },
+    {
+     "say": "If something goes wrong, only a few notice it. And one click is enough to go back.",
+     "hot": [
+      "t"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "Then half and half, and measure properly: does it really bring more?",
+     "set": {
+      "t": {
+       "items": [
+        [
+         "old model",
+         50.0
+        ],
+        [
+         "new model",
+         50.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "week 1: watching        94% the same as the old one",
+        "week 2: 5%              no complaints",
+        "week 3-4: 50 to 50       +3% sales"
+       ]
+      }
+     },
+     "hot": [
+      "t",
+      "d"
+     ]
+    },
+    {
+     "say": "Yes. Now all of it. Keep the old one for a while.",
+     "set": {
+      "t": {
+       "items": [
+        [
+         "old model",
+         0.0
+        ],
+        [
+         "new model",
+         100.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "week 1: watching        94% the same as the old one",
+        "week 2: 5%              no complaints",
+        "week 3-4: 50 to 50       +3% sales",
+        "week 5: 100%            old one kept, just in case"
+       ]
+      }
+     },
+     "hot": [
+      "t",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A new cook in the restaurant. At first he only stands next to the others and cooks along, nobody eats it. Then he may do one table. Then half of the restaurant. You do not let him cook at a wedding on the first evening.",
+    "interview": "Shadow deployment, canary, A/B tests on business metrics, quick rollback, model registry with versions. Offline metrics do not guarantee online wins."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "Watching: shadow mode. 5 percent: canary, after the canary birds that used to warn the miners. Half and half: A/B test."
+    },
+    {
+     "h": "The most important thing",
+     "t": "Going back has to take seconds and not hours. Try it out before you need it."
+    }
+   ],
+   "takeaway": "Shadow, then canary, then A/B test. Keep a fast rollback.",
+   "interview": {
+    "q": "Why A/B test a model that already beats the old one offline?",
+    "a": "Offline metrics can miss feedback loops, latency, user behaviour changes and data differences; only an online experiment shows the real business impact."
+   }
+  },
+  {
+   "title": "Drift and decay",
+   "scene": {
+    "els": [
+     {
+      "id": "p",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Alarms that are right, in %",
+      "items": [
+       [
+        "January",
+        0
+       ],
+       [
+        "April",
+        0
+       ],
+       [
+        "July",
+        0
+       ],
+       [
+        "October",
+        0
+       ],
+       [
+        "after retraining",
+        0
+       ]
+      ],
+      "max": 100
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 225,
+      "w": 500,
+      "kind": "term",
+      "label": "What has changed?",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "In January the model works: 88 of 100 alarms are right.",
+     "set": {
+      "p": {
+       "items": [
+        [
+         "January",
+         88.0
+        ],
+        [
+         "April",
+         0.0
+        ],
+        [
+         "July",
+         0.0
+        ],
+        [
+         "October",
+         0.0
+        ],
+        [
+         "after retraining",
+         0.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Nobody touches it. Nobody changes one line. April: 86.",
+     "set": {
+      "p": {
+       "items": [
+        [
+         "January",
+         88.0
+        ],
+        [
+         "April",
+         86.0
+        ],
+        [
+         "July",
+         0.0
+        ],
+        [
+         "October",
+         0.0
+        ],
+        [
+         "after retraining",
+         0.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "July 79, October 71. What is going on? It has not changed. The world has.",
+     "set": {
+      "p": {
+       "items": [
+        [
+         "January",
+         88.0
+        ],
+        [
+         "April",
+         86.0
+        ],
+        [
+         "July",
+         79.0
+        ],
+        [
+         "October",
+         71.0
+        ],
+        [
+         "after retraining",
+         0.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "Customers pay with their mobile phones now, and the fraudsters have thought of something new. It does not know any of this.",
+     "set": {
+      "d": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "paid by phone:       12%  →  45%",
+        "new trick:           small amounts first"
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "d"
+     ]
+    },
+    {
+     "say": "No error message, no crash. It just quietly becomes worse. That is why you have to watch it.",
+     "hot": [
+      "p"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "Train it with new data: 89. And put the next date in the calendar straight away.",
+     "set": {
+      "p": {
+       "items": [
+        [
+         "January",
+         88.0
+        ],
+        [
+         "April",
+         86.0
+        ],
+        [
+         "July",
+         79.0
+        ],
+        [
+         "October",
+         71.0
+        ],
+        [
+         "after retraining",
+         89.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "paid by phone:       12%  →  45%",
+        "new trick:           small amounts first",
+        "retrain: every month, or if it falls below 80"
+       ]
+      }
+     },
+     "hot": [
+      "p",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "A city map from 2015. Nobody has scribbled on it, and still it is wrong more and more often. New streets, new one-way roads. The map is not broken. It is old.",
+    "interview": "Data drift (input distribution, e.g. PSI/KS tests), concept drift (relationship x→y changes), label delay. Monitor feature distributions, prediction distribution, and delayed ground-truth metrics; schedule or trigger retraining."
+   },
+   "more": [
+    {
+     "h": "Two kinds",
+     "t": "Data drift: different things come in (more mobile phones). Concept drift: the same thing means something different (small amounts are suddenly suspicious)."
+    },
+    {
+     "h": "What if you only know the truth weeks later?",
+     "t": "Then at least watch what goes in and what comes out. If it suddenly raises twice as many alarms, something has happened."
+    }
+   ],
+   "takeaway": "Models decay as the world changes. Monitor inputs and results; retrain.",
+   "interview": {
+    "q": "What is the difference between data drift and concept drift?",
+    "a": "Data drift: the input distribution changes (e.g. new user mix). Concept drift: the mapping from inputs to label changes (e.g. fraudsters change tactics), so the same inputs mean something different."
+   }
+  },
+  {
+   "title": "Models on phones and small devices",
+   "scene": {
+    "els": [
+     {
+      "id": "s",
+      "type": "bars",
+      "x": 200,
+      "y": 20,
+      "w": 380,
+      "label": "Size in MB",
+      "items": [
+       [
+        "trained",
+        400
+       ],
+       [
+        "smaller numbers",
+        0
+       ],
+       [
+        "+ thinned out",
+        0
+       ]
+      ],
+      "max": 400
+     },
+     {
+      "id": "w",
+      "type": "doc",
+      "x": 0,
+      "y": 155,
+      "w": 760,
+      "kind": "page",
+      "label": "Why go to the trouble?",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "a",
+      "type": "chip",
+      "x": 380,
+      "y": 275,
+      "label": "right answers",
+      "value": "92%",
+      "w": 260
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The model is 400 MB. On a phone, nobody would download this, and the battery would be empty by noon.",
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "Step one: write the numbers more roughly. 8 bits instead of 32. A quarter of the size.",
+     "set": {
+      "s": {
+       "items": [
+        [
+         "trained",
+         400.0
+        ],
+        [
+         "smaller numbers",
+         100.0
+        ],
+        [
+         "+ thinned out",
+         0.0
+        ]
+       ]
+      },
+      "a": {
+       "value": "91.7%"
+      }
+     },
+     "hot": [
+      "s",
+      "a"
+     ]
+    },
+    {
+     "say": "Step two: throw away connections that hardly do anything. 25 MB.",
+     "set": {
+      "s": {
+       "items": [
+        [
+         "trained",
+         400.0
+        ],
+        [
+         "smaller numbers",
+         100.0
+        ],
+        [
+         "+ thinned out",
+         25.0
+        ]
+       ]
+      },
+      "a": {
+       "value": "90.9%"
+      }
+     },
+     "hot": [
+      "s",
+      "a"
+     ]
+    },
+    {
+     "say": "A little is lost. Hold a real phone in your hand, and measure: is it fast enough, is it still good enough?",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "What do you get for it? It works without the internet,",
+     "set": {
+      "w": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "✓ works in the metro, without any network"
+       ]
+      }
+     },
+     "hot": [
+      "w"
+     ]
+    },
+    {
+     "say": "it answers at once, and the photos never leave the phone.",
+     "set": {
+      "w": {
+       "on": [
+        2,
+        3
+       ],
+       "lines": [
+        "✓ works in the metro, without any network",
+        "✓ no waiting for a server",
+        "✓ private: nothing is sent"
+       ]
+      }
+     },
+     "hot": [
+      "w",
+      "w"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "You are going on holiday and only allowed hand luggage. You take the small toothpaste, roll up your clothes, and leave out the third pair of shoes. Almost everything is there, and you do not have to wait at the baggage belt.",
+    "interview": "Edge pipeline: compact architecture (MobileNet-style), post-training or quantization-aware int8, pruning, conversion to an on-device runtime with hardware delegates (GPU, NPU), benchmarking on target devices, and over-the-air model updates with a server fallback."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "Writing more roughly: quantization. Throwing away: pruning. A third way, distillation: a large model teaches a small one. There is a chapter of its own about it."
+    },
+    {
+     "h": "The tools",
+     "t": "LiteRT (formerly TensorFlow Lite), Core ML for Apple, ONNX Runtime, ExecuTorch."
+    }
+   ],
+   "takeaway": "On-device ML: shrink, convert, and test on the real hardware. You gain privacy, speed and offline use.",
+   "interview": {
+    "q": "How would you deploy a model to a mobile device?",
+    "a": "Pick or distil a compact model, quantize and prune it, convert it to the mobile runtime, then benchmark size, latency and accuracy on real devices, with versioned updates and a server fallback."
+   }
+  }
+ ]
 }

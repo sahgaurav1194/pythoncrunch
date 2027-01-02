@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The retriever returns the best chunks and a similarity score for each.",
+    "beginner": "\"refund to my card\": refunds and gift are both very close with 0.95. auth has 0.02, so it has nothing to do with it. But it's still there, as we asked for three.\n\nNear 1 means similar, near 0 means foreign.",
     "interview": "Debug RAG by looking at retrieval first; most bad answers are bad retrieval."
    },
    "takeaway": "Inspect retrieval scores before blaming the LLM.",
    "interview": {
     "q": "A RAG answer is wrong. What do you check first?",
     "a": "Whether the right chunk was retrieved (and its rank and score); if not, fix chunking, embeddings, filters or add hybrid search and reranking."
-   }
+   },
+   "more": [
+    {
+     "h": "The numbers can't be carried over",
+     "t": "With a real embedding model, 0.7 may mean \"hardly similar\". So never copy a limit from a blog. Take 50 real questions, look at the scores of good and bad hits, and draw the line there. And our toy can't tell refunds from gift cards: both contain \"refund\" and \"card\"."
+    }
+   ]
   },
   {
    "title": "Cut weak matches",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Drop chunks that only weakly match, so the LLM is not distracted.",
+    "beginner": "We draw a line at 0.3. auth doesn't reach it and is thrown out. From three, two are left.\n\nSo the model isn't distracted by something that doesn't fit.",
     "interview": "Postprocessors chain: similarity cutoff, keyword filters, rerankers (cross-encoders, LLM rerank), and PII masking."
    },
    "takeaway": "Postprocessors filter and rerank nodes before synthesis.",
    "interview": {
     "q": "Why add a reranker after vector retrieval?",
     "a": "Vector search is fast but approximate; a cross-encoder reranker reads query and chunk together to reorder the top candidates more accurately."
-   }
+   },
+   "more": [
+    {
+     "h": "And if nothing's left?",
+     "t": "Then better say \"I didn't find anything\" than answer without any source. A whole family of helpers works after the search: cutting off, re-sorting with a better model (reranker), removing doubles. Usually the reranker brings the most: search 20, sort them precisely, keep 5."
+    }
+   ]
   },
   {
    "title": "Metadata filters",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Filters limit the search to documents with certain labels.",
+    "beginner": "Only the tech team's documents may be searched. So for \"card refund\", you get auth.md, though it doesn't fit at all. Nothing else was allowed.\n\nFirst the filter, then the similarity.",
     "interview": "Use filters for multi-tenant data and access control: users must only retrieve documents they may see."
    },
    "takeaway": "Metadata filters scope retrieval (tenants, permissions, dates).",
    "interview": {
     "q": "How do you enforce document permissions in RAG?",
     "a": "Store access labels as metadata and apply them as retrieval filters for each user, so unauthorised chunks are never retrieved."
-   }
+   },
+   "more": [
+    {
+     "h": "Filters are security",
+     "t": "If somebody isn't allowed to read a document, it mustn't even be found. So filter by permission before the model sees anything, and take the permission from the login, not from the question. \"Please only use what the user may see\" in the prompt isn't a protection. This is a must in companies, and a good point in interviews."
+    }
+   ]
   }
  ],
  "setup": "import logging\nlogging.disable(logging.CRITICAL)\nfrom llama_index.core import Document, VectorStoreIndex, Settings\nfrom llama_index.core.embeddings import BaseEmbedding\nVOC = [\"refund\", \"password\", \"delivery\", \"ship\", \"money\", \"login\", \"late\", \"card\"]\nclass KeywordEmbedding(BaseEmbedding):\n    def _vec(self, t):\n        return [float(t.lower().count(w)) + 0.01 for w in VOC]\n    def _get_text_embedding(self, t): return self._vec(t)\n    def _get_query_embedding(self, q): return self._vec(q)\n    async def _aget_query_embedding(self, q): return self._vec(q)\nSettings.embed_model = KeywordEmbedding()\ndocs = [Document(text=\"Refunds go back to your card within 5 days.\", metadata={\"src\": \"refunds.md\", \"team\": \"billing\"}),\n        Document(text=\"Card refunds for gift cards are not allowed.\", metadata={\"src\": \"gift.md\", \"team\": \"billing\"}),\n        Document(text=\"Reset your password from the login page.\", metadata={\"src\": \"auth.md\", \"team\": \"tech\"}),\n        Document(text=\"Orders ship in 2 days; late delivery gets a coupon.\", metadata={\"src\": \"shipping.md\", \"team\": \"ops\"})]\nindex = VectorStoreIndex.from_documents(docs)\n"

@@ -20,14 +20,20 @@
     }
    ],
    "explain": {
-    "beginner": "You read a sentence word by word. After each word you update the note in your head. The last note sums up the whole sentence.",
+    "beginner": "At each step: take the new word and the old memory, multiply each, add them, and squeeze with tanh. That's the new memory. Three steps, and then it holds the whole text.\n\nPyTorch gets exactly the same numbers.",
     "interview": "h_t = tanh(W_ih x_t + W_hh h_{t-1} + b). The same weights serve every step, so the length can vary. `out` holds the memory after every step, `last` only the final one."
    },
    "takeaway": "RNN step: new memory = tanh(input weights · x + memory weights · old memory).",
    "interview": {
     "q": "What does weight sharing mean in an RNN?",
     "a": "The same input and recurrent matrices are used at every time step, so the parameter count doesn't depend on the sequence length and patterns are recognised at any position."
-   }
+   },
+   "more": [
+    {
+     "h": "The same knobs at each step",
+     "t": "That's why it can handle texts of any length. And that's why it's slow: step 2 has to wait for step 1, and a GPU gets bored. That's the main reason why transformers have taken over. In exchange, an RNN's memory always stays the same size."
+    }
+   ]
   },
   {
    "title": "Why it forgets",
@@ -40,14 +46,20 @@
    ],
    "setup": "rnn = nn.RNN(input_size=2, hidden_size=3, batch_first=True)\nx = torch.tensor([[[1., 0.], [0., 1.], [1., 1.]]])\nprint(x.shape)\nh = torch.zeros(3)\nfor t in range(3):\n    h = torch.tanh(rnn.weight_ih_l0 @ x[0, t] + rnn.bias_ih_l0\n                   + rnn.weight_hh_l0 @ h + rnn.bias_hh_l0)\n    print(\"step\", t, h.detach().numpy().round(3))\nout, last = rnn(x)\nprint(\"PyTorch\", last[0, 0].detach().numpy().round(3))\n",
    "explain": {
-    "beginner": "In the game of whispers, the first word hardly reaches the last person. It's the same with the learning signal.",
+    "beginner": "How strongly does each word act on the end? The last one: 0.59. Four before it: 0.0098. Twenty before it: practically nothing.\n\nSo it forgets. Like the game of whispers.",
     "interview": "The gradient is multiplied by W_hhᵀ and the slope of tanh at every step. If those factors are below 1, it vanishes, above 1 it explodes. Clip gradients against exploding. LSTM and GRU gates, or attention, help against vanishing."
    },
    "takeaway": "Gradients shrink or grow at every step back in time, so plain RNNs forget.",
    "interview": {
     "q": "How do you deal with vanishing and exploding gradients in RNNs?",
     "a": "Exploding: clip the gradient norm. Vanishing: use gated cells such as LSTM or GRU, orthogonal initialisation, shorter unrolling, or attention."
-   }
+   },
+   "more": [
+    {
+     "h": "Vanishing gradient",
+     "t": "At each step it's multiplied by something below 1. 0.3 to the power of 40 is nothing. If it's above 1, it explodes instead, and clipping helps. Against vanishing you take LSTM or GRU: they have a kind of conveyor belt on which things can pass through without being multiplied."
+    }
+   ]
   },
   {
    "title": "What shape do I need?",
@@ -63,14 +75,20 @@
     }
    ],
    "explain": {
-    "beginner": "One direction reads from left to right, the other from right to left. If you want the whole sentence, take the end of both.",
+    "beginner": "Two layers, and both reading directions. out has 16 numbers per step: 8 from each direction. h has four: two layers times two directions.\n\nAt the last step, the one reading backwards has only seen one word! So take the two ends: h[-2] and h[-1].",
     "interview": "h has the shape (layers × directions, batch, hidden), even with batch_first. In `out[:, -1]` the backward half has only seen the last word. That bug costs accuracy and never raises an error."
    },
    "takeaway": "For bidirectional RNNs, join h[-2] and h[-1] instead of taking out[:, -1].",
    "interview": {
     "q": "Why is out[:, -1] wrong for a bidirectional LSTM?",
     "a": "At the last position, the backward direction has processed only the final token. Its full summary sits at position 0, or in the h of the last layer."
-   }
+   },
+   "more": [
+    {
+     "h": "No error, only worse",
+     "t": "Both versions have the same shape, so nothing complains. That's the kind of mistake that only shows in the results. Two directions are only possible if the whole text's there already. For writing, or live speech, you're only allowed to go from left to right."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(0)\n"

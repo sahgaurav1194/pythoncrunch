@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We remove the smallest numbers first, because they change the result the least.",
+    "beginner": "The smallest numbers matter least, so set them to 0. Half gone: from 94 to 93 percent. 90 percent gone: 83. 99 percent gone: 67.\n\nSo a great deal was superfluous, but not everything.",
     "interview": "This is magnitude pruning. l1_unstructured keeps the original weight plus a mask; prune.remove makes it permanent."
    },
    "takeaway": "Magnitude pruning zeroes the weights with the smallest absolute value.",
    "interview": {
     "q": "What is magnitude pruning?",
     "a": "Setting the weights with the smallest absolute values to zero, on the idea that they add least to the output, often step by step with fine-tuning in between."
-   }
+   },
+   "more": [
+    {
+     "h": "Why's there so much too much?",
+     "t": "Only 4 of 20 inputs matter here at all, the rest is noise. Large networks are also far too generous, because that makes learning easier. There's a famous idea about this, the lottery ticket: in every large network there's a small one that would've been just as good by itself. Only nobody knows beforehand where."
+    }
+   ]
   },
   {
    "title": "Prune a little, train a little",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "After cutting, let the model practise again. The weights that remain adjust.",
+    "beginner": "Remove 97 percent at once: 79 percent. Then train another 100 steps: back to 88. And the zeros have stayed zeros.\n\nThe three percent that are left have taken over the work.",
     "interview": "Gradual schedules (cubic, from 0 to the target) beat one big cut. For fine-tuned models, movement pruning looks at whether a weight moves away from zero, not at its size."
    },
    "takeaway": "Prune gradually and fine-tune between cuts.",
    "interview": {
     "q": "Why is movement pruning better than magnitude pruning for transfer learning?",
     "a": "In a pretrained model large weights reflect pretraining, not your task. Movement pruning keeps weights that grow during fine-tuning, so it follows what the task needs."
-   }
+   },
+   "more": [
+    {
+     "h": "Better in steps",
+     "t": "First 50, train, then 75, train, then 90. That ends up better than all at once. prune works with a mask that's put over the weights, and so the zeros stay. At the end prune.remove(layer, \"weight\"), to make it final. Otherwise you save the original and the mask, and the file gets larger!"
+    }
+   ]
   },
   {
    "title": "Zeros don't make it faster by themselves",
@@ -58,14 +70,20 @@
     }
    ],
    "explain": {
-    "beginner": "A zero still takes a seat. You only save space when you remove the whole row of seats.",
+    "beginner": "90 percent zeros, and still 65,536 numbers in the memory. The computer calculates 0 times something just as diligently. Only when whole columns go does the table really get smaller: 256 x 64.\n\nThat's the disappointing part of pruning.",
     "interview": "Unstructured sparsity needs sparse formats or special kernels. Structured pruning removes heads, neurons or layers and speeds up any hardware, at a higher cost in quality."
    },
    "takeaway": "Unstructured pruning saves little without sparse kernels; structured pruning does.",
    "interview": {
     "q": "Your model is 90% zeros but not faster. Why?",
     "a": "Dense kernels multiply zeros like any other number. You need sparse storage and kernels, or structured pruning that removes whole heads, neurons or layers."
-   }
+   },
+   "more": [
+    {
+     "h": "Structured or not",
+     "t": "Single numbers (unstructured): you can remove many, but it's only faster with special software or chips. Whole columns, heads or layers (structured): faster straight away, but it hurts sooner. That's why in practice quantization comes first, then distillation, and pruning last. With this order you come across well."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\nfrom torch.nn.utils import prune\ntorch.manual_seed(0)\nX = torch.randn(800, 20); true = torch.zeros(20); true[:4] = torch.tensor([2., -1.5, 1., .8])\nY = (X @ true > 0).long()\ndef train(m, steps=200):\n    opt = torch.optim.Adam(m.parameters(), lr=0.01)\n    for _ in range(steps):\n        loss = nn.functional.cross_entropy(m(X[:600]), Y[:600]); opt.zero_grad(); loss.backward(); opt.step()\ndef acc(m):\n    return round((m(X[600:]).argmax(-1) == Y[600:]).float().mean().item(), 2)\ndef fresh():\n    torch.manual_seed(1); m = nn.Sequential(nn.Linear(20, 64), nn.ReLU(), nn.Linear(64, 2)); train(m); return m\n"

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Reading only the columns you need, stored in compact types, saves a lot of memory.",
+    "beginner": "Only two columns instead of four, and those in small: town as a category, amount as float32. 322 bytes instead of 548. That's with 12 rows.\n\nWith large files, the difference is much bigger still.",
     "interview": "usecols, dtype (category, int32, float32) and parse_dates at read time beat converting afterwards. Parquet stores types and reads columns selectively."
    },
    "takeaway": "usecols + compact dtypes at read time cut memory; Parquet does this natively.",
    "interview": {
     "q": "How do you reduce memory when loading a big CSV?",
     "a": "Read only needed columns (usecols), set compact dtypes like category and int32, and prefer columnar formats like Parquet."
-   }
+   },
+   "more": [
+    {
+     "h": "Look first, then load",
+     "t": "pd.read_csv(\"big.csv\", nrows=1000) is there straight away. Look at it, choose columns and kinds, and then load it all. float32 has about 7 exact digits, that's enough for measurements, but not for large amounts of money."
+    }
+   ]
   },
   {
    "title": "Process in chunks",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Read a few thousand rows at a time, summarise each piece, then add up the pieces.",
+    "beginner": "Five rows at a time. In each piece, the total per town. Then add it to what we have so far. At the end: NYC 72, SF 27.\n\nThe pieces themselves are thrown away again, only the small totals stay.",
     "interview": "Works for decomposable aggregates (sum, count, min, max). Means need sums and counts; medians and distinct counts need other tricks or a real engine."
    },
    "takeaway": "Chunking works for aggregates you can combine: sums, counts, mins and maxes.",
    "interview": {
     "q": "Can you compute an exact median by processing chunks independently?",
     "a": "Not by combining chunk medians; you need all values or a sketch (approximate quantiles), unlike sums and counts."
-   }
+   },
+   "more": [
+    {
+     "h": "Divide and add up",
+     "t": "That's how Spark works too, only on a hundred computers. Each makes its part, and then it's put together (map and reduce). The .get(k, 0) is for towns that only turn up in a later piece. You can never rely on the first piece having them all."
+    }
+   ]
   },
   {
    "title": "Combining means correctly",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "To get an average from pieces, keep a running total and count, and divide at the end.",
+    "beginner": "The average in pieces: never take the average of the averages! Keep the total and the number, and divide only at the end. 8.25, exactly the same as from everything at once.\n\nThe last piece only has two rows. It would count just as much as one with five.",
     "interview": "Averaging chunk means is wrong when chunks differ in size. Beyond one machine, reach for Polars, DuckDB or Spark."
    },
    "takeaway": "Combine means via running sums and counts, never by averaging chunk means.",
    "interview": {
     "q": "Why is averaging chunk means wrong?",
     "a": "Chunks may have different sizes, so each mean must be weighted by its count; carrying sums and counts avoids the bias."
-   }
+   },
+   "more": [
+    {
+     "h": "A favourite in interviews",
+     "t": "\"Two departments have an average of 50 and 70. What's the average altogether?\" You can't say. With 90 and 10 people it's 52. The same with percentages and conversion rates. Always ask for the numbers behind it."
+    }
+   ]
   }
  ],
  "setup": "import io\nimport pandas as pd\nrows = [f\"{i},{'NYC' if i % 3 else 'SF'},{i % 7},{i * 1.5}\" for i in range(12)]\ncsv = \"id,city,cat,amount\\n\" + \"\\n\".join(rows)\n"

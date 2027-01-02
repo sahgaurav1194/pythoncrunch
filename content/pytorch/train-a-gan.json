@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The checker sees real notes and forged ones and learns to tell them apart. At first the forgeries are so bad that it's easy.",
+    "beginner": "Two networks. The forger (G) makes numbers out of noise. The checker (D) says: real or forged? Real ones are around 4, the forger's at -0.33. After 100 rounds the checker knows its stuff: real 1.0, forged 0.02.\n\ndetach makes sure that only the checker learns now.",
     "interview": "`.detach()` cuts the graph, so no gradient flows into G and no time is wasted. Two optimisers, each with only the parameters of its own network."
    },
    "takeaway": "Training D: real → 1, fake.detach() → 0.",
    "interview": {
     "q": "Why call detach() on the generated batch when training the discriminator?",
     "a": "The discriminator step must not update the generator. Detaching stops gradients at the fake samples and saves computing them."
-   }
+   },
+   "more": [
+    {
+     "h": "Without detach?",
+     "t": "Then the slope would run on into the forger. It wouldn't be changed here, as opt_d only knows the checker, but it'd cost time. In the other direction it matters a lot. The numbers of the forger are the \"pictures\" here: with faces it'd be thousands of dots instead of one."
+    }
+   ]
   },
   {
    "title": "The forger's turn, again and again",
@@ -31,18 +37,24 @@
    "frames": [
     {
      "to": 12,
-     "say": "Target: mean 4, spread 1.25. The centre fits, the spread is too small."
+     "say": "Target: mean 4, spread 1.25. The centre fits, the spread ends up a little too wide."
     }
    ],
    "explain": {
-    "beginner": "The forger never sees a real note. They only hear from the checker: \"this one looked false\". Even so, the forgeries end up around the right value.",
+    "beginner": "Now they take turns. First the checker learns, then the forger: make it so that the checker says \"real\". After 1,000 rounds the average is 4.07. It was supposed to be 4.\n\nThe spread goes from 0.96 to 1.42 and 1.46. Real would be 1.25, so it swings past it.",
     "interview": "G is trained with the label 1: \"make D say real\". This non-saturating loss gives strong gradients at the start, when D wins easily. The losses don't tell you how good the samples are, so look at the samples. A spread that's too small is typical: G prefers the safe middle."
    },
    "takeaway": "Training G: put the fakes through D and aim for the answer \"real\".",
    "interview": {
     "q": "Why does the generator maximise log D(G(z)) instead of minimising log(1 − D(G(z)))?",
     "a": "Early on, D rejects fakes confidently and the second form has almost no gradient. The non-saturating form gives strong gradients exactly then."
-   }
+   },
+   "more": [
+    {
+     "h": "There's no finish line",
+     "t": "With normal training the error gets smaller. Here they chase each other, and the losses go up and down. So look at the pictures, or measure with FID. That's why GANs are called moody. For pictures, diffusion has mostly replaced them, but GANs make a picture in a single step."
+    }
+   ]
   },
   {
    "title": "When the forger finds a trick",
@@ -58,14 +70,20 @@
     }
    ],
    "explain": {
-    "beginner": "If one forged note always gets through, why learn a second one? That's called mode collapse: good, but always the same.",
+    "beginner": "The real ones have two hills: at -2 and at 2. A lazy forger only makes one of them, but very well. The checker can't say anything against any single one. That's called mode collapse.\n\nAnd at the bottom: if the checker's completely sure (-9), no signal gets to the forger.",
     "interview": "Remedies: WGAN with gradient penalty (a distance instead of right or wrong), spectral normalisation, a lower learning rate for G. For most image tasks, diffusion models have replaced GANs: more stable, but slower to generate."
    },
    "takeaway": "Mode collapse: the generator covers only part of the data. Check variety, not only quality.",
    "interview": {
     "q": "What is mode collapse and how do you notice it?",
     "a": "The generator produces few kinds of output that fool D while ignoring the rest of the data. You see it in low diversity between samples, or in recall-type metrics, not in the loss."
-   }
+   },
+   "more": [
+    {
+     "h": "That's why the code before did it differently",
+     "t": "We didn't use log(1 - D), but asked \"make it say real\". That has a strong signal exactly when the forger's bad. It's called the non-saturating loss. Against lazy forgers: Wasserstein loss, or let the checker look at several at once."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\ntorch.manual_seed(3)\ntorch.set_num_threads(1)\ndef real(n): return 4 + 1.25 * torch.randn(n, 1)\nG = nn.Sequential(nn.Linear(4, 16), nn.ReLU(), nn.Linear(16, 1))\nD = nn.Sequential(nn.Linear(1, 16), nn.LeakyReLU(0.2), nn.Linear(16, 1))\nbce = nn.BCEWithLogitsLoss()\none, zero = torch.ones(128, 1), torch.zeros(128, 1)\n"

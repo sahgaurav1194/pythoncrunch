@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We squeeze every number onto a ruler with 256 marks. Each value moves a tiny bit to the nearest mark.",
+    "beginner": "The largest number, 0.62, becomes 127. Everything else in proportion: 0.31 becomes 63. You keep the factor 0.00488 to get back.\n\nThe mistake's tiny: less than one step on the ruler.",
     "interview": "This is symmetric quantization (zero-point 0). Affine quantization adds a zero-point for ranges that aren't centred. One huge outlier stretches the scale and hurts every other weight."
    },
    "takeaway": "Quantize: divide by a scale, round to int8, keep the scale to go back.",
    "interview": {
     "q": "What are scale and zero-point in quantization?",
     "a": "The scale is the float size of one integer step; the zero-point is the integer that stands for 0.0. Value ≈ scale × (q - zero_point)."
-   }
+   },
+   "more": [
+    {
+     "h": "Zero stays zero",
+     "t": "That's important, as there are many zeros, such as filler. This kind is called symmetric. If all your values are positive (after a ReLU), half the ruler would be wasted, and then you take asymmetric, with a shifted zero. One factor for each row instead of for the whole table: more exact, and nearly free."
+    }
+   ]
   },
   {
    "title": "Dynamic quantization in one call",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "One line turns the big layers into small ones. No retraining.",
+    "beginner": "One line: all linear layers now have one byte per number. 2.09 MB become 0.87.\n\nWhy not a quarter? The word table still has 4 bytes, and it's large here.",
     "interview": "Dynamic: weights are converted ahead, activations on the fly per batch. Static needs calibration data; quantization-aware training simulates rounding while training. For LLMs on GPU use bitsandbytes, GPTQ or AWQ."
    },
    "takeaway": "Dynamic quantization needs no data: weights int8 now, activations at run time.",
    "interview": {
     "q": "Dynamic, static or quantization-aware training?",
     "a": "Dynamic converts weights ahead of time and activations at run time, with no data. Static calibrates activation ranges on sample data and is faster. QAT simulates quantization during training and keeps the most accuracy."
-   }
+   },
+   "more": [
+    {
+     "h": "Work it out",
+     "t": "300 words and 512 places with 128 numbers each, at 4 bytes: about 0.4 MB that stay as they are. With a large model the linear layers make up nearly everything, and there you get close to a quarter. This method is for the CPU. On graphics cards, people take bitsandbytes (load_in_8bit, load_in_4bit), or GPTQ and AWQ."
+    }
+   ]
   },
   {
    "title": "Do the answers change?",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "The scores move a little, and the final choice almost never changes.",
+    "beginner": "64 inputs through both. The scores differ by at most 0.004, and the answer was the same every time: 100 percent.\n\nSo it's practically the same model.",
     "interview": "Small average loss can hide damage on rare classes or long inputs: check slices. Keep the output head in higher precision if it suffers."
    },
    "takeaway": "After quantizing, re-check accuracy per slice, not only on average.",
    "interview": {
     "q": "How do you validate a quantized model?",
     "a": "Run the full evaluation set on both versions, compare overall and per-slice metrics and the share of changed predictions, and measure size and p95 latency on the target hardware."
-   }
+   },
+   "more": [
+    {
+     "h": "Same answers on rubbish",
+     "t": "The inputs were random numbers, and the model's untrained. That only shows that the calculation's right. What counts is your own test data, and there especially the close cases around the limit, because that's where an answer can flip. Look at single groups as well: on average fine, but noticeably worse for Hindi, for instance."
+    }
+   ]
   }
  ],
  "setup": "import torch, io, warnings\nwarnings.filterwarnings(\"ignore\")\nfrom transformers import BertConfig, BertForSequenceClassification\ntorch.manual_seed(0)\nmodel = BertForSequenceClassification(BertConfig(vocab_size=300, hidden_size=128, num_hidden_layers=2, num_attention_heads=4,\n                                                 intermediate_size=512)).eval()\ndef size_mb(m):\n    buf = io.BytesIO(); torch.save(m.state_dict(), buf)\n    return buf.getbuffer().nbytes / 1e6\n"

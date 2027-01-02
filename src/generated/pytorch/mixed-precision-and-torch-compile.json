@@ -82,7 +82,7 @@
     }
    ],
    "explain": {
-    "beginner": "Mixed precision does the heavy math with half-size numbers (16-bit) for speed and memory, while keeping the master weights in 32-bit for accuracy.",
+    "beginner": "Multiplying with half the digits: quicker, and half the memory. The result is bfloat16. But the error is calculated in full again, and the weights stay in full as well.\n\nThat's why it's called mixed.",
     "interview": "autocast casts per-op: matmul/conv to fp16/bf16, reductions and softmax kept in fp32. With fp16 on CUDA, use `torch.amp.GradScaler` to avoid underflowing gradients; bf16 has fp32's range and usually needs no scaler."
    },
    "takeaway": "autocast runs matmuls in bf16/fp16 while weights stay fp32.",
@@ -90,6 +90,12 @@
     "q": "bf16 vs fp16 for training?",
     "a": "bf16 keeps fp32's exponent range (no loss scaling needed) with less mantissa precision; fp16 has more precision but small range, so it needs a GradScaler."
    },
+   "more": [
+    {
+     "h": "Only round the forward pass",
+     "t": "backward and step go outside. float16 and bfloat16 are both 16 bits long, but split them differently: bf16 can hold very large and very small numbers, and is less exact for that. If your card can do it, take bf16, and then you don't need the next step."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"Linear","p":72,"c":[["","Linear","8 → 8",72,0]]},{"k":"ten","n":"x","t":"float32","s":[4,8],"c":[["1.509","2.082","1.707","2.38","-1.126","-0.317","-1.092","-0.085"],["0.328","-0.761","-1.599","0.018","-0.75","0.185","0.621","0.638"],["-0.003","-0.534","1.169","0.395","1.941","0.791","-0.02","-0.437"],["-1.535","-0.413","0.966","1.625","-0.366","-1.302","0.099","0.442"]]},{"k":"ten","n":"y","t":"bfloat16","s":[4,8],"c":[["-0.422","0.369","-0.289","0.243","-1.727","-0.605","0.271","-1.453"],["0.805","0.172","0.359","-0.226","1.078","0.809","-0.75","0.334"],["-0.664","-1.094","-0.074","-0.326","-0.35","-0.361","0.539","0.039"],["-0.531","0.17","-1.094","0.249","-0.369","0.354","0.582","-0.871"]]},{"k":"ten","n":"model.weight","t":"float32","s":[8,8],"c":[["-0.003","0.19","-0.291","-0.26","-0.136","0.095","-0.007","0.28"],["-0.031","0.094","-0.107","-0.069","-0.338","-0.234","-0.146","0.013"],["0.14","0.212","-0.24","-0.154","0.128","0.294","-0.073","0.265"],["-0.057","0.037","0.32","-0.328","-0.223","-0.09","-0.138","0.305"],["-0.229","-0.163","-0.247","-0.331","-0.206","0.304","0.158","0.171"],["0.019","-0.181","0.06","-0.33","-0.255","-0.182","0.223","0.207"],["-0.157","-0.013","0.226","0.351","0.14","0.048","0.237","-0.208"],["0.066","-0.274","-0.245","-0.183","0.16","0.142","-0.209","0.107"]]}],"ticks":[{"l":[1],"s":"Run `model = nn.Linear(8, 8)`.","v":[0],"f":[0,"Linear 8",1],"fr":0},{"l":[2],"s":"Run `x = torch.randn(4, 8)`.","v":[1],"f":[0,"randn 4",1],"fr":0},{"l":[4],"s":"Run `y = model(x)`.","v":[0,1,2],"f":[2,"model",1],"fr":0},{"l":[5],"s":"Run `loss = y.float().pow(2).mean()`.","v":[2],"fr":0},{"l":[6],"s":"Print the result.","v":[2,3,0],"o":"torch.bfloat16 torch.float32 torch.float32\n","fr":1}]}
   },
   {
@@ -203,7 +209,7 @@
     }
    ],
    "explain": {
-    "beginner": "Very small numbers can vanish in 16-bit. The scaler multiplies the loss up before backward, then divides gradients back down before the update.",
+    "beginner": "With float16, tiny slopes become 0, and then nothing's learned. So multiply the error by 1,024 beforehand. The slope's 2,048 instead of 2. Before the step it's divided again: w goes from 1 to 0.8.\n\nSo the result's the same, only nothing got lost on the way.",
     "interview": "If inf/NaN grads appear, the scaler skips the step and lowers the scale; otherwise it grows the scale periodically. Unscale before gradient clipping (`scaler.unscale_(opt)`)."
    },
    "takeaway": "GradScaler: scale loss up, unscale grads before step, skip steps with inf.",
@@ -211,6 +217,12 @@
     "q": "Why is loss scaling needed with fp16?",
     "a": "Small gradients underflow to zero in fp16's limited range; scaling the loss shifts them into range, and they are unscaled before the update."
    },
+   "more": [
+    {
+     "h": "It adjusts itself",
+     "t": "If something gets too large (inf), it skips the step and halves the number. If it goes well for a long time, it doubles it. If you clip gradients, call scaler.unscale_(opt) first, or else you're clipping the blown-up ones. That's a typical mistake in old code."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"w","t":"float32","s":[1],"c":[["1.0"]]},{"k":"ten","n":"w","t":"float32","s":[1],"c":[["0.8"]]}],"ticks":[{"l":[1],"s":"Run `scaler = torch.amp.GradScaler('cpu', init_scale=1024.0)`.","v":[],"fr":0},{"l":[2],"s":"Run `w = nn.Parameter(torch.tensor([1.0]))`.","v":[0],"f":[0,"Parameter",1],"fr":0},{"l":[3],"s":"Run `opt = torch.optim.SGD([w], lr=0.1)`.","v":[0],"fr":0},{"l":[4],"s":"Run `loss = (w * 2).sum()`.","v":[0],"fr":0},{"l":[5],"s":"Run `scaler.scale(loss).backward()`.","v":[0],"fr":0},{"l":[6],"s":"Work out `w.grad.item()` and print it.","v":[0],"o":"scaled grad 2048.0\n","fr":1},{"l":[7],"s":"Run `scaler.step(opt)`.","v":[0],"fr":2},{"l":[8],"s":"Run `scaler.update()`.","v":[0],"fr":2},{"l":[9],"s":"Print the result.","v":[1],"o":"w 0.8 scale 1024.0\n","fr":2}]}
   },
   {
@@ -267,7 +279,7 @@
     }
    ],
    "explain": {
-    "beginner": "`torch.compile` reads your Python, builds a graph and generates faster fused code. You keep writing normal PyTorch.",
+    "beginner": "One line, and PyTorch looks at your whole calculation and builds a faster program out of it. The results stay the same.\n\nsin² + cos² is always 1: that's what we check here.",
     "interview": "TorchDynamo captures graphs from bytecode, falling back to Python on unsupported code (graph breaks). Inductor generates Triton/C++ kernels that fuse elementwise ops, cutting memory traffic. First call is slow (compilation); recompiles happen on new shapes unless marked dynamic."
    },
    "takeaway": "torch.compile = one line for fused, faster kernels; first call pays compile time.",
@@ -275,6 +287,12 @@
     "q": "What is a graph break in torch.compile?",
     "a": "Code Dynamo cannot trace (e.g. some Python side effects, data-dependent control flow) splits the graph; that part runs eagerly, losing fusion. `TORCH_LOGS=graph_breaks` shows them."
    },
+   "more": [
+    {
+     "h": "The first run is slow",
+     "t": "That's when it's compiling, sometimes for minutes. So measure only from the second one on. If the shape changes, it compiles again: keep the sizes equal. Typically 20 to 50 percent faster on new cards. Our setting here is only for testing, and brings no speed."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"x","t":"float32","s":[5],"c":[["1.541","-0.293","-2.179","0.568","-1.085"]]},{"k":"layers","n":"model","t":"OptimizedModule","p":10,"c":[["_orig_mod","Linear","4 → 2",10,0]]}],"ticks":[{"l":[3],"s":"Run `fc = torch.compile(f, backend='aot_eager')`.","v":[],"fr":0},{"l":[4],"s":"Run `x = torch.randn(5)`.","v":[0],"f":[0,"randn 5",1],"fr":1},{"l":[5],"s":"Call `f(x)`.","v":[0],"fr":1},{"l":[1],"s":"`f()` is done.","v":[0],"fr":1},{"l":[5],"s":"Work out `torch.allclose(fc(x), torch.ones(5))` and print it.","v":[0],"o":"True\n","fr":1},{"l":[6],"s":"Run `model = torch.compile(nn.Linear(4, 2), backend='aot_eager')`.","v":[1],"f":[0,"compile",1],"fr":2},{"l":[7],"s":"Work out `model(torch.randn(3, 4)).shape` and print it.","v":[1],"o":"torch.Size([3, 2])\n","fr":2}]}
   }
  ],

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "One-hot makes a column for every city. With hundreds of cities that's hundreds of mostly empty columns.",
+    "beginner": "299 towns, and so 299 columns, nearly all of them full of zeros. And each town only has about seven rows.\n\nThe model hardly learns anything from that.",
     "interview": "High cardinality with one-hot hurts trees (many weak splits) and memory; rare categories get little data each."
    },
    "takeaway": "One-hot on high-cardinality columns creates huge, sparse, weak features.",
    "interview": {
     "q": "Why is one-hot encoding a poor fit for a 10,000-value category?",
     "a": "It creates 10,000 sparse columns, most categories have few rows, and trees struggle to find useful splits among so many."
-   }
+   },
+   "more": [
+    {
+     "h": "High cardinality",
+     "t": "That's the name for columns with very many different values: postcodes, products, customers. Memory isn't the worst part, as sparse only stores the ones. Worse is that there's too little per column to learn from. Trees in particular have a hard time with it."
+    }
+   ]
   },
   {
    "title": "TargetEncoder",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Target encoding swaps each city for the average outcome in that city, blended toward the overall average when the city is rare.",
+    "beginner": "Instead of 299 columns just one: what share of \"yes\" does this town have? 0.19, 0.29, 0.58. So a town becomes a number that says something.\n\nIf there are only a few rows, the number's pulled towards the overall average.",
     "interview": "Smoothing shrinks rare categories toward the global mean. fit_transform uses internal cross-fitting so a row's own label doesn't leak into its encoding."
    },
    "takeaway": "TargetEncoder gives one smoothed, cross-fitted column per category feature.",
    "interview": {
     "q": "How does target encoding cause leakage, and how is it prevented?",
     "a": "If a row's own label is in its category mean, the feature leaks the target; use out-of-fold (cross-fitted) encoding and smoothing."
-   }
+   },
+   "more": [
+    {
+     "h": "Why pull it?",
+     "t": "A town with one single \"yes\" would have 100 percent. That's chance, and not knowledge. So it only counts a little. It's called smoothing. In training, each row gets its number only from the other rows, and that's why two rows with the same town can be different. The next step shows why."
+    }
+   ]
   },
   {
    "title": "Why cross-fitting matters",
@@ -59,14 +71,20 @@
     }
    ],
    "explain": {
-    "beginner": "Encoding with all the labels makes the feature look better than it really is. The cross-fitted version gives an honest picture.",
+    "beginner": "If you simply take the average per town, your own answer's in it too. Then the column looks much better than it is: 0.66. Done properly it's 0.46.\n\nThat's the honest number.",
     "interview": "Use fit_transform on training data (cross-fitted) and transform on test data (full-fit). Never call fit then transform on the same training rows."
    },
    "takeaway": "Naive target means overstate the signal; use fit_transform on train, transform on test.",
    "interview": {
     "q": "Why does sklearn's TargetEncoder.fit_transform differ from fit().transform()?",
     "a": "fit_transform uses cross-fitting so each row is encoded with statistics from other folds, avoiding leakage; fit().transform() would encode rows with their own labels."
-   }
+   },
+   "more": [
+    {
+     "h": "Extreme case",
+     "t": "A town with one row: the \"average\" is exactly the answer! The model learns \"just look here\", and fails with new data. That's target leakage. So use fit_transform for training, which does it properly. fit and then transform on the same rows isn't the same! That's written in the manual, and hardly anybody knows it."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\nimport pandas as pd\nfrom sklearn.preprocessing import OneHotEncoder, TargetEncoder\nrng = np.random.default_rng(0)\nn = 2000\ncity = rng.integers(0, 300, n).astype(str)\neffect = {c: rng.normal(0, 1) for c in np.unique(city)}\ny = (np.array([effect[c] for c in city]) + rng.normal(0, 1, n) > 0).astype(int)\nX = pd.DataFrame({\"city\": city})\n"

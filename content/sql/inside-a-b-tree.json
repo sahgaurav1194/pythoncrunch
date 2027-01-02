@@ -10,41 +10,59 @@
    "title": "The bottom: a sorted list with pointers",
    "sql": "SELECT name AS index_key, id AS points_to_row\nFROM people\nORDER BY name, id;",
    "explain": {
-    "beginner": "This is what an index on `name` holds: every name in order, each with the number of its row. The table itself stays unsorted. Think of the index at the back of a book.",
+    "beginner": "What's in an index on the name? All the names, sorted, and next to each the number of its row. Nothing else.\n\nAsha's there twice, and points to row 2 and row 5. The table itself isn't sorted.",
     "interview": "These entries sit in leaf pages, linked to their neighbours in both directions. So after finding the first Asha, the database just walks sideways for the next, without going back up."
    },
    "takeaway": "An index is a sorted copy of the key plus a pointer to the row.",
    "interview": {
     "q": "What is stored in the leaf nodes of a B-tree index?",
     "a": "The indexed values in order, each with a row pointer (or the primary key in InnoDB), and links to the neighbouring leaves so ranges can be read in sequence."
-   }
+   },
+   "more": [
+    {
+     "h": "These are the leaves",
+     "t": "This list lies at the very bottom, cut into pages. Each page knows the next one. That's why you can read on from one place so quickly: larger than, in between, sorted. It's only a walk along the leaves."
+    }
+   ]
   },
   {
    "title": "The top: a tree to find your place",
    "sql": "WITH RECURSIVE depth(levels, rows_reached) AS (\n  SELECT 1, 200\n  UNION ALL\n  SELECT levels + 1, rows_reached * 200\n  FROM depth WHERE levels < 5\n)\nSELECT levels, rows_reached FROM depth;",
    "hideSetup": true,
    "explain": {
-    "beginner": "A tree sits above the sorted list. Each page of it points to about 200 pages below. So three steps reach 8 million entries, and one more step reaches over a billion.",
+    "beginner": "But how do you find the right page in a long list? There's a tree on top with signposts: A to F over there, G to M over there. One page has about 200 such signs.\n\nSo each level down, there are 200 times as many: 200, 40,000, 8 million, 1.6 billion.",
     "interview": "Real fan-out is often some hundreds, depending on key size. All leaves are at the same depth, so every lookup costs the same. The upper levels stay in memory, which leaves one or two disk reads."
    },
    "takeaway": "Each level multiplies the reach by hundreds, so 3 or 4 levels cover billions of rows.",
    "interview": {
     "q": "Why does a lookup in 100 million rows need only a few page reads?",
     "a": "Each B-tree page holds hundreds of keys, so the height is log base several hundred of n, about 4. The top levels are cached, so few reads hit the disk."
-   }
+   },
+   "more": [
+    {
+     "h": "So large tables aren't slow in themselves",
+     "t": "From 8 million to 1.6 billion is just one step more. It grows so slowly that it hardly matters. 200 is only an example, as it depends on how long the entries are. An index on a long text has fewer signs per page, so it gets taller."
+    }
+   ]
   },
   {
    "title": "Why an index lookup can still be slow",
    "sql": "CREATE INDEX idx_city ON people(city);\nEXPLAIN QUERY PLAN\nSELECT * FROM people WHERE city = 'Pune';",
    "explain": {
-    "beginner": "A lookup has three parts: go down the tree, walk along the matching entries, and fetch each row from the table. The first is always quick. The other two grow with the number of matches.",
+    "beginner": "There's an index on the town, and it's used. Can it be slow all the same? Yes. Going down the tree is quick. But if half the country lives in Pune, there are millions of entries to walk along.\n\nAnd for each one, the row has to be fetched from somewhere else in the table. That's what takes time.",
     "interview": "Half our people live in Pune. In a table of a million rows, that's 500,000 separate fetches in random order, slower than reading the whole table once. \"It uses an index\" doesn't mean \"it's fast\": look at rows examined."
    },
    "takeaway": "Going down the tree is cheap; many matches and many row fetches are not.",
    "interview": {
     "q": "The plan shows an index scan, but the query is slow. Why?",
     "a": "Many entries match, so it walks a long range of leaves and fetches each row from the table at random places. Narrow the range with a better index, or cover the query so no fetch is needed."
-   }
+   },
+   "more": [
+    {
+     "h": "\"But there's an index!\"",
+     "t": "That's not enough as an answer. Ask how many rows fit. With ten it's quick. With a million, reading the whole table can be faster. Somebody who explains that in an interview has understood indexes."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, city TEXT);\nINSERT INTO people VALUES (1,'Ravi','Goa'),(2,'Asha','Pune'),(3,'Zoya','Pune'),(4,'Meena','Agra'),(5,'Asha','Goa'),(6,'Kiran','Pune');\n"

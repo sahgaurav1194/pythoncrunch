@@ -10,7 +10,7 @@
    "title": "An index with a WHERE",
    "sql": "CREATE INDEX idx_open ON tickets(owner)\nWHERE status = 'open';\nEXPLAIN QUERY PLAN\nSELECT id FROM tickets\nWHERE owner = 'Asha' AND status = 'open';",
    "explain": {
-    "beginner": "Closed tickets pile up for years, and nobody searches them. This index holds only the open ones, so it stays small however large the table grows.",
+    "beginner": "There are millions of closed tickets, and nobody looks for those. So only the open ones go into the index, with a WHERE behind it.\n\nIt stays small, even if the table grows for years.",
     "interview": "Smaller index, cheaper writes: closing a ticket removes its entry. Available in Postgres, SQLite and SQL Server (\"filtered index\"). MySQL has none."
    },
    "takeaway": "CREATE INDEX … WHERE condition indexes only the rows that matter.",
@@ -18,6 +18,12 @@
     "q": "When is a partial index a good idea?",
     "a": "When queries keep asking for a small, fixed part of a large table, such as unprocessed jobs or rows that aren't deleted. It's smaller, stays in memory and costs less on writes."
    },
+   "more": [
+    {
+     "h": "Good for everything with an end",
+     "t": "Open orders, unsent emails, jobs that are still waiting. Small means: it's in memory, and hardly costs anything when writing. PostgreSQL, SQLite and SQL Server can do it, MySQL can't."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -138,7 +144,7 @@
    "title": "The query has to say it too",
    "sql": "CREATE INDEX idx_open ON tickets(owner)\nWHERE status = 'open';\nEXPLAIN QUERY PLAN\nSELECT id FROM tickets\nWHERE owner = 'Asha';",
    "explain": {
-    "beginner": "This query asks for all of Asha's tickets. The small index doesn't know the closed ones, so using it would give a wrong answer. The database reads the table.",
+    "beginner": "Here we're looking for all of Asha's tickets, closed ones too. Those aren't in the small index. So it mustn't be used, or else some would be missing.\n\nThe database notices that by itself, and reads the table.",
     "interview": "The optimizer must be able to prove that the query's condition implies the index's condition. A bound parameter (`status = ?`) often prevents that proof, because the value isn't known at planning time."
    },
    "takeaway": "A partial index is used only if the query repeats its condition.",
@@ -146,6 +152,12 @@
     "q": "A partial index WHERE status = 'open' is ignored by WHERE status = ?. Why?",
     "a": "At planning time the parameter's value is unknown, so the database can't prove that only open rows are wanted. Write the constant in the query."
    },
+   "more": [
+    {
+     "h": "The query has to say it",
+     "t": "WHERE status = 'open' must be in there, exactly like that. Careful with placeholders: if it says status = ?, the database doesn't know at the time of planning whether it's going to be 'open', and may not take the index."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -266,7 +278,7 @@
    "title": "A rule for some rows only",
    "sql": "CREATE UNIQUE INDEX one_open ON tickets(owner)\nWHERE status = 'open';\nINSERT INTO tickets VALUES (7, 'Asha', 'open');",
    "explain": {
-    "beginner": "The rule: each person may have many closed tickets, but only one open. The unique index covers only open ones, so the second open ticket is refused.",
+    "beginner": "Each person may only have one open ticket, and as many closed ones as they like. A UNIQUE over everything would be too strict. So it only applies to the open ones.\n\nAsha already has an open one. So the second is refused.",
     "interview": "This also gives \"one active subscription per user\" and \"unique email among users who aren't deleted\". The database enforces it even when two requests come at the same moment, which a check in the application doesn't."
    },
    "takeaway": "A UNIQUE partial index enforces \"at most one active row per person\".",
@@ -274,6 +286,13 @@
     "q": "How do you enforce one active subscription per user?",
     "a": "A unique partial index on user_id WHERE status = 'active'. It's safe against races, unlike checking first in application code."
    },
+   "more": [
+    {
+     "h": "You'll need this often",
+     "t": "One default address per customer. One current row per version. One email per account that hasn't been deleted. In the program you'd have to check it first, and somebody could get in between. Here, nobody can.",
+     "code": "CREATE UNIQUE INDEX one_default ON addresses (customer_id)\nWHERE is_default;"
+    }
+   ],
    "frames": [
     {
      "label": null,

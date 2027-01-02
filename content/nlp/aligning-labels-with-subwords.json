@@ -20,14 +20,20 @@
     }
    ],
    "explain": {
-    "beginner": "The city name was cut in two, and two special tokens were added. Now there are more tokens than labels.",
+    "beginner": "People have labelled six words: Asha is a person, Hyderabad a place. But the tokenizer cuts Hyderabad into Hyder and ##abad, and IndiGo too. And at the front and back, it adds special marks. Now there are ten pieces for six labels.\n\nword_ids says for each piece which word it's from. 3, 3 means: both belong to Hyderabad.",
     "interview": "is_split_into_words=True tells the tokenizer the input is already split into words. word_ids() needs a fast (Rust) tokenizer."
    },
    "takeaway": "word_ids() maps every token back to its word; special tokens map to None.",
    "interview": {
     "q": "Why don't NER labels match tokens after tokenization?",
     "a": "Labels are per word, but subword tokenizers split rare words into several pieces and add special tokens, so there are more tokens than labels."
-   }
+   },
+   "more": [
+    {
+     "h": "This goes wrong very often",
+     "t": "If you don't line them up, either there's an error or, worse, everything shifts by one, and the model learns nonsense. B- means the beginning of a name, I- the continuation, O nothing. word_ids only exists with the quick tokenizers (Fast). is_split_into_words=True says: I've already cut it into words."
+    }
+   ]
   },
   {
    "title": "Copy each label to the first piece",
@@ -40,14 +46,20 @@
     }
    ],
    "explain": {
-    "beginner": "Only the first piece of each word keeps the label. Everything else gets -100, a code for \"skip me\".",
+    "beginner": "We go through the pieces. A new word? Then it gets the label. The same word again, or a special mark? Then −100.\n\nSo Hyder has the 2 for place, and ##abad is skipped.",
     "interview": "The other choice is to label every piece (I- tags for the rest). First-piece labelling is simpler and keeps evaluation at word level."
    },
    "takeaway": "First piece gets the label; other pieces and special tokens get -100.",
    "interview": {
     "q": "How do you prepare labels for token classification?",
     "a": "Use word_ids() to map tokens to words, give the word's label to its first token, and set the remaining pieces and special tokens to -100 so the loss skips them."
-   }
+   },
+   "more": [
+    {
+     "h": "Why only the first?",
+     "t": "So that each word counts once, no matter how many pieces it has. Other people give all of them the label. Both work, but when predicting you have to do the same. What if Hyder says place and ##abad says person? With our way, the first one counts, and that's settled."
+    }
+   ]
   },
   {
    "title": "The loss really skips -100",
@@ -60,14 +72,20 @@
     }
    ],
    "explain": {
-    "beginner": "PyTorch leaves out every position marked -100 when it averages the loss.",
+    "beginner": "Does it really ignore them? We calculate once with everything and once only with the six real ones. Same result.\n\nSo −100 means: \"don't look at this\".",
     "interview": "-100 is cross_entropy's default ignore_index. DataCollatorForTokenClassification pads labels with it too, so padding never trains the model."
    },
    "takeaway": "cross_entropy ignores targets equal to -100, its default ignore_index.",
    "interview": {
     "q": "What does a label of -100 mean in Hugging Face training code?",
     "a": "It is PyTorch cross-entropy's default ignore_index: those positions add nothing to the loss or the gradient. It is used for padding, special tokens and prompt tokens."
-   }
+   },
+   "more": [
+    {
+     "h": "Why −100 of all numbers?",
+     "t": "It's simply PyTorch's default: ignore_index=-100. A number that can't be a class. You'll meet it again when fine-tuning language models: there the question gets −100, so that only the answer's learned. Take care when measuring: you have to throw them out there yourself, or your accuracy's wrong."
+    }
+   ]
   }
  ],
  "setup": "from tokenizers import Tokenizer, models, pre_tokenizers\nfrom transformers import PreTrainedTokenizerFast\nimport torch\npieces = [\"[UNK]\", \"[PAD]\", \"[CLS]\", \"[SEP]\", \"Asha\", \"flew\", \"to\", \"Hyder\",\n          \"##abad\", \"with\", \"Indi\", \"##Go\", \".\"]\n_t = Tokenizer(models.WordPiece({p: i for i, p in enumerate(pieces)},\n                                unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\nfrom tokenizers.processors import TemplateProcessing\n_t.post_processor = TemplateProcessing(single=\"[CLS] $A [SEP]\", special_tokens=[(\"[CLS]\", 2), (\"[SEP]\", 3)])\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\",\n                              cls_token=\"[CLS]\", sep_token=\"[SEP]\")\n"

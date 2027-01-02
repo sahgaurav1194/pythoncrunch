@@ -72,14 +72,20 @@
     }
    ],
    "explain": {
-    "beginner": "Train a forest of trees on the training rows, then predict on the test rows.",
+    "beginner": "Twenty trees, each at most 4 questions deep. fit trains, transform writes the prediction next to each row as a new column.\n\nSo you get a table back, and not a list as in scikit-learn.",
     "interview": "Spark ML estimators need a single vector column (VectorAssembler). Trees train by aggregating histograms per partition, so they scale out."
    },
    "takeaway": "Spark ML: estimator.fit -> model.transform, on a features vector column.",
    "interview": {
     "q": "Why does Spark ML need a VectorAssembler?",
     "a": "Its estimators expect all features in one vector column, so you assemble individual columns into a features vector first."
-   }
+   },
+   "more": [
+    {
+     "h": "The same names, slightly different",
+     "t": "n_estimators is numTrees here, predict is transform. And all the inputs must be in \"features\". The columns rawPrediction and probability come along too. With a few hundred thousand rows, scikit-learn on one computer is usually faster."
+    }
+   ]
   },
   {
    "title": "Evaluate",
@@ -202,14 +208,20 @@
     }
    ],
    "explain": {
-    "beginner": "The evaluator scores the predictions. Feature importances show which inputs the forest used.",
+    "beginner": "How good on data it's never seen? AUC 0.996, where 0.5 would be guessing. And which input mattered? b twice as much as a.\n\nThe importances add up to 1.",
     "interview": "Evaluators exist for binary, multiclass, regression and ranking. Evaluate on held-out data; randomSplit with a seed is reproducible only for the same partitioning."
    },
    "takeaway": "Use an Evaluator on held-out predictions; check feature importances.",
    "interview": {
     "q": "Is randomSplit with a seed always reproducible?",
     "a": "Only if the input partitioning and ordering are the same; caching the DataFrame first or sorting makes it stable."
-   }
+   },
+   "more": [
+    {
+     "h": "Be careful with importances",
+     "t": "They say what the model used, and not what the cause is. If two inputs say the same thing, they share it between them, and both look unimportant. And AUC alone isn't enough if only 1 percent are positive. Then metricName=\"areaUnderPR\"."
+    }
+   ]
   },
   {
    "title": "Cross-validation",
@@ -286,7 +298,7 @@
     }
    ],
    "explain": {
-    "beginner": "Try three regularisation strengths with 3-fold cross-validation and keep the best.",
+    "beginner": "Three strengths of brake (regParam), each tested with three splits. That's nine trainings, and then one more with the best on everything. 1.0 wins by a whisker.\n\nOut comes the best one, finished for use.",
     "interview": "CrossValidator trains folds × grid models; parallelism=k runs them concurrently. TrainValidationSplit is cheaper for big data."
    },
    "takeaway": "CrossValidator + ParamGridBuilder tunes hyperparameters; TrainValidationSplit is cheaper.",
@@ -294,6 +306,12 @@
     "q": "CrossValidator vs TrainValidationSplit?",
     "a": "CrossValidator fits k models per setting and averages; TrainValidationSplit uses one split, much cheaper on large data but noisier."
    },
+   "more": [
+    {
+     "h": "Calculate beforehand",
+     "t": "3 values times 3 splits times 3 more settings: it multiplies quickly. parallelism=4 lets several run at the same time. And put the whole pipeline into the CrossValidator and not just the model, or else the preparation has already seen the test part."
+    }
+   ],
    "pic": {"views":[{"k":"rows","n":"grid","c":[["{regParam: 0.0}"],["{regParam: 0.1}"],["{regParam: 1.0}"]]}],"ticks":[{"l":[2],"s":"Run `lr = LogisticRegression(maxIter=50)`.","v":[],"fr":0},{"l":[3],"s":"`grid` now holds 3 items.","v":[0],"fr":0},{"l":[4,5],"s":"Run `cv = CrossValidator(estimator=lr, estimatorParamMaps=grid, numF…`.","v":[0],"fr":0},{"l":[4,5],"s":"Run `cv = CrossValidator(estimator=lr, estimatorParamMaps=grid, numF…`.","v":[0],"fr":0},{"l":[6],"s":"Run `best = cv.fit(train)`.","v":[0],"fr":0},{"l":[7],"s":"Work out `[round(float(m), 3) for m in best.avgMetrics]` and print it.","v":[0],"o":"[1.0, 0.997, 0.997]\n","fr":0}]}
   }
  ],

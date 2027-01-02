@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "You send a list of messages and get the model's reply back, plus how many tokens were used.",
+    "beginner": "Through Bedrock you reach language models from many companies, always with the same call: converse. You say which model, what the question is, and how long the answer may be.\n\nBack come the text, the reason it stopped, and the bill: 12 tokens in, 6 out.",
     "interview": "Converse is model-agnostic (same shape across providers); log usage per request for cost tracking. Access is controlled by IAM and model access grants."
    },
    "takeaway": "bedrock-runtime converse: messages in, reply + stopReason + usage out.",
    "interview": {
     "q": "Why use Bedrock's Converse API instead of InvokeModel?",
     "a": "Converse gives one request/response shape across model providers (messages, tool use, usage), while InvokeModel needs each provider's native JSON body."
-   }
+   },
+   "more": [
+    {
+     "h": "Always look at stopReason",
+     "t": "end_turn: finished. max_tokens: cut off, and the sentence breaks off in the middle! tool_use: it wants a tool. Many programs never check that and show half an answer. Input and output have different prices, so write down both. In your account, the model has to be available in your region."
+    }
+   ]
   },
   {
    "title": "System prompt and multi-turn",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "The whole conversation is sent each time, along with a system instruction.",
+    "beginner": "The model doesn't remember anything. So we send the whole conversation along: I live in Pune, Noted, How far is Delhi? Only like that does it know from where.\n\nThe rule \"one sentence\" goes in separately, as system.",
     "interview": "The API is stateless: you own the history. Trim or summarise it to stay within context and budget."
    },
    "takeaway": "Send the full history every call; the model keeps no state.",
    "interview": {
     "q": "Does an LLM API remember previous calls?",
     "a": "No; chat APIs are stateless, so the client sends the conversation history (or a summary) with every request."
-   }
+   },
+   "more": [
+    {
+     "h": "Don't believe the 2,140 km",
+     "t": "This answer is one we wrote ourselves, and it's wrong: by road it's roughly 1,400 to 1,500. That's just how a model can sound: friendly, short and wrong. For facts like that, give it a tool or a source. The roles have to take turns, user, assistant, user, and the first must be user."
+    }
+   ]
   },
   {
    "title": "Handling throttling",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "If AWS says \"slow down\", wait and try again.",
+    "beginner": "First attempt: \"too much at once\". So try again, and then it works. After at most three attempts it's over.\n\nbreak leaves the loop as soon as it's worked.",
     "interview": "Configure botocore retries (Config(retries={\"mode\": \"adaptive\"})) or wrap calls with backoff; also consider provisioned throughput or cross-region inference for capacity."
    },
    "takeaway": "Retry ThrottlingException with backoff.",
    "interview": {
     "q": "How do you handle LLM API rate limits in production?",
     "a": "Exponential backoff with jitter on 429/throttling, client-side rate limiting, queueing, and capacity options like provisioned throughput or fallbacks."
-   }
+   },
+   "more": [
+    {
+     "h": "Wait before you try again",
+     "t": "In the example there's no pause, so that it's quick. In reality, 1 second, then 2, then 4, plus a little chance (jitter), so that not everybody comes back at the same moment. boto3 can do that by itself: Config(retries={\"mode\": \"adaptive\"}). Don't put a second loop around it, or 3 times 3 quickly makes nine attempts."
+    }
+   ]
   }
  ],
  "setup": "import boto3\nfrom botocore.stub import Stubber\nbr = boto3.client(\"bedrock-runtime\", region_name=\"us-east-1\",\n                  aws_access_key_id=\"test\", aws_secret_access_key=\"test\")\ndef reply(text, stop=\"end_turn\"):\n    return {\"output\": {\"message\": {\"role\": \"assistant\",\n                                   \"content\": [{\"text\": text}]}},\n            \"stopReason\": stop,\n            \"usage\": {\"inputTokens\": 12, \"outputTokens\": 6,\n                      \"totalTokens\": 18}, \"metrics\": {\"latencyMs\": 420}}\n"

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The model reads the sentence and a small extra layer (the head) outputs a score for each class.",
+    "beginner": "BERT reads the sentence, and on top of it sits a small new layer, the head, that gives two scores: bad, good. Eight sentences, so 8 × 2.\n\nThe loss is 0.693. That's exactly what you get when somebody guesses between two.",
     "interview": "The head is a linear layer on the pooled [CLS] output. Passing labels returns cross-entropy loss."
    },
    "takeaway": "ForSequenceClassification = encoder + linear head; labels give loss.",
    "interview": {
     "q": "What does the classification head in BERT read?",
     "a": "The pooled representation of the [CLS] token, passed through a linear layer to class logits."
-   }
+   },
+   "more": [
+    {
+     "h": "0.693 is a good test",
+     "t": "It's the logarithm of 2. With ten classes, it'd be 2.303. If the start is much higher, something's wrong with your labels. Normally you'd load a model that's already read a lot (from_pretrained). Then there's a warning that the head is new: that's right, and no error."
+    }
+   ]
   },
   {
    "title": "The training loop",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "Repeat: predict, measure the error, adjust the weights.",
+    "beginner": "30 times the same: guess, see how wrong it was, and adjust everything a little. The loss falls from 0.693 to 0.09 and then to 0.005.\n\nSo it knows the eight sentences by heart.",
     "interview": "Real fine-tuning uses a pretrained checkpoint, lr around 2e-5, 2-4 epochs, warmup and a validation set (Trainer handles this)."
    },
    "takeaway": "Fine-tuning = normal training loop starting from pretrained weights.",
    "interview": {
     "q": "What learning rate is typical for fine-tuning BERT?",
     "a": "Small, around 1e-5 to 5e-5 with warmup, so pretrained knowledge is not destroyed."
-   }
+   },
+   "more": [
+    {
+     "h": "By heart isn't the aim",
+     "t": "With eight examples, it can't be otherwise. In real life, you keep some back and watch the loss there: as soon as it goes up again, stop. And for a pretrained BERT, 5e-3 is a hundred times too large, as it would forget everything. Take 2e-5, and two to four rounds. People like to ask about that number."
+    }
+   ]
   },
   {
    "title": "Predict",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "After training, the model gives a probability for each class.",
+    "beginner": "Two new sentences: \"love this product\" is 100% good, \"awful\" 100% bad. eval() switches off what's only for training, and no_grad saves memory.\n\nsoftmax makes probabilities out of the scores.",
     "interview": "Always switch to eval() (disables dropout) and no_grad() for inference."
    },
    "takeaway": "eval() + no_grad() for inference; softmax for probabilities.",
    "interview": {
     "q": "Feature extraction vs fine-tuning: what is the difference?",
     "a": "Feature extraction freezes the encoder and trains only a head on its embeddings; fine-tuning updates all weights, usually more accurate but costlier."
-   }
+   },
+   "more": [
+    {
+     "h": "Don't believe the 100%",
+     "t": "It's rounded, and such a small model's always much too sure of itself. Even large ones tend to that. If something depends on it, such as \"below 80% a person looks at it\", check whether 80% is really right eight times out of ten (calibration). Forgetting eval() gives slightly different results each time, a popular riddle."
+    }
+   ]
   }
  ],
  "setup": "import torch\nimport transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers import BertConfig, BertForSequenceClassification\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\ntexts = [\"love it\", \"great product\", \"works great\", \"really love this\",\n         \"terrible\", \"awful product\", \"broke fast\", \"really awful\"]\nlabels = torch.tensor([1, 1, 1, 1, 0, 0, 0, 0])\n_t = Tokenizer(models.WordLevel(unk_token=\"[UNK]\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(texts, trainers.WordLevelTrainer(special_tokens=[\"[PAD]\", \"[UNK]\"]))\ntok = transformers.PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"[PAD]\", unk_token=\"[UNK]\")\ntorch.manual_seed(0)\ncfg = BertConfig(vocab_size=len(tok), hidden_size=32, num_hidden_layers=1, num_attention_heads=2, intermediate_size=64, num_labels=2)\nbatch = tok(texts, padding=True, return_tensors=\"pt\")\n"

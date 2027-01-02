@@ -10,53 +10,77 @@
       "title": "A pool of worker processes",
       "code": "from multiprocessing import get_context\nfrom math import factorial\n\nctx = get_context('fork')\nwith ctx.Pool(2) as pool:\n    results = pool.map(factorial, range(8))\nprint(results)",
       "explain": {
-        "beginner": "A pool starts worker processes. `map` splits the inputs between them and collects the answers in order. Each process has its own Python and its own GIL, so they really run in parallel.",
+        "beginner": "A process is a whole Python of its own, with its own memory and its own key. So two of them really do calculate at the same time, on two cores.\n\nThe pool has two of these. map shares out the numbers 0 to 7, and collects the answers in the right order.",
         "interview": "Each worker is a separate OS process with its own memory and GIL. Inputs and results are pickled across pipes. Start methods: fork (Linux default before 3.14), spawn (Windows/macOS), forkserver (Linux default in 3.14)."
       },
       "takeaway": "`Pool.map` spreads work across processes, which can use all CPU cores.",
       "interview": {
         "q": "Why does multiprocessing bypass the GIL?",
         "a": "Each process runs its own interpreter with its own GIL and memory, so processes execute Python bytecode truly in parallel."
-      }
+      },
+      "more": [
+        {
+          "h": "How many should I take?",
+          "t": "As many as you have cores, and that's what Pool() does by itself. More doesn't help, they only get in each other's way. And starting one costs time. For eight little factorials it's really slower than without. It pays off from about a second of work upwards."
+        }
+      ]
     },
     {
       "title": "Everything crossing over is pickled",
       "code": "import pickle\nfrom math import factorial\n\ndata = pickle.dumps((factorial, [1, 2, 3]))\nprint(type(data).__name__, len(data) > 0)\ntry:\n    pickle.dumps(lambda n: n * 2)\nexcept Exception as err:\n    print(type(err).__name__)",
       "explain": {
-        "beginner": "Processes don't share memory, so arguments and results are turned into bytes (pickled) and sent across. Functions are sent by name. A lambda has no name to look up, so it can't be sent.",
+        "beginner": "Processes can't look into each other's memory. So everything has to be packed into a parcel, sent over, and unpacked. That's called pickling.\n\nA function is only sent by its name: \"take factorial from math\". A lambda has no name, so it can't be sent: PicklingError.",
         "interview": "pickle serializes functions by qualified name, which the worker re-imports. Lambdas, local functions and many objects (open sockets, locks) aren't picklable. Pickling overhead means tiny tasks can be slower in processes."
       },
       "takeaway": "Data sent to other processes must be picklable; lambdas aren't.",
       "interview": {
         "q": "Why can't you pass a lambda to Pool.map?",
         "a": "Arguments are pickled, and functions are pickled by importable name. A lambda has no importable name, so pickling fails."
-      }
+      },
+      "more": [
+        {
+          "h": "The parcel can cost more than the work",
+          "t": "If you send each helper a table of 2 GB, it spends longer packing than calculating. Better to send only the name of the file, and let each one read its own part."
+        }
+      ]
     },
     {
       "title": "Processes don't share variables",
       "code": "import threading\nfrom multiprocessing import get_context\nseen = []\nctx = get_context('fork')\np = ctx.Process(target=seen.append, args=('from process',))\np.start()\np.join()\nt = threading.Thread(target=seen.append, args=('from thread',))\nt.start()\nt.join()\nprint(seen)",
       "explain": {
-        "beginner": "Both workers try to add to the same list. The thread succeeds because threads share memory. The process only changed its own private copy of the list, so the main program never sees `'from process'`.",
+        "beginner": "Two helpers put something into the same list. Only the one from the thread is there. Why?\n\nThe process has got a copy of everything when it started. It wrote in its copy, and that's gone with it. The thread, on the other hand, sits in the same room and writes in the real list.",
         "interview": "A forked child gets a copy-on-write snapshot of the parent's memory; its changes stay in the child. Use return values, multiprocessing.Queue, Manager objects, or shared_memory to communicate."
       },
       "takeaway": "Processes have separate memory. Send results back; don't expect shared variables.",
       "interview": {
         "q": "How do processes communicate in multiprocessing?",
         "a": "Through return values of pool tasks, Queue and Pipe, Manager proxies, or multiprocessing.shared_memory for raw buffers."
-      }
+      },
+      "more": [
+        {
+          "h": "So how do I get something back?",
+          "t": "With the value that's returned, as in pool.map. Or with a Queue from multiprocessing, a letterbox between the two. Don't fiddle about with shared variables."
+        }
+      ]
     },
     {
       "title": "The __main__ guard",
       "code": "from math import factorial\n\ndef main():\n    print('computing in workers...')\n    return [factorial(n) for n in range(4)]\n\nif __name__ == '__main__':\n    print(main())",
       "explain": {
-        "beginner": "Put the code that starts processes inside `if __name__ == '__main__':`. On Windows and macOS, each worker re-imports your file; without the guard, every worker would start more workers.",
+        "beginner": "On Windows and Mac, every new helper reads your file again from the top. If it says \"start helpers\" there, without protection, each helper would start more helpers.\n\nThe line `if __name__ == '__main__':` says: only if this file was started directly. For a helper, that's not true, so it skips it.",
         "interview": "With spawn/forkserver start methods, children import the main module. Unguarded top-level process creation causes recursive spawning or RuntimeError. The guard is mandatory for portable code."
       },
       "takeaway": "Always start processes under `if __name__ == '__main__':`.",
       "interview": {
         "q": "Why is if __name__ == '__main__' required with multiprocessing?",
         "a": "Spawned workers import the main module; the guard stops them from re-running the process-starting code recursively."
-      }
+      },
+      "more": [
+        {
+          "h": "You need this on Linux too, now",
+          "t": "Since Python 3.14, Linux starts processes differently as well, and no longer simply copies everything. So always write this line. Without it you get a long RuntimeError about the \"bootstrapping phase\"."
+        }
+      ]
     }
   ]
 }

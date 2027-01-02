@@ -10,7 +10,7 @@
    "title": "Not null and unique",
    "sql": "SELECT 'null email' AS check_name, COUNT(*) AS failures\nFROM customers WHERE email IS NULL\nUNION ALL\nSELECT 'duplicate id', COUNT(*) FROM (\n  SELECT id FROM customers GROUP BY id HAVING COUNT(*) > 1);",
    "explain": {
-    "beginner": "Each check counts bad rows. Zero means the test passes.",
+    "beginner": "Two questions to the data: how many have no email address? How many numbers are there twice? Each gives a number, and 0 is what we want.\n\nHere it's 1 and 1. So something's wrong.",
     "interview": "These mirror dbt's not_null and unique tests. Fail the pipeline (or quarantine rows) when a critical check fails."
    },
    "takeaway": "A data test is a query whose failures should be zero.",
@@ -18,6 +18,12 @@
     "q": "What basic data quality tests would you put on a table?",
     "a": "Not-null and unique keys, accepted values, ranges, referential integrity, row-count changes and freshness."
    },
+   "more": [
+    {
+     "h": "Why write it like that?",
+     "t": "Because each check looks the same: a name, and how many mistakes. Then a program can run fifty of them and sound the alarm if one isn't 0. That's just what dbt does with its tests, you only write not_null and unique there."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -85,7 +91,7 @@
    "title": "Accepted values and ranges",
    "sql": "SELECT 'bad country' AS check_name, COUNT(*) AS failures\nFROM customers WHERE country NOT IN ('IN', 'US', 'UK')\nUNION ALL\nSELECT 'negative amount', COUNT(*) FROM orders WHERE amount < 0;",
    "explain": {
-    "beginner": "Values must come from an allowed list and fall in a sensible range.",
+    "beginner": "Is there a country in it that we don't know? One. An amount below 0? Also one.\n\nSo things that can't be, or that have to be looked at.",
     "interview": "Encode business rules as tests; failures often reveal upstream bugs (a refund sent as a negative order)."
    },
    "takeaway": "Test allowed values and ranges from business rules.",
@@ -93,6 +99,12 @@
     "q": "A metric suddenly drops 40% overnight. What do you check?",
     "a": "Data quality first: row counts, freshness, nulls, duplicates and schema changes in upstream tables, before assuming real behaviour changed."
    },
+   "more": [
+    {
+     "h": "There's a trap here",
+     "t": "An empty country isn't found: NOT IN with NULL is \"unknown\", and doesn't count. So check for emptiness separately. And a negative amount can be right: a refund, for example. Ask the people who know the data."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -188,7 +200,7 @@
    "title": "Referential integrity and freshness",
    "sql": "SELECT 'orphan order' AS check_name, COUNT(*) AS failures\nFROM orders o LEFT JOIN customers c ON c.id = o.customer_id\nWHERE c.id IS NULL\nUNION ALL\nSELECT 'stale (no orders today)',\n       CASE WHEN MAX(created) < '2026-03-05' THEN 1 ELSE 0 END\nFROM orders;",
    "explain": {
-    "beginner": "Every order must point to a real customer, and the newest data must be recent.",
+    "beginner": "Is there an order whose customer doesn't exist? LEFT JOIN, and look for the empty ones: one. And is the newest order from today? Yes, so 0.\n\nThe second question finds something nasty: everything looks fine, but it's yesterday's data.",
     "interview": "Orphans come from late-arriving dimensions or deletes; freshness checks catch silent pipeline stalls. Tools: dbt tests, Great Expectations, Soda."
    },
    "takeaway": "Check foreign keys and freshness, not just columns.",
@@ -196,6 +208,12 @@
     "q": "How do you handle late-arriving dimension rows that leave orphan facts?",
     "a": "Load facts with an \"unknown\" placeholder key and update them later, or hold the facts until the dimension arrives, and alert on orphan counts."
    },
+   "more": [
+    {
+     "h": "What happens when one's not 0?",
+     "t": "Decide beforehand. Stop, so that no wrong numbers get into the report? Or only warn? Duplicate keys: stop. One missing email: warn. If everything raises an alarm, soon nobody looks any more."
+    }
+   ],
    "frames": [
     {
      "label": null,

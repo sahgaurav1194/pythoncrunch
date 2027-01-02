@@ -12,14 +12,20 @@
       "sql": "INSERT INTO users (email) VALUES ('a@x.io');\nINSERT INTO users (email) VALUES ('a@x.io');",
       "expectError": true,
       "explain": {
-        "beginner": "Emails must be unique. The first insert works; the second with the same email is rejected and the table is unchanged.",
+        "beginner": "UNIQUE on the email: each address only once. The first time it works. The second time the database says no.\n\nSo nobody can sign up twice, even if they click the button twice very quickly.",
         "interview": "A UNIQUE constraint is backed by a unique index, so it also speeds lookups. Enforcing uniqueness in application code alone is racy: two requests can both check, then both insert."
       },
       "takeaway": "UNIQUE makes the database reject duplicate values, even under concurrency.",
       "interview": {
         "q": "Why enforce uniqueness in the database rather than in application code?",
         "a": "An app-level check-then-insert has a race: two requests can pass the check at once. A unique index makes the database reject the second insert atomically."
-      }
+      },
+      "more": [
+        {
+          "h": "Why not check in the program?",
+          "t": "\"Is it already there? No, so put it in.\" Between asking and putting in, somebody else can have done the same. Only the database can really prevent it. And NULL may be there several times, as unknown isn't equal to unknown."
+        }
+      ]
     },
     {
       "title": "Foreign keys keep links valid",
@@ -31,28 +37,40 @@
       "sql": "INSERT INTO orders (id, customer_id, amount, status)\nVALUES (107, 99, 10, 'paid');",
       "expectError": true,
       "explain": {
-        "beginner": "`orders.customer_id` must point at a real customer. An order for customer 99, who does not exist, is rejected.",
+        "beginner": "The order says: I belong to customer 99. But there isn't one. Since there's a rule between the two tables, it's refused.\n\nSo there can't be an order that belongs to nobody.",
         "interview": "A foreign key guarantees referential integrity: no orphan rows. Index the referencing column; otherwise deleting a parent scans the child table. (SQLite enforces FKs only when `PRAGMA foreign_keys = ON`.)"
       },
       "takeaway": "A foreign key only allows values that exist in the referenced table.",
       "interview": {
         "q": "What problems do foreign keys prevent, and what do they cost?",
         "a": "They prevent orphan rows and dangling references. Costs: a lookup on every insert/update and on parent deletes, so index the child column."
-      }
+      },
+      "more": [
+        {
+          "h": "In SQLite you have to switch it on",
+          "t": "With PRAGMA foreign_keys = ON, for each connection. All the others do it by themselves. And put an index on customer_id: most databases don't make one for you there, and then deleting a customer is slow."
+        }
+      ]
     },
     {
       "title": "ON DELETE CASCADE",
       "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO customers VALUES (1,'Ana'),(2,'Raj');\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, amount INTEGER);\nINSERT INTO orders VALUES (101,1,250),(102,2,80),(103,1,40);",
       "sql": "DELETE FROM customers WHERE id = 1;",
       "explain": {
-        "beginner": "With `ON DELETE CASCADE`, deleting a customer also deletes their orders. Delete Ana and her three orders go with her.",
+        "beginner": "Ana's deleted. What happens to her orders? CASCADE says: they go with her. All three are gone.\n\nWithout this word, the database would've refused to delete Ana at all while there are still orders.",
         "interview": "Options: RESTRICT/NO ACTION (block the delete), CASCADE (delete children), SET NULL. CASCADE is convenient but can delete far more than expected; many teams prefer RESTRICT plus soft deletes."
       },
       "takeaway": "ON DELETE CASCADE removes child rows with the parent. Powerful, so use it on purpose.",
       "interview": {
         "q": "What are the ON DELETE options for a foreign key?",
         "a": "NO ACTION/RESTRICT block the delete if children exist, CASCADE deletes the children, SET NULL / SET DEFAULT clear the reference."
-      }
+      },
+      "more": [
+        {
+          "h": "Think carefully before you take it",
+          "t": "With a basket, it's good: no customer, no basket. With invoices it's a disaster, as you have to keep those by law. The other choice is SET NULL: the order stays, but without a customer. If in doubt, leave it at refusing."
+        }
+      ]
     },
     {
       "title": "NOT NULL and CHECK",
@@ -60,14 +78,21 @@
       "sql": "UPDATE accounts\nSET balance = balance - 500\nWHERE id = 1;",
       "expectError": true,
       "explain": {
-        "beginner": "`balance` can never be NULL or negative. Taking 500 from Ana's 100 would make it -400, so the CHECK constraint rejects the update.",
+        "beginner": "The rule says: the balance may never be below 0. Ana has 100, and 500 is to be taken off. That'd be -400, so no.\n\nWhichever program tries it: the rule's in the table, and it's always valid.",
         "interview": "CHECK constraints encode business rules that can never be bypassed by a buggy client. They are evaluated per row; cross-row rules need triggers or application logic."
       },
       "takeaway": "NOT NULL and CHECK reject values that break the rules, whatever client sends them.",
       "interview": {
         "q": "How would you guarantee an account balance never goes negative?",
         "a": "A CHECK (balance >= 0) constraint, plus doing the debit as one atomic UPDATE so concurrent transactions cannot both pass a stale check."
-      }
+      },
+      "more": [
+        {
+          "h": "The last line of defence",
+          "t": "The app checks too, so that the user gets a friendly message. But apps have bugs, and there are several of them. What's in the table as a rule can't be got round. Give the rule a name, and then the error message is understandable.",
+          "code": "CONSTRAINT balance_not_negative CHECK (balance >= 0)"
+        }
+      ]
     }
   ]
 }

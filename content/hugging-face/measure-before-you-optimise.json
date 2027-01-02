@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each weight is a number that takes four bytes. Count the weights and you know the size.",
+    "beginner": "269,250 numbers with 4 bytes each make 1.08 MB. The file has 1.1 MB. It fits.\n\nSo you know the size of a model without opening it: number of weights times bytes.",
     "interview": "Memory at run time adds activations, and for generation the KV cache. Quick sum: 7 billion weights are about 28 GB in float32, 14 GB in float16, 3.5 GB in 4 bits."
    },
    "takeaway": "Model size = weights × bytes per weight: 4 for float32, 2 for float16, 1 for int8.",
    "interview": {
     "q": "How much memory do a 7B model's weights need?",
     "a": "About 28 GB in float32, 14 GB in float16 or bfloat16, 7 GB in int8 and 3.5 GB in 4-bit, plus KV cache and overhead."
-   }
+   },
+   "more": [
+    {
+     "h": "In your head",
+     "t": "7 billion at 2 bytes = 14 GB, at 1 byte = 7 GB, at half a byte = 3.5 GB. This is asked in nearly every LLM interview. For running it, add 20 percent or so for the conversation (KV cache), and with many users at once much more. The size on disk also decides how long a new server needs to start."
+    }
+   ]
   },
   {
    "title": "Latency: warm up, then percentiles",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "The first runs are slow while things warm up, so we skip them. Then we time many runs, not one.",
+    "beginner": "Measure 70 times, and throw away the first 10: those are slow because everything has to warm up. Then p50 is the normal case, and p95 the slow one: 95 out of 100 are faster.\n\nWe print no times, as they're different on each computer.",
     "interview": "Report p95 or p99, not only the mean; use the real batch size and sequence length; fix the thread count; on a GPU call torch.cuda.synchronize() before you read the clock."
    },
    "takeaway": "Warm up, time many runs, report p50 and p95 at real input sizes.",
    "interview": {
     "q": "How do you benchmark model latency correctly?",
     "a": "Discard warm-up runs, use realistic batch size and length, repeat many times, report percentiles, control threads, and synchronise the GPU before reading the clock."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not the average?",
+     "t": "One hiccup of 2 seconds ruins it, and it describes nobody. Users complain about the slow cases, so look at p95 and p99. On a graphics card: torch.cuda.synchronize() before each time stop. And measure with your real lengths: 32 tokens and 512 are two different worlds."
+    }
+   ]
   },
   {
    "title": "One table to judge every trick",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Put all versions side by side. A smaller model only wins if it is still good enough.",
+    "beginner": "4 layers, 2 and 1, side by side. Half the layers, but still 62 percent of the size, as the word table stays equally large.\n\nA table like this belongs at the start of every project.",
     "interview": "Set the limits first, for example \"p95 under 50 ms, F1 drop under 1 point\", then stop when they are met."
    },
    "takeaway": "Fix the latency and quality limits first; stop optimising when both hold.",
    "interview": {
     "q": "In what order would you try to speed up a transformer in production?",
     "a": "Measure, then dynamic padding and batching, a better runtime (ONNX Runtime), quantization, a distilled or smaller model, and pruning last, checking quality at each step."
-   }
+   },
+   "more": [
+    {
+     "h": "The missing columns are the important ones",
+     "t": "Quality and p95. Without them, the smallest would always win. Write down the limits beforehand: \"at least 90 percent F1, at most 50 ms\". Then take the cheapest one that manages both. Whoever only looks at the numbers afterwards will find a reason for their favourite."
+    }
+   ]
   }
  ],
  "setup": "import torch, time, os, io\nimport numpy as np\nfrom transformers import BertConfig, BertForSequenceClassification\ntorch.manual_seed(0)\ndef make(layers, hidden=64):\n    cfg = BertConfig(vocab_size=500, hidden_size=hidden, num_hidden_layers=layers, num_attention_heads=4, intermediate_size=hidden * 4, num_labels=2)\n    return BertForSequenceClassification(cfg).eval()\nmodel = make(4)\ndef size_mb(m):\n    buf = io.BytesIO(); torch.save(m.state_dict(), buf)\n    return buf.getbuffer().nbytes / 1e6\n"

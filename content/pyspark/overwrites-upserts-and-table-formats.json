@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We only wanted to fix day 2. But a normal overwrite deletes the whole folder first, so day 1 was lost.",
+    "beginner": "We only want to correct day 2. But \"overwrite\" first empties the whole folder. Then only d2 is in there, and day 1 is gone.\n\nNo error and no question. It did exactly what it was told.",
     "interview": "Default spark.sql.sources.partitionOverwriteMode is static: overwrite deletes all partitions under the path (or those matching a static partition spec), then writes. A classic data-loss bug in backfills."
    },
    "takeaway": "Static overwrite replaces the whole path, even partitions the new data doesn't touch.",
    "interview": {
     "q": "What goes wrong when you overwrite a partitioned Parquet path with one day of data?",
     "a": "In static mode Spark deletes every partition first, so other days vanish. Use dynamic partition overwrite."
-   }
+   },
+   "more": [
+    {
+     "h": "It really happens",
+     "t": "And then somebody looks for the backup. That's the normal setting (static), even with partitionBy! So every job that overwrites a day must have the next step in it. Try it out on a copy first."
+    }
+   ]
   },
   {
    "title": "Dynamic overwrite replaces only touched days",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "In dynamic mode Spark only replaces the folders that the new data writes into. Day 1 stays safe.",
+    "beginner": "One setting changed: dynamic. Now Spark only replaces the folders for which there's new data. d1 stays, d2 is corrected.\n\nAnd you can run it again as often as you like, the same always comes out.",
     "interview": "Dynamic mode overwrites just the partitions present in the output, ideal for idempotent daily reruns. It still isn't atomic: readers can see a half-written state, and a failed job can leave partial files."
    },
    "takeaway": "Dynamic overwrite replaces only the partitions you write, making reruns safe, but it is still not atomic.",
    "interview": {
     "q": "What does dynamic partition overwrite do?",
     "a": "It replaces only the partitions present in the new data and leaves others untouched, so a single day can be rerun safely."
-   }
+   },
+   "more": [
+    {
+     "h": "That's how daily jobs are built",
+     "t": "One folder per day, and the job replaces just its day. If it crashes: simply start it again. \"Append\" would put everything in twice. This property's called idempotent, and it's the word for your interview."
+    }
+   ]
   },
   {
    "title": "An upsert by hand",
@@ -55,14 +67,20 @@
    ],
    "setup": "spark.conf.set(\"spark.sql.sources.partitionOverwriteMode\", \"dynamic\")\nout = tempfile.mkdtemp() + \"/sales\"\nday1.write.partitionBy(\"day\").mode(\"overwrite\").parquet(out)\nfix.write.partitionBy(\"day\").mode(\"overwrite\").parquet(out)\n",
    "explain": {
-    "beginner": "To update some rows and add new ones in plain files, you rebuild the table yourself: keep the unchanged rows, add the new ones, then write everything back.",
+    "beginner": "d2 is to be changed, d3 is new. So: take all the old ones that are NOT in the changes (left_anti), and put the changes below. Then there's each day once.\n\nd1 stays, d2 is 30, d3 comes along.",
     "interview": "Table formats (Delta Lake, Apache Iceberg, Hudi) add a transaction log over Parquet files: atomic commits, MERGE INTO for upserts, deletes, time travel, schema evolution and file compaction. Readers always see a consistent snapshot."
    },
    "takeaway": "Plain files make upserts a full rewrite; Delta and Iceberg give atomic MERGE, deletes and time travel.",
    "interview": {
     "q": "What problems do Delta Lake and Iceberg solve over plain Parquet?",
     "a": "ACID commits, consistent snapshots for readers, MERGE/UPDATE/DELETE, time travel, schema evolution and compaction of small files."
-   }
+   },
+   "more": [
+    {
+     "h": "Delta Lake and Iceberg do it properly",
+     "t": "There you write MERGE INTO, and nobody sees a half-finished state. Plus: going back to yesterday's version. And never overwrite the path you've just read from: Spark then deletes the files before it's read them. First write somewhere else."
+    }
+   ]
   }
  ],
  "setup": "import tempfile\nfrom pyspark.sql import SparkSession, functions as F\nspark = (SparkSession.builder.master(\"local[2]\")\n         .config(\"spark.ui.enabled\", \"false\")\n         .config(\"spark.sql.shuffle.partitions\", \"2\")\n         .getOrCreate())\nspark.sparkContext.setLogLevel(\"ERROR\")\nday1 = spark.createDataFrame([(\"d1\", 10), (\"d2\", 20)], \"day STRING, amt INT\")\nfix = spark.createDataFrame([(\"d2\", 25)], \"day STRING, amt INT\")\ndef rows(path):\n    return sorted((r.day, r.amt) for r in spark.read.parquet(path).collect())\n"

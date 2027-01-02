@@ -10,7 +10,7 @@
    "title": "A function hides the column",
    "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM users\nWHERE LOWER(email) = 'asha@x.in';",
    "explain": {
-    "beginner": "The index is sorted by the original emails, capitals included. The database can't know where the lower-case versions would sit, so it checks all of them.",
+    "beginner": "There's an index on email. But we ask about the email in small letters. Nothing's sorted by that, so everybody has to be looked at.\n\nThe database can't know where the small version of each one would be.",
     "interview": "To the optimizer a function is a black box. The same happens with `DATE(created_at) = …`, with `price * 1.18 > 100` and with a hidden type conversion."
    },
    "takeaway": "A function around the column switches the normal index off.",
@@ -18,6 +18,12 @@
     "q": "Why isn't my index used for WHERE UPPER(name) = 'RAVI'?",
     "a": "The index holds name, not UPPER(name), and the values are in a different order. Create an index on the expression, or store a normalised column."
    },
+   "more": [
+    {
+     "h": "For it, LOWER(email) is a black box",
+     "t": "It doesn't think about what the function does. Any function on the column has the same effect: LOWER, DATE, SUBSTR, and even + 0. In the plan you can see it at once: SCAN."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -72,7 +78,7 @@
    "title": "Index the expression",
    "sql": "CREATE INDEX idx_email_lower ON users(LOWER(email));\nEXPLAIN QUERY PLAN\nSELECT id FROM users\nWHERE LOWER(email) = 'asha@x.in';",
    "explain": {
-    "beginner": "Now the sorted list holds the lower-case versions, and the plan says SEARCH. The query must use exactly the same expression as the index.",
+    "beginner": "So make an index on exactly that: on the small version. Then it's sorted by it, and the search is quick again.\n\nThe query has to be written just like the index. UPPER(email) wouldn't get anything from it.",
     "interview": "Works in Postgres, Oracle, SQLite and MySQL 8. SQL Server indexes a computed column instead. Only deterministic functions are allowed: an index on \"age today\" would be wrong tomorrow."
    },
    "takeaway": "CREATE INDEX … ON t(LOWER(col)) serves queries that use the same expression.",
@@ -80,6 +86,12 @@
     "q": "What is a function-based index and what limits it?",
     "a": "An index on the result of an expression. The query must use the same expression and the function must be deterministic, always giving the same output for the same input."
    },
+   "more": [
+    {
+     "h": "Or store it in small letters right away",
+     "t": "That's simpler still, then the normal index is enough. MySQL has had such indexes since 8.0.13, and SQL Server does it with a calculated column. The function always has to give the same result. Something with \"today\" isn't allowed."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -170,7 +182,7 @@
    "sql": "SELECT 'ash%'  AS pattern, 'jump to ash, stop before asi' AS index_use\nUNION ALL SELECT '%ash%', 'cannot jump: read everything'\nUNION ALL SELECT 'a%sh%', 'jump to a, then check each one';",
    "hideSetup": true,
    "explain": {
-    "beginner": "A sorted list helps if you know how the word begins. With a % at the start you know nothing about the beginning, so everything must be read.",
+    "beginner": "'ash%': jump to ash and go on until it stops being ash. '%ash%': could be anywhere, so read everything. 'a%sh%': jump to a, and from there check each one.\n\nSo what matters is how much is known before the first percent sign.",
     "interview": "Only the part before the first wildcard narrows the walk. For \"contains\" searches use a trigram index (pg_trgm), a full-text index or a search engine. In Postgres, prefix LIKE needs the C collation or `text_pattern_ops`."
    },
    "takeaway": "LIKE 'abc%' can use an index; LIKE '%abc%' can't.",
@@ -178,6 +190,12 @@
     "q": "How do you make LIKE '%word%' fast?",
     "a": "Not with a B-tree. Use a trigram GIN index in Postgres, a full-text index, or a search engine such as Elasticsearch, depending on what users really search for."
    },
+   "more": [
+    {
+     "h": "For searching in text",
+     "t": "Take a full text search, or trigrams: there, the word is cut into pieces of three, and \"%ash%\" gets quick. In PostgreSQL, even 'ash%' often needs a special setting for the index (text_pattern_ops), because of how the language sorts."
+    }
+   ],
    "frames": [
     {
      "label": null,

@@ -10,7 +10,7 @@
    "title": "Sorted like a phone book",
    "sql": "SELECT city, name, id AS points_to_row\nFROM people\nORDER BY city, name;",
    "explain": {
-    "beginner": "All of Goa is together, and inside Goa the names are in order. But the Ashas aren't together: one is under Goa, one under Pune.",
+    "beginner": "An index on town and name, in that order. First sorted by town, and within a town by name. Like a telephone book.\n\nAll those from Goa are together. But the Ashas are in two places: one under Goa, one under Pune.",
     "interview": "It's one tree with a combined key, not two indexes. That's why column order matters more than most people expect."
    },
    "takeaway": "A multi-column index is sorted by the first column, then by the second inside it.",
@@ -18,6 +18,12 @@
     "q": "Is an index on (a, b) the same as one index on a and one on b?",
     "a": "No. It's one sorted structure on the pair. It serves filters on a, and on a and b together, but not on b alone."
    },
+   "more": [
+    {
+     "h": "Nothing's sorted by name as a whole",
+     "t": "Only within each town. Look at the right-hand column with that in mind: Meena, Asha, Ravi, Asha, Kiran, Zoya. That's the whole secret, and the next step follows from it."
+    }
+   ],
    "frames": [
     {
      "label": "FROM people",
@@ -320,7 +326,7 @@
    "title": "First column: found. Second alone: not.",
    "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM people WHERE name = 'Asha';",
    "explain": {
-    "beginner": "The plan says SCAN: it has to look through everything. Finding all Ashas in a phone book sorted by city means opening every city.",
+    "beginner": "Where are all the Ashas? They could be in any town. So you have to leaf through the whole book: SCAN.\n\nIt does at least read the index and not the table, since that's thinner. But it reads all of it.",
     "interview": "It scans the index and not the table, because the index is smaller and holds all it needs, but it still reads every entry. Some databases can \"skip scan\" when the first column has very few values."
    },
    "takeaway": "An index on (city, name) can't jump to a name without knowing the city.",
@@ -328,6 +334,12 @@
     "q": "Can an index on (country, city) help WHERE city = 'Pune'?",
     "a": "Not with a direct lookup, because city isn't the leading column. At best the engine scans the whole index or does a skip scan. Add an index that starts with city."
    },
+   "more": [
+    {
+     "h": "The index is there, but it doesn't help",
+     "t": "That's the most common surprise. Two separate questions need two indexes, or one in the other order. Some databases can jump from town to town (skip scan), which only helps if there are few of them."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -403,7 +415,7 @@
    "title": "Choose the order from your queries",
    "sql": "EXPLAIN QUERY PLAN\nSELECT id FROM people\nWHERE city = 'Pune' AND name = 'Asha';",
    "explain": {
-    "beginner": "With both columns given, the database goes straight to the spot: SEARCH with city and name. The same index also serves queries on city alone, so you get two for one.",
+    "beginner": "If you know both, it goes straight to the spot: Pune, and there Asha. In brackets you can see that both help with the search.\n\nAnd this one index is also good for the town alone. So you don't need a second one for that.",
     "interview": "Put first the column that is used alone most often. \"Most selective first\" is a myth for equality filters: with both given, either order finds the same few entries. One index (city, name) makes a separate one on (city) unnecessary."
    },
    "takeaway": "Put the column that queries also use on its own first in the index.",
@@ -411,6 +423,12 @@
     "q": "How do you choose the column order in a composite index?",
     "a": "Start with the columns filtered by equality in the most queries, so the index serves as many queries as possible, then a range or sort column. Selectivity comes second."
    },
+   "more": [
+    {
+     "h": "How to choose the order",
+     "t": "Ask: which column do I ask for nearly every time? That goes first. If you have (city, name), then an index on city alone is superfluous and can go. But one on name alone isn't."
+    }
+   ],
    "frames": [
     {
      "label": null,

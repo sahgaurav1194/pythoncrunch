@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Can't lift 8 boxes at once? Carry 2 at a time, four times, then count them together.",
+    "beginner": "Eight texts at once don't fit? Then four times two, and add up the slopes. Divide each by 4, or it'd be four times too much. The same comes out: True.\n\nLike carrying shopping in four trips instead of one.",
     "interview": "Divide each loss by the number of steps. If batches hold different numbers of real tokens, divide by the total token count instead. In Trainer: gradient_accumulation_steps."
    },
    "takeaway": "Accumulation: same gradient as a big batch, using less memory and more time.",
    "interview": {
     "q": "How does gradient accumulation work?",
     "a": "Run several small batches, add up their scaled gradients without stepping, then do one optimizer step. It mimics a large batch when memory is limited."
-   }
+   },
+   "more": [
+    {
+     "h": "You pay with time",
+     "t": "There's just as much work, only split up. In Trainer it's called gradient_accumulation_steps=4. So per_device_train_batch_size=2 and 4 steps are like 8. It's exactly the same only if each part has equally many real tokens, and with filler of different lengths there was a well-known bug in it until 2024."
+    }
+   ]
   },
   {
    "title": "Recompute instead of store",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Instead of keeping every note, keep a few and work the rest out again when you need it.",
+    "beginner": "For the way back, the model normally keeps all its interim results. With this switch it only keeps a few, and works out the rest again: 7 percent of what it was.\n\nLess memory, more work.",
     "interview": "Gradient checkpointing costs roughly 20 to 30% more time for a large memory saving. Turn use_cache off while training with it."
    },
    "takeaway": "Gradient checkpointing drops activations and recomputes them in backward.",
    "interview": {
     "q": "What is the trade-off of gradient checkpointing?",
     "a": "It stores activations only at some layers and recomputes the others in the backward pass: much less memory for one extra forward pass, roughly 20-30% more time."
-   }
+   },
+   "more": [
+    {
+     "h": "How much slower?",
+     "t": "About 20 to 30 percent, since it goes through the front part twice. For that, a batch fits that would otherwise crash. In Trainer: gradient_checkpointing=True. It has nothing to do with saving checkpoints on the disk, even though it sounds like it! And switch off use_cache, as the two don't get on."
+    }
+   ]
   },
   {
    "title": "Where the memory goes",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Training needs far more room than running a model: weights, gradients and the optimizer's notes.",
+    "beginner": "A model with one billion weights. The weights themselves: 2 GB. The slopes: 2 more. And Adam keeps two notes for each weight, in full precision: 8 GB. Together 12.\n\nSo the notes need the most.",
     "interview": "That is why LoRA (few trainable weights), 8-bit optimizers and ZeRO sharding help. Mixed precision usually also keeps an fp32 master copy."
    },
    "takeaway": "Adam's two states often take more memory than the weights.",
    "interview": {
     "q": "You get out-of-memory in training. What do you try, in order?",
     "a": "A smaller batch with accumulation, mixed precision, gradient checkpointing, shorter sequences, LoRA or an 8-bit optimizer, and then sharding over several GPUs."
-   }
+   },
+   "more": [
+    {
+     "h": "For 7 billion: times 7",
+     "t": "84 GB, and the interim results aren't even included. No normal card can do that. Ways out: LoRA (slopes and notes only for the small part), 8-bit Adam, or spread it over several cards (FSDP, DeepSpeed). \"Why does training need so much more than running?\" With this table you answer it in half a minute."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom transformers import GPT2Config, GPT2LMHeadModel\ntorch.manual_seed(0)\ncfg = GPT2Config(vocab_size=50, n_positions=16, n_embd=32, n_layer=4, n_head=4, resid_pdrop=0, embd_pdrop=0, attn_pdrop=0, bos_token_id=0, eos_token_id=0)\nmodel = GPT2LMHeadModel(cfg).train()\nx = torch.randint(0, 50, (8, 16))\ndef grads():\n    return torch.cat([p.grad.flatten() for p in model.parameters()])\n"

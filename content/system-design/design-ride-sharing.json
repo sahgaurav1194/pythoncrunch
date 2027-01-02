@@ -1,320 +1,701 @@
 {
-  "slug": "design-ride-sharing",
-  "part": 7,
-  "order": 5,
-  "title": "Design ride sharing",
-  "summary": "Match riders with nearby drivers in real time: frequent location updates, geospatial indexing, and a matching flow that never double-books a driver.",
-  "minutes": 8,
-  "steps": [
-    {
-      "title": "Drivers report locations",
-      "scene": {
-        "els": [
-          {
-            "id": "d",
-            "type": "box",
-            "x": 100,
-            "y": 200,
-            "label": "Drivers",
-            "sub": "1M active",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "ls",
-            "type": "box",
-            "x": 340,
-            "y": 200,
-            "label": "Location svc",
-            "tone": "blue",
-            "w": 150
-          },
-          {
-            "id": "mem",
-            "type": "box",
-            "x": 580,
-            "y": 200,
-            "label": "In-memory index",
-            "sub": "driver → cell",
-            "tone": "sage",
-            "w": 180
-          },
-          {
-            "type": "edge",
-            "from": "d",
-            "to": "ls",
-            "label": "every 4 s"
-          },
-          {
-            "type": "edge",
-            "from": "ls",
-            "to": "mem"
-          },
-          {
-            "id": "q",
-            "type": "chip",
-            "x": 340,
-            "y": 320,
-            "label": "updates",
-            "value": "250,000 / s",
-            "w": 210
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Each driver pings every 4 seconds.",
-          "hot": [
-            "d>ls",
-            "q"
-          ]
-        },
-        {
-          "say": "Positions are stored in memory, indexed by map cell.",
-          "hot": [
-            "ls>mem",
-            "mem"
-          ]
-        }
+ "slug": "design-ride-sharing",
+ "part": 7,
+ "order": 5,
+ "title": "Design ride sharing",
+ "summary": "A million cars are moving, and you need the three closest. Within a second, and no car may be given to two people.",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Drivers report locations",
+   "scene": {
+    "els": [
+     {
+      "id": "c",
+      "type": "box",
+      "x": 100,
+      "y": 50,
+      "label": "1,000,000 cars",
+      "tone": "blue",
+      "w": 160
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "x": 360,
+      "y": 50,
+      "label": "Location service",
+      "tone": "yellow",
+      "w": 170
+     },
+     {
+      "type": "edge",
+      "from": "c",
+      "to": "s",
+      "id": "c>s",
+      "label": ""
+     },
+     {
+      "id": "m",
+      "type": "doc",
+      "x": 0,
+      "y": 105,
+      "w": 375,
+      "kind": "file",
+      "label": "In memory: where is who now?",
+      "lines": [
+       ""
       ],
-      "explain": {
-        "beginner": "Every few seconds each active driver's app sends its location. With a million drivers updating every 4 seconds, that is about 250,000 updates per second.",
-        "interview": "Location updates are write-heavy and ephemeral: keep current positions in memory (Redis / in-memory grid service), not a relational DB. Persist trips, not every ping; stream pings to analytics."
-      },
-      "takeaway": "Driver locations are high-volume, short-lived data: keep them in memory.",
-      "interview": {
-        "q": "Estimate location update QPS for 1M active drivers updating every 4 s.",
-        "a": "1,000,000 / 4 ≈ 250,000 writes per second, which is why current locations live in an in-memory, sharded store."
-      }
+      "h": 92
+     },
+     {
+      "id": "h",
+      "type": "doc",
+      "x": 385,
+      "y": 105,
+      "w": 375,
+      "kind": "file",
+      "label": "On disk: history",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "n",
+      "type": "bars",
+      "x": 200,
+      "y": 220,
+      "w": 380,
+      "label": "Writes per second",
+      "items": [
+       [
+        "now",
+        0
+       ]
+      ],
+      "max": 250000
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Every car reports its position, every 4 seconds.",
+     "hot": [
+      "c",
+      "c>s"
+     ]
     },
     {
-      "title": "Finding nearby drivers",
-      "scene": {
-        "els": [
-          {
-            "id": "g",
-            "type": "grid",
-            "x": 200,
-            "y": 70,
-            "values": [
-              [
-                0,
-                1,
-                0,
-                0
-              ],
-              [
-                0,
-                0,
-                2,
-                0
-              ],
-              [
-                1,
-                0,
-                0,
-                0
-              ],
-              [
-                0,
-                0,
-                1,
-                0
-              ]
-            ],
-            "cell": 64,
-            "label": "DRIVERS PER CELL",
-            "max": 3,
-            "fmt": "int"
-          },
-          {
-            "id": "r",
-            "type": "chip",
-            "x": 328,
-            "y": 360,
-            "label": "rider in",
-            "value": "row 2, col 3",
-            "w": 230
-          }
+     "say": "1,000,000 ÷ 4 = 250,000 a second. A normal database would collapse.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "now",
+         250000.0
         ]
-      },
-      "frames": [
-        {
-          "say": "The city is a grid of cells; each knows its drivers.",
-          "hot": [
-            "g"
-          ]
-        },
-        {
-          "say": "The rider is in row 2, col 3. Check that cell and its 8 neighbours.",
-          "set": {
-            "g": {
-              "values": [
-                [
-                  0,
-                  1,
-                  0,
-                  0
-                ],
-                [
-                  0,
-                  0,
-                  2,
-                  0
-                ],
-                [
-                  1,
-                  0,
-                  0,
-                  0
-                ],
-                [
-                  0,
-                  0,
-                  1,
-                  0
-                ]
-              ],
-              "label": "SEARCH: RIDER CELL + NEIGHBOURS"
-            }
-          },
-          "hot": [
-            "g",
-            "r"
-          ]
-        },
-        {
-          "say": "3 drivers found nearby; rank by ETA.",
-          "hot": [
-            "r"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "The map is divided into cells (like a grid or hexagons). To find drivers near a rider, look in the rider's cell and the cells around it, instead of checking every driver in the city.",
-        "interview": "Geospatial indexes: geohash (string prefixes = nested boxes), quadtrees, Uber's H3 hexagons, or Redis GEO. Query the cell plus neighbours, then rank by ETA (road network), not straight-line distance."
-      },
-      "takeaway": "Split the map into cells; search the rider's cell and its neighbours.",
-      "interview": {
-        "q": "How do you find the nearest drivers efficiently?",
-        "a": "Index drivers by geospatial cell (geohash, quadtree or H3), look up the rider's cell and neighbouring cells, then rank candidates by estimated time of arrival."
+       ]
       }
+     },
+     "hot": [
+      "n",
+      "n"
+     ]
     },
     {
-      "title": "Matching without double booking",
-      "scene": {
-        "els": [
-          {
-            "id": "r",
-            "type": "box",
-            "x": 90,
-            "y": 200,
-            "label": "Rider",
-            "shape": "user",
-            "tone": "lav"
-          },
-          {
-            "id": "m",
-            "type": "box",
-            "x": 300,
-            "y": 200,
-            "label": "Matching",
-            "tone": "lav"
-          },
-          {
-            "id": "d1",
-            "type": "box",
-            "x": 560,
-            "y": 110,
-            "label": "Driver A",
-            "sub": "available",
-            "shape": "user",
-            "tone": "sage"
-          },
-          {
-            "id": "d2",
-            "type": "box",
-            "x": 560,
-            "y": 290,
-            "label": "Driver B",
-            "sub": "available",
-            "shape": "user",
-            "tone": "sage"
-          },
-          {
-            "type": "edge",
-            "from": "r",
-            "to": "m"
-          },
-          {
-            "type": "edge",
-            "from": "m",
-            "to": "d1"
-          },
-          {
-            "type": "edge",
-            "from": "m",
-            "to": "d2"
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "Request a ride.",
-          "hot": [
-            "r>m"
-          ]
-        },
-        {
-          "say": "Offer to Driver A; mark A as \"offered\".",
-          "set": {
-            "d1": {
-              "sub": "offered",
-              "tone": "yellow"
-            }
-          },
-          "hot": [
-            "m>d1"
-          ]
-        },
-        {
-          "say": "A declines. Offer to Driver B.",
-          "set": {
-            "d1": {
-              "sub": "available",
-              "tone": "sage"
-            },
-            "d2": {
-              "sub": "offered",
-              "tone": "yellow"
-            }
-          },
-          "hot": [
-            "m>d2"
-          ]
-        },
-        {
-          "say": "B accepts: on trip.",
-          "set": {
-            "d2": {
-              "sub": "on trip",
-              "tone": "blue"
-            }
-          },
-          "hot": [
-            "d2"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "The best driver is offered the trip. While they decide, they are locked so no other rider can grab them. If they decline or time out, the next driver is offered.",
-        "interview": "Matching service per region; driver state machine (available → offered → on trip) with atomic compare-and-set, offer TTLs, idempotent accept. Surge pricing balances supply and demand per cell."
-      },
-      "takeaway": "Lock a driver while offering them a trip; move on if they decline or time out.",
-      "interview": {
-        "q": "How do you avoid assigning one driver to two riders?",
-        "a": "Keep driver state in one place and change it with an atomic compare-and-set (available → offered) with a TTL; only the request that wins the swap may offer the trip."
+     "say": "But think: what do you need the old position for? Nothing! Only where the car is now.",
+     "set": {
+      "m": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "car 17: 12.971, 77.594"
+       ]
       }
+     },
+     "hot": [
+      "m"
+     ]
+    },
+    {
+     "say": "The new one simply overwrites the old one. In memory, without a disk.",
+     "set": {
+      "m": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "car 17: 12.972, 77.596"
+       ]
+      }
+     },
+     "hot": [
+      "m"
+     ]
+    },
+    {
+     "say": "If the machine breaks down, everything is gone. And? Four seconds later, everybody has reported again.",
+     "set": {
+      "m": {
+       "lines": [
+        "(empty)"
+       ],
+       "on": []
+      }
+     },
+     "hot": [
+      "m",
+      "m",
+      "c>s"
+     ]
+    },
+    {
+     "say": "For the bill, you do need the route. This goes calmly into a logbook, collected, without anybody waiting.",
+     "set": {
+      "h": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "car 17: 10:05 ... 10:06 ..."
+       ]
+      },
+      "m": {
+       "lines": [
+        "car 17: 12.973, 77.599"
+       ]
+      }
+     },
+     "hot": [
+      "h",
+      "m"
+     ]
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "A taxi dispatcher with a map and little flags. Every few seconds, somebody calls \"I am now at the station!\" and she moves the flag. She does not write a diary about it. If the map falls down, she waits for a moment, and everybody reports again.\n\nBefore you ask \"which database?\", ask \"how long is this valuable?\" Here it is four seconds. That changes everything.",
+    "interview": "Location updates are write-heavy and ephemeral: keep current positions in memory (Redis / in-memory grid service), not a relational DB. Persist trips, not every ping; stream pings to analytics."
+   },
+   "more": [
+    {
+     "h": "Does everybody have to report every 4 seconds?",
+     "t": "No. A parked car once a minute is enough, and one that is on its way to you more often. This easily saves half."
+    },
+    {
+     "h": "The map is split",
+     "t": "By city: Mumbai on one machine, Delhi on another. Nobody in Mumbai is looking for a car in Delhi."
+    }
+   ],
+   "takeaway": "Driver locations are high-volume, short-lived data: keep them in memory.",
+   "interview": {
+    "q": "Estimate location update QPS for 1M active drivers updating every 4 s.",
+    "a": "1,000,000 / 4 ≈ 250,000 writes per second, which is why current locations live in an in-memory, sharded store."
+   }
+  },
+  {
+   "title": "Finding nearby drivers",
+   "scene": {
+    "els": [
+     {
+      "id": "g",
+      "type": "grid",
+      "x": 50.0,
+      "y": 15.0,
+      "label": "Cars per square",
+      "cols": [
+       ""
+      ],
+      "rows": [
+       ""
+      ],
+      "values": [
+       [
+        2,
+        0,
+        1,
+        0,
+        3
+       ],
+       [
+        0,
+        1,
+        0,
+        2,
+        0
+       ],
+       [
+        1,
+        0,
+        0,
+        1,
+        0
+       ],
+       [
+        0,
+        2,
+        0,
+        0,
+        1
+       ],
+       [
+        4,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      "cell": 46
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 400,
+      "y": 30,
+      "w": 360,
+      "kind": "term",
+      "label": "Looking for a car",
+      "lines": [
+       ""
+      ],
+      "h": 146
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "You want the nearest cars. Calculate the distance to all million of them? Much too slow.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "to all: 1,000,000 distances ✗"
+       ]
+      }
+     },
+     "hot": [
+      "g",
+      "d"
+     ]
+    },
+    {
+     "say": "So put a grid over the city. For each square you know which cars are in it.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "to all: 1,000,000 distances ✗",
+        "grid: every car is in one square"
+       ]
+      }
+     },
+     "hot": [
+      "g",
+      "d"
+     ]
+    },
+    {
+     "say": "You are in the middle. In your own square there is nobody.",
+     "set": {
+      "g": {
+       "lit": [
+        [
+         2,
+         2
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "to all: 1,000,000 distances ✗",
+        "grid: every car is in one square",
+        "your square:        0 cars"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Then look at the 8 around it as well.",
+     "set": {
+      "g": {
+       "lit": [
+        [
+         1,
+         1
+        ],
+        [
+         1,
+         2
+        ],
+        [
+         1,
+         3
+        ],
+        [
+         2,
+         1
+        ],
+        [
+         2,
+         3
+        ],
+        [
+         3,
+         1
+        ],
+        [
+         3,
+         2
+        ],
+        [
+         3,
+         3
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "to all: 1,000,000 distances ✗",
+        "grid: every car is in one square",
+        "your square:        0 cars",
+        "with 8 neighbours:  6 cars"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Six cars. Only for these do you calculate precisely: how long by road, with traffic?",
+     "set": {
+      "d": {
+       "on": [
+        5
+       ],
+       "lines": [
+        "to all: 1,000,000 distances ✗",
+        "grid: every car is in one square",
+        "your square:        0 cars",
+        "with 8 neighbours:  6 cars",
+        "really calculate:   6 times"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Still nobody? Then one ring further out.",
+     "set": {
+      "g": {
+       "lit": [
+        [
+         0,
+         0
+        ],
+        [
+         0,
+         1
+        ],
+        [
+         0,
+         2
+        ],
+        [
+         0,
+         3
+        ],
+        [
+         0,
+         4
+        ],
+        [
+         1,
+         0
+        ],
+        [
+         2,
+         0
+        ],
+        [
+         3,
+         0
+        ],
+        [
+         4,
+         0
+        ],
+        [
+         4,
+         1
+        ],
+        [
+         4,
+         2
+        ],
+        [
+         4,
+         3
+        ],
+        [
+         4,
+         4
+        ],
+        [
+         1,
+         4
+        ],
+        [
+         2,
+         4
+        ],
+        [
+         3,
+         4
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        4
+       ]
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "You have lost your key at home. You do not search the whole house in one go. First this room, then the rooms next door, and only then the rest.\n\nWhy the neighbours as well? You may be standing right at the edge of your square, and the closest car is 20 metres away, but in the next one. If you only looked in your own, you would miss it.",
+    "interview": "Geospatial indexes: geohash (string prefixes = nested boxes), quadtrees, Uber's H3 hexagons, or Redis GEO. Query the cell plus neighbours, then rank by ETA (road network), not straight-line distance."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "Squares of this kind are called geohash or S2, and Uber uses hexagons (H3). There is a chapter of its own on this: \"Geospatial indexes\"."
+    },
+    {
+     "h": "How large is a square?",
+     "t": "So that there are usually a few cars in it. In the city centre a few hundred metres, and in the country several kilometres."
+    }
+   ],
+   "takeaway": "Split the map into cells; search the rider's cell and its neighbours.",
+   "interview": {
+    "q": "How do you find the nearest drivers efficiently?",
+    "a": "Index drivers by geospatial cell (geohash, quadtree or H3), look up the rider's cell and neighbouring cells, then rank candidates by estimated time of arrival."
+   }
+  },
+  {
+   "title": "Matching without double booking",
+   "scene": {
+    "els": [
+     {
+      "id": "u",
+      "type": "box",
+      "label": "Ana",
+      "x": 253,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "v",
+      "type": "box",
+      "label": "Ben",
+      "x": 467,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 150
+     },
+     {
+      "id": "a",
+      "type": "box",
+      "label": "Car A",
+      "sub": "free",
+      "x": 253,
+      "y": 120.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "b",
+      "type": "box",
+      "label": "Car B",
+      "sub": "free",
+      "x": 467,
+      "y": 120.0,
+      "tone": "sage",
+      "w": 150
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 175,
+      "w": 760,
+      "kind": "term",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "Ana and Ben want a car at the same moment. For both, car A is the nearest.",
+     "hot": [
+      "u",
+      "v",
+      "a"
+     ]
+    },
+    {
+     "say": "If both simply get it, one will be standing in the rain. So A has to be marked, and only one can do that.",
+     "hot": [
+      "a"
+     ]
+    },
+    {
+     "say": "\"Set A to 'asked', but only if it is free.\" Ana is a thousandth of a second faster.",
+     "set": {
+      "a": {
+       "sub": "asked (Ana, 15 s)",
+       "tone": "yellow"
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Ana:  A free?  yes → asked"
+       ]
+      }
+     },
+     "hot": [
+      "u",
+      "a",
+      "d"
+     ]
+    },
+    {
+     "say": "The same question from Ben: no longer free. So he takes the next one, B.",
+     "set": {
+      "b": {
+       "sub": "asked (Ben, 15 s)",
+       "tone": "yellow"
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "Ana:  A free?  yes → asked",
+        "Ben:  A free?  no  → B"
+       ]
+      }
+     },
+     "hot": [
+      "v",
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "The driver of A does not react. After 15 seconds, the mark expires by itself.",
+     "set": {
+      "a": {
+       "sub": "free",
+       "tone": "sage"
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "Ana:  A free?  yes → asked",
+        "Ben:  A free?  no  → B",
+        "A:    15 s silence → free again"
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "d"
+     ]
+    },
+    {
+     "say": "B accepts. Now it is on its way, and nobody else can ask for it.",
+     "set": {
+      "b": {
+       "sub": "on its way to Ben",
+       "tone": "lav"
+      },
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "Ana:  A free?  yes → asked",
+        "Ben:  A free?  no  → B",
+        "A:    15 s silence → free again",
+        "B:    yes! → on its way"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "Ana gets the next one. She only sees \"looking for a car ...\".",
+     "hot": [
+      "u"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
+    }
+   ],
+   "explain": {
+    "beginner": "The last free seat on the bus. Two people want to sit down. Whoever puts their bag on it first has it. But if they then do not come back, the bag is put aside after a while, so that the seat is not empty for the whole journey.\n\nChecking and marking must be one step. If you look first (\"free!\") and then mark it, somebody can slip in between.",
+    "interview": "Matching service per region; driver state machine (available → offered → on trip) with atomic compare-and-set, offer TTLs, idempotent accept. Surge pricing balances supply and demand per cell."
+   },
+   "more": [
+    {
+     "h": "In a database",
+     "t": "The condition is in the command itself, and you see from the number of changed rows whether you were the one:",
+     "code": "UPDATE cars SET status = 'asked', rider = 7\nWHERE id = 'A' AND status = 'free'"
+    },
+    {
+     "h": "Always the closest?",
+     "t": "Not necessarily. Many services collect requests for two seconds and then look for the best distribution for everybody. So one person perhaps waits a minute longer, but all of them together less."
+    }
+   ],
+   "takeaway": "Lock a driver while offering them a trip; move on if they decline or time out.",
+   "interview": {
+    "q": "How do you avoid assigning one driver to two riders?",
+    "a": "Keep driver state in one place and change it with an atomic compare-and-set (available → offered) with a TTL; only the request that wins the swap may offer the trip."
+   }
+  }
+ ]
 }

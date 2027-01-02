@@ -3,81 +3,177 @@
  "part": 7,
  "order": 2,
  "title": "Design a rate limiter",
- "summary": "Turn the rate limiting idea into a service: requirements, algorithm choice, Redis-based counters, and what happens when the limiter itself fails.",
- "minutes": 7,
+ "summary": "You know the bucket with the coins. Now build it for a hundred gates at the same time, and decide what happens if it falls over itself.",
+ "minutes": 5,
  "steps": [
   {
    "title": "Requirements",
    "scene": {
     "els": [
      {
-      "id": "a",
-      "type": "chip",
-      "x": 200,
-      "y": 120,
-      "label": "limit",
-      "value": "100 / min / key",
-      "w": 240
-     },
-     {
-      "id": "b",
-      "type": "chip",
-      "x": 520,
-      "y": 120,
-      "label": "added latency",
-      "value": "< 2 ms",
-      "w": 220
-     },
-     {
-      "id": "c",
-      "type": "chip",
-      "x": 200,
-      "y": 260,
-      "label": "accuracy",
-      "value": "across 20 nodes",
-      "w": 240
-     },
-     {
       "id": "d",
-      "type": "chip",
-      "x": 520,
-      "y": 260,
-      "label": "on failure",
-      "value": "fail open",
-      "w": 220
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 760,
+      "kind": "term",
+      "label": "You ask, and write down",
+      "lines": [
+       ""
+      ],
+      "h": 128
+     },
+     {
+      "id": "t",
+      "type": "bars",
+      "x": 200,
+      "y": 165,
+      "w": 380,
+      "label": "One request takes, in milliseconds",
+      "items": [
+       [
+        "without",
+        50
+       ],
+       [
+        "with limiter",
+        50
+       ]
+      ],
+      "max": 60
      }
     ]
    },
    "frames": [
     {
-     "say": "Who and how much.",
-     "hot": [
-      "a"
-     ]
-    },
-    {
-     "say": "Must be fast.",
-     "hot": [
-      "b"
-     ]
-    },
-    {
-     "say": "Must be shared across servers.",
-     "hot": [
-      "c"
-     ]
-    },
-    {
-     "say": "Must not become a single point of failure.",
+     "say": "\"Build something that limits requests.\" First ask questions. Limit whom? By customer key.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "who:          each customer key"
+       ]
+      }
+     },
      "hot": [
       "d"
      ]
+    },
+    {
+     "say": "How much? 100 a minute. And different numbers for paying customers.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "who:          each customer key",
+        "how much:     100 per minute, paying ones 1,000"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "How precisely? If one gets 103 once in a while, nobody dies. This makes everything much easier!",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "who:          each customer key",
+        "how much:     100 per minute, paying ones 1,000",
+        "how exactly:  a little too much is OK"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "How fast? It is in front of every single request. So at most 1 millisecond.",
+     "set": {
+      "d": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "who:          each customer key",
+        "how much:     100 per minute, paying ones 1,000",
+        "how exactly:  a little too much is OK",
+        "how fast:     at most 1 ms extra"
+       ]
+      },
+      "t": {
+       "items": [
+        [
+         "without",
+         50.0
+        ],
+        [
+         "with limiter",
+         51.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "t",
+      "t"
+     ]
+    },
+    {
+     "say": "And if it breaks down itself? Then let everybody through rather than nobody!",
+     "set": {
+      "d": {
+       "on": [
+        5
+       ],
+       "lines": [
+        "who:          each customer key",
+        "how much:     100 per minute, paying ones 1,000",
+        "how exactly:  a little too much is OK",
+        "how fast:     at most 1 ms extra",
+        "if broken:    let everybody through"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "Now you know what to build. The third and the fifth answer are worth the most.",
+     "set": {
+      "d": {
+       "on": [
+        5
+       ]
+      }
+     }
     }
    ],
    "explain": {
-    "beginner": "Limit each API key to, say, 100 requests per minute across all servers. The check must add very little latency, and if the limiter breaks, the API should keep working.",
+    "beginner": "You are supposed to hire a doorman. Before that, ask: what is the limit? May he let in 103 if he miscounts? And what happens if he is ill: is the club closed, or does everybody get in?\n\nMost people start drawing straight away. If you ask these five questions first, you have already shown half of what the interviewer wants to see.",
     "interview": "Clarify: per user/IP/key/endpoint, hard vs soft limits, burst tolerance, distributed accuracy, latency budget (<1-2 ms), fail-open vs fail-closed, and client feedback (429 + headers)."
    },
+   "more": [
+    {
+     "h": "The names",
+     "t": "\"Let everybody through\" is called fail open, and \"nobody\" fail closed. For protection against too much work: open. For a login with a password: closed."
+    },
+    {
+     "h": "How many are there?",
+     "t": "With a million customers and two numbers each, you need perhaps 100 megabytes. That fits easily in the memory of one machine."
+    }
+   ],
    "takeaway": "Clarify who is limited, how strictly, how fast the check must be, and what happens on failure.",
    "interview": {
     "q": "Should a rate limiter fail open or fail closed?",
@@ -89,101 +185,241 @@
    "scene": {
     "els": [
      {
-      "id": "c",
+      "id": "k",
       "type": "box",
-      "x": 80,
-      "y": 200,
-      "label": "Clients",
-      "shape": "user",
-      "tone": "lav"
+      "label": "Customer abc",
+      "x": 146,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 150
      },
      {
       "id": "g",
       "type": "box",
-      "x": 280,
-      "y": 200,
-      "label": "Gateway",
-      "tone": "lav"
+      "label": "Gate",
+      "x": 360,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 150
+     },
+     {
+      "id": "s",
+      "type": "box",
+      "label": "Your API",
+      "x": 574,
+      "y": 40.0,
+      "tone": "lav",
+      "w": 150
+     },
+     {
+      "type": "edge",
+      "from": "k",
+      "to": "g",
+      "id": "k>g",
+      "label": ""
+     },
+     {
+      "type": "edge",
+      "from": "g",
+      "to": "s",
+      "id": "g>s",
+      "label": ""
      },
      {
       "id": "r",
-      "type": "box",
-      "x": 500,
-      "y": 110,
+      "type": "doc",
+      "x": 0,
+      "y": 95,
+      "w": 375,
+      "kind": "file",
       "label": "Redis",
-      "sub": "key:abc = 99",
-      "tone": "sage"
+      "lines": [
+       ""
+      ],
+      "h": 74
      },
      {
-      "id": "api",
-      "type": "box",
-      "x": 500,
-      "y": 300,
-      "label": "API",
-      "tone": "blue"
+      "id": "d",
+      "type": "doc",
+      "x": 385,
+      "y": 95,
+      "w": 375,
+      "kind": "term",
+      "label": "What happens",
+      "lines": [
+       ""
+      ],
+      "h": 110
      },
      {
-      "type": "edge",
-      "from": "c",
-      "to": "g",
-      "id": "c>g"
-     },
-     {
-      "type": "edge",
-      "from": "g",
-      "to": "r",
-      "label": "INCR + check",
-      "id": "g>r"
-     },
-     {
-      "type": "edge",
-      "from": "g",
-      "to": "api",
-      "id": "g>api"
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 235,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Request from key abc.",
+     "say": "A request with the key abc arrives at the gate.",
      "hot": [
-      "c>g"
-     ]
-    },
-    {
-     "say": "Atomic increment: 100. Still within the limit.",
-     "set": {
-      "r": {
-       "sub": "key:abc = 100"
-      }
-     },
-     "hot": [
-      "g>r"
-     ]
-    },
-    {
-     "say": "Allowed: forwarded to the API.",
-     "hot": [
-      "g>api"
-     ]
-    },
-    {
-     "say": "Next request: 101 > 100. Reply 429 with Retry-After.",
-     "set": {
-      "r": {
-       "sub": "key:abc = 101"
-      }
-     },
-     "hot": [
-      "g>r",
+      "k>g",
       "g"
+     ]
+    },
+    {
+     "say": "The gate says to Redis: \"One more for abc, this minute.\" And in the same step it gets back the new number.",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "abc:10:05 → 57"
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "INCR abc:10:05 → 57"
+       ]
+      }
+     },
+     "hot": [
+      "r",
+      "d"
+     ]
+    },
+    {
+     "say": "57 is under 100. So through.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "INCR abc:10:05 → 57",
+        "57 ≤ 100  → go ahead"
+       ]
+      },
+      "r": {
+       "on": []
+      }
+     },
+     "hot": [
+      "g>s",
+      "s",
+      "d"
+     ]
+    },
+    {
+     "say": "Why not read first, then add? Two gates read 99 at the same time. Both think: one more is OK.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "INCR abc:10:05 → 57",
+        "57 ≤ 100  → go ahead",
+        "read: 99, 99 → 101 ✗"
+       ]
+      }
+     },
+     "hot": [
+      "g",
+      "d"
+     ]
+    },
+    {
+     "say": "So adding and looking are one single step that nobody can push into.",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ]
+      },
+      "t": {
+       "text": "atomic: cannot be divided"
+      },
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "Number 101: stop. \"429, try again in 20 seconds.\"",
+     "set": {
+      "r": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "abc:10:05 → 101"
+       ]
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "INCR abc:10:05 → 57",
+        "57 ≤ 100  → go ahead",
+        "101 > 100 → 429, wait 20 s"
+       ]
+      },
+      "t": {
+       "text": ""
+      }
+     },
+     "hot": [
+      "g",
+      "k",
+      "r",
+      "d"
+     ]
+    },
+    {
+     "say": "And at 10:06, there is a new line. The old one deletes itself.",
+     "set": {
+      "r": {
+       "on": [
+        1,
+        2
+       ],
+       "lines": [
+        "abc:10:06 → 1",
+        "(10:05 has expired)"
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "r",
+      "r"
      ]
     }
    ],
    "explain": {
-    "beginner": "Each gateway asks Redis to add one to this key's counter and check the limit, in one atomic step. Redis is fast and shared, so every gateway sees the same count.",
+    "beginner": "Two doormen with one counter. If they look at the number first and then press, both can press at \"99\". So the counter is built so that pressing and looking are the same thing: you press, and it shows you your number.\n\nThat is the whole design. Everything else is about what happens when there is a lot going on or something breaks.",
     "interview": "Use a Lua script (or Redis 7 functions) so read-increment-compare-expire is atomic. Sliding window counter: two keys per minute window. Shard Redis by key; keep limiter rules in config pushed to gateways."
    },
+   "more": [
+    {
+     "h": "In code",
+     "t": "In Redis, both together are one command, and for more complicated rules (such as the bucket), a small script:",
+     "code": "n = redis.incr(key)\nif n == 1: redis.expire(key, 60)\nallowed = n <= 100"
+    },
+    {
+     "h": "Why Redis?",
+     "t": "Everything is in memory, it answers in under a millisecond, and can do over 100,000 of these per second on one machine."
+    }
+   ],
    "takeaway": "Gateways run one atomic Redis script per request to count and decide.",
    "interview": {
     "q": "Why use a Lua script in Redis for rate limiting?",
@@ -195,88 +431,199 @@
    "scene": {
     "els": [
      {
-      "id": "g1",
+      "id": "a",
       "type": "box",
-      "x": 160,
-      "y": 120,
-      "label": "Gateway 1",
-      "sub": "local: 20 left",
-      "tone": "lav",
-      "w": 150
+      "label": "Gate 1",
+      "sub": "",
+      "x": 126,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 170
      },
      {
-      "id": "g2",
+      "id": "b",
       "type": "box",
-      "x": 160,
-      "y": 290,
-      "label": "Gateway 2",
-      "sub": "local: 15 left",
-      "tone": "lav",
-      "w": 150
+      "label": "Gate 2",
+      "sub": "",
+      "x": 360,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 170
      },
      {
       "id": "r",
       "type": "box",
-      "x": 480,
-      "y": 200,
       "label": "Redis",
-      "sub": "global budget",
-      "tone": "sage"
+      "sub": "",
+      "x": 594,
+      "y": 40.0,
+      "tone": "sage",
+      "w": 170
      },
      {
-      "type": "edge",
-      "from": "g1",
-      "to": "r",
-      "label": "take 20",
-      "id": "g1>r"
+      "id": "n",
+      "type": "bars",
+      "x": 200,
+      "y": 95,
+      "w": 380,
+      "label": "Questions to Redis per second",
+      "items": [
+       [
+        "now",
+        1000000
+       ]
+      ],
+      "max": 1000000
      },
      {
-      "type": "edge",
-      "from": "g2",
-      "to": "r",
-      "label": "take 20",
-      "id": "g2>r"
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 165,
+      "w": 500,
+      "kind": "page",
+      "label": "Trade-offs",
+      "lines": [
+       ""
+      ],
+      "h": 92
      }
     ]
    },
    "frames": [
     {
-     "say": "Each gateway takes a chunk of quota.",
+     "say": "A million requests a second. So also a million questions to Redis. That is too many for one.",
      "hot": [
-      "g1>r",
-      "g2>r"
+      "r",
+      "n"
      ]
     },
     {
-     "say": "It spends it locally with no network hop.",
-     "hot": [
-      "g1",
-      "g2"
-     ]
-    },
-    {
-     "say": "Redis goes down: gateways keep enforcing local limits.",
+     "say": "Split it up by customer: abc on machine 1, xyz on machine 2. That helps, as you know from sharding.",
      "set": {
       "r": {
-       "down": true
+       "sub": "split by customer"
       },
-      "g1>r": {
-       "down": true
-      },
-      "g2>r": {
-       "down": true
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "split up       → more machines"
+       ]
       }
      },
      "hot": [
-      "g1",
-      "g2"
+      "r",
+      "d"
+     ]
+    },
+    {
+     "say": "Or ask less often: gate 1 fetches 10 coins in one go, and gives them out itself.",
+     "set": {
+      "a": {
+       "sub": "10 coins"
+      },
+      "n": {
+       "items": [
+        [
+         "now",
+         100000.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "split up       → more machines",
+        "10 at a time   → 10 times fewer questions"
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "n",
+      "n",
+      "d"
+     ]
+    },
+    {
+     "say": "The price: if gate 1 still has some and the customer comes to gate 2, it does not come out quite right. We said: a little is OK.",
+     "set": {
+      "b": {
+       "sub": "0 coins"
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "say": "Redis falls over! Now each gate counts for itself, roughly.",
+     "set": {
+      "r": {
+       "tone": "red",
+       "sub": "✗"
+      },
+      "a": {
+       "sub": "own tally"
+      },
+      "b": {
+       "sub": "own tally"
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "split up       → more machines",
+        "10 at a time   → 10 times fewer questions",
+        "Redis gone     → each gate counts by itself"
+       ]
+      }
+     },
+     "hot": [
+      "r",
+      "a",
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "Less precise, but nobody is locked out, and nobody can run completely wild.",
+     "set": {
+      "d": {
+       "on": [
+        3
+       ]
+      }
+     },
+     "hot": [
+      "a",
+      "b"
      ]
     }
    ],
    "explain": {
-    "beginner": "At huge scale, every request touching Redis adds load. Gateways can keep a small local allowance and sync with Redis in batches. If Redis is down, they fall back to local limits.",
+    "beginner": "The doormen's radio breaks. They do not close the club. Each one counts for himself: with two doormen, each lets in 50. Not exact, but good enough until the radio is repaired.\n\nNotice how each decision refers to one of the five answers at the start. \"A little too much is OK\" allowed the coins in advance. \"If broken: let through\" allowed the emergency plan.",
     "interview": "Hybrid: local token buckets refilled from a global budget, trading a little accuracy for latency and resilience. Replicate Redis; circuit-break it; log decisions for abuse analysis."
    },
+   "more": [
+    {
+     "h": "How to say it in an interview",
+     "t": "\"I would start with a single Redis. If that gets too slow, I would fetch coins in blocks, because we agreed that exact is not necessary.\""
+    },
+    {
+     "h": "What else would you watch?",
+     "t": "How many are being turned away, and who? If it is suddenly your largest customer, the limit is probably wrong and not the customer."
+    }
+   ],
    "takeaway": "At scale, mix local counters with periodic global sync; fall back to local limits on failure.",
    "interview": {
     "q": "How would you reduce Redis load for a very high-QPS limiter?",

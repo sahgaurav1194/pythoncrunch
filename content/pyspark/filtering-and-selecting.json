@@ -17,14 +17,20 @@
    ],
    "code": "(ev.select(\"uid\", \"kind\", (F.col(\"ms\") * 1000).alias(\"us\"))\n   .filter(F.col(\"kind\") != \"view\")\n   .show())\n",
    "explain": {
-    "beginner": "select chooses columns; filter keeps the rows you want.",
+    "beginner": "select chooses columns, and can also calculate in passing: ms times 1000, and called \"us\". filter chooses rows: everything apart from \"view\".\n\nAs in SQL: SELECT and WHERE.",
     "interview": "where is an alias of filter. Use col expressions or SQL strings; both optimise the same way."
    },
    "takeaway": "select for columns, filter/where for rows.",
    "interview": {
     "q": "What is the difference between select and withColumn?",
     "a": "select returns only the listed columns/expressions; withColumn returns all existing columns plus one added or replaced."
-   }
+   },
+   "more": [
+    {
+     "h": "A column called \"us\"?",
+     "t": "Microseconds. Give names that explain themselves. filter and where are the same thing in Spark. And with several conditions: & and |, each in brackets. `and` gives an error here."
+    }
+   ]
   },
   {
    "title": "isin, like, distinct",
@@ -40,14 +46,20 @@
    ],
    "code": "ev.filter(F.col(\"country\").isin(\"IN\", \"UK\")).select(\"uid\").show()\nev.filter(F.col(\"kind\").like(\"c%\")).count()\nprint(ev.select(\"kind\").distinct().orderBy(\"kind\").collect())\n",
    "explain": {
-    "beginner": "isin checks a list, like matches a text pattern, distinct removes repeats.",
+    "beginner": "isin: is the country one of these? like: a pattern as in SQL, with % for anything at all. distinct: each one only once: buy, click, view.\n\nFor distinct, all the pieces have to compare notes with each other, and that's expensive.",
     "interview": "distinct and dropDuplicates trigger a shuffle; dropDuplicates([\"col\"]) dedupes on a subset."
    },
    "takeaway": "distinct and dropDuplicates shuffle data.",
    "interview": {
     "q": "How do you deduplicate on a subset of columns in Spark?",
     "a": "df.dropDuplicates([\"col1\", \"col2\"]); it shuffles by those columns and keeps one arbitrary row per key."
-   }
+   },
+   "more": [
+    {
+     "h": "How many different ones, roughly?",
+     "t": "If you only need the number, and not exactly: F.approx_count_distinct(\"uid\"). That's much quicker, with about 5 percent error (it's the HyperLogLog from the DSA course). dropDuplicates([\"uid\"]) keeps one row per user, but doesn't say which."
+    }
+   ]
   },
   {
    "title": "Pushdown into files",
@@ -59,14 +71,20 @@
    ],
    "code": "import tempfile\npath = tempfile.mkdtemp() + \"/ev\"\nev.write.parquet(path)\nq = spark.read.parquet(path).filter(\"ms > 5\").select(\"uid\")\nplan = q._jdf.queryExecution().executedPlan().toString()\nprint(\"PushedFilters\" in plan, \"ReadSchema: struct<uid\" in plan)\n",
    "explain": {
-    "beginner": "Spark tells the file reader which rows and columns it needs, so it reads less from disk.",
+    "beginner": "First save it as Parquet. Then read it, but only rows with ms over 5 and only the column uid. Spark passes that on to the file: you needn't hand over the rest at all.\n\nIn the plan you can see it: PushedFilters, and ReadSchema with only the needed columns.",
     "interview": "Predicate pushdown and column pruning with Parquet/ORC can skip whole row groups using min/max stats; partition pruning skips folders."
    },
    "takeaway": "Filters and selects are pushed down to the file scan.",
    "interview": {
     "q": "What is predicate pushdown?",
     "a": "Moving filters down to the data source so the reader skips data (row groups, partitions) that can't match, reducing I/O."
-   }
+   },
+   "more": [
+    {
+     "h": "The cheapest way to be fast",
+     "t": "What isn't read costs nothing. It works with Parquet, hardly with CSV. And only if the column stands there on its own: with a Python UDF round it, or some calculation, it won't work. It's called predicate pushdown, and the word is asked for."
+    }
+   ]
   }
  ]
 }

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "A callback is like a doorbell: it rings each time something starts or stops.",
+    "beginner": "Trace is a listener with three ears: a tool starts, a tool ends, a tool fails. You pass it along when calling, and the log says: stock started, and 7 came out.\n\nThe tool itself wasn't changed.",
     "interview": "Tracing products (LangSmith, Langfuse, Phoenix) plug in the same way, or through OpenTelemetry. Never block in a handler: it slows the agent."
    },
    "takeaway": "Callbacks watch runs from outside: no change to the tool's code.",
    "interview": {
     "q": "How do tracing tools hook into LangChain?",
     "a": "Through callback handlers passed in the config (or set globally). They get start, end and error events with run ids and parent ids, from which the trace tree is built."
-   }
+   },
+   "more": [
+    {
+     "h": "LangSmith works like this too",
+     "t": "It's the same mechanism, only with a nice page. For real programs, take a finished service (LangSmith, Langfuse, or OpenTelemetry), and not your own. It's still worth knowing, for example to show progress or count something of your own. An error in a callback is usually only logged and doesn't stop the run."
+    }
+   ]
   },
   {
    "title": "Count the tokens",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Every answer reports how many tokens it used. Add them up and you know the cost.",
+    "beginner": "After each answer, the listener looks at how many tokens were used, and adds them up: 48. The limit was 40, so it raises the alarm.\n\nTokens are money, and so that's your meter.",
     "interview": "Tag runs with metadata (user, feature, prompt version) through the config, so cost and errors can be grouped later."
    },
    "takeaway": "Read usage_metadata at the end of each model call and add it up per run.",
    "interview": {
     "q": "How would you find out why your agent bill doubled?",
     "a": "Record tokens per run with tags for feature, prompt version and model, then compare: longer contexts, more loop turns, retries, or a changed model."
-   }
+   },
+   "more": [
+    {
+     "h": "Input and output separately",
+     "t": "Output usually costs about five times as much, so don't simply add them up if it's about money. An agent asks several times, and each time with the whole conversation, so measure per task and not per call. Then you'll find that a few users or tasks cause most of the cost. When streaming, the numbers only come at the end."
+    }
+   ]
   },
   {
    "title": "One config covers the whole chain",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Pass the listener once at the top. Everything inside is heard too, even failures.",
+    "beginner": "You pass the listener in once at the very top. It also hears the tool that's called deep inside. With \"ghost\" there's an error, and that's in the log as well.\n\nThe chain passes on the config, and the listener along with it.",
     "interview": "Pass config on to inner calls; if you forget, child runs drop out of the trace. On Python 3.11+ context variables do this for async code as well."
    },
    "takeaway": "Pass config down, or inner steps vanish from the trace.",
    "interview": {
     "q": "Child calls are missing from your trace. Why?",
     "a": "The config with the callbacks wasn't passed to the inner invoke calls, so they started as separate, untracked runs."
-   }
+   },
+   "more": [
+    {
+     "h": "Don't forget to pass it on",
+     "t": "If you call a tool within your own function, pass config along, as it's done here. Otherwise the trail breaks off exactly there, and you wonder why something's missing. tags and metadata (customer, version) make it searchable later: \"show me all errors from version 12\". Don't write personal data into it."
+    }
+   ]
   }
  ],
  "setup": "import time\nfrom langchain_core.callbacks import BaseCallbackHandler\nfrom langchain_core.messages import AIMessage\nfrom langchain_core.language_models.fake_chat_models import GenericFakeChatModel\nfrom langchain_core.tools import tool\nfrom langchain_core.runnables import RunnableLambda\n@tool\ndef stock(item: str) -> str:\n    \"\"\"Units in stock.\"\"\"\n    if item == \"ghost\":\n        raise ValueError(\"no such item\")\n    return \"7\"\ndef model():\n    return GenericFakeChatModel(messages=iter([AIMessage(\"We have 7 left.\", usage_metadata={\"input_tokens\": 42, \"output_tokens\": 6, \"total_tokens\": 48})]))\nclass Trace(BaseCallbackHandler):\n    def __init__(self):\n        self.log = []\n    def on_tool_start(self, serialized, input_str, **kw):\n        self.log.append((\"tool start\", serialized[\"name\"]))\n    def on_tool_end(self, output, **kw):\n        self.log.append((\"tool end\", str(output)))\n    def on_tool_error(self, error, **kw):\n        self.log.append((\"tool error\", str(error)))\n"

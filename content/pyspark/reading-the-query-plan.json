@@ -17,14 +17,20 @@
    ],
    "code": "q = a.filter(\"id > 50\").groupBy(\"k\").count()\nq.explain()\n",
    "explain": {
-    "beginner": "explain prints Spark's plan. Read it from the bottom (the data source) to the top (the result).",
+    "beginner": "explain shows what Spark has in mind. Read it from the bottom to the top: make numbers, filter, work out k, add up in each piece, move (Exchange), add up everything.\n\nThe bottom's the beginning, the top's the end.",
     "interview": "Look for Exchange (shuffle), the join strategy, and whether filters sit next to the scan (pushdown)."
    },
    "takeaway": "Read physical plans bottom-up; Exchange = shuffle.",
    "interview": {
     "q": "What do you look for in a Spark physical plan?",
     "a": "Exchanges (shuffles), join strategy (BroadcastHashJoin vs SortMergeJoin), pushed filters and read schema at the scan, and unexpected Cartesian products."
-   }
+   },
+   "more": [
+    {
+     "h": "What to look for",
+     "t": "First: how many Exchange are there? That's the expensive part. Then: is the filter right at the bottom? Then: which join? The *(1) in front means: these steps are merged into one fast program. You don't have to understand every line."
+    }
+   ]
   },
   {
    "title": "A join plan",
@@ -36,14 +42,20 @@
    ],
    "code": "q = a.join(F.broadcast(b), \"k\").groupBy(\"n\").count()\nq.explain()\n",
    "explain": {
-    "beginner": "This plan shows the small table being sent to every worker before the join.",
+    "beginner": "The small table's sent to everybody: BroadcastExchange, and then BroadcastHashJoin. The large one stays where it is. The only Exchange afterwards is for the groupBy.\n\nAnd there's a filter in there that nobody wrote: \"isnotnull\". Empty keys never find a partner anyway.",
     "interview": "A plan with SortMergeJoin on a tiny table suggests stats are missing; broadcast hints or ANALYZE TABLE fix it."
    },
    "takeaway": "Check the join strategy in the plan.",
    "interview": {
     "q": "Your join of a 5-row table with a big table is slow. What do you check?",
     "a": "explain(): if it shows SortMergeJoin, broadcast the small side (F.broadcast or a hint) or fix table statistics so the planner chooses BroadcastHashJoin."
-   }
+   },
+   "more": [
+    {
+     "h": "If it says SortMergeJoin there",
+     "t": "And you know one table's small, then Spark has guessed wrongly. That often happens after a filter or with files without statistics. Put in broadcast, look at the plan again, done. That's the most common repair there is."
+    }
+   ]
   },
   {
    "title": "The optimizer at work",
@@ -55,14 +67,20 @@
    ],
    "code": "q = (a.select(\"id\", \"k\").filter(\"k = 1\").filter(\"id > 90\")\n      .select(\"id\"))\nq.explain(mode=\"simple\")\n",
    "explain": {
-    "beginner": "Spark rewrites your query to be faster, like merging two filters into one.",
+    "beginner": "You've written two filters and two selects. The plan only has one filter and no select. Spark has tidied up.\n\nSo write it so that people can read it. It deals with the rest.",
     "interview": "Catalyst applies rules: predicate pushdown, constant folding, column pruning, filter combination, join reordering (with CBO)."
    },
    "takeaway": "Catalyst rewrites plans before running them.",
    "interview": {
     "q": "What is the Catalyst optimizer?",
     "a": "Spark SQL's rule- and cost-based optimiser that turns the logical plan into an optimised one (pushdown, pruning, constant folding, join selection) before generating physical plans and code."
-   }
+   },
+   "more": [
+    {
+     "h": "What it can't see through",
+     "t": "A Python UDF is a black box for it. Nothing can be pushed past that, and nothing merged. That's why an unnecessary UDF costs double. explain(mode=\"formatted\") is easier to read, by the way."
+    }
+   ]
   }
  ]
 }

@@ -11,54 +11,80 @@
       "title": "SCAN vs SEARCH",
       "sql": "EXPLAIN QUERY PLAN\nSELECT * FROM employees WHERE id = 3;\nEXPLAIN QUERY PLAN\nSELECT * FROM employees WHERE name = 'Chen';",
       "explain": {
-        "beginner": "Look up by primary key and the plan says SEARCH using the primary key. Filter on an unindexed column and it says SCAN.",
+        "beginner": "Two questions to the same table. By id: SEARCH, because there's always an index on the primary key. By name: SCAN, because there's none there.\n\nSo the plan tells you beforehand whether it'll be quick.",
         "interview": "In SQLite, SCAN = full pass, SEARCH = index lookup. Postgres shows Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan; MySQL shows type=ALL (bad), ref, range, const. The ideas map one to one."
       },
       "takeaway": "SCAN reads everything; SEARCH jumps through an index.",
       "interview": {
         "q": "In Postgres, what is a Bitmap Heap Scan?",
         "a": "The index is scanned first to build a bitmap of matching pages, then those pages are read in physical order. It sits between an index scan (few rows) and a seq scan (many rows)."
-      }
+      },
+      "more": [
+        {
+          "h": "In PostgreSQL",
+          "t": "It's EXPLAIN, and there the words are Seq Scan and Index Scan. EXPLAIN ANALYZE really runs the query and shows the times. Careful: with an UPDATE it really changes something too.",
+          "code": "EXPLAIN ANALYZE\nSELECT * FROM employees WHERE name = 'Chen';"
+        }
+      ]
     },
     {
       "title": "A covering index never touches the table",
       "setup": "CREATE INDEX idx_dept_salary ON employees(dept_id, salary);",
       "sql": "EXPLAIN QUERY PLAN\nSELECT dept_id, salary FROM employees\nWHERE dept_id = 1;",
       "explain": {
-        "beginner": "The index on (dept_id, salary) already contains every column the query needs, so the plan says COVERING INDEX: the answer comes from the index alone.",
+        "beginner": "We want dept_id and salary. And both are in the index already. So why go to the table at all? The answer's taken straight from the list.\n\nThat's what COVERING INDEX means: it covers everything the query needs.",
         "interview": "Covering (index-only) scans avoid the lookup back to the table, often the most expensive part. Postgres has INCLUDE columns for this; SELECT * defeats it."
       },
       "takeaway": "If the index holds every needed column, the table is never read.",
       "interview": {
         "q": "What is a covering index?",
         "a": "An index that contains all columns a query needs (keys plus included columns), so the engine answers from the index without visiting table rows."
-      }
+      },
+      "more": [
+        {
+          "h": "The quickest there is",
+          "t": "But only if you ask for just these columns. SELECT * ruins it at once. That's one more reason to write the columns down. In PostgreSQL it's called Index Only Scan, and you can add columns with INCLUDE."
+        }
+      ]
     },
     {
       "title": "Sorting shows up as a temp B-tree",
       "sql": "EXPLAIN QUERY PLAN\nSELECT name FROM employees\nORDER BY hired DESC LIMIT 3;",
       "explain": {
-        "beginner": "Sort by a column with no index and the plan adds USE TEMP B-TREE FOR ORDER BY: the engine builds a sorted copy at query time.",
+        "beginner": "The newest three. But nothing's sorted by hired. So everything has to be read and sorted first, only to show three. That's the second line in the plan.\n\n\"TEMP B-TREE\" means: a sorted helper list is being made, and thrown away afterwards.",
         "interview": "Sorts and GROUP BY without a helpful index need memory or temp disk (work_mem in Postgres). An index whose order matches ORDER BY removes the sort step, which matters most for ORDER BY ... LIMIT."
       },
       "takeaway": "'TEMP B-TREE' means a sort at query time. A matching index can remove it.",
       "interview": {
         "q": "How can an index speed up ORDER BY ... LIMIT 10?",
         "a": "If the index order matches, the engine reads the first 10 entries and stops, instead of sorting the whole table."
-      }
+      },
+      "more": [
+        {
+          "h": "The repair",
+          "t": "An index on hired. Then the last three are simply read off from the end, and it's finished. \"Sorted, and then LIMIT\" on a large table is the classic case for an index.",
+          "code": "CREATE INDEX idx_hired ON employees (hired);"
+        }
+      ]
     },
     {
       "title": "Join order in the plan",
       "sql": "EXPLAIN QUERY PLAN\nSELECT e.name, d.name\nFROM employees e\nJOIN departments d ON d.id = e.dept_id;",
       "explain": {
-        "beginner": "For a join, the plan lists the outer table (scanned) and the inner table (searched by its primary key for each outer row): a nested loop join.",
+        "beginner": "Two lines, two tables. First all employees are gone through (SCAN e). And for each one, the department is looked up by its number (SEARCH d).\n\nSo a loop within a loop, but the inner one is a quick jump.",
         "interview": "The optimizer chooses join order and algorithm from statistics (row estimates). Bad estimates (stale stats, correlated columns) cause bad plans; ANALYZE refreshes stats. EXPLAIN ANALYZE compares estimated vs actual rows."
       },
       "takeaway": "Plans show join order: scan the outer table, look up matches in the inner one.",
       "interview": {
         "q": "A query was fast yesterday and slow today with no code change. What do you check?",
         "a": "The plan (EXPLAIN ANALYZE): data growth or stale statistics can flip the optimizer to a worse join order or a seq scan. Refresh stats with ANALYZE and compare estimated vs actual rows."
-      }
+      },
+      "more": [
+        {
+          "h": "If it says SCAN twice",
+          "t": "Then alarm bells should ring: for each row here, everything over there's read. 10,000 times 10,000. Nearly always an index on the join column is missing. There are two other ways of joining, hash join and merge join. They come in part 11."
+        }
+      ]
     }
   ]
 }

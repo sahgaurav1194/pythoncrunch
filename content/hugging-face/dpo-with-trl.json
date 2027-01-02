@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each row has a question, a good answer and a worse answer.",
+    "beginner": "One question, two answers: a friendly one (chosen) and a rude one (rejected). You don't have to write a perfect answer, only say which is better.\n\nWe have four such pairs.",
     "interview": "Real sets come from human raters or an LLM judge (RLAIF); pairs should differ in the quality you care about (helpfulness, safety, tone)."
    },
    "takeaway": "DPO data = prompt + chosen + rejected.",
    "interview": {
     "q": "Where do preference pairs come from?",
     "a": "Human annotators comparing model outputs, LLM judges (RLAIF), or implicit signals like user edits, thumbs up/down and A/B choices."
-   }
+   },
+   "more": [
+    {
+     "h": "Where do you get them?",
+     "t": "People compare two answers, a stronger model judges, or users click thumbs up and down. The two should only differ in what matters. If the better one's always longer, the model learns to ramble. That really happens, and it's called length bias. First comes SFT, then DPO."
+    }
+   ]
   },
   {
    "title": "Train with DPOTrainer",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Training makes the good answer more likely and the bad answer less likely, compared with the original model.",
+    "beginner": "At the start, model and original are the same, so the difference is 0 and the loss 0.693. Then the good answer gets more likely and the bad one less: the gap grows to 0.379.\n\nAfter four steps, the loss is at 0.521.",
     "interview": "beta controls how far the policy may move from the reference (higher = more conservative). \"Rewards\" are implicit: beta × log-ratio vs the reference. Often run after SFT, with LoRA adapters."
    },
    "takeaway": "DPO loss pushes chosen above rejected relative to a frozen reference.",
    "interview": {
     "q": "What does beta control in DPO?",
     "a": "The strength of the implicit KL constraint: higher beta keeps the policy closer to the reference model; lower beta allows larger changes."
-   }
+   },
+   "more": [
+    {
+     "h": "Why do you need the original?",
+     "t": "So that it doesn't run off. Without the comparison, it could push up the good answer at all costs, and forget how to speak. beta says how tightly it's held on the leash. RLHF with PPO needs a judge model as well and is fiddly. DPO makes do without, and that's why it's so popular. Everybody asks about this comparison."
+    }
+   ]
   },
   {
    "title": "Check the preference shift",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "Compare how likely each answer is before and after training. After DPO the good answer wins by more.",
+    "beginner": "How likely is the friendly answer compared with the rude one? Before: -2.73, so it preferred the rude one. Afterwards: +1.1. Now it prefers the friendly one.\n\nThe sign has turned. That's the proof.",
     "interview": "Evaluate preference tuning with held-out win rates (human or LLM judge) and safety/regression suites, not just training rewards."
    },
    "takeaway": "Measure chosen-vs-rejected log-probability gaps and win rates.",
    "interview": {
     "q": "How do you evaluate a DPO-tuned model?",
     "a": "Held-out pairwise win rates against the SFT model (human or LLM judge), task benchmarks for regressions, and safety evaluations."
-   }
+   },
+   "more": [
+    {
+     "h": "In plain numbers",
+     "t": "These are logarithms. e^-2.73 is 0.065: friendly was only a fifteenth as likely. e^1.1 is 3: now it's three times as likely. But this was tested on the training pair itself. In practice you check with new questions, and also whether it's refusing too much all of a sudden or has got worse at arithmetic."
+    }
+   ]
   }
  ],
  "setup": "import os, copy, warnings\nos.environ[\"TQDM_DISABLE\"] = \"1\"\nwarnings.filterwarnings(\"ignore\")\nimport torch, transformers\ntransformers.logging.set_verbosity_error()\nfrom transformers.trainer_callback import ProgressCallback, PrinterCallback\nProgressCallback.on_log = PrinterCallback.on_log = lambda *a, **k: None\nfrom tokenizers import Tokenizer, models, trainers, pre_tokenizers\nfrom transformers import PreTrainedTokenizerFast, GPT2Config, GPT2LMHeadModel\nfrom datasets import Dataset\n_c = [\"user : say hi assistant : hi there\", \"user : 2 + 2 ? assistant : 4 rude\"]\n_t = Tokenizer(models.WordLevel(unk_token=\"<unk>\"))\n_t.pre_tokenizer = pre_tokenizers.Whitespace()\n_t.train_from_iterator(_c, trainers.WordLevelTrainer(special_tokens=[\"<pad>\", \"<unk>\", \"<eos>\"]))\ntok = PreTrainedTokenizerFast(tokenizer_object=_t, pad_token=\"<pad>\", unk_token=\"<unk>\", eos_token=\"<eos>\")\ntorch.manual_seed(0)\nmodel = GPT2LMHeadModel(GPT2Config(vocab_size=len(tok), n_embd=32, n_layer=1, n_head=2, n_positions=64, eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id))\npairs = Dataset.from_list([{\"prompt\": \"user : say hi\", \"chosen\": \" assistant : hi there\", \"rejected\": \" assistant : rude\"}] * 4)\n"

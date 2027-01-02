@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "One line makes layers calculate in a smaller number format while keeping their weights in full precision.",
+    "beginner": "One line, and all layers calculate with half as many digits (bfloat16), but keep their weights in full (float32).\n\nCalculating gets faster and takes half the memory. The weights stay exact, because tiny improvements would otherwise be rounded away.",
     "interview": "mixed_float16 for most NVIDIA GPUs (needs loss scaling), mixed_bfloat16 for TPUs and Ampere+ GPUs (same range as float32, no loss scaling)."
    },
    "takeaway": "Mixed policy: compute in 16-bit, keep variables in float32.",
    "interview": {
     "q": "Why keep master weights in float32 during mixed precision?",
     "a": "Small updates added to weights would be rounded away in 16-bit; float32 master weights preserve them."
-   }
+   },
+   "more": [
+    {
+     "h": "bfloat16 or float16?",
+     "t": "Newer cards (A100 and later, TPUs) can do bfloat16, and then there's nothing more to worry about. Older ones only do float16, and need the trick in the next step. On a CPU it usually brings nothing. Typically you gain 1.5 to 3 times the speed, for one line of code."
+    }
+   ]
   },
   {
    "title": "Why float16 needs loss scaling",
@@ -39,14 +45,20 @@
     }
    ],
    "explain": {
-    "beginner": "float16 can't store very small numbers, so tiny gradients turn into zero. Multiplying the loss by a big number first keeps them alive.",
+    "beginner": "0.00000001 is too small for float16: it becomes 0. Multiply by 1,024 first, and it survives: 0.00001. And above 65,504 it's too large.\n\nSo you multiply the loss, calculate, and divide again at the end.",
     "interview": "LossScaleOptimizer scales the loss up, unscales gradients, and adjusts the scale dynamically when overflows (inf/NaN) appear. bfloat16 avoids this with an 8-bit exponent."
    },
    "takeaway": "float16 underflows small gradients; loss scaling fixes it, bfloat16 avoids it.",
    "interview": {
     "q": "What is loss scaling?",
     "a": "Multiplying the loss by a large factor before backprop so small float16 gradients don't underflow, then dividing gradients by the same factor before the update."
-   }
+   },
+   "more": [
+    {
+     "h": "Who does that?",
+     "t": "Keras does, if you use the policy \"mixed_float16\" with compile and fit. In your own loop you have to do it: LossScaleOptimizer, with scale_loss on the way in. If you forget, training seems to run, but tiny slopes are 0 and it stops getting better. With bfloat16 you don't need it: it reaches as far down as float32."
+    }
+   ]
   },
   {
    "title": "Keep the output in float32",
@@ -58,14 +70,20 @@
     }
    ],
    "explain": {
-    "beginner": "Keep the last step, softmax, in full precision so probabilities stay accurate.",
+    "beginner": "The layers work in bfloat16, only the last one, softmax, in float32. There it's about fine differences between probabilities, and the loss takes a logarithm of them.\n\nThat's why the last entry says float32.",
     "interview": "Run softmax, losses and normalisation statistics in float32. Speed-ups appear only on hardware with 16-bit tensor cores."
    },
    "takeaway": "Keep the final softmax/loss in float32 for stability.",
    "interview": {
     "q": "Which parts of a model should stay float32 under mixed precision?",
     "a": "The output softmax and loss computation, and often normalisation statistics, because they are sensitive to rounding and overflow."
-   }
+   },
+   "more": [
+    {
+     "h": "Why is softmax a layer of its own here?",
+     "t": "So that only it can have dtype=\"float32\". Dense in front stays fast. Forgetting this is the most common mistake with mixed precision: the loss becomes nan now and then, and nobody knows why. If you work with raw scores, put Activation(\"linear\", dtype=\"float32\") at the end."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np\nimport keras\nfrom keras import layers\nkeras.utils.set_random_seed(0)\n"

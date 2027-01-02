@@ -1,324 +1,585 @@
 {
-  "slug": "cache-invalidation",
-  "part": 3,
-  "order": 3,
-  "title": "Cache invalidation",
-  "summary": "The hard part of caching: keeping copies correct when data changes. See a stale read race, delete-on-write, and preventing stampedes.",
-  "minutes": 6,
-  "steps": [
-    {
-      "title": "Stale data after a write",
-      "scene": {
-        "els": [
-          {
-            "id": "app",
-            "type": "box",
-            "x": 120,
-            "y": 200,
-            "label": "App",
-            "tone": "blue"
-          },
-          {
-            "id": "c",
-            "type": "box",
-            "x": 380,
-            "y": 100,
-            "label": "Cache",
-            "sub": "empty",
-            "tone": "sage",
-            "w": 170
-          },
-          {
-            "id": "db",
-            "type": "box",
-            "x": 380,
-            "y": 300,
-            "label": "Database",
-            "sub": "user:42 = Ana",
-            "shape": "db"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "c"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "db"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "db",
-            "hidden": true
-          }
-        ]
-      },
-      "frames": [
-        {
-          "say": "The cache holds user:42 = Ana.",
-          "set": {
-            "c": {
-              "sub": "user:42 = Ana"
-            }
-          },
-          "hot": [
-            "c"
-          ]
-        },
-        {
-          "say": "Ana renames herself. Only the database changes.",
-          "set": {
-            "db": {
-              "sub": "user:42 = Ana K"
-            }
-          },
-          "hot": [
-            "app>db"
-          ]
-        },
-        {
-          "say": "Reads still hit the stale cache entry.",
-          "set": {
-            "c": {
-              "tone": "red"
-            }
-          },
-          "hot": [
-            "app>c",
-            "c"
-          ]
-        }
+ "slug": "cache-invalidation",
+ "part": 3,
+ "order": 3,
+ "title": "Cache invalidation",
+ "summary": "The database has changed, and the copy doesn't know. How do you get rid of old copies without bringing the database down?",
+ "minutes": 5,
+ "steps": [
+  {
+   "title": "Stale data after a write",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Database",
+      "lines": [
+       "shoe 7 = ₹500"
       ],
-      "explain": {
-        "beginner": "Ana changes her name in the database, but the cache still holds the old one. Until it expires, everyone sees 'Ana'.",
-        "interview": "Invalidation options: TTL only (simple, bounded staleness), delete the key on write (common), update the key on write (risky under races), or event-driven invalidation from the DB change log (CDC). Choose by how much staleness the feature tolerates."
+      "h": 56
+     },
+     {
+      "id": "c",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Cache",
+      "lines": [
+       "shoe 7 = ₹500"
+      ],
+      "h": 56
+     },
+     {
+      "id": "s",
+      "type": "doc",
+      "x": 130,
+      "y": 80,
+      "w": 500,
+      "kind": "page",
+      "label": "What people see",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "A shoe costs 500 rupees. It says so in the database, and also in the copy.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ]
       },
-      "takeaway": "When data changes, the cache must be cleared or updated, or users see old values.",
-      "interview": {
-        "q": "What strategies exist for cache invalidation?",
-        "a": "TTL expiry, delete-on-write (cache-aside), write-through updates, and change-data-capture events that invalidate keys. Many systems combine short TTLs with delete-on-write."
+      "c": {
+       "on": [
+        1
+       ]
       }
+     }
     },
     {
-      "title": "Delete on write",
-      "scene": {
-        "els": [
-          {
-            "id": "app",
-            "type": "box",
-            "x": 120,
-            "y": 200,
-            "label": "App",
-            "tone": "blue"
-          },
-          {
-            "id": "c",
-            "type": "box",
-            "x": 380,
-            "y": 100,
-            "label": "Cache",
-            "sub": "empty",
-            "tone": "sage",
-            "w": 170
-          },
-          {
-            "id": "db",
-            "type": "box",
-            "x": 380,
-            "y": 300,
-            "label": "Database",
-            "sub": "user:42 = Ana",
-            "shape": "db"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "c"
-          },
-          {
-            "type": "edge",
-            "from": "app",
-            "to": "db"
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "db",
-            "hidden": true
-          }
-        ]
+     "say": "You put it up to 700. In the database.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "shoe 7 = ₹700"
+       ]
       },
-      "frames": [
-        {
-          "say": "Cache has Ana; the database is updated to Ana K.",
-          "set": {
-            "c": {
-              "sub": "user:42 = Ana"
-            },
-            "db": {
-              "sub": "user:42 = Ana K"
-            }
-          },
-          "hot": [
-            "app>db"
-          ]
-        },
-        {
-          "say": "Then the app deletes user:42 from the cache.",
-          "set": {
-            "c": {
-              "sub": "empty"
-            }
-          },
-          "hot": [
-            "app>c"
-          ]
-        },
-        {
-          "say": "The next read misses and loads Ana K.",
-          "set": {
-            "c": {
-              "sub": "user:42 = Ana K"
-            }
-          },
-          "hot": [
-            "app>db",
-            "app>c"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "After updating the database, delete the cache key. The next read misses and loads the new value. Deleting is safer than writing the new value into the cache yourself.",
-        "interview": "Update DB then delete cache. 'Set cache on write' can race: two writers can leave the older value in cache. Even delete-on-write has a rare race with a concurrent slow read; short TTLs bound the damage, and delayed double-delete narrows it."
-      },
-      "takeaway": "Update the database, then delete the cache key. Let the next read refill it.",
-      "interview": {
-        "q": "Why delete the cache key on write instead of updating it?",
-        "a": "Concurrent writers can apply cache updates out of order, leaving an old value cached indefinitely. Deleting forces the next read to load the current DB value."
+      "c": {
+       "on": []
       }
+     },
+     "hot": [
+      "d"
+     ]
     },
     {
-      "title": "Stampede when a hot key expires",
-      "scene": {
-        "els": [
-          {
-            "id": "r",
-            "type": "box",
-            "x": 120,
-            "y": 200,
-            "label": "1,000 requests",
-            "tone": "lav",
-            "w": 160
-          },
-          {
-            "id": "c",
-            "type": "box",
-            "x": 380,
-            "y": 100,
-            "label": "Cache",
-            "sub": "home_feed: expired",
-            "tone": "red",
-            "w": 190
-          },
-          {
-            "id": "db",
-            "type": "box",
-            "x": 380,
-            "y": 310,
-            "label": "Database",
-            "sub": "load 5%",
-            "shape": "db"
-          },
-          {
-            "type": "edge",
-            "from": "r",
-            "to": "c"
-          },
-          {
-            "type": "edge",
-            "from": "r",
-            "to": "db",
-            "label": "1,000 queries"
-          },
-          {
-            "id": "lk",
-            "type": "box",
-            "x": 610,
-            "y": 100,
-            "label": "Lock",
-            "sub": "one rebuilder",
-            "tone": "yellow",
-            "hidden": true
-          },
-          {
-            "type": "edge",
-            "from": "c",
-            "to": "lk"
-          }
-        ]
+     "say": "And the copy? Nobody has told it. It still says 500.",
+     "set": {
+      "c": {
+       "on": [
+        1
+       ]
       },
-      "frames": [
-        {
-          "say": "A hot key expires.",
-          "hot": [
-            "c"
-          ]
-        },
-        {
-          "say": "All 1,000 misses go to the database at once.",
-          "set": {
-            "db": {
-              "sub": "load 100%",
-              "down": true
-            }
-          },
-          "hot": [
-            "r>db",
-            "db"
-          ]
-        },
-        {
-          "say": "With single-flight, one request rebuilds while the rest wait.",
-          "set": {
-            "db": {
-              "sub": "load 6%",
-              "down": false
-            },
-            "r>db": {
-              "label": "1 query"
-            },
-            "lk": {
-              "hidden": false
-            }
-          },
-          "hot": [
-            "lk"
-          ]
-        },
-        {
-          "say": "The key is back; everyone is served from cache.",
-          "set": {
-            "c": {
-              "sub": "home_feed: fresh",
-              "tone": "sage"
-            }
-          },
-          "hot": [
-            "r>c"
-          ]
-        }
-      ],
-      "explain": {
-        "beginner": "A very popular key expires. In the same instant, a thousand requests miss and all hit the database to rebuild it. The database can fall over.",
-        "interview": "Prevent cache stampedes with request coalescing (single-flight: one request rebuilds, others wait), a short lock on the key, serving stale while refreshing in the background, or probabilistic early refresh before expiry."
-      },
-      "takeaway": "When a hot key expires, let one request rebuild it. The rest wait or get stale data.",
-      "interview": {
-        "q": "How do you prevent a cache stampede?",
-        "a": "Single-flight or a lock so only one caller recomputes, stale-while-revalidate, refreshing hot keys before they expire (with jitter), and rate-limiting DB fallbacks."
+      "d": {
+       "on": []
       }
+     }
+    },
+    {
+     "say": "Ben opens the page. The app asks the cache first, as always. \"500!\"",
+     "set": {
+      "c": {
+       "on": [
+        1
+       ]
+      },
+      "s": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "Ben:     ₹500   ✗"
+       ]
+      }
+     },
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "He goes to the till. This one asks the database: 700. Now he is angry.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ]
+      },
+      "s": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "Ben:     ₹500   ✗",
+        "till:    ₹700   ???"
+       ]
+      },
+      "c": {
+       "on": []
+      }
+     },
+     "hot": [
+      "s"
+     ]
+    },
+    {
+     "say": "And it stays like this until the copy expires. If nobody gave it an end date: forever.",
+     "set": {
+      "c": {
+       "on": [
+        1
+       ]
+      },
+      "d": {
+       "on": []
+      },
+      "s": {
+       "on": []
+      }
+     }
     }
-  ]
+   ],
+   "explain": {
+    "beginner": "You have moved. But your old address is still on the note on your aunt's fridge. She writes to you, and the letter never arrives. She is not doing anything wrong: she does not know that the note is old.\n\nA copy does not know when the original changes. Somebody has to tell it. That is the whole problem, and it is harder than it sounds.",
+    "interview": "Invalidation options: TTL only (simple, bounded staleness), delete the key on write (common), update the key on write (risky under races), or event-driven invalidation from the DB change log (CDC). Choose by how much staleness the feature tolerates."
+   },
+   "more": [
+    {
+     "h": "There's a joke about it",
+     "t": "\"There are only two hard things in computer science: cache invalidation and naming things.\" It is quoted in almost every interview on this topic."
+    },
+    {
+     "h": "The least you should do",
+     "t": "Every copy gets an end date. Then a forgotten one is wrong for an hour, not for a year."
+    }
+   ],
+   "takeaway": "When data changes, the cache must be cleared or updated, or users see old values.",
+   "interview": {
+    "q": "What strategies exist for cache invalidation?",
+    "a": "TTL expiry, delete-on-write (cache-aside), write-through updates, and change-data-capture events that invalidate keys. Many systems combine short TTLs with delete-on-write."
+   }
+  },
+  {
+   "title": "Delete on write",
+   "scene": {
+    "els": [
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 0,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Database",
+      "lines": [
+       "shoe 7 = ₹500"
+      ],
+      "h": 56
+     },
+     {
+      "id": "c",
+      "type": "doc",
+      "x": 385,
+      "y": 0,
+      "w": 375,
+      "kind": "file",
+      "label": "Cache",
+      "lines": [
+       "shoe 7 = ₹500"
+      ],
+      "h": 56
+     },
+     {
+      "id": "p",
+      "type": "doc",
+      "x": 130,
+      "y": 80,
+      "w": 500,
+      "kind": "term",
+      "label": "What the app does",
+      "lines": [
+       ""
+      ],
+      "h": 110
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "This time properly. First change the original.",
+     "set": {
+      "p": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "1. database: shoe 7 = 700"
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "shoe 7 = ₹700"
+       ]
+      }
+     },
+     "hot": [
+      "p",
+      "d"
+     ]
+    },
+    {
+     "say": "Then simply delete the copy. Do not correct it, just get rid of it!",
+     "set": {
+      "p": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "1. database: shoe 7 = 700",
+        "2. cache: delete shoe 7"
+       ]
+      },
+      "c": {
+       "lines": [
+        ""
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "p",
+      "c",
+      "c"
+     ]
+    },
+    {
+     "say": "Ben asks. Nothing in the cache. So to the database: 700.",
+     "set": {
+      "p": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "1. database: shoe 7 = 700",
+        "2. cache: delete shoe 7",
+        "3. Ben asks: not there → database: 700"
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ]
+      }
+     },
+     "hot": [
+      "p"
+     ]
+    },
+    {
+     "say": "And a fresh copy is made, all by itself.",
+     "set": {
+      "p": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "1. database: shoe 7 = 700",
+        "2. cache: delete shoe 7",
+        "3. Ben asks: not there → database: 700",
+        "4. cache: shoe 7 = 700"
+       ]
+      },
+      "c": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "shoe 7 = ₹700"
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "p",
+      "c"
+     ]
+    },
+    {
+     "say": "Why not write 700 straight into the cache? Imagine two people change it at the same time: 700 and then 800.",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "shoe 7 = ₹800"
+       ]
+      },
+      "p": {
+       "on": []
+      },
+      "c": {
+       "on": []
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "The two messages to the cache can overtake each other. Then the wrong one stays there. With deleting, this cannot happen: deleted is deleted.",
+     "set": {
+      "c": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "shoe 7 = ₹700  ✗"
+       ]
+      },
+      "d": {
+       "on": []
+      }
+     },
+     "hot": [
+      "c"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "If the address of a friend changes, you can correct the note on the fridge. Or you tear it off. Next time you need it, you look it up in the book, and it is guaranteed to be right.\n\nTearing it off seems wasteful. But it is the safer way, as nothing wrong can be written on a note that does not exist.",
+    "interview": "Update DB then delete cache. 'Set cache on write' can race: two writers can leave the older value in cache. Even delete-on-write has a rare race with a concurrent slow read; short TTLs bound the damage, and delayed double-delete narrows it."
+   },
+   "more": [
+    {
+     "h": "In this order!",
+     "t": "First the database, then delete. The other way round, somebody can ask in between, fetch the old value, and put it back into the cache. And there it stays."
+    },
+    {
+     "h": "What if deleting fails?",
+     "t": "Then there is still the end date. Or you let the database's list of changes do the deleting: it does not forget anything."
+    }
+   ],
+   "takeaway": "Update the database, then delete the cache key. Let the next read refill it.",
+   "interview": {
+    "q": "Why delete the cache key on write instead of updating it?",
+    "a": "Concurrent writers can apply cache updates out of order, leaving an old value cached indefinitely. Deleting forces the next read to load the current DB value."
+   }
+  },
+  {
+   "title": "Stampede when a hot key expires",
+   "scene": {
+    "els": [
+     {
+      "id": "k",
+      "type": "chip",
+      "x": 380,
+      "y": 30,
+      "label": "front page in the cache",
+      "value": "there",
+      "w": 360
+     },
+     {
+      "id": "b",
+      "type": "bars",
+      "x": 200,
+      "y": 75,
+      "w": 380,
+      "label": "Questions to the database, at the same moment",
+      "items": [
+       [
+        "now",
+        0
+       ]
+      ],
+      "max": 1000
+     },
+     {
+      "id": "d",
+      "type": "doc",
+      "x": 130,
+      "y": 160,
+      "w": 500,
+      "kind": "term",
+      "label": "Who fetches it?",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     }
+    ]
+   },
+   "frames": [
+    {
+     "say": "The front page is in the cache. 1,000 people a second read it, and the database is asleep.",
+     "hot": [
+      "k",
+      "b"
+     ]
+    },
+    {
+     "say": "Its time runs out. Gone.",
+     "set": {
+      "k": {
+       "value": "expired"
+      }
+     },
+     "hot": [
+      "k"
+     ]
+    },
+    {
+     "say": "In the next moment, 1,000 people ask. Nobody finds anything. And all 1,000 run to the database!",
+     "set": {
+      "b": {
+       "items": [
+        [
+         "now",
+         1000.0
+        ]
+       ]
+      },
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "1,000 people: not there! → database"
+       ]
+      }
+     },
+     "hot": [
+      "b",
+      "b",
+      "d"
+     ]
+    },
+    {
+     "say": "All for the same answer. It would be enough if one of them went.",
+     "hot": [
+      "b"
+     ],
+     "set": {
+      "d": {
+       "on": []
+      }
+     }
+    },
+    {
+     "say": "So: the first one hangs up a sign: \"I am fetching it\".",
+     "set": {
+      "d": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "no. 1:      hangs up a sign, and fetches it"
+       ]
+      },
+      "b": {
+       "items": [
+        [
+         "now",
+         1.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "b",
+      "b"
+     ]
+    },
+    {
+     "say": "The other 999 see the sign and wait for a moment. Or they take the old page for now.",
+     "set": {
+      "d": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "no. 1:      hangs up a sign, and fetches it",
+        "no. 2-1000: see the sign, and wait"
+       ]
+      }
+     },
+     "hot": [
+      "d"
+     ]
+    },
+    {
+     "say": "It is back. Everybody gets it, and the database had one question.",
+     "set": {
+      "k": {
+       "value": "there again"
+      },
+      "d": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "no. 1:      hangs up a sign, and fetches it",
+        "no. 2-1000: see the sign, and wait",
+        "all:        here it is"
+       ]
+      }
+     },
+     "hot": [
+      "k",
+      "d"
+     ]
+    }
+   ],
+   "explain": {
+    "beginner": "The coffee in the office is empty. All 50 people jump up, run to the kitchen, and each one makes a pot. What nonsense! One goes, and the others wait for two minutes.\n\nThis happens with everything that many people want at the same time: the front page, the price list, the top ten.",
+    "interview": "Prevent cache stampedes with request coalescing (single-flight: one request rebuilds, others wait), a short lock on the key, serving stale while refreshing in the background, or probabilistic early refresh before expiry."
+   },
+   "more": [
+    {
+     "h": "The names",
+     "t": "The run is called a cache stampede or thundering herd. \"Only one goes\" is called single flight or request coalescing."
+    },
+    {
+     "h": "Even better",
+     "t": "Fetch it before it expires: when there is one minute left, somebody in the background renews it. Then nobody ever finds it empty."
+    }
+   ],
+   "takeaway": "When a hot key expires, let one request rebuild it. The rest wait or get stale data.",
+   "interview": {
+    "q": "How do you prevent a cache stampede?",
+    "a": "Single-flight or a lock so only one caller recomputes, stale-while-revalidate, refreshing hot keys before they expire (with jitter), and rate-limiting DB fallbacks."
+   }
+  }
+ ]
 }

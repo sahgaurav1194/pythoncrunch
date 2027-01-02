@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "\"What's the weather in Pune and Delhi?\" needs two look-ups. The model can request both at once.",
+    "beginner": "\"What's the weather in Pune and Delhi?\" The model answers with a single message that has two requests: c1 for Pune, c2 for Delhi.\n\nEach has its own number, so that the answers can be told apart.",
     "interview": "Good for independent, read-only calls. If the second call needs the first one's result, the model has to take another turn."
    },
    "takeaway": "Independent look-ups belong in one turn; dependent ones need several.",
    "interview": {
     "q": "When should tool calls run in parallel?",
     "a": "When they don't depend on each other and have no conflicting side effects, such as several searches or reads. Dependent calls and writes should run one after another."
-   }
+   },
+   "more": [
+    {
+     "h": "When does a model do that?",
+     "t": "When the two don't depend on each other. \"Find the cheapest flight and book it\" can't be done at once, because it needs the first result. You can switch it off: parallel_tool_calls=False with OpenAI, disable_parallel_tool_use with Anthropic. That's sensible if tools change something and the order matters."
+    }
+   ]
   },
   {
    "title": "ToolNode runs them side by side",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Both look-ups start at the same time, so you wait for the slowest one, not for the sum.",
+    "beginner": "Each look-up takes 0.3 seconds. One after another that'd be 0.6. Together it takes about 0.3: you only wait for the slowest.\n\nThe answers come back in the right order all the same.",
     "interview": "ToolNode uses a thread pool for sync tools and asyncio.gather for async ones. Results come back in call order, matched by tool_call_id."
    },
    "takeaway": "Parallel calls take as long as the slowest one.",
    "interview": {
     "q": "How does the model know which result belongs to which call?",
     "a": "Every tool call has an id, and each ToolMessage carries the matching tool_call_id."
-   }
+   },
+   "more": [
+    {
+     "h": "Saves twice",
+     "t": "Waiting time, and a whole round with the model: one instead of two. ToolNode uses threads for this, so your tools must be able to cope with being called at the same time: no shared variables that both write to. And if ten start at once, perhaps the other side says \"too many\", so set a limit."
+    }
+   ]
   },
   {
    "title": "Every call needs an answer",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "One look-up failed. We still send a note about it, and the good result isn't thrown away.",
+    "beginner": "Pune works. Atlantis doesn't exist. Nevertheless, both get an answer: one success and one error.\n\nSo the model can say: \"31 degrees in Pune, and I don't know Atlantis\".",
     "interview": "Leaving out a ToolMessage for any id makes most APIs reject the next request. Return the error as text and let the model retry or explain."
    },
    "takeaway": "Return one ToolMessage per call id, even for failures.",
    "interview": {
     "q": "Two of three parallel tool calls succeed. What do you send back?",
     "a": "Three tool messages: two results and one error message with its call id, so the model can use the good results and handle the failure."
-   }
+   },
+   "more": [
+    {
+     "h": "A missing answer is an error",
+     "t": "The providers insist on it: as many answers as requests, with the same numbers. If you leave out the failed one, the next call's refused, often with a confusing message. That's the most common reason for a 400 error with home-made agents. Nor should you throw away the good one just because the other failed."
+    }
+   ]
   }
  ],
  "setup": "import time\nfrom langchain_core.messages import AIMessage, HumanMessage\nfrom langchain_core.tools import tool\nfrom langgraph.graph import StateGraph, START, END, MessagesState\nfrom langgraph.prebuilt import ToolNode\n@tool\ndef weather(city: str) -> str:\n    \"\"\"Weather for a city.\"\"\"\n    time.sleep(0.3)\n    if city == \"Atlantis\":\n        raise ValueError(\"unknown city\")\n    return {\"Pune\": \"31 C\", \"Delhi\": \"18 C\"}[city]\ndef call(i, city):\n    return {\"name\": \"weather\", \"args\": {\"city\": city}, \"id\": f\"c{i}\"}\ndef run(msg):\n    g = StateGraph(MessagesState)\n    g.add_node(\"tools\", ToolNode([weather], handle_tool_errors=lambda e: f\"Error: {e}\"))\n    g.add_edge(START, \"tools\"); g.add_edge(\"tools\", END)\n    return g.compile().invoke({\"messages\": [msg]})[\"messages\"][1:]\n"

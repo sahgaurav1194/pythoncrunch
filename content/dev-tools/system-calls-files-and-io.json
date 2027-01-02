@@ -3,58 +3,189 @@
  "part": 4,
  "order": 4,
  "title": "System calls, files and I/O",
- "summary": "Programs ask the OS kernel to do privileged work (open files, read sockets, start processes) through system calls. I/O is slow compared with memory.",
- "minutes": 4,
+ "summary": "open(\"data.csv\"). One line. But your program isn't allowed to touch the disk at all. So who's fetching that file?",
+ "minutes": 5,
  "steps": [
   {
    "title": "User space and kernel",
    "scene": {
     "els": [
      {
-      "id": "a",
-      "type": "box",
-      "label": "Your Python code",
-      "sub": "open(), read()",
-      "x": 360,
-      "y": 140.0,
-      "tone": "lav"
+      "id": "u",
+      "type": "zone",
+      "x": 0,
+      "y": 0,
+      "w": 760,
+      "h": 75,
+      "label": "Your world (user space)"
      },
      {
       "id": "k",
+      "type": "zone",
+      "x": 0,
+      "y": 125,
+      "w": 760,
+      "h": 75,
+      "label": "The kernel's world"
+     },
+     {
+      "id": "p",
       "type": "box",
+      "x": 300,
+      "y": 42,
+      "label": "Your program",
+      "tone": "blue",
+      "w": 200
+     },
+     {
+      "id": "r",
+      "type": "box",
+      "x": 300,
+      "y": 167,
       "label": "Kernel",
-      "sub": "syscalls: open, read, write",
-      "x": 360,
-      "y": 300.0,
-      "tone": "sand"
+      "tone": "red",
+      "w": 200
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "x": 600,
+      "y": 167,
+      "label": "Disk, network, screen",
+      "tone": "yellow",
+      "w": 220
      },
      {
       "type": "edge",
-      "from": "a",
-      "to": "k",
-      "id": "a>k",
-      "label": "syscall"
+      "from": "p",
+      "to": "r",
+      "id": "p>r",
+      "label": "open?",
+      "hidden": true
+     },
+     {
+      "type": "edge",
+      "from": "r",
+      "to": "d",
+      "id": "r>d",
+      "label": "",
+      "hidden": true
+     },
+     {
+      "id": "n",
+      "type": "bars",
+      "x": 180,
+      "y": 221,
+      "w": 420,
+      "label": "Trips to the kernel for 1 MB",
+      "items": [
+       [
+        "1 KB at a time",
+        0
+       ],
+       [
+        "in 64 KB pieces",
+        0
+       ]
+      ],
+      "max": 1049
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 306,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Your code runs in user space.",
+     "say": "Your program's in a closed room. It can calculate, but it can't touch anything outside.",
      "hot": [
-      "a"
+      "p",
+      "u"
      ]
     },
     {
-     "say": "File and network access go through the kernel.",
+     "say": "So it has to ask. \"Please open data.csv.\" That's a system call.",
+     "set": {
+      "p>r": {
+       "hidden": false
+      }
+     },
      "hot": [
-      "k"
+      "p>r",
+      "p>r",
+      "p",
+      "r"
+     ]
+    },
+    {
+     "say": "The kernel checks: is it allowed to? Then it does it, and hands the result in.",
+     "set": {
+      "r>d": {
+       "hidden": false
+      }
+     },
+     "hot": [
+      "r",
+      "r>d",
+      "r>d",
+      "d"
+     ]
+    },
+    {
+     "say": "Every question's a trip over the border, and takes time.",
+     "hot": [
+      "p>r"
+     ]
+    },
+    {
+     "say": "Read 1 MB in tiny pieces: 1,024 trips. In larger ones: 16.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "1 KB at a time",
+         1024.0
+        ],
+        [
+         "in 64 KB pieces",
+         16.0
+        ]
+       ]
+      }
+     },
+     "hot": [
+      "n",
+      "n"
+     ]
+    },
+    {
+     "say": "Python does that for you: it fetches more than you asked for, and keeps it ready.",
+     "set": {
+      "t": {
+       "text": "called 'buffering'. So don't write each letter on its own"
+      }
+     },
+     "hot": [
+      "n",
+      "p"
      ]
     }
    ],
    "explain": {
-    "beginner": "Your program cannot touch disks or networks directly; it asks the operating system.",
+    "beginner": "In the old library, you don't go to the shelves yourself. You fill in a slip, and somebody fetches the book. If you're clever, you order ten at once, and not ten times one.",
     "interview": "Each syscall costs a mode switch; buffering (Python's io, larger reads) reduces calls. strace shows them."
    },
+   "more": [
+    {
+     "h": "Watch it at work!",
+     "t": "On Linux, `strace` shows every single one of these questions. Try it with a program that \"hangs\": mostly you'll see at once what it's waiting for, or which file it's looking for in vain. Under \"No such file\" you'll often find the reason why a setting isn't being read.",
+     "code": "strace -f -e trace=openat,read python app.py 2>&1 | tail\nstrace -c python app.py       # count them"
+    }
+   ],
    "takeaway": "I/O goes through system calls; buffering reduces their cost.",
    "interview": {
     "q": "Why is reading a file one byte at a time slow?",
@@ -66,47 +197,193 @@
    "scene": {
     "els": [
      {
-      "id": "b",
+      "id": "n",
       "type": "bars",
       "x": 180,
-      "y": 120,
-      "w": 360,
-      "label": "Rough access time (log-ish scale)",
+      "y": 0,
+      "w": 420,
+      "label": "If memory took 1 second ...",
       "items": [
        [
-        "RAM ~100 ns",
-        2
+        "memory",
+        1
        ],
        [
-        "SSD read ~100 µs",
-        5
+        "SSD",
+        0
        ],
        [
-        "same-region network ~0.5 ms",
-        6
-       ],
-       [
-        "cross-continent ~150 ms",
-        9
+        "same building",
+        0
        ]
       ],
-      "max": 10,
-      "fmt": "int"
+      "max": 5000
+     },
+     {
+      "id": "x",
+      "type": "doc",
+      "x": 0,
+      "y": 125,
+      "w": 760,
+      "kind": "page",
+      "label": "In real times (rough)",
+      "lines": [
+       ""
+      ],
+      "h": 128
+     },
+     {
+      "id": "t",
+      "type": "text",
+      "x": 380,
+      "y": 275,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Memory is fast; disk and network are thousands of times slower.",
+     "say": "Numbers that nobody can picture: 100 nanoseconds. So let's stretch it. Memory: 1 second.",
+     "set": {
+      "x": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "memory                   0.1 microseconds    ->  1 second"
+       ]
+      }
+     },
      "hot": [
-      "b"
+      "n",
+      "x"
+     ]
+    },
+    {
+     "say": "Then the SSD would take nearly 17 minutes.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "memory",
+         1
+        ],
+        [
+         "SSD",
+         1000.0
+        ],
+        [
+         "same building",
+         0
+        ]
+       ]
+      },
+      "x": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "memory                   0.1 microseconds    ->  1 second",
+        "SSD                    100 microseconds    ->  17 minutes"
+       ]
+      }
+     },
+     "hot": [
+      "n",
+      "n",
+      "x"
+     ]
+    },
+    {
+     "say": "A computer in the same building: over an hour.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "memory",
+         1
+        ],
+        [
+         "SSD",
+         1000.0
+        ],
+        [
+         "same building",
+         5000.0
+        ]
+       ]
+      },
+      "x": {
+       "on": [
+        3
+       ],
+       "lines": [
+        "memory                   0.1 microseconds    ->  1 second",
+        "SSD                    100 microseconds    ->  17 minutes",
+        "same building          500 microseconds    ->  1.4 hours"
+       ]
+      }
+     },
+     "hot": [
+      "n",
+      "n",
+      "x"
+     ]
+    },
+    {
+     "say": "And one on another continent? 17 DAYS.",
+     "set": {
+      "x": {
+       "on": [
+        4
+       ],
+       "lines": [
+        "memory                   0.1 microseconds    ->  1 second",
+        "SSD                    100 microseconds    ->  17 minutes",
+        "same building          500 microseconds    ->  1.4 hours",
+        "another continent  150,000 microseconds    ->  17 days"
+       ]
+      }
+     },
+     "hot": [
+      "x"
+     ]
+    },
+    {
+     "say": "So 1,000 small questions to a far-away database: that's what's slow, and never your `for` loop.",
+     "set": {
+      "x": {
+       "on": [
+        4
+       ]
+      }
+     }
+    },
+    {
+     "say": "Fetch everything in one go. Keep what you've got. And put the computer next to the data.",
+     "set": {
+      "t": {
+       "text": "you don't need the exact numbers. Only which one's a thousand times larger"
+      },
+      "x": {
+       "on": []
+      }
+     },
+     "hot": [
+      "n"
      ]
     }
    ],
    "explain": {
-    "beginner": "Reading from memory is very fast; disk and network are much slower.",
+    "beginner": "Salt on the table: one second. Salt in the cellar: a few minutes. Salt at the shop: an hour. Salt from the sea: a holiday. Nobody would go to the sea for each pinch. Programs do it all the time.",
     "interview": "Know orders of magnitude for estimates; batch and cache I/O; colocate compute with data."
    },
+   "more": [
+    {
+     "h": "What's that good for in the interview?",
+     "t": "For estimating. \"We've got 50 questions to the database for one page, each takes 1 ms, one after the other: 50 ms. In one go: 2 ms.\" Or: \"Reading 1 TB from an SSD at 2 GB a second takes about 8 minutes, so we'll spread it over 10 machines.\" They don't want precise numbers. They want to see that you work it out before you build."
+    }
+   ],
    "takeaway": "Memory ≫ SSD ≫ network: batch and cache I/O.",
    "interview": {
     "q": "Why colocate training compute with the data bucket's region?",
@@ -118,41 +395,246 @@
    "scene": {
     "els": [
      {
-      "id": "k1",
-      "type": "text",
-      "x": 40,
-      "y": 140,
-      "text": "with open(\"data.csv\") as f:   # fd opened",
-      "anchor": "start"
+      "id": "a",
+      "type": "box",
+      "label": "0",
+      "sub": "keyboard",
+      "x": 72,
+      "y": 40.0,
+      "w": 128
      },
      {
-      "id": "k2",
+      "id": "b",
+      "type": "box",
+      "label": "1",
+      "sub": "screen",
+      "x": 216,
+      "y": 40.0,
+      "w": 128
+     },
+     {
+      "id": "c",
+      "type": "box",
+      "label": "2",
+      "sub": "errors",
+      "x": 360,
+      "y": 40.0,
+      "w": 128
+     },
+     {
+      "id": "d",
+      "type": "box",
+      "label": "3",
+      "sub": "data.csv",
+      "x": 504,
+      "y": 40.0,
+      "tone": "blue",
+      "w": 128,
+      "hidden": true
+     },
+     {
+      "id": "e",
+      "type": "box",
+      "label": "4",
+      "sub": "log.txt",
+      "x": 648,
+      "y": 40.0,
+      "tone": "yellow",
+      "w": 128,
+      "hidden": true
+     },
+     {
+      "id": "n",
+      "type": "bars",
+      "x": 180,
+      "y": 115,
+      "w": 420,
+      "label": "Places taken, of 1,024",
+      "items": [
+       [
+        "with 'with'",
+        5
+       ],
+       [
+        "without",
+        0
+       ]
+      ],
+      "max": 1024
+     },
+     {
+      "id": "x",
+      "type": "doc",
+      "x": 0,
+      "y": 200,
+      "w": 440,
+      "kind": "file",
+      "label": "app.py",
+      "lines": [
+       ""
+      ],
+      "h": 92
+     },
+     {
+      "id": "y",
+      "type": "doc",
+      "x": 450,
+      "y": 200,
+      "w": 310,
+      "kind": "term",
+      "label": "Terminal",
+      "lines": [
+       ""
+      ],
+      "h": 74
+     },
+     {
+      "id": "t",
       "type": "text",
-      "x": 40,
-      "y": 184,
-      "text": "...                         # fd closed at block end",
-      "anchor": "start"
+      "x": 380,
+      "y": 315,
+      "text": ""
      }
     ]
    },
    "frames": [
     {
-     "say": "Every open file or socket uses a file descriptor.",
+     "say": "Every program has a cloakroom. Three hooks are taken from the start.",
      "hot": [
-      "k1"
+      "a",
+      "b",
+      "c"
      ]
     },
     {
-     "say": "Context managers close them reliably.",
+     "say": "Open a file: it gets the next number, 3.",
+     "set": {
+      "d": {
+       "hidden": false
+      },
+      "x": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "f = open(\"data.csv\")"
+       ]
+      }
+     },
      "hot": [
-      "k2"
+      "d",
+      "d",
+      "x"
+     ]
+    },
+    {
+     "say": "Another one: 4. Network connections get numbers, too.",
+     "set": {
+      "e": {
+       "hidden": false
+      },
+      "x": {
+       "on": []
+      }
+     },
+     "hot": [
+      "e",
+      "e"
+     ]
+    },
+    {
+     "say": "If you close it, the hook's free again. If you forget ...",
+     "set": {
+      "x": {
+       "on": [
+        2
+       ],
+       "lines": [
+        "f = open(\"data.csv\")",
+        "# ... never closed"
+       ]
+      }
+     },
+     "hot": [
+      "d",
+      "e",
+      "x"
+     ]
+    },
+    {
+     "say": "... and it's in a loop, at some point they've run out. 1,024 is a common limit.",
+     "set": {
+      "n": {
+       "items": [
+        [
+         "with 'with'",
+         5
+        ],
+        [
+         "without",
+         1024.0
+        ]
+       ]
+      },
+      "y": {
+       "on": [
+        1
+       ],
+       "lines": [
+        "OSError: [Errno 24] Too many open files"
+       ]
+      },
+      "x": {
+       "on": []
+      }
+     },
+     "hot": [
+      "n",
+      "n",
+      "y"
+     ]
+    },
+    {
+     "say": "With `with`, it's closed by itself. Even if something goes wrong in the middle.",
+     "set": {
+      "x": {
+       "on": [
+        1,
+        2,
+        3
+       ],
+       "lines": [
+        "with open(\"data.csv\") as f:",
+        "    rows = f.readlines()",
+        "# closed here, always"
+       ]
+      },
+      "t": {
+       "text": "see them:  lsof -p 4321     the limit:  ulimit -n"
+      },
+      "y": {
+       "on": []
+      }
+     },
+     "hot": [
+      "n",
+      "x",
+      "x",
+      "x"
      ]
     }
    ],
    "explain": {
-    "beginner": "Each open file or connection takes a slot; close them when done.",
+    "beginner": "The cloakroom at the theatre has 1,000 hooks. If nobody ever collects their coat, it's full after 1,000 visitors, although the theatre's empty. `with` is the friend who never lets you go home without your coat.",
     "interview": "\"Too many open files\" errors come from leaked descriptors; ulimit -n shows the cap."
    },
+   "more": [
+    {
+     "h": "\"I'll simply raise the limit!\"",
+     "t": "That only pushes back the day on which it blows up. Look first at what's piling up: `lsof` shows them all with names. Often it's not files, but network connections: somebody makes a new client for each request, instead of using one again and again. That's two birds with one stone: fewer open places, and it's quicker as well.",
+     "code": "lsof -p 4321 | wc -l\nulimit -n"
+    }
+   ],
    "takeaway": "Close files and sockets with context managers.",
    "interview": {
     "q": "What causes \"Too many open files\"?",

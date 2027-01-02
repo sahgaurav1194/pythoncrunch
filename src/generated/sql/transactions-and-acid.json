@@ -10,7 +10,7 @@
    "title": "A transfer is two updates",
    "sql": "BEGIN;\nUPDATE accounts SET balance = balance - 30\nWHERE id = 1;\nUPDATE accounts SET balance = balance + 30\nWHERE id = 2;\nCOMMIT;",
    "explain": {
-    "beginner": "Moving 30 from Ana to Raj needs two updates. Wrapped in `BEGIN ... COMMIT`, they become one unit: either both happen or neither does.",
+    "beginner": "Ana gives Raj 30. Those are two steps: take it from her, give it to him. What if the power fails in between? Then the 30 would've gone.\n\nBEGIN and COMMIT put a bracket around both. Either both are done, or neither.",
     "interview": "Atomicity: all or nothing. Without a transaction, a crash between the two statements loses money. COMMIT makes the changes durable (written to the log and fsynced)."
    },
    "takeaway": "BEGIN ... COMMIT makes several statements one all-or-nothing unit.",
@@ -18,6 +18,12 @@
     "q": "What does the A in ACID mean, with an example?",
     "a": "Atomicity: a transaction fully happens or not at all. A transfer debit and credit either both commit or both roll back."
    },
+   "more": [
+    {
+     "h": "ACID in plain words",
+     "t": "A: all or nothing. C: the rules are kept. I: two at once don't get in each other's way. D: what's been confirmed survives a power cut. Learn it with this example of money, and you'll never forget it."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -155,7 +161,7 @@
    "title": "ROLLBACK undoes everything",
    "sql": "BEGIN;\nUPDATE accounts SET balance = balance - 30\nWHERE id = 1;\nSELECT * FROM accounts;\nROLLBACK;\nSELECT * FROM accounts;",
    "explain": {
-    "beginner": "Something goes wrong mid-transfer, so we `ROLLBACK`. Watch Ana's balance drop, then return to 100 as if nothing happened.",
+    "beginner": "We've taken 30 off already: Ana has 70. Then something goes wrong, and we say ROLLBACK. Ana has 100 again.\n\nAnd nobody else has ever seen the 70.",
     "interview": "Rollback uses the undo information (undo log, or old row versions in MVCC) to restore the before-state. Applications should roll back on any error inside a transaction."
    },
    "takeaway": "ROLLBACK cancels every change since BEGIN.",
@@ -163,6 +169,12 @@
     "q": "What happens to uncommitted changes if the database crashes?",
     "a": "They are rolled back on recovery. Only committed transactions are replayed from the write-ahead log, so the database returns to a consistent state."
    },
+   "more": [
+    {
+     "h": "Without BEGIN, every command counts at once",
+     "t": "That's called autocommit, and it's normal nearly everywhere. Then there's nothing left to take back. And if your connection breaks off in the middle, the database does the ROLLBACK for you."
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -367,7 +379,7 @@
    "title": "Constraints guard Consistency",
    "sql": "BEGIN;\nUPDATE accounts SET balance = balance - 500\nWHERE id = 1;\nROLLBACK;\nSELECT * FROM accounts;",
    "explain": {
-    "beginner": "Ana tries to send 500. The CHECK fails on the first update, so the app rolls back and the balances stay valid.",
+    "beginner": "500 is to go, but there are only 100. The rule refuses the first step. So the program calls it all off.\n\nAt the end, both balances are as they were before.",
     "interview": "Consistency: a transaction moves the database from one valid state to another, as defined by constraints. Isolation: concurrent transactions do not see each other's half-done work. Durability: once committed, it survives crashes."
    },
    "takeaway": "ACID = Atomic, Consistent, Isolated, Durable.",
@@ -375,6 +387,13 @@
     "q": "Explain each letter of ACID in one line.",
     "a": "Atomic: all or nothing. Consistent: constraints always hold. Isolated: concurrent transactions do not interfere. Durable: committed data survives crashes."
    },
+   "more": [
+    {
+     "h": "Catch the error, then ROLLBACK",
+     "t": "In PostgreSQL, the whole transaction's broken after an error: every further command is refused until you take it back. In a program, `with conn:` usually does that for you.",
+     "code": "try:\n    with conn:\n        transfer(conn, 1, 2, 500)\nexcept IntegrityError:\n    show(\"Not enough money\")"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -523,7 +542,7 @@
    "title": "Savepoints: partial undo",
    "sql": "BEGIN;\nUPDATE accounts SET balance = 90 WHERE id = 1;\nSAVEPOINT before_raj;\nUPDATE accounts SET balance = 0 WHERE id = 2;\nROLLBACK TO before_raj;\nCOMMIT;",
    "explain": {
-    "beginner": "A savepoint is a bookmark inside a transaction. We roll back to it, undoing only the second change, then commit the first.",
+    "beginner": "A SAVEPOINT is a bookmark. The first change was good: 90. Then the bookmark. The second was a mistake, so back to the bookmark.\n\nCOMMIT then only saves the first one. Raj still has his 50.",
     "interview": "SAVEPOINT / ROLLBACK TO allow nested error handling (ORMs use them for nested transactions). Long transactions hold locks and old row versions; keep them short."
    },
    "takeaway": "SAVEPOINT marks a spot; ROLLBACK TO undoes back to it without ending the transaction.",
@@ -531,6 +550,12 @@
     "q": "Why should transactions be kept short?",
     "a": "They hold locks and keep old row versions alive, blocking other writers, bloating storage and increasing deadlock risk."
    },
+   "more": [
+    {
+     "h": "Where do I need that?",
+     "t": "When loading many rows: if number 814 is broken, skip that one and keep the others. Many libraries do it behind the scenes, whenever you nest one transaction within another."
+    }
+   ],
    "frames": [
     {
      "label": null,

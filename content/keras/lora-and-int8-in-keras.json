@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The big table of numbers stays as it is. Next to it we train two thin strips.",
+    "beginner": "Before: 76,810 numbers to learn. With LoRA 4,786, so about 6 percent. The large table of 256 x 256 stays fixed, and next to it there are two narrow strips: 256 x 4 and 4 x 256.\n\nMultiplied with each other, they give a table of the same size again, and it's added on.",
     "interview": "ΔW = A × B with rank r. The rank sets capacity: 4 to 16 is usual. One of the two starts at zero, so nothing changes until training begins."
    },
    "takeaway": "LoRA trains A × B with a small rank and freezes the original weights.",
    "interview": {
     "q": "Why does LoRA start one matrix at zero?",
     "a": "Then A × B = 0 at the start, so the model behaves exactly like the pretrained one and training moves away from it smoothly."
-   }
+   },
+   "more": [
+    {
+     "h": "Why are 4 enough?",
+     "t": "The change for a new task is usually simple, even if the knowledge isn't. 4 is the rank: higher means more freedom, and more numbers. One strip starts at 0, so nothing changes at first. That's how large language models are adapted on a single graphics card: the add-on's only a few MB."
+    }
+   ]
   },
   {
    "title": "Teach it a new task",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "A small add-on is enough to turn the old skill into the new one.",
+    "beginner": "The old network only gets 45 percent in the new task. Then only the thin strips are trained, for 15 rounds: 80 percent.\n\nThe old knowledge is still there. Take the strips off, and it's back to what it was.",
     "interview": "Save only the LoRA weights per customer or task and swap them on one base model. KerasHub language models offer the same enable_lora on the backbone."
    },
    "takeaway": "After changing what is trainable, compile the model again.",
    "interview": {
     "q": "When is LoRA enough and when do you need full fine-tuning?",
     "a": "LoRA is enough when the new task is close to what the model knows. For big shifts, such as a new language or domain with lots of data, full fine-tuning or a higher rank may win."
-   }
+   },
+   "more": [
+    {
+     "h": "First enable, then compile",
+     "t": "The other way round, the optimizer wouldn't know the new numbers, and nothing would happen. The practical side: one large model, and many small add-ons for customer A, B and C, swapped as needed. Merged into the large table, they don't cost any time when answering. \"How does LoRA work?\" is asked nearly everywhere."
+    }
+   ]
   },
   {
    "title": "Shrink it to int8",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each number now takes one byte instead of four.",
+    "beginner": "One line: each number takes one byte instead of four. 300 KB become 79. The accuracy stays at 81 percent.\n\nSo nearly four times smaller, and practically for free.",
     "interview": "Quantize after training. Mixed precision is another tool: it speeds up training with float16 and keeps float32 where it matters."
    },
    "takeaway": "model.quantize(\"int8\") shrinks a trained model in place.",
    "interview": {
     "q": "Mixed precision versus quantization?",
     "a": "Mixed precision uses float16 or bfloat16 maths during training (and inference) for speed. Quantization stores weights as int8 or int4 after training, for smaller and faster inference."
-   }
+   },
+   "more": [
+    {
+     "h": "Together with LoRA",
+     "t": "Shrink the large table, and keep the strips exact: that's called QLoRA, and it's how you can adapt a 7-billion model on a home graphics card. Shrinking happens after training, and a shrunk layer can't simply go on learning. That the accuracy here doesn't change at all is also down to the small test, so look at yours closely."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers, ops\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nA = rng.normal(size=(32, 10)).astype(\"float32\")\nX = rng.normal(size=(1200, 32)).astype(\"float32\")\nya = (X @ A).argmax(1)\nyb = (X @ (A + 0.8 * rng.normal(size=(32, 2)) @ rng.normal(size=(2, 10)))).argmax(1)\ndef base():\n    keras.utils.set_random_seed(0)\n    m = keras.Sequential([layers.Input((32,)), layers.Dense(256, \"relu\"), layers.Dense(256, \"relu\"), layers.Dense(10)])\n    m.compile(keras.optimizers.Adam(1e-3), keras.losses.SparseCategoricalCrossentropy(from_logits=True), metrics=[\"accuracy\"])\n    m.fit(X[:1000], ya[:1000], epochs=15, batch_size=32, verbose=0); return m\ndef acc(m, y):\n    return round(float((m.predict(X[1000:], verbose=0).argmax(1) == y[1000:]).mean()), 2)\ndef trainable(m):\n    return sum(int(np.prod(w.shape)) for w in m.trainable_weights)\n"

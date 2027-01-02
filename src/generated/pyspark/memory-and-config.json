@@ -55,14 +55,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each executor's memory is split up: a slice for Spark's work (joins, sorts, cache) and a slice for your own objects. This math shows the default split for an 8 GB executor.",
+    "beginner": "A worker with 8 GB. 300 MB are always set aside. Of the rest, 60 percent is for Spark's work: joining, sorting, caching. That's about 4.7 GB. The rest is for your own things.\n\nOf the 4.7, half is meant for the cache, and they lend it to each other.",
     "interview": "Unified memory: 300 MB reserved, spark.memory.fraction (0.6) of the rest shared by execution and storage, with spark.memory.storageFraction (0.5) protected for cache. Execution can evict cache beyond that. When execution runs out, sorts and shuffles spill to disk."
    },
    "takeaway": "Spark's unified memory shares 60% of the usable heap between execution and cache; running short means spills to disk.",
    "interview": {
     "q": "What are execution memory and storage memory in Spark?",
     "a": "Execution holds shuffle, join and sort buffers; storage holds cached data. They share one region, and execution can evict cached blocks."
-   }
+   },
+   "more": [
+    {
+     "h": "What happens if it's full?",
+     "t": "When sorting: it's moved to the disk (spill), and that's slow but works. With your own objects: OutOfMemoryError. So first look for \"spill\" in the Spark UI. More pieces often help better than more memory, since each one's then smaller."
+    }
+   ]
   },
   {
    "title": "Sizing executors on a node",
@@ -126,14 +132,20 @@
     }
    ],
    "explain": {
-    "beginner": "A common rule of thumb: leave a core and some memory for the machine, give each executor about 5 cores, and keep some memory outside the heap for overhead.",
+    "beginner": "A computer with 16 cores and 64 GB. Leave one core and some memory for the system. 5 cores per worker makes 3 workers. Each gets 21 GB, of which 19 for Java and about 2 beside it.\n\nThat's a calculation that's asked for in interviews.",
     "interview": "About 5 cores per executor balances parallelism and I/O. spark.executor.memoryOverhead (default max(384 MB, 10%)) covers off-heap use: Python workers, Arrow buffers, netty. PySpark jobs often need more overhead, or they get killed by YARN or Kubernetes."
    },
    "takeaway": "Leave room for the OS, use about 5 cores an executor, and budget memoryOverhead, especially for Python workers.",
    "interview": {
     "q": "Why do PySpark executors get killed for exceeding memory limits even when the JVM heap is fine?",
     "a": "Python workers and Arrow buffers live outside the heap, in memoryOverhead. If overhead is too small, the container manager kills the executor."
-   }
+   },
+   "more": [
+    {
+     "h": "Why 5?",
+     "t": "With more cores per worker, they get in each other's way when reading and writing. With one huge worker, tidying up memory takes a long time. 5 is a value from experience. Python processes live in the \"beside it\" part, so for PySpark with pandas it's often too small: memoryOverhead up."
+    }
+   ]
   },
   {
    "title": "Runtime vs launch-time settings",
@@ -175,14 +187,20 @@
     }
    ],
    "explain": {
-    "beginner": "Some settings, like the number of shuffle partitions, can be changed at any time. Others, like executor memory, only take effect when the app starts.",
+    "beginner": "You can change some settings at any time: how many pieces after a shuffle. Others only at the start: how much memory a worker has. By then, the workers are already running.\n\nSo there's an error if you try.",
     "interview": "spark.sql.* settings are session-level and mutable at runtime. Core settings (executor memory, cores, overhead, dynamic allocation) must be set at launch via spark-submit --conf, spark-defaults.conf or the builder before the session exists."
    },
    "takeaway": "spark.sql.* settings change at runtime; executor memory and cores are fixed when the app launches.",
    "interview": {
     "q": "Can you change spark.executor.memory from a running SparkSession?",
     "a": "No. It's a launch-time core setting; set it via spark-submit or the builder before the session starts. Only SQL settings change at runtime."
-   }
+   },
+   "more": [
+    {
+     "h": "Where do I set it?",
+     "t": "For the start: spark-submit --conf spark.executor.memory=4g, or in .config() before getOrCreate(). If a session's already running in the notebook, getOrCreate() simply gives you that one, and ignores your new memory settings. That's cost many people an afternoon."
+    }
+   ]
   }
  ],
  "kind": "code"

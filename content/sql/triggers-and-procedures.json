@@ -14,41 +14,59 @@
     "audit"
    ],
    "explain": {
-    "beginner": "A trigger is a rule: whenever a balance changes, write the old and new values to the audit table.",
+    "beginner": "A trigger is a rule that starts by itself: whenever a balance changes, write into the book what it was and what it is now. OLD is before, NEW is after.\n\nWe only changed the balance. The entry in audit came by itself: 500, then 400.",
     "interview": "OLD and NEW refer to the row before and after. Triggers fire in the same transaction, so the audit row commits or rolls back with the change."
    },
    "takeaway": "Triggers react to INSERT, UPDATE or DELETE in the same transaction; OLD and NEW hold row versions.",
    "interview": {
     "q": "What are triggers good for?",
     "a": "Audit trails, enforcing complex invariants, maintaining derived columns or summary tables, and change capture in some systems."
-   }
+   },
+   "more": [
+    {
+     "h": "Nobody can get round it",
+     "t": "Whether the app, a script, or somebody by hand: it's always written down. That's why banks like it. The other side: nobody sees it either. If something strange happens in your table, look whether there's a trigger."
+    }
+   ]
   },
   {
    "title": "Guard rules",
    "sql": "CREATE TRIGGER no_overdraft BEFORE UPDATE OF balance ON accounts\nWHEN NEW.balance < 0\nBEGIN\n  SELECT RAISE(ABORT, 'insufficient funds');\nEND;\nUPDATE accounts SET balance = balance - 1000 WHERE id = 2;",
    "expectError": true,
    "explain": {
-    "beginner": "This trigger refuses any update that would make a balance negative.",
+    "beginner": "This one looks beforehand: would the new balance be below 0? Then it says no, and the change doesn't take place.\n\nBEFORE means: before it's been written.",
     "interview": "A CHECK (balance >= 0) constraint is simpler for single-row rules; use triggers for rules spanning tables."
    },
    "takeaway": "Prefer CHECK constraints for simple rules; triggers for cross-table rules.",
    "interview": {
     "q": "CHECK constraint or trigger for \"balance can't go negative\"?",
     "a": "A CHECK constraint: it is declarative, faster and visible in the schema; triggers are for rules a constraint can't express."
-   }
+   },
+   "more": [
+    {
+     "h": "A CHECK would be enough here",
+     "t": "CHECK (balance >= 0) is shorter, and everybody can see it. Take a trigger only if the rule has to look at other rows or tables. For example: no more than three open loans each."
+    }
+   ]
   },
   {
    "title": "Procedures and the trade-off",
    "sql": "SELECT owner, balance FROM accounts ORDER BY id;",
    "explain": {
-    "beginner": "Stored procedures (in Postgres, SQL Server, Snowflake) bundle several statements into one callable routine, like transfer(from, to, amount).",
+    "beginner": "A stored procedure is a small program that lives in the database. You only call transfer(1, 2, 100), and it does all the steps.\n\nSQLite doesn't have any. So here you only see the balances.",
     "interview": "Pros: fewer round trips, logic near data, permissions. Cons: hidden behaviour, hard to test and version, vendor lock-in. Many teams keep business logic in application code and use procedures for data-heavy batch work. SQLite has no procedures."
    },
    "takeaway": "Procedures and triggers hide logic in the database: use them deliberately, version and test them.",
    "interview": {
     "q": "What are the downsides of heavy trigger and procedure use?",
     "a": "Hidden side effects, harder debugging and testing, migration and versioning pain, performance surprises and vendor lock-in."
-   }
+   },
+   "more": [
+    {
+     "h": "Good or bad?",
+     "t": "Good: there's less back and forth, and the rule's in one place. Bad: it's harder to test, isn't in Git by itself, and ties you to one database. Many teams today keep the logic in the program, and only put rules about the data into the database."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT, balance INTEGER);\nINSERT INTO accounts VALUES (1,'Ana',500),(2,'Raj',300);\nCREATE TABLE audit (account_id INTEGER, old_balance INTEGER, new_balance INTEGER);\n"

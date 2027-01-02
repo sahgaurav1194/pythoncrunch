@@ -133,7 +133,7 @@
     }
    ],
    "explain": {
-    "beginner": "Give a model the right answers and it returns how wrong it was (the loss) along with its predictions. That loss is what training reduces.",
+    "beginner": "If you give it the right answers as well, it works out by itself how wrong it was: 0.695. That's practically ln(2) = 0.693: it's guessing.\n\nThe prediction is two scores for each of the two sentences.",
     "interview": "Every *ForXxx head computes its task loss when `labels` is passed (cross-entropy, MSE when num_labels=1, etc.). Trainer relies on this."
    },
    "takeaway": "model(**inputs, labels=y) returns .loss and .logits.",
@@ -141,6 +141,12 @@
     "q": "How does a Transformers model know which loss to use?",
     "a": "Each head class defines it: classification uses cross-entropy (or MSE for regression with num_labels=1, BCE for multi-label via problem_type)."
    },
+   "more": [
+    {
+     "h": "Practical, and a trap",
+     "t": "The model picks the loss by itself: with one output it takes squared error, with several classes cross-entropy. If you want something else, such as weights for rare classes, leave labels out and calculate it yourself from logits. Labels must be whole numbers, otherwise it thinks that several can be true at once."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertForSequenceClassification","p":25506,"c":[["bert","BertModel","",25440,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 2",66,0]]},{"k":"ten","n":"enc.input_ids","t":"int64","s":[2,6],"c":[["2","89","13","34","3","0"],["2","102","59","13","34","3"]]},{"k":"map","n":"out","c":[["loss","0.6949"],["logits","Tensor"]]}],"ticks":[{"l":[2],"s":"Run `model = AutoModelForSequenceClassification.from_config(config)`.","v":[0],"f":[0,"from_config",1],"fr":0},{"l":[3,4],"s":"Run `enc = tok(['loved it', 'hated it'], padding=True, return_tensor…`.","v":[0],"fr":0},{"l":[3,4],"s":"Run `enc = tok(['loved it', 'hated it'], padding=True, return_tensor…`.","v":[1],"f":[0,"tok",1],"fr":0},{"l":[5],"s":"`out` is `{loss: 0.6949, logits: Tensor}`.","v":[0,1],"fr":0},{"l":[6],"s":"Print the result.","v":[2],"o":"tensor(0.6949, grad_fn=<NllLossBackward0>)\n","fr":1},{"l":[7],"s":"Print the result.","v":[2],"o":"torch.Size([2, 2])\n","fr":2}]}
   },
   {
@@ -302,7 +308,7 @@
     }
    ],
    "explain": {
-    "beginner": "For tagging words (like finding names or places), the head predicts a label for every token.",
+    "beginner": "Here each token gets a label: nothing, animal, or place. \"cat\" is an animal, \"mat\" a place. The markers at the start and end get -100: they don't count.\n\nLoss 1.096, and ln(3) is 1.099. So it's guessing among three.",
     "interview": "With subword tokens, label only the first piece of each word (others -100) using `word_ids()`. Decode spans with BIO tags. Same pattern for POS tagging and extractive QA."
    },
    "takeaway": "Token classification: one label per token; ignore special tokens with -100.",
@@ -310,6 +316,12 @@
     "q": "How do you align word-level NER labels with subword tokens?",
     "a": "Use the tokenizer's word_ids() to map tokens to words; label the first subword of each word and set the rest (and special tokens) to -100."
    },
+   "more": [
+    {
+     "h": "When a word falls into pieces",
+     "t": "\"mo\" and \"##vie\" are one word, but two tokens. Usually only the first piece gets the label, and the others -100. word_ids() tells you which piece belongs to which word. And the B- means \"beginning\": New York would be B-PLACE, I-PLACE. That's how you know it's one place and not two."
+    }
+   ],
    "pic": {"views":[{"k":"arr","n":"tags","c":["O","B-ANIMAL","B-PLACE"]},{"k":"layers","n":"model","t":"BertForTokenClassification","p":24483,"c":[["bert","BertModel","",24384,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 3",99,0]]},{"k":"ten","n":"enc.input_ids","t":"int64","s":[1,8],"c":[["2","52","96","78","66","52","107","3"]]},{"k":"ten","n":"labels","t":"int64","s":[1,8],"c":[["-100","0","1","0","0","0","2","-100"]]},{"k":"map","n":"out","c":[["loss","1.096"],["logits","Tensor"]]}],"ticks":[{"l":[2],"s":"`tags` is `[O, B-ANIMAL, B-PLACE]`.","v":[0],"fr":0},{"l":[3,4],"s":"Run `cfg = config.__class__.from_dict({**config.to_dict(), 'num_labe…`.","v":[0],"fr":0},{"l":[3,4],"s":"Run `cfg = config.__class__.from_dict({**config.to_dict(), 'num_labe…`.","v":[0],"fr":0},{"l":[5],"s":"Run `model = AutoModelForTokenClassification.from_config(cfg)`.","v":[1],"f":[0,"from_config",1],"fr":0},{"l":[6],"s":"Run `enc = tok('the cat sat on the mat', return_tensors='pt')`.","v":[2],"f":[0,"tok",1],"fr":1},{"l":[7],"s":"Run `labels = torch.tensor([[-100, 0, 1, 0, 0, 0, 2, -100]])`.","v":[3],"f":[0,"tensor",1],"fr":1},{"l":[8],"s":"`out` is `{loss: 1.096, logits: Tensor}`.","v":[1,2,3],"fr":2},{"l":[9],"s":"Print the result.","v":[0,4],"o":"torch.Size([1, 8, 3]) 1.096\n","fr":2}]}
   },
   {
@@ -459,14 +471,20 @@
     }
    ],
    "explain": {
-    "beginner": "A masked-language model guesses a hidden word. This is how BERT was pretrained: hide 15% of words and learn to fill them in.",
+    "beginner": "There's a gap at place 6. For every place the model gives a score to all 160 words, and we look at the three best for the gap.\n\nmat, hat, ##able. That mat is among them is luck, as it hasn't learned anything.",
     "interview": "MLM gives bidirectional context, great for understanding tasks, but it cannot generate left to right like causal LMs. Pretrained models give sensible fills; ours is untrained so its guesses are random."
    },
    "takeaway": "MLM head: vocab scores at every position; read the [MASK] position.",
    "interview": {
     "q": "Masked LM vs causal LM objectives?",
     "a": "MLM predicts randomly masked tokens using both sides of context (BERT, encoders); causal LM predicts the next token from the left only (GPT, decoders), which enables generation."
-   }
+   },
+   "more": [
+    {
+     "h": "How BERT learned",
+     "t": "Cover up 15 percent of the words and have them guessed, with billions of sentences. Because it may look left and right, it understands well, but can't write on. GPT only looks to the left and can write. That's the difference between encoder and decoder in one sentence, and it's a sure question."
+    }
+   ]
   }
  ],
  "kind": "code"

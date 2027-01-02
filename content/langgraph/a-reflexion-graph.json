@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The agent wrote a function. We run it and see that it breaks.",
+    "beginner": "The agent's written a function that's meant to find the middle. We run it with [1, 2, 3]. It crashes: TypeError, because 3 / 2 is 1.5, and there's no place 1.5.\n\nThat's honest feedback, no opinion.",
     "interview": "Reflection needs an outside signal: tests, a validator, a tool error. Without one, a model often talks itself into changing right answers."
    },
    "takeaway": "Reflect on a real signal such as a failed test, not on a feeling.",
    "interview": {
     "q": "When does self-reflection improve an agent?",
     "a": "When there's reliable external feedback (tests, compilers, validators, environment rewards). Purely self-judged reflection gives small or negative gains."
-   }
+   },
+   "more": [
+    {
+     "h": "Never run foreign code just like that",
+     "t": "exec runs anything, even \"delete all files\". For a page like this it's fine, but for a real agent you need a sandbox: a container without a network and with a time limit. When there are no tests, as with an essay, it's harder. Then a second model judges, and that's weaker feedback."
+    }
+   ]
   },
   {
    "title": "Turn the failure into a lesson",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Don't only note that it went wrong. Note what to do next time.",
+    "beginner": "Out of \"TypeError\" we make a sentence that helps: \"an index must be a whole number: use //\". That's written down.\n\nNext time, it's in front of the writer.",
     "interview": "In a real agent a model writes the lesson from the code and the error; here a small table stands in. Lessons are kept as text: no weights change."
    },
    "takeaway": "Store a short, actionable lesson, not the whole failed attempt.",
    "interview": {
     "q": "How is Reflexion different from a plain retry?",
     "a": "A retry runs the same prompt again. Reflexion adds a written lesson from the failure to memory, so the next attempt starts with better instructions."
-   }
+   },
+   "more": [
+    {
+     "h": "That's the idea of Reflexion",
+     "t": "Not just try again, but write down in words why it went wrong. In real life a model writes this sentence, and here it's a small table. The lessons are added up in the state, so nothing's forgotten. Keep them short and concrete: \"be more careful\" is no lesson."
+    }
+   ]
   },
   {
    "title": "Close the loop",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "Write, test, learn, write again. It stops when the tests pass or after three lessons.",
+    "beginner": "First attempt: wrong index. Lesson. Second: works, but crashes with the empty list. Lesson. Third: all tests pass.\n\nTwo lessons, three attempts, and then it stops.",
     "interview": "Always cap the attempts. Lessons that help across tasks can go to a long-term store and be retrieved for similar tasks later."
    },
    "takeaway": "Cap the loop, and save useful lessons for the next task.",
    "interview": {
     "q": "What limits should a reflection loop have?",
     "a": "A maximum number of attempts, a cost or time budget, and a stop when the score no longer improves, with the best attempt so far as the result."
-   }
+   },
+   "more": [
+    {
+     "h": "The trap: it learns to the test",
+     "t": "A cunning model writes \"if a == [1, 2, 3]: return 2\", and the tests are green. So keep a few tests back that it never sees. The gain's greatest in the second round and gets less after that. Three to four attempts are usually enough. If it's still not working, a person should take a look."
+    }
+   ]
   }
  ],
  "setup": "from typing import TypedDict, Annotated\nimport operator\nfrom langgraph.graph import StateGraph, START, END\ndrafts = {0: \"def mid(a):\\n    return a[len(a) / 2]\", 1: \"def mid(a):\\n    return a[len(a) // 2]\",\n          2: \"def mid(a):\\n    return a[len(a) // 2] if a else None\"}\nclass S(TypedDict):\n    code: str\n    error: str\n    lessons: Annotated[list[str], operator.add]\ndef write(s):\n    return {\"code\": drafts[len(s[\"lessons\"])]}\ndef test(s):\n    ns = {}\n    exec(s[\"code\"], ns)\n    for arg, want in [([1, 2, 3], 2), ([], None)]:\n        try:\n            assert ns[\"mid\"](arg) == want\n        except Exception as e:\n            return {\"error\": f\"mid({arg}): {type(e).__name__}\"}\n    return {\"error\": \"\"}\ndef reflect(s):\n    tip = {\"TypeError\": \"an index must be a whole number: use //\", \"IndexError\": \"handle the empty list first\"}\n    return {\"lessons\": [tip[s[\"error\"].split(\": \")[1]]]}\n"

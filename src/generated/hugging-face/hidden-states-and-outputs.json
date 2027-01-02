@@ -134,7 +134,7 @@
     }
    ],
    "explain": {
-    "beginner": "The model gives back a vector for every token. Each vector describes that word in the context of the whole sentence.",
+    "beginner": "Two sentences, filled up to 6 tokens. For each token you get 32 numbers: [2, 6, 32]. And for each sentence one summary of 32 numbers as well.\n\nThe numbers of a word already contain what's around it.",
     "interview": "Outputs are ModelOutput dataclasses (attribute or key access). pooler_output is tanh(Linear([CLS])) trained on next-sentence prediction; for embeddings, mean pooling usually works better."
    },
    "takeaway": "last_hidden_state is [batch, tokens, hidden]: one contextual vector per token.",
@@ -142,6 +142,12 @@
     "q": "What is the shape of BERT's last_hidden_state?",
     "a": "[batch_size, sequence_length, hidden_size], e.g. [8, 128, 768] for BERT-base."
    },
+   "more": [
+    {
+     "h": "Be careful with pooler_output",
+     "t": "It looks like the perfect summary of a sentence. But in BERT it was trained for another task (does this sentence follow that one?), and is mostly poor for comparing. The average in step 3 is better, and better still is a model that was trained for it, such as the ones from sentence-transformers."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertModel","p":25440,"c":[["embeddings","BertEmbeddings","",7296,0],["encoder","BertEncoder","",17088,0],["pooler","BertPooler","",1056,0]]},{"k":"ten","n":"enc.input_ids","t":"int64","s":[2,6],"c":[["2","73","92","3","0","0"],["2","52","87","74","91","3"]]},{"k":"map","n":"out","c":[["last_hidden_s…","Tensor"],["pooler_output","Tensor"]]}],"ticks":[{"l":[2],"s":"Run `model = BertModel(config).eval()`.","v":[0],"f":[0,"BertModel → eval",1],"fr":0},{"l":[3,4],"s":"Run `enc = tok(['great film', 'the plot was boring'], padding=True, …`.","v":[0],"fr":0},{"l":[3,4],"s":"Run `enc = tok(['great film', 'the plot was boring'], padding=True, …`.","v":[1],"f":[0,"tok",1],"fr":0},{"l":[6],"s":"`out` is `{last_…: Tensor, poole…: Tens…`.","v":[0,1],"fr":0},{"l":[5],"s":"","v":[2],"fr":0},{"l":[7],"s":"Print the result.","v":[2],"o":"torch.Size([2, 6, 32])\n","fr":1},{"l":[8],"s":"Print the result.","v":[2],"o":"torch.Size([2, 32])\n","fr":2}]}
   },
   {
@@ -312,7 +318,7 @@
     }
    ],
    "explain": {
-    "beginner": "You can also look inside: the vectors after every layer, and how much each token paid attention to each other token.",
+    "beginner": "You can look into every floor. Three states: before the first layer, after the first, after the second. And two tables that say who looked at whom, for both heads each 5 x 5.\n\nEach row makes exactly 1: everybody has 100 percent attention to give away.",
     "interview": "Intermediate layers are useful features (probing, layer-wise pooling). Attention maps are popular for visualisation but are not a faithful explanation of predictions. Fused attention kernels (SDPA, FlashAttention) do not return weights, so we load the model with `attn_implementation=\"eager\"`."
    },
    "takeaway": "output_hidden_states and output_attentions expose every layer.",
@@ -320,6 +326,12 @@
     "q": "How many hidden_states tensors does a 12-layer BERT return?",
     "a": "13: the embedding output plus one per layer."
    },
+   "more": [
+    {
+     "h": "Is that an explanation?",
+     "t": "Only in part. That a word is looked at a lot doesn't prove that it was the reason for the answer. Interviewers like to ask about this. What the floors are good for: the middle ones are often the best for sentence vectors. Why \"eager\"? The faster versions don't work out the tables at all."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertModel","p":25440,"c":[["embeddings","BertEmbeddings","",7296,0],["encoder","BertEncoder","",17088,0],["pooler","BertPooler","",1056,0]]},{"k":"ten","n":"enc.input_ids","t":"int64","s":[1,5],"c":[["2","52","96","78","3"]]},{"k":"map","n":"out","c":[["last_hidden_s…","Tensor"],["pooler_output","Tensor"],["hidden_states","(Tensor, Tensor, Tens…"],["attentions","(Tensor, Tensor)"],["cross_attenti…","()"]]},{"k":"ten","n":"result","t":"float32","s":[5],"c":[["1.0","1.0","1.0","1.0","1.0"]]}],"ticks":[{"l":[2],"s":"Run `model = AutoModel.from_config(config, attn_implementation='eage…`.","v":[0],"f":[0,"from_config",1],"fr":0},{"l":[3],"s":"Run `model.eval()`.","v":[0],"fr":0},{"l":[4],"s":"Run `enc = tok('the cat sat', return_tensors='pt')`.","v":[1],"f":[0,"tok",1],"fr":0},{"l":[6,7],"s":"Run `out = model(**enc, output_hidden_states=True, output_attentions…`.","v":[0,1],"fr":0},{"l":[6,7],"s":"`out` is `{last_…: Tensor, poole…: Tens…`.","v":[0,1],"fr":0},{"l":[5],"s":"","v":[2],"fr":0},{"l":[8],"s":"Print the result.","v":[2],"o":"3 torch.Size([1, 5, 32])\n","fr":1},{"l":[9],"s":"Print the result.","v":[2],"o":"2 torch.Size([1, 2, 5, 5])\n","fr":2},{"l":[10],"s":"Print the result.","v":[3],"f":[0,"[0] → [(0, 0)] → sum",1],"o":"tensor([1., 1., 1., 1., 1.])\n","fr":3}]}
   },
   {
@@ -476,7 +488,7 @@
     }
    ],
    "explain": {
-    "beginner": "To get one vector per sentence, average its token vectors, skipping padding. Sentences can then be compared by cosine similarity.",
+    "beginner": "Make one vector out of many: add up those of the real words, and divide by how many there are. The mask takes care that filler isn't counted.\n\nThen compare with cosine: 0.93. Here that means nothing, since the model is untrained.",
     "interview": "Mean pooling with the mask is the standard for sentence-transformers. Without masking, padding changes the embedding. Real embedding models are trained contrastively; this tiny random model only shows the mechanics."
    },
    "takeaway": "Sentence embedding = masked mean of token vectors.",
@@ -484,6 +496,12 @@
     "q": "Why must mean pooling use the attention mask?",
     "a": "Otherwise padding positions are averaged in, so the same sentence gets different embeddings depending on the batch it was padded with."
    },
+   "more": [
+    {
+     "h": "Simply .mean(1)?",
+     "t": "That'd count the filler too, and short sentences would all look alike. That's the most common mistake in this. This is how search works: every document becomes a vector once, and the question too, and the nearest wins. Divide each by its length beforehand, and a plain multiplication is enough."
+    }
+   ],
    "pic": {"views":[{"k":"layers","n":"model","t":"BertModel","p":25440,"c":[["embeddings","BertEmbeddings","",7296,0],["encoder","BertEncoder","",17088,0],["pooler","BertPooler","",1056,0]]},{"k":"ten","n":"enc.input_ids","t":"int64","s":[2,6],"c":[["2","73","92","3","0","0"],["2","52","87","74","91","3"]]},{"k":"ten","n":"h","t":"float32","s":[2,6,32],"c":[["2.622","-0.537","-0.225","-1.526","-1.048","-0.674","-0.358"],["1.135","-0.448","-1.329","-1.089","-0.653","0.703","-0.872"],["0.316","-0.104","0.271","0.398","1.334","1.71","-1.908"],["1.108","0.895","-0.876","0.28","-1.713","1.169","-0.066"],["-0.014","-1.683","-2.554","0.599","0.092","2.058","-0.605"],["0.187","-0.428","-0.914","-0.519","0.424","0.654","-1.952"]],"cut":1},{"k":"ten","n":"mask","t":"float32","s":[2,6,1],"c":[["1.0"],["1.0"],["1.0"],["1.0"],["0.0"],["0.0"]]},{"k":"ten","n":"emb","t":"float32","s":[2,32],"c":[["1.296","-0.048","-0.54","-0.485","-0.52","0.727","-0.801"],["1.033","-0.706","-0.626","-0.092","-0.263","0.519","-0.574"]],"cut":1}],"ticks":[{"l":[2],"s":"Run `model = BertModel(config).eval()`.","v":[0],"f":[0,"BertModel → eval",1],"fr":0},{"l":[3,4],"s":"Run `enc = tok(['great film', 'the plot was boring'], padding=True, …`.","v":[0],"fr":0},{"l":[3,4],"s":"Run `enc = tok(['great film', 'the plot was boring'], padding=True, …`.","v":[1],"f":[0,"tok",1],"fr":0},{"l":[6],"s":"Run `h = model(**enc).last_hidden_state`.","v":[0,1,2],"f":[2,"model",1],"fr":0},{"l":[5],"s":"","v":[1,2],"fr":0},{"l":[7],"s":"Run `mask = enc['attention_mask'].unsqueeze(-1).float()`.","v":[1,3],"f":[1,"['attention_mask'] → unsqueeze → float",1],"fr":1},{"l":[8],"s":"Run `emb = (h * mask).sum(1) / mask.sum(1)`.","v":[3,2,4],"f":[2,"× multiply → sum 1 → ÷ divide",1],"fr":1},{"l":[9],"s":"Print the result.","v":[4],"o":"torch.Size([2, 32])\n","fr":2},{"l":[10],"s":"Print the result.","v":[4],"o":"tensor(0.9264)\n","fr":2}]}
   }
  ],

@@ -59,7 +59,7 @@
     }
    ],
    "explain": {
-    "beginner": "\"It's a cat, but it looks a bit like a fox\" teaches more than just \"cat\".",
+    "beginner": "The teacher says 95 percent cat, 5 percent fox. At temperature 4, it becomes 62, 29 and 8. You now see much better what it finds similar.\n\nThe order stays, only the differences get smaller.",
     "interview": "Those small probabilities are called dark knowledge. The KL term is multiplied by T² so its gradients stay the same size as T changes."
    },
    "takeaway": "Temperature softens the teacher's output so the student sees the runner-up classes.",
@@ -67,6 +67,12 @@
     "q": "Why use a temperature in knowledge distillation?",
     "a": "It flattens the teacher's distribution, so relative probabilities of wrong classes become visible and give the student more information than hard labels."
    },
+   "more": [
+    {
+     "h": "Dark knowledge",
+     "t": "That's what Geoffrey Hinton called it: in the small numbers there's knowledge that a plain \"cat\" doesn't have. A 7 looks a bit like a 1, but not like an 8. So the student learns something about all classes from one example. Usual temperatures are 2 to 5. Too high, and everything looks the same."
+    }
+   ],
    "pic": {"views":[{"k":"ten","n":"logits","t":"float32","s":[3],"c":[["6.0","3.0","-2.0"]]},{"k":"ten","n":"result","t":"float32","s":[3],"c":[["0.95","0.05","0.0"]]},{"k":"vals","c":[["T","1"]]},{"k":"ten","n":"result","t":"float32","s":[3],"c":[["0.81","0.18","0.01"]]},{"k":"vals","c":[["T","2"]],"w":[0]},{"k":"ten","n":"result","t":"float32","s":[3],"c":[["0.62","0.29","0.08"]]},{"k":"vals","c":[["T","4"]],"w":[0]}],"ticks":[{"l":[1],"s":"","v":[0],"f":[0,"tensor",1],"fr":0},{"l":[2,3],"s":"Next: `T = 1`. Print the result.","v":[0,1,2],"f":[1,"softmax → numpy → round 2",1],"o":"1 [0.95 0.05 0.  ]\n","fr":0},{"l":[2,3],"s":"Next: `T = 2`. Print the result.","v":[0,3,4],"f":[1,"softmax → numpy → round 2",1],"o":"2 [0.81 0.18 0.01]\n","fr":0},{"l":[2,3],"s":"Next: `T = 4`. Print the result.","v":[0,5,6],"f":[1,"softmax → numpy → round 2",1],"o":"4 [0.62 0.29 0.08]\n","fr":0}]}
   },
   {
@@ -120,14 +126,20 @@
     }
    ],
    "explain": {
-    "beginner": "The student is graded twice: once against the real answer, once against the teacher's opinion.",
+    "beginner": "We take the normal Trainer and change only one thing: how the loss is calculated. Half comes from the right answer, half from the comparison with the teacher.\n\nThe teacher doesn't learn: no_grad.",
     "interview": "compute_loss is the usual Trainer hook for custom losses (class weights, focal loss, distillation). The teacher runs without gradients."
    },
    "takeaway": "Distillation loss = α × label loss + (1-α) × T² × KL to the teacher.",
    "interview": {
     "q": "How do you use a custom loss with the Hugging Face Trainer?",
     "a": "Subclass Trainer and override compute_loss(model, inputs, return_outputs), returning the loss, and the outputs when asked; the training loop stays the same."
-   }
+   },
+   "more": [
+    {
+     "h": "Why times T squared?",
+     "t": "Dividing by T makes the slopes smaller, by about T². Multiplying brings them back, otherwise the teacher's part would hardly count. Two details people get wrong: kl_div wants the student as a logarithm and the teacher not. And reduction=\"batchmean\", since the normal \"mean\" divides by too much."
+    }
+   ]
   },
   {
    "title": "Teacher, then student",
@@ -194,7 +206,7 @@
     }
    ],
    "explain": {
-    "beginner": "The student is much smaller and learns from the big one's answers.",
+    "beginner": "The teacher has 92 percent, the student 89. And it only has 15 percent of the weights.\n\nSo it's nearly as good and much smaller.",
     "interview": "DistilBERT kept about 97% of BERT's score on GLUE with 40% fewer parameters. Start the student from some of the teacher's layers when the shapes match."
    },
    "takeaway": "Judge a student against the same small model trained without a teacher.",
@@ -202,6 +214,12 @@
     "q": "How do you know distillation helped?",
     "a": "Train the same small architecture on the hard labels only and compare. If the distilled student isn't better, the teacher added nothing."
    },
+   "more": [
+    {
+     "h": "The honest comparison",
+     "t": "Would it also have got 89 without a teacher? We didn't test that here, and you should always ask. Well-known example: DistilBERT, 40 percent smaller, 60 percent faster, with 97 percent of the ability. The nice thing: for the teacher's answers you need no labels, so you can use as much unlabelled text as you like."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"data","c":[["train","Dataset"],["test","Dataset"]]},{"k":"layers","n":"teacher","t":"BertForSequenceClassification","p":75139,"c":[["bert","BertModel","",74944,0],["dropout","Dropout","",0,0],["classifier","Linear","64 → 3",195,0]]},{"k":"layers","n":"student","t":"BertForSequenceClassification","p":11619,"c":[["bert","BertModel","",11520,0],["dropout","Dropout","",0,0],["classifier","Linear","32 → 3",99,0]]},{"k":"arr","n":"n","c":["75139","11619"],"r":[1,0]}],"ticks":[{"l":[1],"s":"","v":[0],"fr":0},{"l":[2],"s":"","v":[1],"f":[0,"net",1],"fr":0},{"l":[4],"s":"","v":[2],"f":[0,"net",1],"fr":0},{"l":[5,6],"s":"","v":[2,1],"fr":0},{"l":[6],"s":"","v":[0],"fr":0},{"l":[5,6],"s":"","v":[2,1],"fr":0},{"l":[6],"s":"","v":[0],"fr":0},{"l":[7],"s":"`n` is `[75139, 11619]`.","v":[1,2],"fr":0},{"l":[8],"s":"Print the result.","v":[1,2],"o":"teacher 0.92 student 0.89\n","fr":0},{"l":[9],"s":"Print the result.","v":[0,3],"o":"student has 15% of the weights\n","fr":0}]}
   }
  ],

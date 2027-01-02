@@ -17,14 +17,20 @@
     }
    ],
    "explain": {
-    "beginner": "The API gives a few items at a time plus a pointer to the next page; loop until there is no next page.",
+    "beginner": "Seven orders, but the server only gives three at a time, plus a bookmark: go on here. We ask with it again until there's no bookmark any more.\n\n3 + 3 + 1 makes all seven.",
     "interview": "Cursor pagination is stable under inserts; offset pagination can skip or repeat rows. Wrap the loop in a generator to stream pages."
    },
    "takeaway": "Loop on the next cursor until it is empty.",
    "interview": {
     "q": "Cursor vs offset pagination?",
     "a": "Offset is simple but slow and inconsistent when data changes; cursors (opaque position tokens) are stable and efficient for large, changing datasets."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not page 1, 2, 3?",
+     "t": "If somebody places an order in between, everything shifts, and you get one twice or miss one. A bookmark (cursor) doesn't have this problem. Treat it as a sealed envelope: don't calculate with it, just send it back. In real code put a limit in the loop too, in case the server keeps sending the same bookmark."
+    }
+   ]
   },
   {
    "title": "Retry with backoff and Retry-After",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "If the server says \"too many requests\", wait as long as it asks, then try again.",
+    "beginner": "The second time, the server says 429: too many. It adds: wait 1 second. So we do that and ask again, and this time the orders come.\n\nIf nothing's said, we wait 1, 2, 4, 8 seconds.",
     "interview": "Exponential backoff with jitter for 5xx; honour Retry-After for 429. Only retry idempotent requests (or use idempotency keys). Libraries: tenacity, httpx transports with retries."
    },
    "takeaway": "Retry transient errors with backoff; honour Retry-After.",
    "interview": {
     "q": "What is jitter and why add it to backoff?",
     "a": "Random variation in wait times; it prevents many clients retrying in sync and overwhelming the server again."
-   }
+   },
+   "more": [
+    {
+     "h": "Only repeat what's harmless",
+     "t": "Reading twice does no harm. Paying twice does! For that you need a key that lets the server recognise the repeat (idempotency key). sleep comes in from outside, and in the test it does nothing, so the test is quick. A small mistake to spot: there's no chance in the waiting time, so many clients would all come back at once."
+    }
+   ]
   },
   {
    "title": "A client-side rate limiter",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "A token bucket lets a burst through, then limits you to a steady rate.",
+    "beginner": "A bucket with 3 tokens, and 2 new ones come every second. Each call takes one. Three go at once, and then the bucket's empty: the fourth has to wait. After half a second there's one in it again.\n\nSo short bursts are fine, but in the long run it's 2 per second.",
     "interview": "Throttling yourself avoids 429s and bans; share limits across workers via Redis for distributed clients."
    },
    "takeaway": "Token buckets allow bursts but cap the average rate.",
    "interview": {
     "q": "How does a token bucket rate limiter work?",
     "a": "Tokens refill at a fixed rate up to a capacity; each request spends one, so bursts up to capacity pass and the long-run rate is capped."
-   }
+   },
+   "more": [
+    {
+     "h": "Better to brake yourself than to be braked",
+     "t": "If you know the limit, keep to it beforehand. That's quicker than running into 429 all the time. The same idea works on the server side, to protect yourself from others. It's a popular task in interviews: \"Write a rate limiter.\" Mention that with several servers the bucket has to be shared, for example in Redis."
+    }
+   ]
   }
  ],
  "setup": "import httpx\nDATA = list(range(1, 8))\ncalls = {\"n\": 0}\ndef handler(req):\n    calls[\"n\"] += 1\n    if calls[\"n\"] == 2:\n        return httpx.Response(429, headers={\"Retry-After\": \"1\"})\n    start = int(req.url.params.get(\"cursor\", 0))\n    page = DATA[start:start + 3]\n    nxt = start + 3 if start + 3 < len(DATA) else None\n    return httpx.Response(200, json={\"items\": page, \"next\": nxt})\nc = httpx.Client(base_url=\"https://api.x\", transport=httpx.MockTransport(handler))\n"

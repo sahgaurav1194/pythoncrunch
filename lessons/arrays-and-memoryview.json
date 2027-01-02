@@ -10,40 +10,59 @@
       "title": "array packs numbers tightly",
       "code": "from array import array\nimport sys\nas_list = list(range(1000))\nas_array = array('i', as_list)\nprint(sys.getsizeof(as_list), sys.getsizeof(as_array))\nprint(as_array[:4], as_array.itemsize)\ntry:\n    as_array.append('x')\nexcept TypeError as e:\n    print('only numbers fit')",
       "explain": {
-        "beginner": "The array uses 4 bytes per number and nothing else. The list needs 8 bytes per slot just for the arrows, and the number objects come on top. The price: every item must have the same type.",
+        "beginner": "In a list there are only arrows, 8 bytes each, and the numbers are somewhere else on top of that. An array puts the numbers themselves side by side, here 4 bytes each.\n\nSo 4,080 instead of 8,056 bytes, and that's without counting the number objects. In return only numbers fit in: 'x' is refused.",
         "interview": "'i' is a C int, 'd' a double. `getsizeof` of the list doesn't count the int objects, so the real gap is larger. For maths use NumPy; `array` has no vector operations."
       },
       "takeaway": "array('i') stores raw numbers side by side: less memory, one type only.",
       "interview": {
         "q": "When would you use array.array instead of a list?",
         "a": "For many numbers of one type when memory or fast binary I/O matters and you don't want a dependency. If you need maths on them, use NumPy."
-      }
+      },
+      "more": [
+        {
+          "h": "Isn't that NumPy?",
+          "t": "It's the little brother. It saves memory, but doesn't calculate: `arr * 2` doubles the length, and not the numbers. For calculating, take NumPy. array is good if you don't want to install anything."
+        }
+      ]
     },
     {
       "title": "memoryview: a window, not a copy",
       "code": "data = bytearray(b'HEADpayload')\npart = memoryview(data)[4:]\nprint(bytes(part))\npart[0:3] = b'PAY'\nprint(data)\nprint(part.nbytes)",
       "explain": {
-        "beginner": "Slicing normally copies. A memoryview slice is a window onto the same bytes, so writing through the window changes the original.",
+        "beginner": "If you cut a piece out of a bytes text, Python makes a copy. With 2 GB that hurts. memoryview only makes a window on it: nothing is copied.\n\nAnd what you write through the window is in the original: payload becomes PAYload.",
         "interview": "This is zero-copy slicing, and it matters when you parse large network buffers or files: slicing `bytes` in a loop copies again and again. The view keeps the underlying object alive, and a bytearray can't be resized while a view exists."
       },
       "takeaway": "A memoryview slice shares memory with the original: no copying.",
       "interview": {
         "q": "What problem does memoryview solve?",
         "a": "It lets you slice and pass around parts of a large binary buffer without copying, using the buffer protocol that bytes, bytearray, array and NumPy arrays support."
-      }
+      },
+      "more": [
+        {
+          "h": "Where does one need this?",
+          "t": "When reading from the network or from large files: always push the window along instead of making a new piece each time. NumPy does it in the same way: a slice there is a window too. So there as well, a change shows up in the original."
+        }
+      ]
     },
     {
       "title": "Same bytes, other glasses",
       "code": "from array import array\nnums = array('H', [1, 256])\nview = memoryview(nums)\nprint(view.tolist(), view.format)\nraw = view.cast('B')\nprint(raw.tolist())\nraw[0] = 7\nprint(nums)",
       "explain": {
-        "beginner": "The same four bytes can be read as two numbers or as four single bytes. Changing one byte changes the number it belongs to.",
+        "beginner": "Four bytes in memory. With one pair of glasses, they're two numbers: 1 and 256. With the other, four single ones: 1, 0, 0, 1.\n\nWhy like that? The small part's at the front. 1 is (1, 0), and 256 is (0, 1). If you change the first byte to 7, the first number's 7.",
         "interview": "`cast` reinterprets without copying. The byte order you see depends on the machine: this one is little-endian, so 256 is stored as 0, 1. For fixed file formats use the `struct` module, where you state the order."
       },
       "takeaway": "`memoryview.cast` reads the same memory as another type, without copying.",
       "interview": {
         "q": "What is endianness?",
         "a": "The order in which the bytes of a number are stored. Little-endian puts the smallest byte first (x86, ARM), network protocols use big-endian. State it explicitly when you read binary formats."
-      }
+      },
+      "more": [
+        {
+          "h": "This order has a name",
+          "t": "Little-endian, and nearly all computers today do it that way. In the network it's the other way round. If you read numbers from a file and get nonsense, that's often the reason. struct lets you say which.",
+          "code": "struct.unpack('<H', b'\\x01\\x00')    # (1,)\nstruct.unpack('>H', b'\\x01\\x00')    # (256,)"
+        }
+      ]
     }
   ]
 }

@@ -25,14 +25,20 @@
     }
    ],
    "explain": {
-    "beginner": "Save the model's numbers (`state_dict`), not the model object. To load, build the same class again and pour the numbers in.",
+    "beginner": "What the network's learned is a dictionary: names and tables of numbers. You save that, and not the whole object. For loading, build the same network again and pour the numbers in.\n\nAfterwards both are exactly the same: True.",
     "interview": "Pickling the whole module ties the file to your exact code paths. `torch.load` uses `weights_only=True` by default now, refusing arbitrary pickled objects (a security fix). `strict=False` allows partial loads (e.g. new head)."
    },
    "takeaway": "torch.save(model.state_dict()); later build the model and load_state_dict.",
    "interview": {
     "q": "Why save the state_dict instead of torch.save(model)?",
     "a": "The state_dict is just tensors, portable across code refactors and safe to load with weights_only; pickling the model depends on exact class import paths."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not the whole thing?",
+     "t": "torch.save(model) also remembers where your file was and what the class was called. Move the file, and it's over. And only load files from people you trust: such a file can run programs. Since 2.6, weights_only=True is the normal case, and better still is .safetensors."
+    }
+   ]
   },
   {
    "title": "A resumable checkpoint",
@@ -48,14 +54,20 @@
     }
    ],
    "explain": {
-    "beginner": "To pause and resume training, save the optimizer too (Adam remembers past gradients) along with the epoch number.",
+    "beginner": "If you want to go on training later, you need more: the epoch, the optimizer, the best result so far. All in one dictionary.\n\nThen you go on with epoch 8 as if nothing had happened.",
     "interview": "Also save the scheduler, GradScaler and RNG states for exact resumption. Write to a temp file then rename (atomic) so a crash never leaves a half-written checkpoint."
    },
    "takeaway": "A checkpoint = model + optimizer + scheduler + epoch, so you can resume exactly.",
    "interview": {
     "q": "Training crashed at epoch 40. What do you need to resume exactly?",
     "a": "Model, optimizer, LR scheduler (and AMP scaler) state dicts, epoch/step counters and RNG states."
-   }
+   },
+   "more": [
+    {
+     "h": "Why the optimizer?",
+     "t": "Adam has two notes for each knob. Without them it starts from scratch, and the error jumps up for a while. Also save the schedule and the scaler if you've got them. Save regularly: cheap cloud machines may be taken away from you at any time. And keep the best one separately from the latest."
+    }
+   ]
   },
   {
    "title": "Load onto any device",
@@ -71,14 +83,20 @@
     }
    ],
    "explain": {
-    "beginner": "Weights saved on a GPU can be loaded on a CPU-only machine with `map_location=\"cpu\"`.",
+    "beginner": "Saved on a graphics card, loaded on a computer without one: map_location=\"cpu\" takes care of it.\n\nAnd it says \"All keys matched\": every table found its place.",
     "interview": "Key mismatches often come from DataParallel/DDP (`module.` prefix) or `torch.compile` (`_orig_mod.` prefix); strip them or save `model.module.state_dict()`."
    },
    "takeaway": "Use map_location to load on a different device; check missing/unexpected keys.",
    "interview": {
     "q": "Loading fails with keys prefixed `module.`. Why?",
     "a": "The model was saved while wrapped in DataParallel/DDP. Save `model.module.state_dict()` or strip the prefix when loading."
-   }
+   },
+   "more": [
+    {
+     "h": "\"Missing key(s)\"",
+     "t": "Then the names don't fit. Often there's only a module. in front, which comes from training on several cards, or _orig_mod. from compile. Cut it off, and it fits. strict=False loads what fits and keeps quiet about the rest: good for a new head, dangerous otherwise. So look at what it returns."
+    }
+   ]
   }
  ]
 }

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We write each fact as \"who, does what, to whom\". Short, clear, easy to join.",
+    "beginner": "Out of one sentence come two facts, each with three parts: Asha works at Navya. Asha manages Ravi. Thing, connection, thing.\n\nSo it's no longer text but something you can count and connect.",
     "interview": "A model extracts the triples as structured output; we hard-code them here. Use a fixed list of relation types, or you get works_at, employed_by and is_at for the same thing."
    },
    "takeaway": "Store facts as (head, relation, tail) with a fixed list of relations.",
    "interview": {
     "q": "How do you build a knowledge graph from text with an LLM?",
     "a": "Define entity and relation types, extract triples per chunk as structured output, merge names that mean the same entity, and store each fact with its source."
-   }
+   },
+   "more": [
+    {
+     "h": "Who does the extracting?",
+     "t": "A model with structured output, and a list of Fact as the form. Allow only certain connections (Literal), otherwise you'll get works_at, employed_by and has_job for the same thing. And \"Asha\", \"asha\" and \"Asha K.\" have to be recognised as one person. That's called entity resolution, and it's the hardest part."
+    }
+   ]
   },
   {
    "title": "Follow the links",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "From Asha we walk to her company, and from the company to its city. No single note said \"Asha works in Pune\".",
+    "beginner": "Start at Asha. One step: her company and Ravi. Two steps: the company is in Pune, and Ravi's working on the billing app.\n\nNobody ever said that Asha works in Pune. It follows from two notes.",
     "interview": "That's multi-hop retrieval, where plain vector search is weak. Keep it to 1-2 hops: the number of facts explodes quickly."
    },
    "takeaway": "A graph answers \"how are these connected\" by walking its links.",
    "interview": {
     "q": "When is graph memory better than vector memory?",
     "a": "When answers need several linked facts or exact relations (who manages whom, what depends on what). Vector memory is better for fuzzy similarity over free text."
-   }
+   },
+   "more": [
+    {
+     "h": "Compared with a search by similarity",
+     "t": "There you ask \"where does Asha work?\" and find notes with Asha. The one about Navya and Pune has no Asha in it, so it isn't found. A graph follows the connections. Two steps are usually enough, and with more it gets too much. In practice, people combine both: find the start by similarity, then go on along the connections."
+    }
+   ]
   },
   {
    "title": "Facts change",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "Asha changed jobs, so the old fact is replaced. But she can manage two people, so that list grows.",
+    "beginner": "Asha's changed companies. She has only one employer, so Navya's replaced by Indus. But she can manage several people, so Meera joins Ravi.\n\nSo for each connection you need a rule: one or many?",
     "interview": "Keep old facts with valid_from and valid_to instead of deleting them, so the agent can answer \"where did she work before?\". Let a person confirm risky changes."
    },
    "takeaway": "Decide per relation: replace the old value, or add another one.",
    "interview": {
     "q": "What makes dynamic knowledge graphs risky?",
     "a": "The model can extract wrong or conflicting facts, and errors spread through links. Store sources and times, set rules per relation, and review sensitive updates."
-   }
+   },
+   "more": [
+    {
+     "h": "Better not to delete, but to end",
+     "t": "Write down from when to when something was true. Then you can also answer \"Where did Asha work in 2025?\" And note the source, so you can check it if two facts disagree. Forgetting and correcting is what most memories for agents lack, and you can show in an interview that you've thought of it."
+    }
+   ]
   }
  ],
  "setup": "from pydantic import BaseModel\nclass Fact(BaseModel):\n    head: str\n    rel: str\n    tail: str\nfacts = [Fact(head=\"Asha\", rel=\"works_at\", tail=\"Navya\"), Fact(head=\"Navya\", rel=\"based_in\", tail=\"Pune\"),\n         Fact(head=\"Asha\", rel=\"manages\", tail=\"Ravi\"), Fact(head=\"Ravi\", rel=\"works_on\", tail=\"Billing app\")]\ndef merge(graph, f, single=(\"works_at\", \"based_in\")):\n    rels = graph.setdefault(f.head, {})\n    if f.rel in single:\n        old = rels.get(f.rel)\n        rels[f.rel] = [f.tail]\n        return old if old and old != [f.tail] else None\n    if f.tail not in rels.setdefault(f.rel, []):\n        rels[f.rel].append(f.tail)\ndef hops(graph, start, n):\n    out, front = [], [start]\n    for _ in range(n):\n        nxt = []\n        for a in front:\n            for rel, tails in graph.get(a, {}).items():\n                for b in tails:\n                    out.append(f\"{a} {rel} {b}\"); nxt.append(b)\n        front = nxt\n    return out\n"

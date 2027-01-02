@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "We keep the part that understands language and bolt our own small decision layer on top.",
+    "beginner": "The body (BERT) reads and gives a vector per word. Our own part averages the real ones, and makes 3 scores out of them.\n\nTwo texts in, two rows of three out.",
     "interview": "post_init() runs the library's weight initialisation. Name the body like the original (bert) so pretrained weights match by name."
    },
    "takeaway": "Custom model = PreTrainedModel subclass: body, head, post_init, forward.",
    "interview": {
     "q": "What do you gain by subclassing PreTrainedModel instead of nn.Module?",
     "a": "from_pretrained and save_pretrained, config handling, weight initialisation, device and dtype helpers, and compatibility with Trainer and PEFT."
-   }
+   },
+   "more": [
+    {
+     "h": "Why not simply nn.Module?",
+     "t": "Because BertPreTrainedModel gives you save_pretrained and from_pretrained for free. post_init takes care of sensible starting values. The result is packed in SequenceClassifierOutput so that it also works with Trainer. That needs a loss too: if labels is given, calculate one here, otherwise Trainer complains."
+    }
+   ]
   },
   {
    "title": "Body weights load, head starts fresh",
@@ -36,14 +42,20 @@
     }
    ],
    "explain": {
-    "beginner": "The saved file knows nothing about our new layer, so that layer starts with random numbers and must be trained.",
+    "beginner": "We save only the body, and load it into our class. Two things are missing: weight and bias of our new layer. Everything else has found its place.\n\nThat's just how it should be.",
     "interview": "The warning \"some weights were newly initialized\" is normal here and alarming when it lists body weights: that means a name or architecture mismatch."
    },
    "takeaway": "Newly initialised head: fine. Newly initialised body: wrong checkpoint.",
    "interview": {
     "q": "Transformers warns that some weights were newly initialised. Is that a problem?",
     "a": "If only the task head is listed, no: it's new and will be trained. If encoder layers are listed, the checkpoint doesn't match the model and the pretrained knowledge is lost."
-   }
+   },
+   "more": [
+    {
+     "h": "Read this message!",
+     "t": "\"Some weights were not initialized\" is fine if only the head's in the list. If there are names from the body in it, such as encoder.layer.0, then something hasn't been loaded: wrong name or wrong model. Then you'd be training from scratch without noticing. With output_loading_info you can check it in the program."
+    }
+   ]
   },
   {
    "title": "Train the head first",
@@ -56,14 +68,20 @@
     }
    ],
    "explain": {
-    "beginner": "First teach only the new layer, so its random start can't upset the trained body. Unfreeze later.",
+    "beginner": "We freeze the body. Only 99 of 36,899 numbers still learn: 32 · 3 + 3. After backward, the body has no slope: None.\n\nSo first the new layer learns, and the rest can't be damaged.",
     "interview": "Common recipe: warm up the head, then unfreeze with a small learning rate for the body and a larger one for the head (parameter groups)."
    },
    "takeaway": "Freeze the body to train a new head cheaply, then unfreeze with a small rate.",
    "interview": {
     "q": "Why freeze the encoder at first?",
     "a": "A random head sends large, noisy gradients that can damage pretrained weights. Training the head first is cheap and stabilises later fine-tuning."
-   }
+   },
+   "more": [
+    {
+     "h": "And then?",
+     "t": "Then thaw, with a small learning rate for the body (2e-5) and a larger one for the head (1e-3). With very little data you can also leave it frozen. Then you can even save yourself the body: calculate the vectors once, store them, and only train the small layer. That takes seconds instead of hours."
+    }
+   ]
   }
  ],
  "setup": "import torch\nfrom torch import nn\nfrom transformers import BertConfig, BertModel, BertPreTrainedModel\nfrom transformers.modeling_outputs import SequenceClassifierOutput\ntorch.manual_seed(0)\ncfg = BertConfig(vocab_size=100, hidden_size=32, num_hidden_layers=2, num_attention_heads=4,\n                 intermediate_size=64, num_labels=3)\nids = torch.randint(5, 100, (2, 7)); mask = torch.tensor([[1] * 7, [1] * 4 + [0] * 3])\n"

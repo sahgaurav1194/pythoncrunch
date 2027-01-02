@@ -10,53 +10,79 @@
       "title": "Your own error type",
       "code": "class InsufficientFunds(Exception):\n    pass\n\ndef withdraw(balance, amount):\n    if amount > balance:\n        raise InsufficientFunds(f'need {amount - balance} more')\n    return balance - amount\n\ntry:\n    withdraw(50, 80)\nexcept InsufficientFunds as err:\n    print('Error:', err)",
       "explain": {
-        "beginner": "Making your own error class is one line. Now callers can catch exactly this problem by name, instead of a vague `ValueError`.",
+        "beginner": "One line, and you've got an error of your own: InsufficientFunds. There's nothing in it, and it doesn't need anything. The name says it all.\n\nYou want to withdraw 80, and there are only 50. `raise` raises the alarm, with the message \"need 30 more\". And whoever calls it can catch exactly this one.",
         "interview": "Subclass Exception (not BaseException). Name ends in Error or describes the condition. A shared base class per library lets callers catch all your errors at once."
       },
       "takeaway": "Create a custom error by subclassing `Exception`.",
       "interview": {
         "q": "Why subclass Exception rather than BaseException?",
         "a": "BaseException includes SystemExit and KeyboardInterrupt. `except Exception` should not catch those, so user errors derive from Exception."
-      }
+      },
+      "more": [
+        {
+          "h": "Why not a ValueError?",
+          "t": "Because anything can be a ValueError, including a typing mistake somewhere quite different. If you catch it, you don't know what you've caught. With a name of its own, you're sure."
+        }
+      ]
     },
     {
       "title": "A family of errors",
       "code": "class AppError(Exception): pass\nclass NotFound(AppError): pass\nclass Forbidden(AppError): pass\n\nfor exc in (NotFound('page'), Forbidden('admin')):\n    try:\n        raise exc\n    except AppError as err:\n        print(type(err).__name__, err)",
       "explain": {
-        "beginner": "A base error with children lets callers choose: catch one exact kind, or catch the whole family with `AppError`.",
+        "beginner": "A family: AppError is the parent, NotFound and Forbidden are the children. `except AppError` catches them both.\n\nAnd if you want to treat one specially, catch NotFound on its own, before the general one. So everyone can choose how exactly they want to know.",
         "interview": "Exception hierarchies are matched with isinstance semantics. Libraries like requests expose a base RequestException for this reason."
       },
       "takeaway": "Give your errors a shared base class so callers can catch them all at once.",
       "interview": {
         "q": "How should a library design its exceptions?",
         "a": "One base exception for the library, with specific subclasses for distinct failure modes, optionally also inheriting built-ins like ValueError where it fits."
-      }
+      },
+      "more": [
+        {
+          "h": "Every good library does it",
+          "t": "With requests, all of them come from RequestException. So you can catch everything that goes wrong in the network with one line, and your own typing mistakes still come through.",
+          "code": "except NotFound:\n    show_404()\nexcept AppError as err:\n    show_error(err)"
+        }
+      ]
     },
     {
       "title": "Adding data to an error",
       "code": "class HttpError(Exception):\n    def __init__(self, status, msg):\n        super().__init__(f'{status}: {msg}')\n        self.status = status\n\ntry:\n    raise HttpError(404, 'not found')\nexcept HttpError as err:\n    print(err)\n    print(err.status == 404)",
       "explain": {
-        "beginner": "Errors are objects, so they can carry extra information. Here the status code travels with the error, and the handler can check it.",
+        "beginner": "An error's an object like any other. So you can give it things to take along: here the status 404.\n\n`super().__init__` gives the message to the normal error, so that print(err) shows something. And whoever catches it can ask with err.status, without having to search in the text.",
         "interview": "Call `super().__init__` with the message so str() and pickling work. Extra attributes let handlers branch without parsing message text."
       },
       "takeaway": "Custom errors can carry data as attributes, like a status code.",
       "interview": {
         "q": "Why call super().__init__(msg) in a custom exception?",
         "a": "So args, str(err) and the traceback message work correctly and the exception pickles properly."
-      }
+      },
+      "more": [
+        {
+          "h": "Forgotten super()?",
+          "t": "Then there's nothing nice when printing, only what you handed over, as a pair of brackets: (404, 'not found'). Never pick numbers out of an error text. Somebody will change the wording one day, and then it breaks."
+        }
+      ]
     },
     {
       "title": "Chaining with raise from",
       "code": "class ConfigError(Exception):\n    pass\ndef load(raw):\n    try:\n        return int(raw)\n    except ValueError as err:\n        raise ConfigError('bad port') from err\n\ntry:\n    load('eighty')\nexcept ConfigError as err:\n    print(err, '<- caused by:', repr(err.__cause__))",
       "explain": {
-        "beginner": "`raise ... from err` swaps a low-level error for a clear one while keeping the original attached. Tracebacks then show both: what went wrong and why.",
+        "beginner": "Deep down something breaks: 'eighty' isn't a number. For the one who calls it, that isn't much help. So we raise an error that means something: bad port.\n\nWith `from err` we attach the original one. It's in `__cause__`, and it's in the traceback as well. So you get both: what it means, and where it comes from.",
         "interview": "`raise X from Y` sets `__cause__` (shown as \"The above exception was the direct cause...\"). Use `from None` to hide the original. Implicit chaining sets `__context__`."
       },
       "takeaway": "Use `raise NewError(...) from err` to wrap an error but keep its cause.",
       "interview": {
         "q": "What's the difference between __cause__ and __context__?",
         "a": "__cause__ is set explicitly by raise ... from. __context__ is set automatically when an exception is raised while handling another."
-      }
+      },
+      "more": [
+        {
+          "h": "What it looks like",
+          "t": "First the old error, then this sentence, then the new one. Without `from` it says \"During handling of the above exception, another exception occurred\", and that sounds as if your repair had broken.",
+          "code": "ValueError: invalid literal for int() ...\nThe above exception was the direct cause of the following exception:\nConfigError: bad port"
+        }
+      ]
     }
   ]
 }

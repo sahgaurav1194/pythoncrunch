@@ -54,7 +54,7 @@
    ],
    "code": "print(orders.merge(custs, on=\"cust\"))\nprint(orders.merge(custs, on=\"cust\", how=\"left\"))\n",
    "explain": {
-    "beginner": "merge lines up rows from two tables using a shared column, like matching orders to customers.",
+    "beginner": "Orders on the left, customers on the right. Both have \"cust\". The rows with the same letter find each other. With order 4 it says z, and there's no such customer: it falls out.\n\nWith how=\"left\" every order stays, and the name's just empty.",
     "interview": "Same semantics as SQL joins; left joins are the usual choice to keep the fact table's rows."
    },
    "takeaway": "how picks which unmatched rows survive.",
@@ -62,6 +62,12 @@
     "q": "What does a left merge keep?",
     "a": "Every row of the left table; matching right rows are attached and non-matches get NaN in right columns."
    },
+   "more": [
+    {
+     "h": "Count before and after",
+     "t": "4 orders, and only 3 after the merge: one's been lost, and nobody tells you. So always print len. how=\"left\" is a good habit if your question's about the left table. If you don't write `on`, pandas takes all the columns with the same name. Better to say it."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"custs","s":[3,2],"h":["cust","name"],"i":["0","1","2"],"c":[["a","Asha"],["b","Ben"],["c","Chen"]]},{"k":"table","n":"orders","s":[4,3],"h":["oid","cust","amt"],"i":["0","1","2","3"],"c":[["1","a","50"],["2","b","20"],["3","a","70"],["4","z","10"]]},{"k":"table","n":"result","s":[3,4],"h":["oid","cust","amt","name"],"i":["0","1","2"],"c":[["1","a","50","Asha"],["2","b","20","Ben"],["3","a","70","Asha"]],"wc":[0,2]},{"k":"table","n":"result","s":[4,4],"h":["oid","cust","amt","name"],"i":["0","1","2","3"],"c":[["1","a","50","Asha"],["2","b","20","Ben"],["3","a","70","Asha"],["4","z","10",null]],"wc":[0,2]}],"ticks":[{"l":[1],"s":"Work out `orders.merge(custs, on='cust')` and print it.","v":[0,1,2],"f":[2,"merge",1],"o":"   oid cust  amt  name\n0    1    a   50  Asha\n1    2    b   20   Ben\n2    3    a   70  Asha\n","fr":0},{"l":[2],"s":"Work out `orders.merge(custs, on='cust', how='left')` and print it.","v":[0,1,3],"f":[2,"merge",1],"o":"   oid cust  amt  name\n0    1    a   50  Asha\n1    2    b   20   Ben\n2    3    a   70  Asha\n3    4    z   10   NaN\n","fr":1}]}
   },
   {
@@ -125,7 +131,7 @@
    ],
    "code": "m = orders.merge(custs, on=\"cust\", how=\"outer\", indicator=True)\nprint(m[[\"oid\", \"cust\", \"_merge\"]])\nprint(m[m[\"_merge\"] == \"left_only\"][\"oid\"].tolist())\n",
    "explain": {
-    "beginner": "indicator adds a column telling you which table each row matched in.",
+    "beginner": "outer keeps everybody from both sides. And indicator puts next to it where each came from: both, only left, only right.\n\nSo you find the orders without a customer: number 4.",
     "interview": "An outer merge with indicator=True is the standard way to reconcile two datasets."
    },
    "takeaway": "indicator=True reveals unmatched keys.",
@@ -133,6 +139,12 @@
     "q": "How do you find rows in A with no match in B?",
     "a": "A.merge(B, on=key, how=\"left\", indicator=True) then keep _merge == \"left_only\" (an anti-join)."
    },
+   "more": [
+    {
+     "h": "Your best friend when searching for mistakes",
+     "t": "m[\"_merge\"].value_counts() tells you in one line how well two tables fit. If \"both\" is nearly 0, then often the kinds are different: \"1\" and 1, or there are spaces. And look at the oid: it's become 1.0 because of the gap."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"custs","s":[3,2],"h":["cust","name"],"i":["0","1","2"],"c":[["a","Asha"],["b","Ben"],["c","Chen"]]},{"k":"table","n":"orders","s":[4,3],"h":["oid","cust","amt"],"i":["0","1","2","3"],"c":[["1","a","50"],["2","b","20"],["3","a","70"],["4","z","10"]]},{"k":"table","n":"m","s":[5,5],"h":["oid","cust","amt","name","_merge"],"i":["0","1","2","3","4"],"c":[["1.0","a","50.0","Asha","both"],["3.0","a","70.0","Asha","both"],["2.0","b","20.0","Ben","both"],[null,"c",null,"Chen","right_only"],["4.0","z","10.0",null,"left_only"]],"wc":[0,2,4]},{"k":"table","n":"m","s":[5,5],"h":["oid","cust","amt","name","_merge"],"i":["0","1","2","3","4"],"c":[["1.0","a","50.0","Asha","both"],["3.0","a","70.0","Asha","both"],["2.0","b","20.0","Ben","both"],[null,"c",null,"Chen","right_only"],["4.0","z","10.0",null,"left_only"]]},{"k":"table","n":"result","s":[5,3],"h":["oid","cust","_merge"],"i":["0","1","2","3","4"],"c":[["1.0","a","both"],["3.0","a","both"],["2.0","b","both"],[null,"c","right_only"],["4.0","z","left_only"]]}],"ticks":[{"l":[1],"s":"Run `m = orders.merge(custs, on='cust', how='outer', indicator=True)`.","v":[0,1,2],"f":[2,"merge",1],"fr":0},{"l":[2],"s":"Work out `m[['oid', 'cust', '_merge']]` and print it.","v":[3,4],"f":[1,"pick",1],"o":"   oid cust      _merge\n0  1.0    a        both\n1  3.0    a        both\n2  2.0    b        both\n3  NaN    c  right_only\n4  4.0    z   left_only\n","fr":0},{"l":[3],"s":"Work out `m[m['_merge'] == 'left_only']['oid'].tolist()` and print it.","v":[3],"o":"[4.0]\n","fr":1}]}
   },
   {
@@ -199,7 +211,7 @@
    ],
    "code": "dup = pd.DataFrame({\"cust\": [\"a\", \"a\"], \"tier\": [\"gold\", \"vip\"]})\nprint(len(orders.merge(dup, on=\"cust\")))\ntry:\n    orders.merge(dup, on=\"cust\", validate=\"many_to_one\")\nexcept Exception as e:\n    print(type(e).__name__)\n",
    "explain": {
-    "beginner": "If the key repeats on both sides, every pair matches and rows multiply.",
+    "beginner": "Customer a has two orders, and is in the other table twice as well. Each with each: 2 times 2 makes 4. So suddenly there are more rows than before, and the amounts are counted twice.\n\nvalidate says: every customer only once on the right, please. If not, there's an error.",
     "interview": "validate=\"one_to_one\" / \"many_to_one\" raises MergeError on unexpected duplicates; check row counts after every merge."
    },
    "takeaway": "Use validate= to guard key assumptions.",
@@ -207,6 +219,12 @@
     "q": "Why did my row count grow after a merge?",
     "a": "The key is duplicated in the right table, so each left row matches several right rows (many-to-many); dedupe or use validate=\"many_to_one\" to catch it."
    },
+   "more": [
+    {
+     "h": "Always write validate",
+     "t": "It costs nothing, and prevents the worst mistake with joins: totals that are too high, and nobody notices. many_to_one means: many orders, one customer. First look with duplicated() who's there twice, and why."
+    }
+   ],
    "pic": {"views":[{"k":"table","n":"dup","s":[2,2],"h":["cust","tier"],"i":["0","1"],"c":[["a","gold"],["a","vip"]]},{"k":"table","n":"orders","s":[4,3],"h":["oid","cust","amt"],"i":["0","1","2","3"],"c":[["1","a","50"],["2","b","20"],["3","a","70"],["4","z","10"]]}],"ticks":[{"l":[1],"s":"Run `dup = pd.DataFrame({'cust': ['a', 'a'], 'tier': ['gold', 'vip']…`.","v":[0],"f":[0,"DataFrame",1],"fr":0},{"l":[2],"s":"Work out `len(orders.merge(dup, on='cust'))` and print it.","v":[0,1],"o":"4\n","fr":0},{"l":[4],"s":"Run `orders.merge(dup, on='cust', validate='many_to_one')`.","v":[0,1],"fr":1},{"l":[6],"s":"Work out `type(e).__name__` and print it.","v":[0,1],"o":"MergeError\n","fr":1}]}
   }
  ],

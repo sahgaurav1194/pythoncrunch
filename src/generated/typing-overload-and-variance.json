@@ -10,7 +10,7 @@
    "title": "overload: the result depends on the input",
    "code": "from typing import overload\n\n@overload\ndef first(xs: str) -> str: ...\n@overload\ndef first(xs: list[int]) -> int | None: ...\ndef first(xs):\n    return xs[0] if xs else None\n\nprint(first('tea'), first([7, 8]))\nprint(first.__annotations__)",
    "explain": {
-    "beginner": "The two lines with `...` are only for the type checker and your editor: text in, text out; list of numbers in, number out. The last version is the one that really runs.",
+    "beginner": "The same function gives back text or a number, depending on what goes in. How do you tell the editor? With two lines that only say: if this, then that. The dots mean that there's nothing in them.\n\nBelow them's the real one. Python only uses that one, and it has no hints at all: {}.",
     "interview": "Overloads vanish at run time; the implementation replaces them, and its own signature is hidden from callers. Prefer a TypeVar when input and output types are linked in one simple way."
    },
    "takeaway": "`@overload` describes several signatures; only the last, undecorated one runs.",
@@ -18,6 +18,12 @@
     "q": "What does typing.overload do at run time?",
     "a": "Nothing useful: the decorated stubs are replaced by the real implementation. It tells type checkers which argument types lead to which return type."
    },
+   "more": [
+    {
+     "h": "When do I need that?",
+     "t": "If a plain \"or\" is too vague. With `-> str | int | None` you'd have to ask each time what you've got. You see it in libraries, for instance with open(): 'r' gives text, and 'rb' gives bytes. In your own code, two functions with two names are often simpler."
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -560,7 +566,7 @@
    "title": "Why list[Dog] isn't list[Animal]",
    "code": "class Animal: pass\nclass Dog(Animal): pass\nclass Cat(Animal): pass\n\ndef add_cat(animals: list[Animal]) -> None:\n    animals.append(Cat())\n\ndogs: list[Dog] = [Dog()]\nadd_cat(dogs)   # a type checker stops you here\nprint([type(d).__name__ for d in dogs])",
    "explain": {
-    "beginner": "A dog is an animal, so you'd expect a list of dogs to be a list of animals. But then this function may add a cat to it, and your list of dogs has a cat inside. Python runs it; a type checker warns you.",
+    "beginner": "A dog's an animal. So a list of dogs should be a list of animals too? Look at what happens: the function puts a cat into it. And now there's a cat among your dogs.\n\nSo the checker says no. Python itself doesn't check, and runs it.",
     "interview": "A type you can write to must be invariant. `Sequence[Animal]` is read-only and therefore covariant: a `list[Dog]` is accepted. So annotate parameters with Sequence or Iterable when you only read."
    },
    "takeaway": "list is invariant because you can write to it; use Sequence for read-only parameters.",
@@ -568,6 +574,13 @@
     "q": "Why does mypy reject a list[Dog] where list[Animal] is expected?",
     "a": "The function could append a Cat, which would break the caller's list. Lists are invariant. Accept Sequence[Animal] if you only read."
    },
+   "more": [
+    {
+     "h": "The repair: promise only to read",
+     "t": "With Sequence instead of list you say: I won't put anything in. Then dogs are allowed. That's why you should take Sequence or Iterable for parameters, and it saves you this error message.",
+     "code": "def names(animals: Sequence[Animal]) -> list[str]: ...\nnames(dogs)     # fine"
+    }
+   ],
    "frames": [
     {
      "line": 1,
@@ -1253,7 +1266,7 @@
    "title": "Callables turn the rule round",
    "code": "from collections.abc import Callable\nclass Animal: name = 'some animal'\nclass Dog(Animal): name = 'Rex'\n\ndef walk(dog: Dog, how: Callable[[Dog], str]) -> str:\n    return how(dog)\n\ndef greet_any(a: Animal) -> str:\n    return 'hello ' + a.name\n\nprint(walk(Dog(), greet_any))",
    "explain": {
-    "beginner": "`walk` needs something that can deal with a dog. A function that can greet any animal can surely greet a dog, so it fits. The other way round wouldn't: a dog-only function can't take every animal.",
+    "beginner": "walk needs somebody who can deal with dogs. greet_any can greet all animals. So dogs as well: it fits.\n\nThe other way round it wouldn't. Somebody who can only handle dogs is no use if a cat comes along.",
     "interview": "Callable is contravariant in its parameters and covariant in its return type. In short: be generous in what you accept, exact in what you return."
    },
    "takeaway": "A function that accepts more general input fits where a specific one is needed.",
@@ -1261,6 +1274,12 @@
     "q": "Explain covariance and contravariance in one sentence each.",
     "a": "Covariant: a producer of Dog can stand in for a producer of Animal. Contravariant: a consumer of Animal can stand in for a consumer of Dog."
    },
+   "more": [
+    {
+     "h": "How do I remember that?",
+     "t": "What goes in may be wider, what comes out may be narrower. Whoever demands less and delivers more fits everywhere. In interviews the words are \"contravariant in the parameters, covariant in the result\". The sentence before is easier to keep in mind."
+    }
+   ],
    "frames": [
     {
      "line": 1,

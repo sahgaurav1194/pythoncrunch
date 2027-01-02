@@ -22,14 +22,20 @@
     }
    ],
    "explain": {
-    "beginner": "Multi-GPU training starts one copy of your script per GPU. They join a group and can add up tensors across all copies with `all_reduce`.",
+    "beginner": "Several copies of your program run, one for each graphics card. They get together in a group: each has a number (rank), and knows how many there are. all_reduce adds something up over all of them.\n\nHere there's only one, so 3 stays 3.",
     "interview": "Backends: NCCL for GPUs, gloo for CPU. Launch with `torchrun --nproc_per_node=8 train.py`, which sets RANK/WORLD_SIZE/MASTER_ADDR env vars. all_reduce is the primitive DDP uses to average gradients."
    },
    "takeaway": "One process per GPU; they talk through collectives like all_reduce.",
    "interview": {
     "q": "What does all_reduce do?",
     "a": "Every process contributes a tensor and every process receives the reduction (e.g. sum) of all of them; ring all-reduce does it bandwidth-efficiently."
-   }
+   },
+   "more": [
+    {
+     "h": "Who starts them?",
+     "t": "torchrun --nproc_per_node=4 train.py does, and sets the numbers for you. gloo is for CPUs, nccl for Nvidia cards. If one of them hangs, all the others wait. So every one must call the same things in the same order. if rank == 0: dist.all_reduce(...) hangs forever!"
+    }
+   ]
   },
   {
    "title": "Wrap the model in DDP",
@@ -50,14 +56,20 @@
     }
    ],
    "explain": {
-    "beginner": "Each GPU keeps a full copy of the model and trains on different data. After each backward pass the copies average their gradients so they stay identical.",
+    "beginner": "Each card has a full copy of the network, and gets different data. After backward, they compare their slopes and take the average. So all take the same step, and stay the same.\n\nFor your code, hardly anything changes: one line, DDP(...).",
     "interview": "DDP overlaps gradient all-reduce with backward computation (bucketed). Effective batch = per-GPU batch × world size, so scale LR accordingly. For models too big for one GPU, use FSDP (shards params, grads and optimizer state)."
    },
    "takeaway": "DDP: full model copy per GPU, gradients averaged every step.",
    "interview": {
     "q": "DDP vs FSDP?",
     "a": "DDP replicates the whole model on each GPU and syncs gradients; FSDP shards parameters, gradients and optimizer state across GPUs so much larger models fit."
-   }
+   },
+   "more": [
+    {
+     "h": "The batch gets bigger",
+     "t": "4 cards with 32 each are a batch of 128. So the learning rate usually has to go up too. Only save with rank 0, and save model.module, so that the names have no prefix. If the model doesn't fit on one card, DDP doesn't help: then it's FSDP. That difference is always asked."
+    }
+   ]
   },
   {
    "title": "Shard data with DistributedSampler",
@@ -73,14 +85,20 @@
     }
    ],
    "explain": {
-    "beginner": "Every GPU should see different examples. `DistributedSampler` deals the dataset out like cards, a different share to each process.",
+    "beginner": "Each card should see different examples. The sampler deals them out like cards: one gets 0, 2, 4, the other 1, 3, 5.\n\nset_epoch takes care that it's shuffled differently each round.",
     "interview": "Pass the sampler to the DataLoader (and do not set shuffle there). Forgetting `set_epoch` makes every epoch use the same order. Uneven datasets are padded by repeating samples unless `drop_last=True`."
    },
    "takeaway": "DistributedSampler gives each rank its own slice; call set_epoch each epoch.",
    "interview": {
     "q": "What happens if you forget `sampler.set_epoch(epoch)`?",
     "a": "Every epoch shuffles identically, reducing randomness across epochs (and hurting convergence slightly)."
-   }
+   },
+   "more": [
+    {
+     "h": "Forgetting set_epoch",
+     "t": "Then the order's the same in every epoch. Nobody notices, it only gets a little worse. And if 10 can't be divided by 4, it fills up with repeats: for an exact test result, that's a nuisance. Then better test on one card alone."
+    }
+   ]
   }
  ]
 }

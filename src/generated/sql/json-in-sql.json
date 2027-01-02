@@ -10,7 +10,7 @@
    "title": "Extract fields",
    "sql": "SELECT id,\n       payload ->> '$.type' AS type,\n       payload ->> '$.user.plan' AS plan\nFROM events;",
    "explain": {
-    "beginner": "The ->> operator reaches into the JSON and pulls out a value by its path.",
+    "beginner": "There's a whole packet of data in one box, as JSON. With ->> you reach in: $ is the packet, .type the field in it. $.user.plan goes two levels down.\n\nSo a normal column comes out of it.",
     "interview": "SQLite and Postgres use -> (JSON) and ->> (text); MySQL and SQLite also have json_extract; Snowflake uses payload:user.plan; BigQuery JSON_VALUE."
    },
    "takeaway": "Extract JSON fields with ->> (or JSON_VALUE / colon paths, by engine).",
@@ -18,6 +18,13 @@
     "q": "-> vs ->> in Postgres?",
     "a": "-> returns a JSON value (keeps it as JSON), ->> returns the value as text, which you can compare or cast."
    },
+   "more": [
+    {
+     "h": "Two arrows, two meanings",
+     "t": "->> gives you the text, -> gives you a piece of JSON, with quotation marks. For comparing you need ->>. In PostgreSQL the path looks slightly different.",
+     "code": "payload ->> 'type'\npayload -> 'user' ->> 'plan'"
+    }
+   ],
    "frames": [
     {
      "label": null,
@@ -83,7 +90,7 @@
    "title": "Filter and group on JSON",
    "sql": "SELECT payload ->> '$.user.plan' AS plan, COUNT(*) AS clicks\nFROM events\nWHERE payload ->> '$.type' = 'click'\nGROUP BY plan;",
    "explain": {
-    "beginner": "You can filter and group on fields inside the JSON like normal columns.",
+    "beginner": "You can filter and group by it like with any other column. Only the clicks, and then how many per plan: one free, one pro.\n\nIf a field's missing in some row, NULL comes out, and no error.",
     "interview": "For hot fields, promote them to real columns or generated columns and index them; Postgres GIN indexes on jsonb help containment queries."
    },
    "takeaway": "Filter on JSON paths, but promote and index frequently used fields.",
@@ -91,6 +98,12 @@
     "q": "How do you speed up queries on a JSON field?",
     "a": "Extract it into a real or generated column and index it, or use a JSON index (Postgres GIN on jsonb) for containment queries."
    },
+   "more": [
+    {
+     "h": "Is that quick?",
+     "t": "Without an index, each packet has to be opened. So if you often search by a field, give it an index, or make it a real column. In general: what's always there gets a column. What's sometimes like this and sometimes like that goes into JSON."
+    }
+   ],
    "frames": [
     {
      "label": "FROM events",
@@ -244,7 +257,7 @@
    "title": "Expand arrays into rows",
    "sql": "SELECT e.id, t.value AS tag\nFROM events e, json_each(e.payload, '$.tags') t\nORDER BY e.id, tag;",
    "explain": {
-    "beginner": "json_each turns each item in a JSON list into its own row.",
+    "beginner": "In tags there's a list. json_each unfolds it: one row for each entry. Event 1 has two tags, so it's there twice. Event 3 has none, so it's missing.\n\nAfter that you can count how often each tag is used.",
     "interview": "Equivalents: jsonb_array_elements (Postgres), LATERAL FLATTEN (Snowflake), UNNEST (BigQuery). Event 3 has no tags so it disappears; use a LEFT JOIN to keep it."
    },
    "takeaway": "Explode arrays with json_each / FLATTEN / UNNEST; empty arrays drop rows unless left-joined.",
@@ -252,6 +265,12 @@
     "q": "How do you turn a JSON array column into rows in Snowflake or BigQuery?",
     "a": "Snowflake: LATERAL FLATTEN(input => col). BigQuery: CROSS JOIN UNNEST(array_col). Use LEFT JOIN variants to keep rows with empty arrays."
    },
+   "more": [
+    {
+     "h": "Careful when adding up",
+     "t": "Event 1 is in there twice now. If it had an amount, that'd be counted twice. And if you want to keep event 3 as well, take a LEFT JOIN. In PostgreSQL it's jsonb_array_elements, in BigQuery UNNEST."
+    }
+   ],
    "frames": [
     {
      "label": "FROM events",

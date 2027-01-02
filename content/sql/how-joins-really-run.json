@@ -14,41 +14,59 @@
     "orders"
    ],
    "explain": {
-    "beginner": "Read the plan from top to bottom: go through the customers, and for each one from Pune look up the orders in the index. A loop inside a loop.",
+    "beginner": "First way: take one customer after the other. For each one from Pune, look up their orders in the index. Then the next.\n\nSo a loop within a loop. With a few customers that's the quickest.",
     "interview": "Great when the outer side gives few rows and the inner side has an index on the join column. Without that index, the inner table is read again for each outer row. An ORM that runs one query per customer does the same by hand: the N+1 problem."
    },
    "takeaway": "Nested loop: for each row on one side, look up matches on the other; index the join column.",
    "interview": {
     "q": "What is the N+1 query problem?",
     "a": "The program loads N rows and then runs one more query for each. It's a nested loop over the network. Load everything with one join or an IN query."
-   }
+   },
+   "more": [
+    {
+     "h": "The inner index decides",
+     "t": "Without one on customer_id, all the orders would be read for each customer. And with a million customers, even a quick lookup happens a million times. Then one of the other two ways is better."
+    }
+   ]
   },
   {
    "title": "Hash join: build once, probe many",
    "sql": "WITH buckets AS (\n  SELECT id AS hash_key, name FROM customers WHERE city = 'Pune'\n)\nSELECT o.id AS order_id, o.customer_id AS look_in_bucket,\n       COALESCE(b.name, '(no match)') AS found\nFROM orders o\nLEFT JOIN buckets b ON b.hash_key = o.customer_id\nORDER BY o.id;",
    "explain": {
-    "beginner": "The database puts the smaller table in a hash table in memory, here the Pune customers. Then it reads the orders once and checks each against it. Nobody jumps around.",
+    "beginner": "Second way: first put the customers from Pune into pigeonholes, by number. Then go through all the orders once, and look in the right pigeonhole each time.\n\nSo each table's read just once. For order 11 the hole's empty, so no match.",
     "interview": "An index on the join column doesn't help here. An index on the filter (`city`) does, and so does selecting fewer columns, because the hash table gets smaller. Works only for equality joins. SQLite has no hash join; Postgres, Oracle and SQL Server use it all the time."
    },
    "takeaway": "Hash join: build a hash table from the small side, scan the big side once.",
    "interview": {
     "q": "Which index speeds up a hash join?",
     "a": "Not one on the join key. Index the WHERE conditions of each table so that fewer rows are hashed and probed, and select fewer columns."
-   }
+   },
+   "more": [
+    {
+     "h": "For large amounts",
+     "t": "That's what PostgreSQL, Snowflake and Spark do most of the time. It only works with =, since you can't look for \"larger than\" in pigeonholes. And the small table should fit into memory, or else it's moved to the disk and gets slow."
+    }
+   ]
   },
   {
    "title": "Merge join, and how to choose",
    "sql": "SELECT 'nested loop' AS method, 'few rows outside, index inside' AS good_when,\n       'index the join column' AS tuning\nUNION ALL SELECT 'hash join', 'big tables, equality', 'index the filters, fewer columns'\nUNION ALL SELECT 'merge join', 'both sides already sorted', 'index both join columns';",
    "hideSetup": true,
    "explain": {
-    "beginner": "A merge join closes two sorted lists like a zip, walking down both at once. It's very fast if both are already in order, and sorting them just for this is expensive.",
+    "beginner": "Third way: both lists are already sorted. Then you walk down both at the same time, like closing a zip.\n\nWhich one is taken? The database decides that, going by how many rows it's expecting.",
     "interview": "The optimizer chooses from its row estimates. If it expects 10 rows and gets 10 million, it may pick a nested loop that runs for hours. Then update the statistics before you rewrite the query."
    },
    "takeaway": "Nested loop for few rows, hash join for big equality joins, merge join for sorted inputs.",
    "interview": {
     "q": "A query that was fast became slow overnight, with the same SQL. What could have happened?",
     "a": "The plan changed: data grew or statistics are stale, so the optimizer picked another join method. Compare estimated and actual rows, then refresh the statistics."
-   }
+   },
+   "more": [
+    {
+     "h": "And when it chooses wrongly",
+     "t": "It thought there'd be ten rows, and there were a million. Then it takes the loop, and that goes on for ever. In EXPLAIN ANALYZE, you can see both: estimated and real. If they're far apart, run ANALYZE. SQLite itself only knows the first way."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, city TEXT);\nINSERT INTO customers VALUES (1,'Asha','Pune'),(2,'Ravi','Goa'),(3,'Meena','Pune');\nCREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, amount INTEGER);\nINSERT INTO orders VALUES (10,1,250),(11,2,90),(12,1,400),(13,3,60);\n"

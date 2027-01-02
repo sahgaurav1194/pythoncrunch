@@ -62,7 +62,7 @@
     }
    ],
    "explain": {
-    "beginner": "Loading a model is slow, so do it once when the app starts, not on every request.",
+    "beginner": "Loading a model takes time. So do it once, when the app starts. Everything before yield is the start, everything after it is the tidying up at the end.\n\nWith \"with TestClient\", the app really starts, and then iris is there.",
     "interview": "lifespan replaces on_event startup hooks. In production you would load from a model registry (MLflow, S3) by version."
    },
    "takeaway": "Load models once at startup (lifespan), not per request.",
@@ -70,6 +70,12 @@
     "q": "Why not load the model inside the endpoint?",
     "a": "Loading per request adds seconds of latency and memory churn; load once at startup and reuse it."
    },
+   "more": [
+    {
+     "h": "The classic beginner's mistake",
+     "t": "Loading the model inside the endpoint. Then every visitor waits for seconds. Here it's trained at the start to keep the example small, and in reality you'd load a finished file. Remember: every worker process loads its own copy. 4 workers with a 2 GB model need 8 GB of memory."
+    }
+   ],
    "pic": {"views":[{"k":"map","n":"models","c":[]},{"k":"map","n":"models","c":[["iris","LogisticRegression"]],"w":[0]},{"k":"map","n":"models","c":[["iris","LogisticRegression"]]}],"ticks":[{"l":[1],"s":"`models` starts empty.","v":[0],"fr":0},{"l":[8],"s":"Run `app = FastAPI(lifespan=lifespan)`.","v":[0],"fr":1},{"l":[9],"s":"","v":[1],"fr":1},{"l":[10],"s":"Work out `list(models)` and print it.","v":[2],"o":"['iris']\n","fr":1},{"l":[9],"s":"","v":[0],"fr":1}]}
   },
   {
@@ -122,14 +128,20 @@
     }
    ],
    "explain": {
-    "beginner": "The endpoint takes a list of rows and returns a label for each, plus which model version answered.",
+    "beginner": "Two flowers go in, each with four numbers. Two answers come out: 0 and 2. And it says which version of the model replied.\n\nOne request for many rows is much quicker than many requests for one row each.",
     "interview": "Batch inputs amortise overhead; returning model_version makes logs and incidents traceable. Plain def endpoints run in a threadpool, so CPU-bound predict does not block the event loop."
    },
    "takeaway": "Typed batch in, typed predictions plus model version out.",
    "interview": {
     "q": "Should a CPU-bound predict endpoint be async def in FastAPI?",
     "a": "No; use plain def so FastAPI runs it in a threadpool. async def with blocking CPU work stalls the event loop for every request."
-   }
+   },
+   "more": [
+    {
+     "h": "Why say the version?",
+     "t": "If somebody complains next month, you know which model it was. .tolist() is needed because JSON doesn't know NumPy numbers, and that's an error you'll certainly meet. Write def and not async def here: predicting keeps the processor busy, and FastAPI puts a normal def into its own thread, so that the others don't have to wait."
+    }
+   ]
   },
   {
    "title": "Input checks that protect the model",
@@ -158,7 +170,7 @@
     }
    ],
    "explain": {
-    "beginner": "A validator rejects rows with the wrong number of features before the model ever sees them.",
+    "beginner": "The type only says: a list of lists of numbers. That it must be exactly four, only we know. So we check it ourselves: [1, 2] is refused, with a sentence that helps.\n\nOtherwise an error would come from deep inside the model that nobody outside understands.",
     "interview": "Guard shapes, ranges and batch size at the boundary; models fail in strange ways on unexpected input."
    },
    "takeaway": "Validate feature counts and ranges before predicting.",
@@ -166,6 +178,12 @@
     "q": "What production checks belong in a model-serving endpoint?",
     "a": "Input schema and range validation, batch size limits, timeouts, model version in responses, logging of inputs/outputs for monitoring, and health checks."
    },
+   "more": [
+    {
+     "h": "Check what's sensible too",
+     "t": "A flower 500 cm long has four numbers and is still nonsense. The model answers it without blinking. So set limits, and count how often they're broken: if it suddenly increases, something changed at the sender. Also limit the number of rows, or somebody will send a million at once."
+    }
+   ],
    "pic": {"views":[{"k":"rows","n":"v","c":[["1.0","2.0","3.0","4.0"]]},{"k":"rows","n":"v","c":[["1.0","2.0"]]}],"ticks":[{"l":[10],"s":"Call `four_features(Batch, v)`.","v":[0],"fr":0},{"l":[7],"s":"Is `not v or any((len(r) != 4 for r in v))`? No.","v":[0],"fr":0},{"l":[9],"s":"`four_features()` returns `list of 1`.","v":[0],"fr":0},{"l":[10],"s":"Work out `Batch(rows=[[1, 2, 3, 4]]).rows` and print it.","v":[0],"o":"[[1.0, 2.0, 3.0, 4.0]]\n","fr":0},{"l":[12],"s":"Call `four_features(Batch, [[1.0, 2…])`.","v":[1],"fr":0},{"l":[7],"s":"Is `not v or any((len(r) != 4 for r in v))`? Yes.","v":[1],"fr":0},{"l":[8],"s":"`four_features()` is done.","v":[1],"fr":0},{"l":[12],"s":"Run `Batch(rows=[[1, 2]])`.","v":[1],"fr":0},{"l":[14],"s":"Print the result.","v":[1],"o":"ValidationError Value error, each row needs 4 features\n","fr":0}]}
   }
  ],

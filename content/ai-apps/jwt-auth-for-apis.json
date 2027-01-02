@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "A JWT is three parts: a header, the claims, and a signature that proves the server issued it.",
+    "beginner": "A JWT is a pass with three parts, separated by dots: what kind it is, what it says, and a signature. It says: asha, admin, valid until 2100.\n\nAnyone can read it, even without the secret. But only those who know the secret can sign it.",
     "interview": "The payload is only encoded, not encrypted: never put secrets in it. HS256 uses one shared secret; RS256/ES256 sign with a private key and verify with a public key (JWKS)."
    },
    "takeaway": "JWT = header.payload.signature; payloads are readable, so never store secrets in them.",
    "interview": {
     "q": "Is the payload of a JWT encrypted?",
     "a": "No, it's base64url-encoded and anyone can read it; the signature only prevents tampering. Use JWE if you need encryption."
-   }
+   },
+   "more": [
+    {
+     "h": "Signed, not encrypted!",
+     "t": "So never put a password or anything private in it. Paste one into jwt.io and you'll read everything (only do that with test ones). algorithms=[\"HS256\"] is a must: you decide what's accepted, and not the token. In the past attackers wrote \"none\" in there and got in. \"exp\" is far too long here, and 15 minutes would be normal."
+    }
+   ]
   },
   {
    "title": "Tampering and expiry",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "A token signed with the wrong key, or one that has expired, fails verification.",
+    "beginner": "The first was signed with the wrong secret. The signature doesn't fit, so out. The second is genuine, but ran out in 1970. Out as well.\n\ndecode checks both by itself.",
     "interview": "Always pin algorithms (never accept \"none\"), check exp, and validate aud and iss. Keep access tokens short-lived and use refresh tokens; revocation needs a denylist or short expiry."
    },
    "takeaway": "Pin algorithms and verify signature, exp, aud and iss on every request.",
    "interview": {
     "q": "How do you revoke a JWT before it expires?",
     "a": "Keep access tokens short-lived and use refresh tokens you can revoke, or maintain a denylist of token ids (jti) checked on each request."
-   }
+   },
+   "more": [
+    {
+     "h": "The weak point",
+     "t": "If somebody steals a genuine one, it's valid until it runs out. You can't simply call it back, as the server doesn't keep a list. So: short ones, plus a longer refresh token that you can block. Or a block list, but then you have to look it up each time, and have lost the advantage. Exactly this trade-off is asked in interviews."
+    }
+   ]
   },
   {
    "title": "Protect a FastAPI route",
@@ -55,14 +67,20 @@
     }
    ],
    "explain": {
-    "beginner": "The route reads the token from the Authorization header, verifies it, then checks the role.",
+    "beginner": "First question: is the pass genuine? That's checked by user(). Second: may this person come in here? Only admins. Asha is one, so: hello.\n\n401 means \"I don't know who you are\". 403 means \"I know, but no\".",
     "interview": "Authentication (401) vs authorization (403). In production, verify tokens from your identity provider using its JWKS public keys."
    },
    "takeaway": "401 for missing/invalid tokens, 403 for valid users without permission.",
    "interview": {
     "q": "401 vs 403?",
     "a": "401 Unauthorized means the request isn't authenticated (missing or invalid credentials); 403 Forbidden means the user is known but lacks permission."
-   }
+   },
+   "more": [
+    {
+     "h": "Two different things",
+     "t": "Authentication: who are you? Authorisation: what may you do? They get mixed up all the time, even by professionals. The role's in the pass, so if somebody's no longer an admin, they remain one until it runs out. And never check roles only in the browser: hiding the button doesn't protect the endpoint."
+    }
+   ]
   }
  ],
  "setup": "import jwt\nfrom fastapi import FastAPI, Depends, HTTPException\nfrom fastapi.security import HTTPBearer, HTTPAuthorizationCredentials\nfrom fastapi.testclient import TestClient\nSECRET = \"demo-secret-change-me-at-least-32-bytes\"\nFAR = 4102444800\ndef enc(claims, key=SECRET):\n    return jwt.encode(claims, key, algorithm=\"HS256\")\n"

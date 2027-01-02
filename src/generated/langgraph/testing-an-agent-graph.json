@@ -48,7 +48,7 @@
     }
    ],
    "explain": {
-    "beginner": "The part that decides where to go next is normal code. Give it a state and check the answer.",
+    "beginner": "The fork is normal code. Give it a message with a tool request: it says \"tools\". Give it a finished answer: it says \"end\". For that you need no model.\n\nSo you can test it in milliseconds.",
     "interview": "Unit-test routers, reducers, parsers and tools without any model: fast, free and the same every time. Most agent bugs live there."
    },
    "takeaway": "Test routers and tools as plain functions, with no model call.",
@@ -56,6 +56,12 @@
     "q": "Which parts of an agent can be unit-tested deterministically?",
     "a": "Tools, argument validation, state reducers, routing functions, prompt templates and output parsers: everything except the model's own text."
    },
+   "more": [
+    {
+     "h": "Test from the bottom up",
+     "t": "First single stations and forks, then the whole graph with an actor, and only at the end a few tests with the real model. The first two run with every change and cost nothing. The third runs at night, as it's slow and gives slightly different results each time. This order's a good answer to \"How do you test agents?\""
+    }
+   ],
    "pic": {"views":[{"k":"chat","n":"state","c":[["ai calls","refund(order_id='A1')"]]},{"k":"chat","n":"state","c":[["ai","Done!"]]}],"ticks":[{"l":[1],"s":"`state` now holds 1 item.","v":[0],"f":[0,"",1],"fr":0},{"l":[2],"s":"Work out `tools_condition(state)` and print it.","v":[0],"o":"tools\n","fr":0},{"l":[3],"s":"`state` now holds 1 item.","v":[1],"f":[0,"",1],"fr":0},{"l":[4],"s":"Work out `tools_condition(state)` and print it.","v":[1],"o":"__end__\n","fr":0}]}
   },
   {
@@ -114,7 +120,7 @@
     }
    ],
    "explain": {
-    "beginner": "An actor with a script plays the model. So the same test always gives the same result.",
+    "beginner": "The model is an actor with a script: first look for the order, then refund, then the sentence. The graph, the tools, the loop are all real.\n\nSo the test gives the same every time.",
     "interview": "This checks the wiring, not the model's judgement. Use recorded real responses for regressions, and a separate eval set for quality."
    },
    "takeaway": "A fake model tests the wiring; evals with the real model test judgement.",
@@ -122,6 +128,12 @@
     "q": "Integration test versus eval for an agent?",
     "a": "An integration test with a scripted model checks deterministically that nodes, tools and state work together. An eval runs the real model over many cases and measures a success rate."
    },
+   "more": [
+    {
+     "h": "What this does and doesn't prove",
+     "t": "It proves that your wiring works: tools are called, answers come back, it ends. It doesn't prove that a real model would decide like that. If the script runs out, you get StopIteration, and that's useful: then your graph asked more often than planned. You can also script nasty cases, such as unknown tools."
+    }
+   ],
    "pic": {"views":[{"k":"chat","n":"script","c":[["ai calls","find_order(order_id='A1')"],["ai calls","refund(order_id='A1')"],["ai","Your refund is on its way."]]},{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.5],["agent",1,0.72],["tools",2,0.0],["end",2,1.0]],"e":[[0,1],[1,3],[1,2],[2,1]]},{"k":"chat","n":"out","c":[["human","Refund A1 please"],["ai calls","find_order(order_id='A1')"],["tool","status: delivered"],["ai calls","refund(order_id='A1')"],["tool","refunded"],["ai","Your refund is on its way."]]}],"ticks":[{"l":[1,2],"s":"Run `script = [call('find_order', 1), call('refund', 2), AIMessage('…`.","v":[],"fr":0},{"l":[1,2],"s":"`script` now holds 3 items.","v":[0],"f":[0,"call",1],"fr":0},{"l":[3],"s":"Run `app = build(GenericFakeChatModel(messages=iter(script)))`.","v":[0,1],"fr":0},{"l":[4],"s":"`out` now holds 1 item.","v":[2,1],"f":[0,"invoke",1],"fr":0},{"l":[5],"s":"Work out `[m.type for m in out['messages']]` and print it.","v":[2,1],"o":"['human', 'ai', 'tool', 'ai', 'tool', 'ai']\n","fr":0},{"l":[6],"s":"Work out `out['messages'][-1].content` and print it.","v":[2,1],"o":"Your refund is on its way.\n","fr":0}]}
   },
   {
@@ -189,7 +201,7 @@
     }
    ],
    "explain": {
-    "beginner": "Both runs end with the same nice sentence. Only the path shows that one of them refunded blindly.",
+    "beginner": "This run refunds straight away without looking at the order first. The sentence at the end is the same. Only if you look at the path can you see it: find_order is missing.\n\nSo the test says: False.",
     "interview": "Match strictly for safety rules (verify before refund), loosely elsewhere: several paths can be fine. Compare arguments too."
    },
    "takeaway": "Judge an agent by its path as well: the right answer can hide a wrong step.",
@@ -197,6 +209,12 @@
     "q": "What is trajectory evaluation?",
     "a": "Comparing the sequence of tool calls and arguments an agent made with an expected one, exactly, in order, or as a set, to catch unsafe or wasteful paths the final answer hides."
    },
+   "more": [
+    {
+     "h": "The path is called the trajectory",
+     "t": "With agents, a right answer isn't enough. Did it check first? Did it use a forbidden tool? Did it take 3 steps or 30? Don't be too strict: often several paths are fine. So check rules (\"before refund there must be find_order\") and not the exact list. Otherwise the tests break with every improvement."
+    }
+   ],
    "pic": {"views":[{"k":"chat","n":"bad","c":[["ai calls","refund(order_id='A1')"],["ai","Your refund is on its way."]]},{"k":"graph","n":"app graph","flow":1,"nodes":[["start",0,0.5],["agent",1,0.72],["tools",2,0.0],["end",2,1.0]],"e":[[0,1],[1,3],[1,2],[2,1]]},{"k":"chat","n":"out","c":[["human","Refund A1 please"],["ai calls","refund(order_id='A1')"],["tool","refunded"],["ai","Your refund is on its way."]]},{"k":"chat","n":"msgs","c":[["human","Refund A1 please"],["ai calls","refund(order_id='A1')"],["tool","refunded"],["ai","Your refund is on its way."]]},{"k":"map","n":"c","c":[["name","refund"],["args","{order_id: A1}"],["id","c1"],["type","tool_call"]]},{"k":"arr","n":"path","c":["refund"]}],"ticks":[{"l":[4],"s":"`bad` is `[AIMessage, AIMessage]`.","v":[0],"f":[0,"call → AIMessage",1],"fr":0},{"l":[5],"s":"Run `app = build(GenericFakeChatModel(messages=iter(bad)))`.","v":[0,1],"fr":0},{"l":[6],"s":"`out` now holds 1 item.","v":[2,1],"f":[0,"invoke",1],"fr":0},{"l":[7],"s":"Call `trajectory(msgs)`.","v":[1],"fr":0},{"l":[2,3],"s":"","v":[3,1],"fr":0},{"l":[3],"s":"","v":[1,4],"fr":0},{"l":[2,3],"s":"","v":[3,1],"fr":0},{"l":[3],"s":"","v":[1,4],"fr":0},{"l":[2,3],"s":"","v":[3,1],"fr":0},{"l":[3],"s":"","v":[1,4],"fr":0},{"l":[2],"s":"`trajectory()` returns `[refund]`.","v":[3,1],"fr":0},{"l":[7],"s":"`path` is `[refund]`.","v":[2,1],"fr":0},{"l":[8],"s":"Print the result.","v":[1,5],"o":"['refund']\n","fr":0},{"l":[9],"s":"Work out `path[:1] == ['find_order']` and print it.","v":[1,5],"o":"looked before refunding: False\n","fr":0}]}
   }
  ],

@@ -16,14 +16,20 @@
     }
    ],
    "explain": {
-    "beginner": "The simplest forecast: tomorrow at this hour will be like today at this hour.",
+    "beginner": "Temperatures, one per hour. We see 48 hours and want to know how warm it will be in 24. The simplest answer: as warm as it is now. That's off by 1.21 degrees on average.\n\nAlways saying the average: off by 4.72. So the first rule is already very good.",
     "interview": "For daily patterns use the seasonal naive forecast. Split by time, never at random, and scale with statistics from the past only."
    },
    "takeaway": "A forecast model must beat the naive forecast before it's worth anything.",
    "interview": {
     "q": "What baseline do you use for time series forecasting?",
     "a": "The naive forecast (last value) or the seasonal naive one (same time in the last cycle), evaluated on a later time period."
-   }
+   },
+   "more": [
+    {
+     "h": "Why does it work so well?",
+     "t": "Because every day has the same rhythm: warm at 2 in the afternoon, cold at 4 in the morning. 24 hours later it's the same time of day again. Look for this beat in your data: 7 days for shops, 12 months for electricity. Write this number down before you train anything."
+    }
+   ]
   },
   {
    "title": "Two learned models lose to it",
@@ -35,14 +41,20 @@
     }
    ],
    "explain": {
-    "beginner": "Two trained models, and the simple guess still beats both. That happens a lot in real projects.",
+    "beginner": "A small network: 1.55. An LSTM: 1.82. The simple rule: 1.21. Both trained models lose.\n\nThey'd first have to find out by themselves that there's a daily rhythm. We simply know it.",
     "interview": "Next moves: predict the change from the naive forecast instead of the raw value, add calendar features, or use more history. Complexity has to earn its place."
    },
    "takeaway": "If the model loses to the naive forecast, report it and predict the difference instead.",
    "interview": {
     "q": "Is an LSTM always better than a dense model on time series?",
     "a": "No. On short, regular series a linear, dense or gradient-boosted model often matches or beats it. Test both against the naive forecast."
-   }
+   },
+   "more": [
+    {
+     "h": "And now?",
+     "t": "Say it openly, that's worth more than a pretty chart. Then help them: let the model predict only the change from yesterday, give it the hour as an input, use more data. Every serious forecast is reported against such a baseline. If a provider doesn't name one, ask. In interviews it's a sure plus point."
+    }
+   ]
   },
   {
    "title": "Dropout and stacking for RNNs",
@@ -54,14 +66,20 @@
     }
    ],
    "explain": {
-    "beginner": "To stack two reading layers, the first must hand over every hour, not only its final thought.",
+    "beginner": "Two reading layers on top of each other. The first hands over its thoughts for all 48 hours, the second only its final one: 16 numbers.\n\nrecurrent_dropout switches off parts of the memory, and the same ones at every step.",
     "interview": "recurrent_dropout uses the same mask at each time step, so memory isn't scrambled; it also turns off the fast GPU kernel. Bidirectional layers suit text, not forecasting, where recent data matters most."
    },
    "takeaway": "Stack RNNs with return_sequences=True; use recurrent_dropout for memory.",
    "interview": {
     "q": "Why use the same dropout mask at every time step?",
     "a": "A new random mask each step would disturb the recurrent state and stop the network from carrying information over time; a fixed mask regularises without that."
-   }
+   },
+   "more": [
+    {
+     "h": "Why the same ones?",
+     "t": "If others dropped out at each step, nothing would survive 48 hours, and the memory would be all noise. One drawback: on a graphics card, recurrent_dropout turns off the fast version (cuDNN), and it takes many times as long. A GRU is a slimmer LSTM, with two gates instead of three and only one memory."
+    }
+   ]
   }
  ],
  "setup": "import numpy as np, keras\nfrom keras import layers\nkeras.utils.set_random_seed(0)\nrng = np.random.default_rng(0)\nt = np.arange(24 * 90)\ntemp = 15 + 6 * np.sin(2 * np.pi * t / 24) + 5 * np.sin(2 * np.pi * t / (24 * 30)) + np.convolve(rng.normal(0, 1.2, len(t)), np.ones(6) / 3, \"same\")\ntemp = temp.astype(\"float32\"); cut = 24 * 60\nmu, sd = temp[:cut].mean(), temp[:cut].std(); z = (temp - mu) / sd\ndef windows(a, past=48, ahead=24):\n    i = np.arange(past, len(a) - ahead); return np.stack([a[j - past:j] for j in i])[..., None], a[i + ahead - 1]\nXt, yt = windows(z[:cut]); Xv, yv = windows(z[cut:])\ndef run(body, epochs=6):\n    keras.utils.set_random_seed(0)\n    m = keras.Sequential([layers.Input((48, 1)), *body, layers.Dense(1)]); m.compile(\"adam\", \"mse\", metrics=[\"mae\"])\n    m.fit(Xt, yt, epochs=epochs, batch_size=64, verbose=0); return m.evaluate(Xv, yv, verbose=0)[1] * sd\n"

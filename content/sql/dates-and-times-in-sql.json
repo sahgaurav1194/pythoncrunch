@@ -13,40 +13,59 @@
     "events"
    ],
    "explain": {
-    "beginner": "DATE cuts the time off; STRFTIME formats a date any way you like, such as year and month.",
+    "beginner": "In ts there's the day and the time. DATE cuts off the time. And STRFTIME writes it how you want: %Y is the year, %m the month.\n\nThen you can group by it: how many per day, how many per month.",
     "interview": "Other engines use DATE_TRUNC('month', ts). Store timestamps in UTC; convert to local time only for display or local-day reports."
    },
    "takeaway": "Bucket with DATE / STRFTIME (or DATE_TRUNC elsewhere); store UTC.",
    "interview": {
     "q": "How do you count events per month?",
     "a": "GROUP BY a truncated date: DATE_TRUNC('month', ts) in Postgres or Snowflake, STRFTIME('%Y-%m', ts) in SQLite."
-   }
+   },
+   "more": [
+    {
+     "h": "What's \"today\"?",
+     "t": "At 1 o'clock at night in Pune, it's still yesterday in London. Databases mostly store UTC. So convert first, and then cut off the time. Otherwise, orders land in the wrong day.",
+     "code": "DATE(ts, '+5 hours', '+30 minutes')   -- Indian time"
+    }
+   ]
   },
   {
    "title": "Differences between dates",
    "sql": "SELECT id, ts,\n       JULIANDAY('2026-12-16') - JULIANDAY(DATE(ts)) AS days_ago\nFROM events\nORDER BY id;",
    "explain": {
-    "beginner": "Subtracting day numbers gives how many days apart two dates are.",
+    "beginner": "How many days ago was that? JULIANDAY turns a date into a number that grows by 1 each day. Then you can subtract: 28 November to 16 December makes 18.\n\nAnd the time's been cut off first, otherwise you'd get bits of days.",
     "interview": "Engines differ: DATEDIFF('day', a, b) in Snowflake, b::date - a::date in Postgres, DATE_DIFF in BigQuery. Use a fixed reference date in tests, not \"now\"."
    },
    "takeaway": "Date differences use engine-specific functions; fix \"today\" in tests.",
    "interview": {
     "q": "How do you find users inactive for 30 days?",
     "a": "Group by user, take MAX(event time), and keep users whose last activity is more than 30 days before the reference date."
-   }
+   },
+   "more": [
+    {
+     "h": "Elsewhere it's simpler",
+     "t": "PostgreSQL: date '2026-12-16' - ts::date. MySQL: DATEDIFF(a, b). SQL Server: DATEDIFF(day, b, a), there the other way round! Nowhere is so much mixed up as with dates."
+    }
+   ]
   },
   {
    "title": "Shift and weekdays",
    "sql": "SELECT id, DATE(ts) AS day,\n       DATE(ts, '+7 days') AS next_week,\n       CASE STRFTIME('%w', ts) WHEN '0' THEN 'Sun' WHEN '6' THEN 'Sat'\n            ELSE 'weekday' END AS kind\nFROM events;",
    "explain": {
-    "beginner": "You can add days to a date and check which day of the week it is.",
+    "beginner": "'+7 days' moves it on by a week. And %w gives the weekday as a number: 0 is Sunday, 6 is Saturday.\n\nSo 28 November 2026 was a Saturday, and all the others were weekdays.",
     "interview": "Weekday numbering differs by engine (0 = Sunday in SQLite). For calendars with holidays and fiscal periods, join a date dimension instead."
    },
    "takeaway": "Shift dates with modifiers or INTERVAL; use a date dimension for business calendars.",
    "interview": {
     "q": "Why use a date dimension table instead of date functions?",
     "a": "It precomputes attributes such as fiscal periods, holidays and week numbers once, keeping queries simple and consistent across engines."
-   }
+   },
+   "more": [
+    {
+     "h": "Careful with months",
+     "t": "What's 31 January plus one month? SQLite says 3 March, PostgreSQL says 28 February. And Sunday is 0 in one and 7 or 1 in another. Try it out with a day that you know."
+    }
+   ]
   }
  ],
  "setup": "CREATE TABLE events (id INTEGER, user_id INTEGER, ts TEXT);\nINSERT INTO events VALUES (1,1,'2026-11-28 09:15:00'),(2,2,'2026-11-30 22:40:00'),(3,1,'2026-12-01 08:05:00'),(4,3,'2026-12-03 14:00:00'),(5,2,'2026-12-15 19:30:00');\n"
